@@ -49,11 +49,10 @@ defineEmits<{
   flex-direction: column;
   height: 100%;
   overflow: hidden;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 14px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
-  box-shadow: var(--tnzi-ai-popover-shadow);
 }
 .t-artifact__head {
   display: flex;
@@ -65,7 +64,7 @@ defineEmits<{
 }
 .t-artifact__heading { min-width: 0; }
 .t-artifact__title {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -73,7 +72,7 @@ defineEmits<{
 }
 .t-artifact__desc {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;

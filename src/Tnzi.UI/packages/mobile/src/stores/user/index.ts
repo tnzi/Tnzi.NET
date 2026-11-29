@@ -10,7 +10,7 @@ import { defineStore } from 'pinia';
 import { UserStateManager } from '@tnzi/core/state';
 import type { StateDeps } from '@tnzi/core/state';
 import { createLocalStorageAdapter } from '@tnzi/core/adapters/storage';
-import { createVantThemeAdapter } from '../../adapters/theme';
+import { createMobileThemeAdapter } from '../../adapters/theme';
 import { getStoreHttpClient, getStoreStorage } from '../factory';
 
 // ============================================
@@ -29,7 +29,7 @@ function getManager(): UserStateManager {
     const deps: StateDeps = {
       httpClient: getStoreHttpClient(),
       storage: getStoreStorage() ?? createLocalStorageAdapter(),
-      theme: createVantThemeAdapter(),
+      theme: createMobileThemeAdapter(),
     };
     _manager = new UserStateManager(deps);
   }

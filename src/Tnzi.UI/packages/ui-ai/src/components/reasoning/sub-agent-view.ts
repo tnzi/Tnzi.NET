@@ -1,6 +1,6 @@
 /**
  * Which sub-agent's own view is open, shared by the places that open it (a sub-agent's step in a run, a row of
- * `TBackgroundTasks`) and the panel that shows it (`TSubAgentPanel`).
+ * `TBackgroundTasks`) and the panel that shows it (`TTaskPanel`).
  *
  * A sub-agent's work is its own conversation: the prompt it was given, what it is doing, the steps it took and the
  * report it handed back. The main conversation shows it as one step of a run; opening that step shows the rest
@@ -9,9 +9,12 @@
  *
  * The view also carries how to stop a task (a sub-agent or a background command) of the conversation, so the panel
  * and the list offer a Stop button only where stopping works.
+ *
+ * Despite its name the view opens any task: a background command opens the same panel (`TTaskPanel`) as a sub-agent.
  */
-import { computed, inject, provide, ref, type ComputedRef, type InjectionKey, type Ref } from 'vue'
+import { computed, inject, provide, ref, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue'
 import type { ToolCallInfo } from '../../headless/useChat'
+import type { TaskEntry } from '../../headless/cli-tasks'
 
 /** Stops one task of the conversation; resolves whether the server took the request. */
 export type StopTaskHandler = (taskId: string) => Promise<boolean> | boolean | void
@@ -121,4 +124,60 @@ export function provideMessageToolCalls(toolCalls: Readonly<Ref<readonly ToolCal
 /** The tool calls of the message being drawn; empty outside a message. */
 export function useMessageToolCalls(): Readonly<Ref<readonly ToolCallInfo[]>> {
   return inject(MESSAGE_TOOL_CALLS_KEY, ref([]))
+}
+
+/** Stopping tasks from a list of them: the list's own handler (`stopTask`) wins over the view's. */
+export interface TaskStopping {
+  /** Whether the row of a running task offers Stop. */
+  canStop(entry: TaskEntry): boolean
+  /** Whether the task was asked to stop and has not said it stopped. */
+  isStopping(entry: TaskEntry): boolean
+  stop(entry: TaskEntry): Promise<void>
+}
+
+/**
+ * How a list of tasks (`TBackgroundTasks`, `TTaskIndicator`) stops them: with `stopTask()` when it gives one, else with
+ * the view's. A task that ended (it is among `finished()`) is no longer stopping.
+ */
+export function useTaskStopping(
+  view: SubAgentView | null,
+  stopTask: () => StopTaskHandler | null | undefined,
+  finished: () => readonly TaskEntry[],
+): TaskStopping {
+  const local = ref<ReadonlySet<string>>(new Set())
+  const drop = (taskId: string): void => {
+    if (local.value.has(taskId)) local.value = new Set([...local.value].filter((id) => id !== taskId))
+  }
+
+  watch(finished, (done) => {
+    for (const entry of done) {
+      const taskId = entry.detail.taskId
+      if (!taskId) continue
+      view?.settled(taskId)
+      drop(taskId)
+    }
+  })
+
+  return {
+    canStop: (entry) => entry.status === 'running' && !!entry.detail.taskId && !!(stopTask() ?? view?.stopTask.value),
+    isStopping: (entry) =>
+      !!entry.detail.taskId && (local.value.has(entry.detail.taskId) || !!view?.stopping.value.has(entry.detail.taskId)),
+    async stop(entry) {
+      const taskId = entry.detail.taskId
+      if (!taskId) return
+      const handler = stopTask()
+      if (!handler) {
+        await view?.stop(taskId)
+        return
+      }
+      local.value = new Set([...local.value, taskId])
+      let accepted = false
+      try {
+        accepted = (await handler(taskId)) !== false
+      } catch {
+        accepted = false
+      }
+      if (!accepted) drop(taskId)
+    },
+  }
 }

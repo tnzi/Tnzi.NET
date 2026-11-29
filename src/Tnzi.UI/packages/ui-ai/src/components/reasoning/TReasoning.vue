@@ -125,8 +125,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .t-reasoning {
-  border-radius: 8px;
-  border: 1px solid color-mix(in srgb, var(--tnzi-border) 50%, transparent);
+  border-radius: var(--tnzi-ai-radius-control);
+  border: 1px solid color-mix(in srgb, var(--tnzi-ai-border) 50%, transparent);
   background-color: var(--tnzi-ai-reasoning-bg);
   overflow: hidden;
 }
@@ -136,19 +136,19 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  font-size: 14px;
-  color: var(--tnzi-base-text-muted);
+  font-size: var(--tnzi-ai-font-size-md);
+  color: var(--tnzi-ai-text-secondary);
   background: none;
   border: none;
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.t-reasoning__trigger:hover { background-color: var(--tnzi-hover-bg, rgba(0,0,0,0.04)); }
-.t-reasoning__title { font-weight: 500; color: var(--tnzi-base-text); }
+.t-reasoning__trigger:hover { background-color: var(--tnzi-ai-fill-ghost-hover); }
+.t-reasoning__title { font-weight: 500; color: var(--tnzi-ai-text); }
 .t-reasoning__chevron { transition: transform 0.2s; }
 .t-reasoning__chevron--open { transform: rotate(180deg); }
 .t-reasoning__content {
-  border-top: 1px solid color-mix(in srgb, var(--tnzi-border) 30%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--tnzi-ai-border) 30%, transparent);
 }
-.t-reasoning__body { color: var(--tnzi-base-text-muted); }
+.t-reasoning__body { color: var(--tnzi-ai-text-secondary); }
 </style>

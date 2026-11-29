@@ -45,11 +45,11 @@ const emit = defineEmits<{ (e: 'select'): void }>();
   /* Right padding leaves room for the label to stay optically centred against
      the icon on the left, matching the reference. */
   padding: 0 54px 0 14px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 10px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-control-radius-lg);
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -59,7 +59,7 @@ const emit = defineEmits<{ (e: 'select'): void }>();
 }
 
 .t-auth-provider:hover:not(:disabled) {
-  background: var(--tnzi-ai-hover);
+  background: var(--tnzi-ai-fill-secondary-hover);
 }
 
 .t-auth-provider:disabled {

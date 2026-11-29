@@ -44,7 +44,7 @@ describe('Recents page layout', () => {
     expect(decl(field, 'flex')).toBe('0 1 384px');
     expect(decl(field, 'min-width')).toBe('0');
     expect(decl(field, 'height')).toBe('32px');
-    expect(decl(field, 'border-radius')).toBe('8px');
+    expect(decl(field, 'border-radius')).toBe('var(--tnzi-ai-radius-control)');
     expect(decl(field, 'padding')).toBe('0 5px 0 12px');
   });
 });

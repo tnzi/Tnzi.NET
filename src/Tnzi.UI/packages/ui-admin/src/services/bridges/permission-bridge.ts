@@ -1,6 +1,6 @@
 /**
  * Permission bridge - wraps `/admin/permissions/*` exposed by
- * `Tnzi.AI.Controllers.Admin.DefaultPermissionAdminController`.
+ * `Tnzi.AI.Engine.Controllers.Admin.DefaultPermissionAdminController`.
  *
  * 5 endpoints:
  *   • GET    /admin/permissions/rules                      (session + global rules snapshot)

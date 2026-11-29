@@ -1,4 +1,5 @@
 using Anthropic;
+using Anthropic.Core;
 
 namespace Tnzi.AI.Infrastructure.Providers;
 
@@ -8,6 +9,9 @@ namespace Tnzi.AI.Infrastructure.Providers;
 /// </summary>
 public class AnthropicChatClientProvider : IChatClientProvider
 {
+    /// <summary>自定义 BaseUrl 时携带 API 密钥的请求头（Anthropic 兼容端点普遍认的那一个）。</summary>
+    internal const string ApiKeyHeader = "x-api-key";
+
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<AnthropicChatClientProvider> _logger;
 
@@ -95,24 +99,30 @@ public class AnthropicChatClientProvider : IChatClientProvider
             int? maxRetries = options.HttpClientName is null || options.HttpClientName == ResilientHttpClientNames.TenantEndpoint
                 ? 0
                 : null;
-            var client = baseUrl != null
-                ? new AnthropicClient
-                {
-                    ApiKey = apiKey,
-                    HttpClient = httpClient,
-                    BaseUrl = baseUrl,
-                    Timeout = timeout,
-                    MaxRetries = maxRetries
-                }
-                : new AnthropicClient
+            if (baseUrl == null)
+            {
+                return new AnthropicClient
                 {
                     ApiKey = apiKey,
                     HttpClient = httpClient,
                     Timeout = timeout,
                     MaxRetries = maxRetries
                 };
+            }
 
-            return client;
+            // SDK 13 把 ApiKey 改成 Authorization: Bearer 发送（Anthropic 自己两种都收）。自定义 BaseUrl 多半是
+            // Anthropic 兼容网关或第三方兼容端点，它们认的是一直以来的 x-api-key，所以这里照旧走 x-api-key：
+            // ApiKey / AuthToken 显式置 null，SDK 就不发 Authorization，也不去读 ANTHROPIC_API_KEY 等环境变量
+            return new AnthropicClient(new ClientOptions
+            {
+                ApiKey = null,
+                AuthToken = null,
+                ExtraHeaders = new Dictionary<string, string> { [ApiKeyHeader] = apiKey },
+                HttpClient = httpClient,
+                BaseUrl = baseUrl,
+                Timeout = timeout,
+                MaxRetries = maxRetries
+            });
         }
         catch (Exception ex)
         {

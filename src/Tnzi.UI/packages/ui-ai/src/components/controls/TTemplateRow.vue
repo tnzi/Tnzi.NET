@@ -51,7 +51,7 @@ const emit = defineEmits<{ pick: [] }>()
   min-height: 72px;
   padding: 14px 12px;
   border: none;
-  border-radius: var(--tnzi-ai-radius-md, 8px);
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -74,10 +74,10 @@ const emit = defineEmits<{ pick: [] }>()
   place-items: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--tnzi-ai-radius-md, 8px);
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-hover);
   color: var(--tnzi-ai-text-secondary);
-  font-size: 17px;
+  font-size: var(--tnzi-ai-font-size-xl);
 }
 .t-template-row__glyph,
 .t-template-row__plus {
@@ -109,12 +109,12 @@ const emit = defineEmits<{ pick: [] }>()
   }
 }
 .t-template-row__name {
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   color: var(--tnzi-ai-text);
 }
 .t-template-row__description {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.45;
   color: var(--tnzi-ai-text-secondary);
 }
@@ -123,7 +123,7 @@ const emit = defineEmits<{ pick: [] }>()
   align-items: center;
   gap: 5px;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 @media (prefers-reduced-motion: reduce) {

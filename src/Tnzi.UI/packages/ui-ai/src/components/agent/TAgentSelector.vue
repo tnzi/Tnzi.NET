@@ -89,7 +89,7 @@ const { query: searchQuery, filtered } = useLocalSearch(
   top: 50%;
   left: 10px;
   transform: translateY(-50%);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-tertiary);
   pointer-events: none;
 }
@@ -104,7 +104,7 @@ const { query: searchQuery, filtered } = useLocalSearch(
 .t-agent-selector__empty {
   padding: 32px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-agent-selector__grid {
@@ -118,9 +118,9 @@ const { query: searchQuery, filtered } = useLocalSearch(
   gap: 4px;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 12px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
   font-family: inherit;
   text-align: left;
@@ -147,7 +147,7 @@ const { query: searchQuery, filtered } = useLocalSearch(
 }
 .t-agent-selector__icon {
   flex-shrink: 0;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-control-icon-size-lg);
   color: var(--tnzi-ai-accent-text);
 }
 .t-agent-selector__name {
@@ -155,7 +155,7 @@ const { query: searchQuery, filtered } = useLocalSearch(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
 }
 .t-agent-selector__desc {
@@ -163,7 +163,7 @@ const { query: searchQuery, filtered } = useLocalSearch(
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 1.45;
   color: var(--tnzi-ai-text-secondary);
 }

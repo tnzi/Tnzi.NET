@@ -6,6 +6,7 @@
  * Consumer supplies an action list and v-model:open. Internally uses
  * useCommandPalette for filter/navigation state. Teleported to body.
  */
+import { useConfigScopeAttrs } from '../../headless/control-config'
 import { computed, onMounted, onBeforeUnmount, ref, watch, toRef } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useFocusTrap } from '@tnzi/ui/headless'
@@ -107,6 +108,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onKeydown)
 })
+
+/* Teleported out of its TConfigProvider: carry its theme and size along. */
+const scopeAttrs = useConfigScopeAttrs()
 </script>
 
 <template>
@@ -115,12 +119,12 @@ onBeforeUnmount(() => {
       <div
         v-if="palette.open.value"
         class="t-cmdk-backdrop t-dialog-backdrop t-ai-scroll-scope"
-        :style="{ zIndex }"
+        :style="[{ zIndex }, scopeAttrs.style]"
         role="dialog"
         aria-modal="true"
         :aria-label="t.sidebar.commandPalette"
         @click.self="palette.hide()"
-      >
+       :class="scopeAttrs.class" :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
         <div ref="dialogEl" class="t-cmdk">
           <div class="t-cmdk__input-row">
             <Icon icon="lucide:search" class="t-cmdk__icon" />
@@ -188,8 +192,8 @@ onBeforeUnmount(() => {
   background: var(--tnzi-ai-surface, #fff);
   color: var(--tnzi-ai-text, inherit);
   border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: var(--tnzi-ai-modal-radius, 20px);
-  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.08);
+  border-radius: var(--tnzi-ai-radius-modal);
+  box-shadow: var(--tnzi-ai-shadow-lg);
   overflow: hidden;
 }
 .t-cmdk__input-row {
@@ -200,7 +204,7 @@ onBeforeUnmount(() => {
   border-bottom: 1px solid var(--tnzi-ai-divider, #ebebeb);
 }
 .t-cmdk__icon {
-  font-size: 18px;
+  font-size: var(--tnzi-ai-control-icon-size-lg);
   color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
 }
 .t-cmdk__input {
@@ -209,17 +213,17 @@ onBeforeUnmount(() => {
   outline: none;
   background: transparent;
   font-family: inherit;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   color: var(--tnzi-ai-text, inherit);
 }
 .t-cmdk__input::placeholder {
   color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
 }
 .t-cmdk__hint {
-  font-size: 10px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   padding: 2px 6px;
   border: 1px solid var(--tnzi-ai-border, rgba(0, 0, 0, 0.08));
-  border-radius: 4px;
+  border-radius: var(--tnzi-ai-radius-inner);
   color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
   font-family: var(--tnzi-ai-font-mono, monospace);
 }
@@ -239,7 +243,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   cursor: pointer;
 }
 .t-cmdk__item:hover {
@@ -250,23 +254,23 @@ onBeforeUnmount(() => {
   background: var(--tnzi-ai-selected, rgba(0, 0, 0, 0.08));
 }
 .t-cmdk__item-icon {
-  font-size: 18px;
+  font-size: var(--tnzi-ai-control-icon-size-lg);
   color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
   flex-shrink: 0;
 }
 .t-cmdk__item-body { flex: 1; min-width: 0; }
 .t-cmdk__item-label {
   font-weight: 500;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   color: var(--tnzi-ai-text, #000);
 }
 .t-cmdk__item-desc {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
   margin-top: 2px;
 }
 .t-cmdk__item-category {
-  font-size: 10px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
@@ -276,7 +280,7 @@ onBeforeUnmount(() => {
   padding: 32px;
   text-align: center;
   color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 .t-cmdk-fade-enter-active,
 .t-cmdk-fade-leave-active { transition: opacity 120ms ease; }

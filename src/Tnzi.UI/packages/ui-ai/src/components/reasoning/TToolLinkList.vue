@@ -48,7 +48,7 @@ withDefaults(
   min-width: 0;
 }
 .t-tool-links__label {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary);
 }
@@ -61,7 +61,7 @@ withDefaults(
   position: relative;
   margin: 0;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-code-bg);
   list-style: none;
 }
@@ -72,9 +72,9 @@ withDefaults(
   min-width: 0;
   height: 28px;
   padding: 0 8px;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   color: var(--tnzi-ai-text);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   text-decoration: none;
   transition: background var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
 }
@@ -85,7 +85,7 @@ withDefaults(
 }
 .t-tool-links__icon {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-tool-links__title {
@@ -101,7 +101,7 @@ withDefaults(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 </style>

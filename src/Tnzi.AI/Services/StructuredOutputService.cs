@@ -9,11 +9,14 @@ namespace Tnzi.AI.Services;
 /// 使用 Microsoft.Extensions.AI 的 JSON Schema 支持实现结构化输出。
 /// 支持自动 Schema 生成、严格模式验证和重试机制。
 /// </para>
+/// <para>
+/// 默认直接经 <see cref="IChatClientFactory"/> 调模型。<see cref="StructuredOutputOptions.UseAgent"/> 要经一个 agent 执行，
+/// 那需要内建 agent 引擎：引擎注册的子类实现 <see cref="RunThroughAgentAsync"/>；没有引擎时这条路答 501。
+/// </para>
 /// </remarks>
 public class StructuredOutputService : ApplicationService, IStructuredOutputService
 {
     private readonly IChatClientFactory _chatClientFactory;
-    private readonly IAgentFactory _agentFactory;
     private readonly IOptionsMonitor<AIOptions> _options;
 
     private const string DefaultSystemPrompt = """
@@ -26,12 +29,10 @@ public class StructuredOutputService : ApplicationService, IStructuredOutputServ
     public StructuredOutputService(
         IServiceProvider serviceProvider,
         IChatClientFactory chatClientFactory,
-        IAgentFactory agentFactory,
         IOptionsMonitor<AIOptions> options)
         : base(serviceProvider)
     {
         _chatClientFactory = Check.NotNull(chatClientFactory);
-        _agentFactory = Check.NotNull(agentFactory);
         _options = Check.NotNull(options);
     }
 
@@ -161,23 +162,13 @@ public class StructuredOutputService : ApplicationService, IStructuredOutputServ
     {
         try
         {
-            var temperature = options.Temperature.HasValue ? (double)options.Temperature.Value : (double?)null;
-            var maxTokens = options.MaxOutputTokens;
-            var agent = await _agentFactory.CreateAgentAsync(
-                providerName,
-                options.ModelId,
-                instructions: null,
-                name: null,
-                toolGroups: null,
-                temperature,
-                maxTokens,
-                options: null,
-                userPermissions: null,
-                ct: ct);
-
-            // 通过 AgentExecutor 执行，获取文本响应后手动反序列化
-            var response = await agent.ExecuteAsync(messageList, ct);
-            var rawResponse = response.Text ?? string.Empty;
+            var rawResponse = await RunThroughAgentAsync(messageList, providerName, options, ct);
+            if (rawResponse is null)
+            {
+                return Fail<T>(
+                    "Structured output with UseAgent runs through an agent, which needs the built-in agent engine (Tnzi.AI.Engine).",
+                    501, ErrorCodes.AgentEngineNotLoaded);
+            }
 
             // 从文本解析 JSON
             var cleanedResponse = CleanJsonResponse(rawResponse);
@@ -200,6 +191,13 @@ public class StructuredOutputService : ApplicationService, IStructuredOutputServ
             return Fail<T>(ex.Message, 500, ErrorCodes.StructuredOutputFailed);
         }
     }
+
+    /// <summary>
+    /// 经一个临时 agent 执行这些消息、返回它的文本回复；没有能执行 agent 的引擎时返回 null（调用方据此答 501）。
+    /// </summary>
+    protected virtual Task<string?> RunThroughAgentAsync(
+        List<ChatMessage> messages, string providerName, StructuredOutputOptions options, CancellationToken ct)
+        => Task.FromResult<string?>(null);
 
     /// <summary>
     /// 通过 IChatClient 直接获取结构化输出（轻量模式）

@@ -1,5 +1,3 @@
-using Tnzi.Extensions;
-
 namespace Tnzi.Payment.Subscriptions.Tests;
 
 /// <summary>

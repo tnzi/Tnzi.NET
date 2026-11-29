@@ -4,9 +4,11 @@ using Tnzi.AI.Channels.Permissions;
 using Tnzi.AI.Channels;
 using Tnzi.AI.Cli.Permissions;
 using Tnzi.AI.Cli;
+using Tnzi.AI.Engine;
 using Tnzi.AI.Mcp.Permissions;
 using Tnzi.AI.Mcp;
 using Tnzi.AI.Permissions;
+using Tnzi.AI.Engine.Permissions;
 using Tnzi.AI.Rag.Permissions;
 using Tnzi.AI.Rag;
 using Tnzi.AI.Sandbox.Permissions;
@@ -123,6 +125,7 @@ public class PermissionProviderRegistrationTests
         { typeof(PayrollModule), typeof(PayrollPermissions) },
         { typeof(TemplateModule), typeof(TemplatePermissions) },
         { typeof(AIModule), typeof(AIPermissions) },
+        { typeof(AIEngineModule), typeof(AIEnginePermissions) },
         { typeof(SigningModule), typeof(SigningPermissions) },
         { typeof(AspNetCoreModule), typeof(AspNetCorePermissions) },
         { typeof(HangfireModule), typeof(HangfirePermissions) },

@@ -187,7 +187,7 @@ public class ThinkingRequestPolicyTests : IDisposable
     {
         var options = new ProviderOptions { Name = name, ProviderType = type, BaseUrl = baseUrl };
 
-        ThinkingPayloadFormats.Resolve(options, model).ShouldBe(expected);
+        ThinkingPayloadFormats.Resolve(options.Name, options.ProviderType, options.BaseUrl, model).ShouldBe(expected);
     }
 
     #endregion

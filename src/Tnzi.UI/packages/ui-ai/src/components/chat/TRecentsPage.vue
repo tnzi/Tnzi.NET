@@ -383,7 +383,7 @@ function confirmDelete(id: string): void {
 .t-recents-page__heading {
   margin: 0 0 24px;
   font-family: var(--tnzi-ai-font-display, serif);
-  font-size: 30px;
+  font-size: var(--tnzi-ai-font-size-3xl);
   font-weight: 400;
   line-height: 1.2;
   color: var(--tnzi-ai-text);
@@ -403,11 +403,11 @@ function confirmDelete(id: string): void {
   height: 32px;
   padding: 0 12px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   cursor: pointer;
 }
 .t-recents-page__tab:hover { background: var(--tnzi-ai-hover); color: var(--tnzi-ai-text); }
@@ -420,13 +420,13 @@ function confirmDelete(id: string): void {
   width: 32px;
   height: 32px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   cursor: pointer;
 }
 .t-recents-page__icon-btn:hover,
@@ -443,7 +443,7 @@ function confirmDelete(id: string): void {
   box-sizing: border-box;
   padding: 0 5px 0 12px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: color-mix(in srgb, var(--tnzi-ai-surface) 70%, transparent);
   transition: border-color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
     box-shadow var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
@@ -467,7 +467,7 @@ function confirmDelete(id: string): void {
   background: transparent;
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   outline: none;
 }
 .t-recents-page__search-input::placeholder { color: var(--tnzi-ai-text-tertiary); }
@@ -476,13 +476,13 @@ function confirmDelete(id: string): void {
   width: 22px;
   height: 22px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-tertiary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   cursor: pointer;
 }
 .t-recents-page__search-close:hover,
@@ -494,7 +494,7 @@ function confirmDelete(id: string): void {
   display: flex;
   justify-content: center;
   padding: 48px 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-recents-page__list {
@@ -513,7 +513,7 @@ function confirmDelete(id: string): void {
   gap: 8px;
   min-height: 53px;
   padding: 0 8px 0 12px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-recents-page__row::after {
@@ -584,13 +584,13 @@ function confirmDelete(id: string): void {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-prose);
   color: var(--tnzi-ai-text);
 }
 .t-recents-page__row.is-current .t-recents-page__title { font-weight: 500; }
 .t-recents-page__time {
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
 }
@@ -598,13 +598,13 @@ function confirmDelete(id: string): void {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: none;
   color: var(--tnzi-ai-text-tertiary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   cursor: pointer;
   opacity: 0;
 }
@@ -626,16 +626,16 @@ function confirmDelete(id: string): void {
   margin: 8px 0;
   padding: 0 8px;
   border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-prose);
   outline: none;
 }
 .t-recents-page__confirm-label {
   flex: 1;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-recents-page__confirm {
@@ -643,11 +643,11 @@ function confirmDelete(id: string): void {
   height: 28px;
   padding: 0 10px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: none;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 600;
   cursor: pointer;
 }
@@ -662,11 +662,11 @@ function confirmDelete(id: string): void {
   margin: 12px auto 0;
   padding: 0 14px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   cursor: pointer;
 }
 .t-recents-page__more:hover:not(:disabled) { background: var(--tnzi-ai-hover); }
@@ -675,10 +675,10 @@ function confirmDelete(id: string): void {
 @keyframes t-recents-spin { to { transform: rotate(360deg); } }
 @media (max-width: 640px) {
   .t-recents-page__col { padding: 24px 16px 32px; }
-  .t-recents-page__heading { font-size: 24px; margin-bottom: 16px; }
+  .t-recents-page__heading { font-size: var(--tnzi-ai-font-size-2xl); margin-bottom: 16px; }
   /* Still one line on a phone: the title keeps the room and ellipsises, the
      time is a size smaller. Two lines per row halved what fits on a screen. */
   .t-recents-page__open { gap: 12px; }
-  .t-recents-page__time { font-size: 12px; }
+  .t-recents-page__time { font-size: var(--tnzi-ai-font-size-xs); }
 }
 </style>

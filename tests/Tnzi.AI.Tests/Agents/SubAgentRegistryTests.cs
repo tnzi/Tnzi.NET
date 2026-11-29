@@ -72,7 +72,7 @@ public class SubAgentRegistryTests
     public void BuiltInTypes_ReferenceOnlyToolGroupsTheScannerRegisters()
     {
         var scanner = new ToolScanner(NullLogger<ToolScanner>.Instance);
-        var registeredGroups = new[] { typeof(AIModule).Assembly, typeof(SandboxTools).Assembly }
+        var registeredGroups = new[] { typeof(AIEngineModule).Assembly, typeof(SandboxTools).Assembly }
             .SelectMany(scanner.ScanAssembly)
             .Select(t => t.GroupName)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);

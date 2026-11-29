@@ -85,7 +85,6 @@ public class SubModuleNoOpOverrideTests
     [InlineData(typeof(IWorkflowExecutionControlService))]
     [InlineData(typeof(IWorkflowExecutionQueryService))]
     [InlineData(typeof(IWorkflowExecutionMailbox))]
-    [InlineData(typeof(IAgentStreamForwarder))]
     [InlineData(typeof(IVectorStore))]
     [InlineData(typeof(ISkillLoadTracker))]
     [InlineData(typeof(ISkillService))]

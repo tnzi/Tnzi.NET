@@ -44,7 +44,7 @@ public sealed class ReasoningAwareChatClientDecorator : IChatClient
         _thinking = provider?.Thinking;
         _providerName = provider?.Name;
         _model = model;
-        _format = ThinkingPayloadFormats.Resolve(provider, model);
+        _format = ThinkingPayloadFormats.Resolve(provider?.Name, provider?.ProviderType, provider?.BaseUrl, model);
     }
 
     /// <summary>

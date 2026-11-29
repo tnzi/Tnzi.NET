@@ -26,7 +26,7 @@ public class TelegramChannelAdapterTests
 
         var request = requests.ShouldHaveSingleItem().ShouldBeOfType<SendMessageRequest>();
         request.MessageThreadId.ShouldBe(42);
-        request.ChatId.Identifier.ShouldBe(123);
+        request.ChatId.ShouldNotBeNull().Identifier.ShouldBe(123);
         request.Text.ShouldBe("hi");
     }
 

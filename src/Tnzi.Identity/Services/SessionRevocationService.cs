@@ -60,7 +60,16 @@ public class SessionRevocationService : ApplicationService, ISessionRevocationSe
 
         var sessionCount = revokeResult.Succeeded ? 1 : 0;
 
-        await PublishRevokedAsync(session?.UserId ?? Guid.Empty, sessionCount, tokenCount, reason, excludedSessionId: null);
+        await PublishRevokedAsync(new SessionsRevokedEvent
+        {
+            UserId = session?.UserId ?? Guid.Empty,
+            Scope = SessionRevocationScope.Session,
+            SessionId = sessionId,
+            SessionIds = [sessionId],
+            SessionCount = sessionCount,
+            TokenCount = tokenCount,
+            Reason = reason
+        });
 
         LogInformation(
             "Session revoked: {SessionId}, reason: {Reason}, tokens removed: {TokenCount}",
@@ -94,7 +103,15 @@ public class SessionRevocationService : ApplicationService, ISessionRevocationSe
         // 它的刷新令牌不在那批里，按 id 删会漏掉它。
         var tokenCount = await _authTokenService.RemoveUserSessionTokensAsync(userId, excludeSessionId);
 
-        await PublishRevokedAsync(userId, sessionCount, tokenCount, reason, excludeSessionId);
+        await PublishRevokedAsync(new SessionsRevokedEvent
+        {
+            UserId = userId,
+            Scope = SessionRevocationScope.User,
+            SessionCount = sessionCount,
+            TokenCount = tokenCount,
+            Reason = reason,
+            ExcludedSessionId = excludeSessionId
+        });
 
         LogInformation(
             "All sessions revoked for user {UserId} (reason: {Reason}, excluding: {ExcludeSessionId}): {SessionCount} sessions, {TokenCount} tokens",
@@ -137,7 +154,16 @@ public class SessionRevocationService : ApplicationService, ISessionRevocationSe
 
         var tokenCount = await _authTokenService.RemoveSessionTokensAsync(members.Select(s => s.Id).ToList());
 
-        await PublishRevokedAsync(userId, sessionCount, tokenCount, reason, excludedSessionId: null, groupKey);
+        await PublishRevokedAsync(new SessionsRevokedEvent
+        {
+            UserId = userId,
+            Scope = SessionRevocationScope.Group,
+            SessionIds = members.Select(s => s.Id).ToList(),
+            SessionCount = sessionCount,
+            TokenCount = tokenCount,
+            Reason = reason,
+            GroupKey = groupKey
+        });
 
         LogInformation(
             "Session group revoked for user {UserId} (reason: {Reason}): {SessionCount} sessions, {TokenCount} tokens",
@@ -177,24 +203,16 @@ public class SessionRevocationService : ApplicationService, ISessionRevocationSe
         return sessions.Data.Count(s => !s.IsRevoked && s.Id != excludeSessionId);
     }
 
-    private async Task PublishRevokedAsync(
-        Guid userId, int sessionCount, int tokenCount, SessionRevocationReason reason, Guid? excludedSessionId, string? groupKey = null)
+    /// <summary>发布撤销事件；<see cref="SessionsRevokedEvent.RevokedTime"/> 在这里填。</summary>
+    private async Task PublishRevokedAsync(SessionsRevokedEvent revoked)
     {
         // 一次都没踢到、也没删到令牌，就没有发生任何事，不必制造一条噪声事件。
-        if (_eventBus == null || (sessionCount == 0 && tokenCount == 0))
+        if (_eventBus == null || (revoked.SessionCount == 0 && revoked.TokenCount == 0))
         {
             return;
         }
 
-        await _eventBus.PublishAsync(new SessionsRevokedEvent
-        {
-            UserId = userId,
-            SessionCount = sessionCount,
-            TokenCount = tokenCount,
-            Reason = reason,
-            ExcludedSessionId = excludedSessionId,
-            GroupKey = groupKey,
-            RevokedTime = DateTime.UtcNow
-        }, cancellationToken: default);
+        revoked.RevokedTime = DateTime.UtcNow;
+        await _eventBus.PublishAsync(revoked, cancellationToken: default);
     }
 }

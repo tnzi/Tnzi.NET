@@ -162,8 +162,8 @@ const icon = computed(() => (props.tone === 'warning' ? 'lucide:gauge' : 'lucide
 .t-usage-limit-notice--banner {
   margin: 0 14px 8px;
   padding: 6px 6px 6px 10px;
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--tnzi-ai-radius-control);
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-usage-limit-notice--banner.t-usage-limit-notice--limit {
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-warning) 32%, transparent);
@@ -173,20 +173,20 @@ const icon = computed(() => (props.tone === 'warning' ? 'lucide:gauge' : 'lucide
   color: var(--tnzi-ai-warning);
 }
 .t-usage-limit-notice--banner.t-usage-limit-notice--warning {
-  border: 1px solid var(--tnzi-ai-border);
-  background: var(--tnzi-ai-hover);
+  border: none;
+  background: var(--tnzi-ai-fill-card);
 }
 .t-usage-limit-notice--banner .t-usage-limit-notice__icon {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
 }
 
 /* On a reply that could not be given. */
 .t-usage-limit-notice--inline {
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--tnzi-ai-border);
-  background: var(--tnzi-ai-surface);
-  font-size: 14px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
+  border: none;
+  background: var(--tnzi-ai-fill-card);
+  font-size: var(--tnzi-ai-font-size-md);
 }
 
 .t-usage-limit-notice__dismiss {
@@ -198,7 +198,7 @@ const icon = computed(() => (props.tone === 'warning' ? 'lucide:gauge' : 'lucide
   height: 20px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   cursor: pointer;

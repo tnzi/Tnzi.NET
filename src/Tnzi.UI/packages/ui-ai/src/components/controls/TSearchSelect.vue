@@ -23,6 +23,7 @@
  * `class` and `style` go on the box that lays the field out; every other attribute goes on the
  * field (a `TField`'s slot gives it its `id`). A pick also fires a native `change` on the field.
  */
+import { useControlSize, type ControlSize } from '../../headless/control-config'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useAttrs, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import TPopoverMenu from '../overlay/TPopoverMenu.vue'
@@ -53,7 +54,8 @@ const props = withDefaults(
     disabled?: boolean
     /** A button in the field that sets the value to `null`. */
     clearable?: boolean
-    size?: 'sm' | 'md'
+    /** The field's tier (its scope's when unset). */
+    size?: ControlSize
     /** Milliseconds between the last key and the loader's call. */
     debounce?: number
   }>(),
@@ -65,7 +67,7 @@ const props = withDefaults(
     searchPlaceholder: '',
     disabled: false,
     clearable: false,
-    size: 'sm',
+    size: undefined,
     debounce: SEARCH_SELECT_DEBOUNCE_MS,
   },
 )
@@ -74,6 +76,7 @@ const emit = defineEmits<{
   /** The option picked (null when cleared), for its label and description. */
   select: [option: TSearchSelectOption<T> | null]
 }>()
+const resolvedSize = useControlSize(() => props.size)
 
 defineOptions({ inheritAttrs: false })
 
@@ -259,7 +262,8 @@ onBeforeUnmount(() => source.reset())
       ref="trigger"
       type="button"
       class="t-select t-search-select__trigger"
-      :class="{ 't-select--md': size === 'md', 'is-placeholder': empty, 'has-clear': clearable && !empty && !disabled }"
+      :data-size="resolvedSize"
+      :class="{ 'is-placeholder': empty, 'has-clear': clearable && !empty && !disabled }"
       aria-haspopup="listbox"
       :aria-expanded="open"
       :disabled="disabled"
@@ -285,7 +289,7 @@ onBeforeUnmount(() => source.reset())
       align="left"
       placement="bottom"
       class="t-search-select__menu"
-      :min-width="menuWidth"
+      :width="menuWidth"
       :max-width="Math.max(menuWidth, MENU_WIDTH)"
     >
       <div class="t-search-select__panel">
@@ -381,7 +385,7 @@ onBeforeUnmount(() => source.reset())
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   background: transparent;
   color: var(--tnzi-ai-text-tertiary);
   cursor: pointer;
@@ -425,10 +429,10 @@ onBeforeUnmount(() => source.reset())
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 36px;
+  min-height: var(--tnzi-ai-row-height-sm);
   padding: 6px 8px;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 .t-search-select__status.is-error {
   color: var(--tnzi-ai-danger);
@@ -436,7 +440,7 @@ onBeforeUnmount(() => source.reset())
 .t-search-select__retry {
   padding: 2px 8px;
   border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text);
   font: inherit;
@@ -452,7 +456,7 @@ onBeforeUnmount(() => source.reset())
 }
 @media (pointer: coarse) {
   .t-search-select__option {
-    height: 40px;
+    height: var(--tnzi-ai-row-height-md);
   }
 }
 </style>

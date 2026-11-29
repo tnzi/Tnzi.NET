@@ -89,7 +89,7 @@ public class LoginSessionCoordinator : ApplicationService, ILoginSessionCoordina
     }
 
     /// <inheritdoc />
-    public async Task<Result<Guid>> EstablishAsync(Guid userId)
+    public async Task<Result<Guid>> EstablishAsync(Guid userId, SessionAbsoluteLifetime? absoluteLifetime = null)
     {
         // 无会话服务：不做会话绑定，令牌退回无 session_id（不受强制校验）。
         if (_sessionService == null)
@@ -122,7 +122,9 @@ public class LoginSessionCoordinator : ApplicationService, ILoginSessionCoordina
             : TimeSpan.FromMinutes(jwt.AccessTokenExpirationMinutes);
         var expiresAt = DateTime.UtcNow.Add(lifetime);
 
-        var newSessionId = await _sessionService.CreateSessionAsync(userId, deviceInfo, ipAddress, userAgent, expiresAt);
+        // 夹到绝对上限之内由会话服务做（它定绝对上限）：按次指定的上限比刷新周期短时，ExpiresAt 随之缩短，
+        // 下面的并发计数读到的就是真实寿命；不设上限时 ExpiresAt 原样是刷新周期。
+        var newSessionId = await _sessionService.CreateSessionAsync(userId, deviceInfo, ipAddress, userAgent, expiresAt, absoluteLifetime);
 
         // 3) Reject 策略的**建后复核**。上面那次判定读的是建会话之前的快照，读与建之间没有任何串行化：
         //    同一账号两台设备同时登录，两边都读到 0 条、各建一条，单设备策略收场时有两条活会话（限并发同理）。

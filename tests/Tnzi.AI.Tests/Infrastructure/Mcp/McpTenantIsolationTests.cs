@@ -1,5 +1,6 @@
 using System.Reflection;
 using Tnzi.AI.Infrastructure.Mcp;
+using Tnzi.AI.Engine.Infrastructure.Mcp;
 
 namespace Tnzi.AI.Tests.Infrastructure.Mcp;
 

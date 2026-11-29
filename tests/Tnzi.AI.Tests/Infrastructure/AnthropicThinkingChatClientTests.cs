@@ -41,7 +41,7 @@ public class AnthropicThinkingChatClientTests : IDisposable
     public async Task GetResponseAsync_NoThinkingContext_PassesOptionsUnchanged()
     {
         var client = new AnthropicThinkingChatClient(_innerClient.Object, adaptiveThinking: false);
-        var originalOptions = new ChatOptions { Temperature = 0.7f };
+        var originalOptions = new ChatOptions { MaxOutputTokens = 500 };
 
         await client.GetResponseAsync([], originalOptions);
 
@@ -49,6 +49,32 @@ public class AnthropicThinkingChatClientTests : IDisposable
             It.IsAny<IEnumerable<ChatMessage>>(),
             It.Is<ChatOptions?>(o => o == originalOptions),
             It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("claude-sonnet-4-5")]
+    [InlineData("claude-sonnet-5-5")]
+    public async Task GetResponseAsync_SamplingParameters_AreDroppedForEveryModel(string model)
+    {
+        // API 版本 2026-10-21 对任何型号的采样参数都答 400；适配器自己也忽略它们，
+        // 所以这里在装饰器这一层断言，线路测试证明不了装饰器有没有去掉
+        _innerClient.Setup(c => c.GetService(typeof(ChatClientMetadata), null))
+            .Returns(new ChatClientMetadata("Anthropic", null, model));
+        var client = new AnthropicThinkingChatClient(_innerClient.Object, adaptiveThinking: false);
+        var originalOptions = new ChatOptions { Temperature = 0.7f, TopP = 0.9f, TopK = 40, MaxOutputTokens = 500 };
+        ChatOptions? sent = null;
+        _innerClient.Setup(c => c.GetResponseAsync(It.IsAny<IEnumerable<ChatMessage>>(), It.IsAny<ChatOptions?>(), It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<ChatMessage>, ChatOptions?, CancellationToken>((_, o, _) => sent = o)
+            .ReturnsAsync(new ChatResponse(new ChatMessage(ChatRole.Assistant, "ok")));
+
+        await client.GetResponseAsync([], originalOptions);
+
+        sent.ShouldNotBeNull();
+        sent.Temperature.ShouldBeNull();
+        sent.TopP.ShouldBeNull();
+        sent.TopK.ShouldBeNull();
+        sent.MaxOutputTokens.ShouldBe(500);
+        originalOptions.Temperature.ShouldBe(0.7f);
     }
 
     [Fact]
@@ -363,7 +389,7 @@ public class AnthropicThinkingChatClientTests : IDisposable
     public async Task GetStreamingResponseAsync_NoThinkingContext_PassesOptionsUnchanged()
     {
         var client = new AnthropicThinkingChatClient(_innerClient.Object, adaptiveThinking: false);
-        var originalOptions = new ChatOptions { Temperature = 0.7f };
+        var originalOptions = new ChatOptions { MaxOutputTokens = 500 };
 
         await client.GetStreamingResponseAsync([], originalOptions).ToListAsync();
 

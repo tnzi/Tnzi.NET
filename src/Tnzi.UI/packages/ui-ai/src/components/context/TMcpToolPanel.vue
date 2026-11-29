@@ -81,7 +81,7 @@ const statusMap = {
   gap: 6px;
 }
 .t-mcp-status {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
 }
 .t-mcp-status--connected { color: var(--tnzi-ai-success); }
 .t-mcp-status--disconnected { color: var(--tnzi-ai-text-tertiary); }
@@ -93,10 +93,10 @@ const statusMap = {
   min-width: 16px;
   height: 16px;
   padding: 0 4px;
-  border-radius: 4px;
+  border-radius: var(--tnzi-ai-radius-inner);
   background: var(--tnzi-ai-hover);
   color: var(--tnzi-ai-text-secondary);
-  font-size: 10px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   font-variant-numeric: tabular-nums;
 }
 .t-mcp-panel__head {
@@ -108,7 +108,7 @@ const statusMap = {
   border-bottom: 1px solid var(--tnzi-ai-border);
 }
 .t-mcp-panel__title {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
 }
 .t-mcp-panel__list {
@@ -131,7 +131,7 @@ const statusMap = {
 .t-mcp-tool__icon {
   flex-shrink: 0;
   margin-top: 2px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
 }
 .t-mcp-tool--error { color: var(--tnzi-ai-danger); }
 .t-mcp-tool--ok { color: var(--tnzi-ai-text-tertiary); }
@@ -143,7 +143,7 @@ const statusMap = {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
 }
 .t-mcp-tool__desc {
@@ -151,7 +151,7 @@ const statusMap = {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   color: var(--tnzi-ai-text-secondary);
 }
 </style>

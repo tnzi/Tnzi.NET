@@ -131,9 +131,8 @@ describe('a widget call', () => {
     expect(titleId && document.getElementById(titleId)?.textContent).toBe('Usage left');
     expect(dialog?.querySelector('.t-dialog__body--flush iframe')?.getAttribute('sandbox')).toBe('allow-scripts allow-forms');
     (dialog?.querySelector(`.t-dialog__close[aria-label="${en.common.close}"]`) as HTMLButtonElement).click();
-    await nextTick();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(document.body.querySelector('.t-dialog-host')).toBeNull();
+    // The host goes once the dialog's leave transition ends: wait for that, not a fixed time.
+    await vi.waitFor(() => expect(document.body.querySelector('.t-dialog-host')).toBeNull());
   });
 });
 

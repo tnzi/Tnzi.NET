@@ -887,8 +887,18 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
             TrackPlanMode(frame.PermissionMode);
         }
 
+        // 这个进程没见过它开始的任务（上一个进程起的：续接一个后台任务还在跑时结束的会话），在第一轮开始之前报了结局
+        var staleNotification = frame.Subtype == "task_notification" && frame.TaskId is { } notifiedId
+                                && !_tasks.ContainsKey(notifiedId) && !_backgroundTaskIds.Contains(notifiedId) && !_sawAssistant;
         if (TaskEvent(frame) is { } taskEvent)
         {
+            if (staleNotification)
+            {
+                // 结局照样记到起它的那次调用上（否则那条任务永远停在进行中）；CLI 接着为它回的空 result 不是这次运行的一轮
+                _staleTaskResultsPending++;
+                return [taskEvent];
+            }
+
             // 任务（子 agent、后台命令）的开始 / 进展 / 结局：一条任务事件。后台任务的完成照常再出下面那条「后台任务完成」
             return frame.Subtype == "task_notification" && frame.TaskId is { } finishedId && _backgroundTaskIds.Contains(finishedId)
                 ? [taskEvent, BackgroundTaskFinished(frame)]
@@ -966,7 +976,8 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
     /// <remarks>
     /// 认任务看 <c>task_started</c> 带不带 <c>tool_use_id</c>（起它的那次工具调用；子 agent 是 <c>local_agent</c>，后台命令是 <c>local_bash</c>），之后按任务 id 认。
     /// 嵌套派出的子 agent 的 assistant / user 帧 CLI 不发（实测 2.1.319），它做到哪只有这几帧说得出。
-    /// 上一个进程留下的任务（续接一个后台任务还在跑时被取消的会话）不出：起它的调用不在这次运行里，照旧按任务通知处理。
+    /// 进展与结局帧按任务 id 认，认不出时按帧自带的 <c>tool_use_id</c> 认（<see cref="CallOfTask"/>）：上一个进程留下的任务的结局也记到起它的调用上，
+    /// 那次调用在更早的运行里，任务事件由使用方路由过去。
     /// </remarks>
     private CliAgentEvent? TaskEvent(StreamJsonFrame frame)
     {
@@ -1008,7 +1019,7 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
                 };
             }
 
-            case "task_progress" when _tasks.TryGetValue(taskId, out var callId):
+            case "task_progress" when CallOfTask(frame, taskId) is { } callId:
                 return new CliAgentEvent
                 {
                     Type = CliAgentEventType.Task,
@@ -1027,7 +1038,7 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
                     }
                 };
 
-            case "task_notification" when _tasks.TryGetValue(taskId, out var callId):
+            case "task_notification" when CallOfTask(frame, taskId) is { } callId:
                 return new CliAgentEvent
                 {
                     Type = CliAgentEventType.Task,
@@ -1053,6 +1064,27 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// 起这个任务的那次工具调用：这个进程见过它开始时按任务 id 认，否则取帧自带的 <c>tool_use_id</c>（2.1.317 起进展与结局帧都带），
+    /// 并记下，之后的帧照样认得。上一个进程起的任务（交接被拒后另起进程、等后台任务到了上限、进程崩溃后续接同一会话）就是这样认的：
+    /// 只按任务 id 认时它们的结局被丢掉，起它们的调用永远停在进行中。
+    /// </summary>
+    private string? CallOfTask(StreamJsonFrame frame, string taskId)
+    {
+        if (_tasks.TryGetValue(taskId, out var known))
+        {
+            return known;
+        }
+
+        if (string.IsNullOrEmpty(frame.ToolUseId))
+        {
+            return null;
+        }
+
+        _tasks[taskId] = frame.ToolUseId;
+        return frame.ToolUseId;
     }
 
     /// <inheritdoc />

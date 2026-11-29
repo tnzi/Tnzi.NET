@@ -47,7 +47,7 @@ const isOpen = ref(props.defaultOpen);
       <TIconButton
         icon="lucide:chevrons-up-down"
         :label="t.plan.collapse"
-        size="xs"
+        size="sm"
         :aria-expanded="isOpen"
         @click="isOpen = !isOpen"
       />
@@ -65,11 +65,11 @@ const isOpen = ref(props.defaultOpen);
 .t-agent-plan {
   overflow: hidden;
   padding: 14px 16px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 14px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 .t-agent-plan__head {
   display: flex;
@@ -85,11 +85,11 @@ const isOpen = ref(props.defaultOpen);
   min-width: 0;
 }
 .t-agent-plan__title {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
 }
 .t-agent-plan__desc {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-agent-plan__body {

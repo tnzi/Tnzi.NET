@@ -211,9 +211,9 @@ public class AIOptionsValidator : OptionsValidatorBase<AIOptions>
                 {
                     errors.Add($"Provider '{providerName}' PromptCaching.CacheFirstNMessages cannot be negative");
                 }
-                if (caching.CacheRecentUserMessages < 0 || caching.CacheRecentUserMessages > PromptCachingMiddleware.MaxAnthropicBreakpoints)
+                if (caching.CacheRecentUserMessages < 0 || caching.CacheRecentUserMessages > PromptCachingOptions.MaxAnthropicBreakpoints)
                 {
-                    errors.Add($"Provider '{providerName}' PromptCaching.CacheRecentUserMessages must be between 0 and {PromptCachingMiddleware.MaxAnthropicBreakpoints} (Anthropic allows at most {PromptCachingMiddleware.MaxAnthropicBreakpoints} cache breakpoints per request)");
+                    errors.Add($"Provider '{providerName}' PromptCaching.CacheRecentUserMessages must be between 0 and {PromptCachingOptions.MaxAnthropicBreakpoints} (Anthropic allows at most {PromptCachingOptions.MaxAnthropicBreakpoints} cache breakpoints per request)");
                 }
             }
 

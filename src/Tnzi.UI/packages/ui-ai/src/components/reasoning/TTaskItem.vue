@@ -69,20 +69,20 @@ const isOpen = ref(props.defaultOpen);
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  font-size: 14px;
-  border-radius: 6px;
+  font-size: var(--tnzi-ai-font-size-md);
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: none;
   border: none;
   cursor: pointer;
   transition: background-color 0.15s;
 }
-.t-task-item__trigger:hover { background-color: var(--tnzi-hover-bg, rgba(0,0,0,0.04)); }
-.t-task-item__muted { color: var(--tnzi-base-text-muted); }
+.t-task-item__trigger:hover { background-color: var(--tnzi-ai-fill-ghost-hover); }
+.t-task-item__muted { color: var(--tnzi-ai-text-secondary); }
 .t-task-item__chevron { transition: transform 0.2s; }
 .t-task-item__chevron--open { transform: rotate(180deg); }
 .t-task-item__body {
   margin-left: 8px;
-  border-left: 2px solid var(--tnzi-border);
+  border-left: 2px solid var(--tnzi-ai-border);
   padding: 8px 16px;
   display: flex;
   flex-direction: column;
@@ -91,11 +91,11 @@ const isOpen = ref(props.defaultOpen);
 .t-task-item__file-badge {
   display: inline-block;
   font-family: monospace;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   padding: 1px 6px;
-  border-radius: 4px;
-  background-color: var(--tnzi-container-bg);
-  border: 1px solid var(--tnzi-border);
-  color: var(--tnzi-base-text-muted);
+  border-radius: var(--tnzi-ai-radius-inner);
+  background: var(--tnzi-ai-fill-secondary);
+  border: none;
+  color: var(--tnzi-ai-text-secondary);
 }
 </style>

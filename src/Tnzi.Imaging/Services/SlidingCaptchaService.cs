@@ -1,6 +1,3 @@
-using SixLabors.ImageSharp.Drawing;
-using SixLabors.ImageSharp.Formats.Png;
-
 namespace Tnzi.Imaging.Services;
 
 /// <summary>
@@ -291,7 +288,7 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
     /// <summary>
     /// 创建拼图形状路径（带凸起的拼图块）
     /// </summary>
-    private static IPath CreateJigsawPath(int x, int y, int size)
+    private static VectorPath CreateJigsawPath(int x, int y, int size)
     {
         var tabSize = size / 4;
         var builder = new PathBuilder();
@@ -325,30 +322,28 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
     /// <summary>
     /// 生成背景图片（含缺口）
     /// </summary>
-    private static string GenerateBackgroundImage(int width, int height, IPath puzzlePath, bool addNoise, Random random)
+    private static string GenerateBackgroundImage(int width, int height, VectorPath puzzlePath, bool addNoise, Random random)
     {
-        using var image = new Image<Rgba32>(width, height);
+        var image = new RasterImage(width, height);
+        var canvas = new RasterCanvas(image);
 
-        image.Mutate(ctx =>
+        // 渐变背景
+        DrawGradientBackground(canvas, width, height, random);
+
+        // 随机装饰元素
+        DrawDecorations(canvas, width, height, random);
+
+        // 额外噪声（高难度）
+        if (addNoise)
         {
-            // 渐变背景
-            DrawGradientBackground(ctx, width, height, random);
+            DrawNoise(canvas, width, height, random);
+        }
 
-            // 随机装饰元素
-            DrawDecorations(ctx, width, height, random);
+        // 绘制缺口（半透明暗色覆盖）
+        canvas.FillPath(new Rgba32(0, 0, 0, 80), puzzlePath);
 
-            // 额外噪声（高难度）
-            if (addNoise)
-            {
-                DrawNoise(ctx, width, height, random);
-            }
-
-            // 绘制缺口（半透明暗色覆盖）
-            ctx.Fill(new SolidBrush(new Color(new Rgba32(0, 0, 0, 80))), puzzlePath);
-
-            // 缺口边框
-            ctx.Draw(new SolidPen(new Color(new Rgba32(255, 255, 255, 128)), 2), puzzlePath);
-        });
+        // 缺口边框
+        canvas.StrokePath(new Rgba32(255, 255, 255, 128), 2, puzzlePath);
 
         return ImageToBase64(image);
     }
@@ -360,42 +355,30 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
     /// <paramref name="random"/> 必须与 <see cref="GenerateBackgroundImage"/> 用同一个种子新建，
     /// 这样这里重画的完整底图才与背景逐像素一致（拼图块即背景缺口处被抠出的那一块）。
     /// </remarks>
-    private static string GeneratePuzzlePiece(int width, int height, IPath puzzlePath, Random random)
+    private static string GeneratePuzzlePiece(int width, int height, VectorPath puzzlePath, Random random)
     {
         // 重画一份与主背景相同的完整底图（同种子 ⇒ 同渐变、同装饰元素）
-        using var fullImage = new Image<Rgba32>(width, height);
+        var fullImage = new RasterImage(width, height);
+        var fullCanvas = new RasterCanvas(fullImage);
+        DrawGradientBackground(fullCanvas, width, height, random);
+        DrawDecorations(fullCanvas, width, height, random);
 
-        fullImage.Mutate(ctx =>
-        {
-            DrawGradientBackground(ctx, width, height, random);
-            DrawDecorations(ctx, width, height, random);
-        });
-
-        // 使用 Clip 方式裁剪拼图区域：在完整背景上用路径做遮罩
+        // 按路径的外接矩形裁出拼图块所在的区域
         var bounds = puzzlePath.Bounds;
         var cropX = (int)Math.Max(0, bounds.X);
         var cropY = (int)Math.Max(0, bounds.Y);
         var cropWidth = (int)Math.Min(bounds.Width + 2, width - cropX);
         var cropHeight = (int)Math.Min(bounds.Height + 2, height - cropY);
 
-        // 创建透明画布，将裁剪区域绘制到其中
-        using var pieceImage = new Image<Rgba32>(cropWidth, cropHeight);
-
-        // 将路径平移到以裁剪区域左上角为原点
+        // 透明画布上只在拼图路径覆盖的地方画底图（路径平移到以裁剪区域左上角为原点）
+        var pieceImage = new RasterImage(cropWidth, cropHeight);
+        var pieceCanvas = new RasterCanvas(pieceImage);
         var translatedPath = puzzlePath.Translate(-cropX, -cropY);
 
-        pieceImage.Mutate(ctx =>
-        {
-            // 使用 Clip 限制绘制区域为拼图路径内部
-            ctx.Clip(translatedPath, innerCtx =>
-            {
-                // 从完整背景图中绘制对应区域
-                innerCtx.DrawImage(fullImage, new Point(-cropX, -cropY), 1f);
-            });
+        pieceCanvas.DrawImage(fullImage, new Point(-cropX, -cropY), translatedPath);
 
-            // 绘制拼图块边框
-            ctx.Draw(new SolidPen(new Color(new Rgba32(255, 255, 255, 200)), 2), translatedPath);
-        });
+        // 绘制拼图块边框
+        pieceCanvas.StrokePath(new Rgba32(255, 255, 255, 200), 2, translatedPath);
 
         return ImageToBase64(pieceImage);
     }
@@ -403,7 +386,7 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
     /// <summary>
     /// 绘制渐变背景
     /// </summary>
-    private static void DrawGradientBackground(IImageProcessingContext ctx, int width, int height, Random random)
+    private static void DrawGradientBackground(RasterCanvas canvas, int width, int height, Random random)
     {
         // 生成随机的渐变颜色
         var r1 = (byte)random.Next(80, 200);
@@ -413,23 +396,19 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
         var g2 = (byte)Math.Min(255, g1 + random.Next(30, 80));
         var b2 = (byte)Math.Min(255, b1 + random.Next(30, 80));
 
-        var color1 = new Color(new Rgba32(r1, g1, b1));
-        var color2 = new Color(new Rgba32(r2, g2, b2));
-
         var brush = new LinearGradientBrush(
             new PointF(0, 0),
             new PointF(width, height),
-            GradientRepetitionMode.None,
-            new ColorStop(0, color1),
-            new ColorStop(1, color2));
+            new Rgba32(r1, g1, b1),
+            new Rgba32(r2, g2, b2));
 
-        ctx.Fill(brush, new RectangularPolygon(0, 0, width, height));
+        canvas.FillPath(brush, new PathBuilder().AddRectangle(new RectangleF(0, 0, width, height)).Build());
     }
 
     /// <summary>
     /// 绘制装饰元素（随机圆形和线条）
     /// </summary>
-    private static void DrawDecorations(IImageProcessingContext ctx, int width, int height, Random random)
+    private static void DrawDecorations(RasterCanvas canvas, int width, int height, Random random)
     {
         // 随机圆形
         for (var i = 0; i < 8; i++)
@@ -438,13 +417,13 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
             var cy = random.Next(0, height);
             var radius = random.Next(10, 40);
             var alpha = (byte)random.Next(30, 80);
-            var color = new Color(new Rgba32(
+            var color = new Rgba32(
                 (byte)random.Next(0, 255),
                 (byte)random.Next(0, 255),
                 (byte)random.Next(0, 255),
-                alpha));
+                alpha);
 
-            ctx.Fill(color, new EllipsePolygon(cx, cy, radius));
+            canvas.FillPath(color, new PathBuilder().AddEllipse(new PointF(cx, cy), radius, radius).Build());
         }
 
         // 随机线条
@@ -455,20 +434,20 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
             var x2 = random.Next(0, width);
             var y2 = random.Next(0, height);
             var alpha = (byte)random.Next(40, 100);
-            var color = new Color(new Rgba32(
+            var color = new Rgba32(
                 (byte)random.Next(0, 255),
                 (byte)random.Next(0, 255),
                 (byte)random.Next(0, 255),
-                alpha));
+                alpha);
 
-            ctx.DrawLine(new SolidPen(color, 1), new PointF(x1, y1), new PointF(x2, y2));
+            canvas.DrawLine(color, 1, new PointF(x1, y1), new PointF(x2, y2));
         }
     }
 
     /// <summary>
     /// 绘制噪声（高难度模式）
     /// </summary>
-    private static void DrawNoise(IImageProcessingContext ctx, int width, int height, Random random)
+    private static void DrawNoise(RasterCanvas canvas, int width, int height, Random random)
     {
         // 额外的密集噪点
         for (var i = 0; i < 30; i++)
@@ -476,13 +455,13 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
             var cx = random.Next(0, width);
             var cy = random.Next(0, height);
             var radius = random.Next(2, 8);
-            var color = new Color(new Rgba32(
+            var color = new Rgba32(
                 (byte)random.Next(0, 255),
                 (byte)random.Next(0, 255),
                 (byte)random.Next(0, 255),
-                (byte)random.Next(60, 150)));
+                (byte)random.Next(60, 150));
 
-            ctx.Fill(color, new EllipsePolygon(cx, cy, radius));
+            canvas.FillPath(color, new PathBuilder().AddEllipse(new PointF(cx, cy), radius, radius).Build());
         }
 
         // 额外密集线条
@@ -492,25 +471,20 @@ public class SlidingCaptchaService : ApplicationService, ISlidingCaptchaService
             var y1 = random.Next(0, height);
             var x2 = random.Next(0, width);
             var y2 = random.Next(0, height);
-            var color = new Color(new Rgba32(
+            var color = new Rgba32(
                 (byte)random.Next(0, 255),
                 (byte)random.Next(0, 255),
                 (byte)random.Next(0, 255),
-                (byte)random.Next(60, 120)));
+                (byte)random.Next(60, 120));
 
-            ctx.DrawLine(new SolidPen(color, 2), new PointF(x1, y1), new PointF(x2, y2));
+            canvas.DrawLine(color, 2, new PointF(x1, y1), new PointF(x2, y2));
         }
     }
 
     /// <summary>
-    /// 将图片转换为 Base64 字符串
+    /// 将图片编码为 PNG 后转成 Base64 字符串
     /// </summary>
-    private static string ImageToBase64(Image<Rgba32> image)
-    {
-        using var ms = new MemoryStream();
-        image.Save(ms, new PngEncoder());
-        return Convert.ToBase64String(ms.ToArray());
-    }
+    private static string ImageToBase64(RasterImage image) => Convert.ToBase64String(ImageCodec.EncodePng(image));
 
     /// <summary>
     /// 获取失败次数

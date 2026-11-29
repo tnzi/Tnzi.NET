@@ -102,6 +102,7 @@ public class EntityPolicyTests : IDisposable
     private static readonly Assembly[] AllAiAssemblies =
     [
         typeof(Provider).Assembly,                 // Tnzi.AI (core)
+        typeof(AgentRun).Assembly,                 // Tnzi.AI.Engine
         typeof(SkillEntity).Assembly,              // Tnzi.AI.Skills
         typeof(SessionBindingRule).Assembly,       // Tnzi.AI.Channels
         typeof(KnowledgeBase).Assembly,            // Tnzi.AI.Rag

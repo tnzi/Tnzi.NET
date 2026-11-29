@@ -23,6 +23,7 @@
  * ```
  */
 export { default as TDialog } from './components/overlay/TDialog.vue';
+export { default as TDialogActions } from './components/overlay/TDialogActions.vue';
 export { default as TConfirmHost } from './components/overlay/TConfirmHost.vue';
 export { useConfirm, createConfirmer } from './components/overlay/confirm';
 export type { ConfirmFn, ConfirmOptions, ConfirmRequest, Confirmer } from './components/overlay/confirm';

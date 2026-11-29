@@ -34,6 +34,8 @@ namespace Tnzi.AI.Cli;
 // AISkillsModule。审计只看到「注册者是 AISkillsModule」，但本模块并不依赖它 ——
 // Skills 没加载时解析到的是 AIModule 的 NoOp 回退，这正是预期行为。
 [SuppressDependencyAudit("Contract and NoOp fallback both live in AIModule; AISkillsModule is an optional provider", IgnoredServiceType = typeof(ISkillService))]
+// 已授权技能同理：契约与「没有技能授权」的回退在 AIModule，AISkillsModule 是可选的提供方。
+[SuppressDependencyAudit("Contract and empty fallback both live in AIModule; AISkillsModule is an optional provider", IgnoredServiceType = typeof(IAgentSkillGrants))]
 public class AICliModule : TnziApplicationModule
 {
     /// <inheritdoc />
@@ -79,6 +81,8 @@ public class AICliModule : TnziApplicationModule
         services.AddScoped<IRunScopedCredentialValidator>(sp => sp.GetRequiredService<CliRunTokenService>());
         // 进程此刻属于哪条运行（按起它的运行查）：按运行签进进程环境的消费方（模型网关）跟随进程交接
         services.AddScoped<ICliProcessOwnership, CliProcessOwnership>();
+        // 暂停 / 恢复认领、读出进行中与排队中的运行（计划内维护时先排空）
+        services.AddScoped<ICliRunQueueControl, CliRunQueueControl>();
         services.AddSingleton<ICliWorkspacePreparer, FileSystemWorkspacePreparer>();
 
         // 信号中枢与取消登记处必须是 Singleton：订阅者（HTTP 请求作用域）与执行者

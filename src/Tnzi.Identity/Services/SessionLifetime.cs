@@ -17,6 +17,16 @@ public static class SessionLifetime
         => absoluteLifetimeHours > 0 ? createdAt.AddHours(absoluteLifetimeHours) : null;
 
     /// <summary>
+    /// 一条普通（非委派）会话建立时的绝对过期时间：签发方按次指定了 <paramref name="perIssue"/> 就用它，
+    /// 否则按部署配置 <paramref name="absoluteLifetimeHours"/>（见 <see cref="ComputeAbsoluteExpiry(DateTime, int)"/>）。
+    /// </summary>
+    /// <param name="createdAt">会话建立时刻（UTC）</param>
+    /// <param name="absoluteLifetimeHours">部署配置的上限（小时）；小于等于 0 表示不设上限</param>
+    /// <param name="perIssue">本次签发指定的上限；<c>null</c> 表示没有指定</param>
+    public static DateTime? ComputeAbsoluteExpiry(DateTime createdAt, int absoluteLifetimeHours, SessionAbsoluteLifetime? perIssue)
+        => perIssue != null ? perIssue.ComputeExpiry(createdAt) : ComputeAbsoluteExpiry(createdAt, absoluteLifetimeHours);
+
+    /// <summary>
     /// 一条会话此刻还活着吗。四个判据合在一处。
     /// </summary>
     /// <remarks>

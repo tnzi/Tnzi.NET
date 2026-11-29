@@ -41,8 +41,8 @@ describe('narrow shell touch sizes', () => {
     const narrow = rule(CHAT_APP, '.t-chat-app--narrow');
     expect(decl(narrow, '--tnzi-ai-row-height')).toBe('44px');
     expect(decl(narrow, '--tnzi-ai-icon-button-size')).toBe('44px');
-    expect(decl(narrow, '--tnzi-ai-row-font-size')).toBe('16px');
-    expect(decl(narrow, '--tnzi-ai-field-font-size')).toBe('16px');
+    expect(decl(narrow, '--tnzi-ai-row-font-size')).toBe('var(--tnzi-ai-font-size-lg)');
+    expect(decl(narrow, '--tnzi-ai-field-font-size')).toBe('var(--tnzi-ai-font-size-lg)');
   });
 
   it('sidebar rows read the tokens, with the desktop size as fallback', () => {

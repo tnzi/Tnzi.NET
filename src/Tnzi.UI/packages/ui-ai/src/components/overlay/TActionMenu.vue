@@ -39,6 +39,8 @@
  * </TActionMenu>
  * ```
  */
+import { useConfigScopeAttrs } from '../../headless/control-config'
+import { menuWidthCss, type MenuWidth } from './menu-width'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useOverlayLayer } from '@tnzi/ui/headless'
@@ -80,14 +82,14 @@ const props = withDefaults(
     align?: 'start' | 'end'
     /** Accessible name of the menu. */
     label?: string
-    /** Minimum width in px. */
-    minWidth?: number
+    /** The menu's least width: a named width or px. */
+    width?: MenuWidth
   }>(),
   {
     open: undefined,
     align: 'end',
     label: undefined,
-    minWidth: 200,
+    width: 'md',
   },
 )
 
@@ -341,11 +343,14 @@ const triggerAttrs = computed(() => ({
 
 const menuStyle = computed(() =>
   position.value
-    ? { top: `${position.value.top}px`, left: `${position.value.left}px`, minWidth: `${props.minWidth}px` }
-    : { top: '0px', left: '0px', minWidth: `${props.minWidth}px`, visibility: 'hidden' as const },
+    ? { top: `${position.value.top}px`, left: `${position.value.left}px`, minWidth: menuWidthCss(props.width) }
+    : { top: '0px', left: '0px', minWidth: menuWidthCss(props.width), visibility: 'hidden' as const },
 )
 
 defineExpose({ open: () => setOpen(true), close, toggle })
+
+/* Teleported out of its TConfigProvider: carry its theme and size along. */
+const scopeAttrs = useConfigScopeAttrs()
 </script>
 
 <template>
@@ -362,12 +367,12 @@ defineExpose({ open: () => setOpen(true), close, toggle })
       v-if="isOpen"
       ref="menuRef"
       class="t-action-menu t-ai-scroll-scope"
-      :class="{ 't-action-menu--pointer': pointerOpened }"
+      :class="[{ 't-action-menu--pointer': pointerOpened }, scopeAttrs.class]"
       role="menu"
       tabindex="-1"
       :aria-label="parentItem ? parentItem.label : label"
-      :style="menuStyle"
-    >
+      :style="[menuStyle, scopeAttrs.style]"
+     :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
       <template v-if="parentItem">
         <button
           type="button"
@@ -429,13 +434,9 @@ defineExpose({ open: () => setOpen(true), close, toggle })
   gap: 1px;
   background: var(--tnzi-ai-surface, #ffffff);
   color: var(--tnzi-ai-text);
-  border-radius: 12px;
-  /* A 1px ring rather than a border, so the ring and the soft shadow read as
-     one edge. The shadow is `@tnzi/ui`'s popover tier, which has its own dark
-     value. */
-  box-shadow:
-    0 0 0 1px var(--tnzi-ai-border, rgba(0, 0, 0, 0.08)),
-    var(--tnzi-surface-popover-shadow, 0 6px 20px -2px rgb(0 0 0 / 12%));
+  border-radius: var(--tnzi-ai-radius-surface);
+  /* Floats on its shadow, like every menu of the package. */
+  box-shadow: var(--tnzi-ai-shadow-md);
 }
 .t-action-menu__item {
   display: flex;
@@ -446,11 +447,11 @@ defineExpose({ open: () => setOpen(true), close, toggle })
   padding: 6px 10px;
   box-sizing: border-box;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -489,7 +490,7 @@ defineExpose({ open: () => setOpen(true), close, toggle })
 .t-action-menu__value {
   flex-shrink: 0;
   margin-left: 12px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-action-menu__hint {

@@ -1,6 +1,7 @@
 using MailKit.Security;
 using MimeKit;
 using ContentType = MimeKit.ContentType;
+using MailTransport = MailKit.IMailTransportExtensions;
 
 namespace Tnzi.Notification.Services;
 
@@ -121,7 +122,9 @@ public class MailKitEmailSender : IEmailSender
             if (ShouldAuthenticate(_options))
                 await client.AuthenticateAsync(_options.Username, _options.Password, cancellationToken);
 
-            await client.SendAsync(mimeMessage, cancellationToken);
+            // MailKit 5 把 SendAsync(message) 挪成了 IMailTransportExtensions 上的扩展方法；整个 MailKit 命名空间
+            // 引进来会让 MailKit.SendResult 与本模块的 SendResult 撞名，所以按类型调用
+            await MailTransport.SendAsync(client, mimeMessage, cancellationToken);
             await client.DisconnectAsync(true, cancellationToken);
 
             // ★ 返回这封信**真正的** Message-ID（信头里的那一个），不是另造一个追踪号。

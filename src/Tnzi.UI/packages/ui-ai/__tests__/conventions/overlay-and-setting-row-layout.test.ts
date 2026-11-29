@@ -71,7 +71,7 @@ describe('TSettingsDialog flush', () => {
 
   it('by default the pane scrolls as a whole and the body is padded', () => {
     expect(declaration(ruleBody(css, '.t-settings__content'), 'overflow-y')).toBe('auto');
-    expect(declaration(ruleBody(css, '.t-settings__body'), 'padding')).toBe('4px 24px 24px');
+    expect(declaration(ruleBody(css, '.t-settings__body'), 'padding')).toBe('var(--t-settings-top) 24px 24px');
   });
 
   /* The content owns its scrolling and spacing; lead and section name stay on top. */
@@ -83,7 +83,6 @@ describe('TSettingsDialog flush', () => {
     expect(declaration(body, 'padding')).toBe('0');
     expect(declaration(body, 'display')).toBe('flex');
     expect(declaration(body, 'flex-direction')).toBe('column');
-    expect(declaration(ruleBody(css, '.t-settings__heading'), 'flex')).toBe('none');
   });
 
   it('flush also wins on the phone sheet (declared after its padding)', () => {

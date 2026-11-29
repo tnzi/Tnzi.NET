@@ -33,6 +33,7 @@ import { computed, nextTick, onBeforeUnmount, ref, useAttrs, useId } from 'vue'
 import TPopoverMenu from '../overlay/TPopoverMenu.vue'
 import TMenuItem from '../overlay/TMenuItem.vue'
 import type { TSelectOption } from './options'
+import { useControlSize, type ControlSize } from '../../headless/control-config'
 
 const props = withDefaults(
   defineProps<{
@@ -41,13 +42,15 @@ const props = withDefaults(
     disabled?: boolean
     /** Shown when the value is none of the options. */
     placeholder?: string
-    size?: 'sm' | 'md'
+    /** The field's tier (its scope's when unset). */
+    size?: ControlSize
     /** No box of its own: a field written on a line (in a `TInlineField`). */
     bare?: boolean
   }>(),
-  { disabled: false, placeholder: '', size: 'sm', bare: false },
+  { disabled: false, placeholder: '', size: undefined, bare: false },
 )
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
+const resolvedSize = useControlSize(() => props.size)
 
 defineOptions({ inheritAttrs: false })
 
@@ -194,7 +197,8 @@ onBeforeUnmount(() => clearTimeout(typingTimer))
       type="button"
       role="combobox"
       class="t-select t-select-field__trigger"
-      :class="{ 't-select--md': size === 'md', 't-select--bare': bare, 'is-placeholder': selectedIndex < 0 }"
+      :data-size="resolvedSize"
+      :class="{ 't-select--bare': bare, 'is-placeholder': selectedIndex < 0 }"
       aria-haspopup="listbox"
       :aria-expanded="open"
       :aria-controls="open ? listId : undefined"
@@ -212,7 +216,7 @@ onBeforeUnmount(() => clearTimeout(typingTimer))
       align="left"
       placement="bottom"
       class="t-select-field__menu"
-      :min-width="menuWidth"
+      :width="menuWidth"
       :max-width="Math.max(menuWidth, MENU_WIDTH)"
     >
       <div :id="listId" ref="list" class="t-select-field__list t-ai-scroll" role="listbox" @mousedown.prevent>
@@ -274,12 +278,12 @@ onBeforeUnmount(() => clearTimeout(typingTimer))
   flex: none;
 }
 .t-select-field__option.is-active {
-  background: var(--tnzi-ai-hover);
+  background: var(--tnzi-ai-fill-ghost-hover);
 }
 /* A finger needs more than the mouse's row. */
 @media (pointer: coarse) {
   .t-select-field__option {
-    height: 40px;
+    height: var(--tnzi-ai-row-height-md);
   }
 }
 </style>

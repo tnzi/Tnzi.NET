@@ -178,10 +178,10 @@ const answered = (question: CliQuestion, index: number) => isAnswered(question, 
 }
 .t-question-card__header {
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: var(--tnzi-ai-accent-soft);
   color: var(--tnzi-ai-accent-text);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   line-height: 20px;
 }
@@ -190,7 +190,7 @@ const answered = (question: CliQuestion, index: number) => isAnswered(question, 
   overflow-wrap: anywhere;
 }
 .t-question-card__multiple {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-question-card__option {
@@ -198,7 +198,7 @@ const answered = (question: CliQuestion, index: number) => isAnswered(question, 
   align-items: flex-start;
   gap: 8px;
   padding: 6px 8px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   cursor: pointer;
 }
 .t-question-card__option:hover {
@@ -218,7 +218,7 @@ const answered = (question: CliQuestion, index: number) => isAnswered(question, 
   overflow-wrap: anywhere;
 }
 .t-question-card__description {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
   overflow-wrap: anywhere;
 }

@@ -12,10 +12,10 @@
  * gradient halves on a native select), so it follows the text colour in
  * either mode.
  *
- * Heights follow the buttons, so a field and a button on one row line up: the
- * default (30px) matches `TButton`'s default `sm`, the one size of an app's
- * pages and dialogs; `--md` (36px) matches `TButton size="md"`, for the few
- * standalone pages a visitor lands on (a shared link, an invitation). On a
+ * Heights follow the size tiers, so a field and a button on one row line up:
+ * a field takes its scope's tier (the control variables a `TConfigProvider`
+ * writes; `sm` 28px outside any, `md` 34px on a touch screen), or the tier
+ * its `data-size` names (`<input class="t-input" data-size="md">`). On a
  * phone the text is 16px, the size below which iOS zooms the page into a
  * focused field.
  *
@@ -28,28 +28,71 @@
   --t-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
 }
 
+/* The field's metrics: its scope's tier, else sm (md on a touch screen), or
+   the tier of its own `data-size`. Private names (`--_f*`), so a sized
+   component around a field does not hand it its own. */
+.t-input,
+.t-select {
+  --_fh: var(--tnzi-ai-control-height, var(--tnzi-ai-height-sm));
+  --_fpx: var(--tnzi-ai-control-padding-x, var(--tnzi-ai-control-padding-x-sm));
+  --_ffs: var(--tnzi-ai-control-font-size, var(--tnzi-ai-control-font-size-sm));
+  --_fr: var(--tnzi-ai-control-radius, var(--tnzi-ai-control-radius-sm));
+}
+@media (pointer: coarse) {
+  .t-input,
+  .t-select {
+    --_fh: var(--tnzi-ai-control-height, var(--tnzi-ai-height-md));
+    --_fpx: var(--tnzi-ai-control-padding-x, var(--tnzi-ai-control-padding-x-md));
+    --_ffs: var(--tnzi-ai-control-font-size, var(--tnzi-ai-control-font-size-md));
+    --_fr: var(--tnzi-ai-control-radius, var(--tnzi-ai-control-radius-md));
+  }
+}
+:is(.t-input, .t-select)[data-size='tiny'] {
+  --_fh: var(--tnzi-ai-height-tiny);
+  --_fpx: var(--tnzi-ai-control-padding-x-tiny);
+  --_ffs: var(--tnzi-ai-control-font-size-tiny);
+  --_fr: var(--tnzi-ai-control-radius-tiny);
+}
+:is(.t-input, .t-select)[data-size='sm'] {
+  --_fh: var(--tnzi-ai-height-sm);
+  --_fpx: var(--tnzi-ai-control-padding-x-sm);
+  --_ffs: var(--tnzi-ai-control-font-size-sm);
+  --_fr: var(--tnzi-ai-control-radius-sm);
+}
+:is(.t-input, .t-select)[data-size='md'] {
+  --_fh: var(--tnzi-ai-height-md);
+  --_fpx: var(--tnzi-ai-control-padding-x-md);
+  --_ffs: var(--tnzi-ai-control-font-size-md);
+  --_fr: var(--tnzi-ai-control-radius-md);
+}
+:is(.t-input, .t-select)[data-size='lg'] {
+  --_fh: var(--tnzi-ai-height-lg);
+  --_fpx: var(--tnzi-ai-control-padding-x-lg);
+  --_ffs: var(--tnzi-ai-control-font-size-lg);
+  --_fr: var(--tnzi-ai-control-radius-lg);
+}
 .t-input,
 .t-select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: var(--tnzi-ai-radius-md, 8px);
+  border: var(--tnzi-ai-border-width) solid var(--tnzi-ai-border-strong);
+  border-radius: var(--tnzi-ai-input-radius, var(--_fr));
   background-color: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--_ffs);
   line-height: 1.5;
   transition: border-color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
     box-shadow var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 input.t-input,
 .t-select {
-  height: 30px;
-  padding: 0 10px;
+  height: var(--_fh);
+  padding: 0 var(--_fpx);
 }
 textarea.t-input {
-  padding: 6px 10px;
+  padding: 6px var(--_fpx);
   resize: vertical;
 }
 .t-input::placeholder {
@@ -77,14 +120,14 @@ textarea.t-input {
 }
 .t-input:disabled,
 .t-select:disabled {
-  opacity: 0.6;
+  opacity: var(--tnzi-ai-disabled-opacity);
   cursor: default;
 }
 
 .t-select {
   position: relative;
   appearance: none;
-  padding-right: 30px;
+  padding-right: calc(var(--_fpx) + 20px);
   cursor: pointer;
 }
 /* A button field: the chevron is a mask over `currentColor`, at the right. */
@@ -92,7 +135,7 @@ textarea.t-input {
   content: '';
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: calc(var(--_fpx) - 2px);
   width: 14px;
   height: 14px;
   margin-top: -7px;
@@ -111,33 +154,10 @@ select.t-select {
     linear-gradient(45deg, transparent 42%, var(--t-select-stroke) 42%, var(--t-select-stroke) 62%, transparent 62%),
     linear-gradient(135deg, transparent 42%, var(--t-select-stroke) 42%, var(--t-select-stroke) 62%, transparent 62%);
   background-repeat: no-repeat;
-  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-position: calc(100% - var(--_fpx) - 6px) 50%, calc(100% - var(--_fpx) - 1px) 50%;
   background-size: 5px 5px, 5px 5px;
 }
 
-/* After the base rules so their padding and arrow position win. */
-input.t-input--md,
-.t-select--md {
-  height: 36px;
-  border-radius: 10px;
-  font-size: 14px;
-}
-input.t-input--md {
-  padding: 0 12px;
-}
-.t-select--md {
-  padding: 0 34px 0 12px;
-}
-:not(select).t-select--md::after {
-  right: 10px;
-  width: 16px;
-  height: 16px;
-  margin-top: -8px;
-}
-select.t-select--md {
-  background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%;
-  background-size: 6px 6px, 6px 6px;
-}
 /* A field with no box of its own: the line it sits on is the box. For the
    rows of `TInlineField` (a letter's "To" and "Subject"), and for a field in a
    bar that draws its own frame. Focus shows on the row (its rule turns the
@@ -161,10 +181,10 @@ textarea.t-input--bare {
   width: auto;
   max-width: 100%;
   height: auto;
-  min-height: 30px;
+  min-height: var(--_fh);
   padding: 0 22px 0 0;
   border: none;
-  border-radius: var(--tnzi-ai-radius-xs, 4px);
+  border-radius: var(--tnzi-ai-radius-inner);
   background-color: transparent;
 }
 :not(select).t-select--bare::after {
@@ -182,23 +202,23 @@ textarea.t-input--bare {
 }
 /* A one-time code (a confirmation code from a mail, an authenticator's six
    digits): it has to stand out and be easy to type, so the digits are 16px
-   monospace, evenly spaced and tabular. Pair with `--md` for the 36px field:
-   `class="t-input t-input--md t-input--code"`. */
+   monospace, evenly spaced and tabular. Pair with the `md` tier:
+   `class="t-input t-input--code" data-size="md"`. */
 input.t-input--code {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.12em;
 }
 .t-mono {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 /* Last, so it also covers the larger and monospace fields. */
 @media (max-width: 640px) {
   :is(input, textarea).t-input,
   .t-select {
-    font-size: 16px;
+    font-size: var(--tnzi-ai-font-size-lg);
   }
 }
 
@@ -206,16 +226,21 @@ input.t-input--code {
   display: inline-flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 1.5;
   color: var(--tnzi-ai-text);
   cursor: pointer;
 }
+/* The box by the row it sits in (its `data-size`); the whole label is the target. */
+.t-check[data-size='tiny'] input { --_box: 12px; }
+.t-check[data-size='md'] input { --_box: 18px; }
+.t-check[data-size='lg'] input { --_box: 20px; }
 .t-check input {
+  --_box: 16px;
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  margin: 3px 0 0;
+  width: var(--_box);
+  height: var(--_box);
+  margin: calc((1.5em - var(--_box)) / 2) 0 0;
   accent-color: var(--tnzi-ai-accent);
   cursor: pointer;
 }
@@ -284,4 +309,86 @@ input.t-input--code {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border-width: 0;
+}
+
+/* ===========================================================================
+ * Size tiers. A sized control carries `class="t-sized"` and `data-size` (its
+ * own prop, else its scope's: `useControlSize`). These rules give it the tier's
+ * metrics as private variables, worked out on the control itself so a scope
+ * that overrides a tier token reaches it; the control draws with them.
+ * ========================================================================= */
+.t-sized[data-size='tiny'] {
+  --_h: var(--tnzi-ai-height-tiny);
+  --_px: var(--tnzi-ai-control-padding-x-tiny);
+  --_fs: var(--tnzi-ai-control-font-size-tiny);
+  --_icon: var(--tnzi-ai-control-icon-size-tiny);
+  --_gap: var(--tnzi-ai-control-gap-tiny);
+  --_radius: var(--tnzi-ai-control-radius-tiny);
+}
+.t-sized[data-size='sm'] {
+  --_h: var(--tnzi-ai-height-sm);
+  --_px: var(--tnzi-ai-control-padding-x-sm);
+  --_fs: var(--tnzi-ai-control-font-size-sm);
+  --_icon: var(--tnzi-ai-control-icon-size-sm);
+  --_gap: var(--tnzi-ai-control-gap-sm);
+  --_radius: var(--tnzi-ai-control-radius-sm);
+}
+.t-sized[data-size='md'] {
+  --_h: var(--tnzi-ai-height-md);
+  --_px: var(--tnzi-ai-control-padding-x-md);
+  --_fs: var(--tnzi-ai-control-font-size-md);
+  --_icon: var(--tnzi-ai-control-icon-size-md);
+  --_gap: var(--tnzi-ai-control-gap-md);
+  --_radius: var(--tnzi-ai-control-radius-md);
+}
+.t-sized[data-size='lg'] {
+  --_h: var(--tnzi-ai-height-lg);
+  --_px: var(--tnzi-ai-control-padding-x-lg);
+  --_fs: var(--tnzi-ai-control-font-size-lg);
+  --_icon: var(--tnzi-ai-control-icon-size-lg);
+  --_gap: var(--tnzi-ai-control-gap-lg);
+  --_radius: var(--tnzi-ai-control-radius-lg);
+}
+
+/* Text styles: a size with its pixel line height. */
+.t-type-caption { font-size: var(--tnzi-ai-type-caption-size); line-height: var(--tnzi-ai-type-caption-line-height); }
+.t-type-body { font-size: var(--tnzi-ai-type-body-size); line-height: var(--tnzi-ai-type-body-line-height); }
+.t-type-body-lg { font-size: var(--tnzi-ai-type-body-lg-size); line-height: var(--tnzi-ai-type-body-lg-line-height); }
+.t-type-prose { font-size: var(--tnzi-ai-type-prose-size); line-height: var(--tnzi-ai-type-prose-line-height); }
+.t-type-title {
+  font-size: var(--tnzi-ai-type-title-size);
+  line-height: var(--tnzi-ai-type-title-line-height);
+  font-weight: var(--tnzi-ai-font-weight-heading);
+}
+.t-type-heading {
+  font-size: var(--tnzi-ai-type-heading-size);
+  line-height: var(--tnzi-ai-type-heading-line-height);
+  font-weight: var(--tnzi-ai-font-weight-heading);
+}
+.t-type-page-title {
+  font-size: var(--tnzi-ai-type-page-title-size);
+  line-height: var(--tnzi-ai-type-page-title-line-height);
+  font-weight: var(--tnzi-ai-font-weight-heading);
+}
+.t-type-display {
+  font-size: var(--tnzi-ai-type-display-size);
+  line-height: var(--tnzi-ai-type-display-line-height);
+  font-weight: var(--tnzi-ai-font-weight-heading);
+}
+.t-type-code {
+  font-family: var(--tnzi-ai-font-mono);
+  font-size: var(--tnzi-ai-type-code-size);
+  line-height: var(--tnzi-ai-type-code-line-height);
+}
+.t-type-numeric { font-variant-numeric: tabular-nums; }
+
+/* Keyboard focus for a hand-made piece: the package's focus line. `-inset`
+   draws it inside, for rows in a scroller that would clip it. */
+.t-focus-ring:focus-visible {
+  outline: var(--tnzi-ai-focus-outline);
+  outline-offset: var(--tnzi-ai-focus-outline-offset);
+}
+.t-focus-ring-inset:focus-visible {
+  outline: var(--tnzi-ai-focus-outline);
+  outline-offset: var(--tnzi-ai-focus-outline-offset-inset);
 }

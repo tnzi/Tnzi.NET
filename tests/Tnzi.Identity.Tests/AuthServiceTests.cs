@@ -1559,6 +1559,79 @@ public class AuthServiceTests
     }
 
     /// <summary>
+    /// 按次指定的绝对上限只落在这次调用<b>直接</b>建立的会话上：开着二次验证的账号拿到挑战、不建会话；
+    /// 办完挑战之后建立的那条会话按全局配置（交给协调器的是 null），不会把调用方要的上限带过去。
+    /// </summary>
+    [Fact]
+    public async Task IssueToken_WithAnAbsoluteLifetime_WhenChallenged_TheSessionAfterTheChallengeUsesTheGlobalCap()
+    {
+        var user = GivenACodeLoginAccountWith(TwoFactorType.Totp);
+        _twoFactorServiceMock
+            .Setup(x => x.VerifyCodeAsync(user.Id, "654321", TwoFactorType.Totp, VerificationCodePurpose.TwoFactor))
+            .ReturnsAsync(Result.Success());
+        var coordinator = new Mock<ILoginSessionCoordinator>();
+        coordinator
+            .Setup(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()))
+            .ReturnsAsync(Result<Guid>.Success(Guid.NewGuid()));
+        var authService = new AuthService(
+            _userManagerMock.Object,
+            _signInManagerMock.Object,
+            _tokenServiceMock.Object,
+            _identityOptionsMock.Object,
+            _serviceProviderMock.Object,
+            _eventBusMock.Object,
+            _captchaServiceMock.Object,
+            _authTokenServiceMock.Object,
+            _passwordPolicyServiceMock.Object,
+            _sessionServiceMock.Object,
+            _loginSecurityServiceMock.Object,
+            _twoFactorServiceMock.Object,
+            loginSessionCoordinator: coordinator.Object,
+            sessionRevocation: _sessionRevocationMock.Object);
+
+        var login = await authService.IssueTokenAsync(user, LoginMethod.Password, absoluteLifetime: SessionAbsoluteLifetime.Unbounded);
+
+        Assert.Equal(ErrorCodes.IDENTITY_2FA_REQUIRED, login.ErrorCode);
+        coordinator.Verify(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
+
+        var tempToken = TempTokenOf(login.ErrorDetails);
+        GivenTheTempTokenIsStored(user, tempToken);
+        var verify = await authService.VerifyTwoFactorAndLoginAsync(new VerifyTwoFactorDto { TempToken = tempToken, Code = "654321", Type = TwoFactorType.Totp });
+
+        Assert.True(verify.Succeeded, verify.Message);
+        coordinator.Verify(x => x.EstablishAsync(user.Id, null), Times.Once);
+        coordinator.Verify(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsNotNull<SessionAbsoluteLifetime>()), Times.Never);
+    }
+
+    /// <summary>对照：没开二次验证时，同一次调用把上限原样交给协调器。少了这条，上一条在一个「从不传上限」的实现上照样通过。</summary>
+    [Fact]
+    public async Task IssueToken_WithAnAbsoluteLifetime_WithoutAChallenge_PassesItToTheCoordinator()
+    {
+        var user = GivenACodeLoginAccountWith();
+        _userManagerMock.Setup(x => x.GetTwoFactorEnabledAsync(It.IsAny<User>())).ReturnsAsync(false);
+        var coordinator = new Mock<ILoginSessionCoordinator>();
+        coordinator
+            .Setup(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()))
+            .ReturnsAsync(Result<Guid>.Success(Guid.NewGuid()));
+        var authService = new AuthService(
+            _userManagerMock.Object,
+            _signInManagerMock.Object,
+            _tokenServiceMock.Object,
+            _identityOptionsMock.Object,
+            _serviceProviderMock.Object,
+            _eventBusMock.Object,
+            authTokenService: _authTokenServiceMock.Object,
+            sessionService: _sessionServiceMock.Object,
+            loginSessionCoordinator: coordinator.Object);
+        var lifetime = SessionAbsoluteLifetime.Of(TimeSpan.FromDays(365));
+
+        var result = await authService.IssueTokenAsync(user, LoginMethod.Password, absoluteLifetime: lifetime);
+
+        Assert.True(result.Succeeded, result.Message);
+        coordinator.Verify(x => x.EstablishAsync(user.Id, lifetime), Times.Once);
+    }
+
+    /// <summary>
     /// 对照：同一个账号走密码登录，挑战提供的是全部方式，Email 照常可用：扣除只属于证明过那个因子的那一次登录。
     /// </summary>
     [Fact]
@@ -2964,6 +3037,209 @@ public class AuthServiceTests
 
         Assert.True(result.Succeeded);
         _twoFactorServiceMock.Verify(x => x.SendSmsCodeAsync(newHire.Id, SharedPhone, VerificationCodePurpose.TwoFactor), Times.Once);
+    }
+
+    #endregion
+
+    #region 交接签发：二次验证已由生成凭据的已登录会话完成
+
+    /// <summary>
+    /// ★★★ 开着二次验证的账号，交接签发直接拿到令牌：整套二次验证已经在生成配对码的那条会话上完成，
+    /// 兑换方是没有界面的后台服务，答不了任何挑战。此前只有 <c>IssueTokenAsync</c> 可用，它对这类账号永远答 403，
+    /// 开了二次验证的用户一台电脑都配对不上。
+    /// </summary>
+    [Fact]
+    public async Task IssueHandoffToken_ForAnAccountWithTwoFactor_IssuesWithoutAChallenge()
+    {
+        var user = GivenACodeLoginAccountWith(TwoFactorType.Totp, TwoFactorType.Email);
+        var (authService, coordinator) = AuthServiceWithCoordinator();
+
+        var result = await authService.IssueHandoffTokenAsync(user, SessionAbsoluteLifetime.Unbounded);
+
+        Assert.True(result.Succeeded, result.Message);
+        Assert.Equal("issued", result.Data!.AccessToken);
+        _twoFactorServiceMock.Verify(x => x.GetEnabledTwoFactorTypesAsync(It.IsAny<User>()), Times.Never);
+        _twoFactorServiceMock.Verify(
+            x => x.SendEmailCodeAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<VerificationCodePurpose>()), Times.Never);
+
+        // 普通会话：经协调器（多登录策略、会话绑定）建立，按次指定的上限落在它上面；登录事件如实标成交接。
+        coordinator.Verify(x => x.EstablishAsync(user.Id, SessionAbsoluteLifetime.Unbounded), Times.Once);
+        _eventBusMock.Verify(
+            x => x.PublishAsync(
+                It.Is<UserLoggedInEvent>(e => e.UserId == user.Id && e.LoginProvider == IdentityConstants.LoginProvider.Handoff),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    /// <summary>
+    /// 对照：同一个账号不带这个声明照旧挑战。框架的每条登录路径都经 <c>IssueTokenAsync</c> 签发，
+    /// 那里拿不到「二次验证已完成」这个声明，连把 <see cref="LoginMethod.Handoff"/> 塞进去也不行。
+    /// </summary>
+    [Fact]
+    public async Task IssueToken_WithoutTheHandoffDeclaration_StillChallengesTheSameAccount()
+    {
+        var user = GivenACodeLoginAccountWith(TwoFactorType.Totp);
+        var (authService, coordinator) = AuthServiceWithCoordinator();
+
+        var login = await authService.IssueTokenAsync(user, LoginMethod.Password, absoluteLifetime: SessionAbsoluteLifetime.Unbounded);
+
+        Assert.Equal(ErrorCodes.IDENTITY_2FA_REQUIRED, login.ErrorCode);
+        Assert.Equal([TwoFactorType.Totp], SupportedTypesOf(login.ErrorDetails));
+        coordinator.Verify(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
+        AssertNothingWasIssued();
+
+        await Assert.ThrowsAsync<ArgumentException>(() => authService.IssueTokenAsync(user, LoginMethod.Handoff));
+        AssertNothingWasIssued();
+    }
+
+    /// <summary>守卫照常生效：被停用 / 锁定的账号拿着配对码也换不到会话，拒绝发生在会话建立之前。</summary>
+    [Fact]
+    public async Task IssueHandoffToken_ForALockedAccount_IsRefusedBeforeASessionExists()
+    {
+        var user = GivenACodeLoginAccountWith(TwoFactorType.Totp);
+        _userManagerMock.Setup(x => x.SupportsUserLockout).Returns(true);
+        _userManagerMock.Setup(x => x.IsLockedOutAsync(user)).ReturnsAsync(true);
+        var (authService, coordinator) = AuthServiceWithCoordinator();
+
+        var result = await authService.IssueHandoffTokenAsync(user, SessionAbsoluteLifetime.Unbounded);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(403, result.Code);
+        Assert.Equal(ErrorCodes.IDENTITY_USER_LOCKED, result.ErrorCode);
+        coordinator.Verify(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
+        AssertNothingWasIssued();
+    }
+
+    /// <summary>守卫看到的登录方式是 <see cref="LoginMethod.Handoff"/>：部署可以写一个只拦交接签发的守卫，它的拒绝原样生效。</summary>
+    [Fact]
+    public async Task IssueHandoffToken_ReachesTheGuardsAsHandoff_AndAGuardDenialStandsIssued()
+    {
+        var user = GivenACodeLoginAccountWith(TwoFactorType.Totp);
+        var seen = new List<LoginMethod>();
+        var evaluator = new LoginGuardEvaluator(
+            [new DenyHandoffGuard(seen)], new Mock<ILogger<LoginGuardEvaluator>>().Object);
+        var (authService, coordinator) = AuthServiceWithCoordinator(evaluator);
+
+        var result = await authService.IssueHandoffTokenAsync(user);
+
+        Assert.Equal([LoginMethod.Handoff], seen);
+        Assert.False(result.Succeeded);
+        Assert.Equal(403, result.Code);
+        Assert.Equal("Pairing is disabled", result.Message);
+        coordinator.Verify(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
+        AssertNothingWasIssued();
+    }
+
+    /// <summary>按次指定的具体时长同样原样交给协调器；不传时交 null（照全局配置）。</summary>
+    [Fact]
+    public async Task IssueHandoffToken_PassesTheAbsoluteLifetimeToTheSession()
+    {
+        var user = GivenACodeLoginAccountWith(TwoFactorType.Totp);
+        var (authService, coordinator) = AuthServiceWithCoordinator();
+        var lifetime = SessionAbsoluteLifetime.Of(TimeSpan.FromDays(365));
+
+        var bounded = await authService.IssueHandoffTokenAsync(user, lifetime);
+        var configured = await authService.IssueHandoffTokenAsync(user);
+
+        Assert.True(bounded.Succeeded, bounded.Message);
+        Assert.True(configured.Succeeded, configured.Message);
+        coordinator.Verify(x => x.EstablishAsync(user.Id, lifetime), Times.Once);
+        coordinator.Verify(x => x.EstablishAsync(user.Id, null), Times.Once);
+    }
+
+    /// <summary>多登录策略照常管辖：协调器拒绝（例如单设备 Reject 策略）时原样答拒绝，不签令牌。</summary>
+    [Fact]
+    public async Task IssueHandoffToken_WhenTheMultiLoginPolicyRejects_IssuesNothing()
+    {
+        var user = GivenACodeLoginAccountWith(TwoFactorType.Totp);
+        var (authService, coordinator) = AuthServiceWithCoordinator();
+        coordinator
+            .Setup(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()))
+            .ReturnsAsync(Result<Guid>.Failure("Already signed in elsewhere", 403, ErrorCodes.IDENTITY_SESSION_ALREADY_ACTIVE));
+
+        var result = await authService.IssueHandoffTokenAsync(user, SessionAbsoluteLifetime.Unbounded);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(403, result.Code);
+        Assert.Equal(ErrorCodes.IDENTITY_SESSION_ALREADY_ACTIVE, result.ErrorCode);
+        AssertNothingWasIssued();
+    }
+
+    /// <summary>
+    /// 欠着义务时与 <c>IssueTokenAsync</c> 一致：不建会话，答待办挑战（403 + 临时令牌 + 欠的事）。
+    /// 二次验证不问，义务照样拦：签出去的会话不能替本人跳过改密码、绑验证器。
+    /// </summary>
+    [Fact]
+    public async Task IssueHandoffToken_WhenTheAccountOwesAnObligation_AnswersThePendingActionChallenge()
+    {
+        var user = GivenACodeLoginAccountWith(TwoFactorType.Totp);
+        user.PendingActions = PendingUserActions.ChangePassword;
+        var (authService, coordinator) = AuthServiceWithCoordinator();
+
+        var result = await authService.IssueHandoffTokenAsync(user, SessionAbsoluteLifetime.Unbounded);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(403, result.Code);
+        Assert.Equal(ErrorCodes.IDENTITY_PENDING_ACTIONS_REQUIRED, result.ErrorCode);
+        Assert.False(string.IsNullOrWhiteSpace(TempTokenOf(result.ErrorDetails)));
+        coordinator.Verify(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
+        AssertNothingWasIssued();
+    }
+
+    /// <summary>自行实现 <see cref="IAuthService"/> 而没有覆盖交接签发的消费方答 501，不会意外签出一条跳过二次验证的会话。</summary>
+    [Fact]
+    public async Task IssueHandoffToken_DefaultInterfaceImplementation_Answers501()
+    {
+        var custom = new Mock<IAuthService> { CallBase = true };
+
+        var result = await custom.Object.IssueHandoffTokenAsync(new User { Id = Guid.NewGuid() });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(501, result.Code);
+    }
+
+    private (AuthService Service, Mock<ILoginSessionCoordinator> Coordinator) AuthServiceWithCoordinator(
+        LoginGuardEvaluator? evaluator = null)
+    {
+        var coordinator = new Mock<ILoginSessionCoordinator>();
+        coordinator
+            .Setup(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()))
+            .ReturnsAsync(Result<Guid>.Success(Guid.NewGuid()));
+        _authTokenServiceMock
+            .Setup(x => x.SaveTokenAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<DateTime?>(), It.IsAny<Guid>()))
+            .ReturnsAsync(Guid.NewGuid());
+        evaluator ??= new LoginGuardEvaluator(
+            [new LockedAccountLoginGuard(_userManagerMock.Object), new PendingActionsLoginGuard()],
+            new Mock<ILogger<LoginGuardEvaluator>>().Object);
+
+        var service = new AuthService(
+            _userManagerMock.Object,
+            _signInManagerMock.Object,
+            _tokenServiceMock.Object,
+            _identityOptionsMock.Object,
+            _serviceProviderMock.Object,
+            _eventBusMock.Object,
+            _captchaServiceMock.Object,
+            _authTokenServiceMock.Object,
+            _passwordPolicyServiceMock.Object,
+            _sessionServiceMock.Object,
+            _loginSecurityServiceMock.Object,
+            _twoFactorServiceMock.Object,
+            loginGuardEvaluator: evaluator,
+            loginSessionCoordinator: coordinator.Object,
+            sessionRevocation: _sessionRevocationMock.Object);
+        return (service, coordinator);
+    }
+
+    private sealed class DenyHandoffGuard(List<LoginMethod> seen) : ILoginGuard
+    {
+        public Task<LoginGuardResult> EvaluateAsync(LoginGuardContext context, CancellationToken cancellationToken = default)
+        {
+            seen.Add(context.Method);
+            return Task.FromResult(context.Method == LoginMethod.Handoff
+                ? LoginGuardResult.Deny("Pairing is disabled", code: 403)
+                : LoginGuardResult.Allow());
+        }
     }
 
     #endregion

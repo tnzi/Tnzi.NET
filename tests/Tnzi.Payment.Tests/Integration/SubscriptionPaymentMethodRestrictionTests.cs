@@ -1,5 +1,4 @@
 using Microsoft.Extensions.DependencyInjection;
-using Moq;
 using Tnzi.Payment.Dtos;
 using Tnzi.Payment.Metadata;
 using Tnzi.Payment.Options;

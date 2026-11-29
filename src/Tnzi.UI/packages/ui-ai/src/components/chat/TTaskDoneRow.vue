@@ -78,7 +78,7 @@ function setRating(n: number): void {
   gap: 16px;
   padding: 10px 2px 6px;
   border-top: 1px solid var(--tnzi-ai-divider, #ececec);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 .t-task-done-row__label {
@@ -90,7 +90,7 @@ function setRating(n: number): void {
 }
 .t-task-done-row__check {
   color: var(--tnzi-ai-success);
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
 }
 .t-task-done-row__rating {
   display: inline-flex;
@@ -114,8 +114,8 @@ function setRating(n: number): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
-  border-radius: 4px;
+  font-size: var(--tnzi-ai-font-size-lg);
+  border-radius: var(--tnzi-ai-radius-inner);
   transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .t-task-done-row__star:hover { transform: scale(1.1); }

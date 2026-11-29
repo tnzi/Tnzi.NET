@@ -238,7 +238,7 @@ public class CliRunClaimMultiTenancyTests : IntegratedTestBase<CliMultiTenantDbC
             Mock.Of<ICliMcpConfigComposer>(),
             new CliRunTokenService(runs, NullLogger<CliRunTokenService>.Instance),
             new CliLaunchEnvironmentComposer(Mock.Of<ICliAuthStatusProbe>(), NullLogger<CliLaunchEnvironmentComposer>.Instance),
-            Mock.Of<IAgentGrantService>(),
+            Mock.Of<IAgentSkillGrants>(),
             Mock.Of<ISkillService>(),
             new CliRunSignalHub(),
             EnabledOptions(),

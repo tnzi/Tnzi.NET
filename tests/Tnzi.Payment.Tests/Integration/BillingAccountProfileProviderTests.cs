@@ -2,7 +2,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Tnzi.Payment.Dtos;
 using Tnzi.Payment.Metadata;
 using Tnzi.Payment.Services;
-using Tnzi.Results;
 using Tnzi.Security.Claims;
 
 namespace Tnzi.Payment.Tests.Integration;

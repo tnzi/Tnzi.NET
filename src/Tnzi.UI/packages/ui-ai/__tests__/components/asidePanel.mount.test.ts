@@ -121,6 +121,39 @@ describe('TChatApp aside', () => {
     expect(el.querySelector('.t-aside-panel')).toBeNull()
   })
 
+  it('marks the closed toggle when something in the panel waits, and says so', async () => {
+    const attention = ref<boolean | string | null>(true)
+    const el = mount(() =>
+      h(TChatApp, { ...baseProps, activeThreadId: 't1', asideAttention: attention.value }, { aside: () => h('div', 'inside') }),
+    )
+    await settle()
+    const toggle = el.querySelector('.t-chat-app__aside-toggle') as HTMLButtonElement
+    const dot = () => toggle.querySelector('.t-badge__mark--dot')
+    expect(dot()).not.toBeNull()
+    expect(toggle.querySelector('.t-badge--warning')).not.toBeNull()
+    expect(toggle.classList.contains('has-attention')).toBe(true)
+    expect(toggle.getAttribute('aria-label')).toBe('Show side panel: something needs your attention')
+
+    // The product's own words
+    attention.value = 'Show side panel: 2 commits ready to merge'
+    await settle()
+    expect(toggle.getAttribute('aria-label')).toBe('Show side panel: 2 commits ready to merge')
+
+    // Open: the tabs say it themselves
+    toggle.click()
+    await settle()
+    expect(dot()).toBeNull()
+    expect(toggle.getAttribute('aria-label')).toBe('Hide side panel')
+
+    // Closed again with nothing waiting: a plain toggle
+    toggle.click()
+    attention.value = false
+    await settle()
+    expect(dot()).toBeNull()
+    expect(toggle.classList.contains('has-attention')).toBe(false)
+    expect(toggle.getAttribute('aria-label')).toBe('Show side panel')
+  })
+
   it('remembers open state per conversation', async () => {
     const thread = ref('t1')
     const el = mount(() =>

@@ -1008,3 +1008,52 @@ Tnzi.AI.Services.IAiUtility.ExecuteForResponseAsync(string! systemPrompt, string
 Tnzi.AI.Services.ModelSamplingSupport
 static Tnzi.AI.Services.ModelSamplingSupport.AcceptsSamplingParameters(string? model) -> bool
 const Tnzi.Exceptions.ErrorCodes.BAD_REQUEST = "BAD_REQUEST" -> string!
+Tnzi.AI.Services.AiUtilityImage
+Tnzi.AI.Services.AiUtilityImage.AiUtilityImage(System.ReadOnlyMemory<byte> data, string! mediaType) -> void
+Tnzi.AI.Services.AiUtilityImage.Data.get -> System.ReadOnlyMemory<byte>
+Tnzi.AI.Services.AiUtilityImage.GetValidationError() -> string?
+Tnzi.AI.Services.AiUtilityImage.MediaType.get -> string!
+Tnzi.AI.Services.AiUtilityImage.ToDataUrl() -> string!
+override Tnzi.AI.Services.AiUtilityImage.ToString() -> string!
+static Tnzi.AI.Services.AiUtilityImage.Jpeg(System.ReadOnlyMemory<byte> data) -> Tnzi.AI.Services.AiUtilityImage!
+static Tnzi.AI.Services.AiUtilityImage.Png(System.ReadOnlyMemory<byte> data) -> Tnzi.AI.Services.AiUtilityImage!
+static Tnzi.AI.Services.AiUtilityImage.SupportedMediaTypes.get -> System.Collections.Generic.IReadOnlySet<string!>!
+static Tnzi.AI.Services.AiUtilityImage.ThrowIfInvalid(System.Collections.Generic.IReadOnlyList<Tnzi.AI.Services.AiUtilityImage!>! images, string? paramName = null) -> void
+Tnzi.AI.Services.IAiUtility.ExecuteWithImagesAsync(string! systemPrompt, string! userMessage, System.Collections.Generic.IReadOnlyList<Tnzi.AI.Services.AiUtilityImage!>! images, Tnzi.AI.Options.AiUtilityCallOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tnzi.AI.Services.AiUtilityResponse?>!
+Tnzi.AI.Services.IAiUtility.SupportsImageInput.get -> bool
+Tnzi.AI.Services.OpenAiCompatibleAiUtility.ExecuteForResponseAsync(string! systemPrompt, string! userMessage, Tnzi.AI.Options.AiUtilityCallOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tnzi.AI.Services.AiUtilityResponse?>!
+Tnzi.AI.Services.OpenAiCompatibleAiUtility.ExecuteWithImagesAsync(string! systemPrompt, string! userMessage, System.Collections.Generic.IReadOnlyList<Tnzi.AI.Services.AiUtilityImage!>! images, Tnzi.AI.Options.AiUtilityCallOptions? options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Tnzi.AI.Services.AiUtilityResponse?>!
+Tnzi.AI.Services.OpenAiCompatibleAiUtility.SupportsImageInput.get -> bool
+static Tnzi.AI.Services.AiUtilityImage.RedactEncodedData(string! text) -> string!
+Tnzi.AI.Options.AiUtilityCallOptions.Effort.get -> string?
+Tnzi.AI.Options.AiUtilityCallOptions.Effort.init -> void
+Tnzi.AI.Options.AiUtilityOptions.Effort.get -> string?
+Tnzi.AI.Options.AiUtilityOptions.Effort.set -> void
+Tnzi.AI.Options.ReasoningEffort
+Tnzi.AI.Options.ReasoningEffort.High = 3 -> Tnzi.AI.Options.ReasoningEffort
+Tnzi.AI.Options.ReasoningEffort.Low = 1 -> Tnzi.AI.Options.ReasoningEffort
+Tnzi.AI.Options.ReasoningEffort.Max = 4 -> Tnzi.AI.Options.ReasoningEffort
+Tnzi.AI.Options.ReasoningEffort.Medium = 2 -> Tnzi.AI.Options.ReasoningEffort
+Tnzi.AI.Options.ReasoningEffort.None = 0 -> Tnzi.AI.Options.ReasoningEffort
+Tnzi.AI.Options.ReasoningEfforts
+Tnzi.AI.Services.AiUtilityEffort
+Tnzi.AI.Services.ModelCapabilities
+Tnzi.AI.Services.ThinkingPayload
+Tnzi.AI.Services.ThinkingPayloadFormat
+Tnzi.AI.Services.ThinkingPayloadFormat.Anthropic = 5 -> Tnzi.AI.Services.ThinkingPayloadFormat
+Tnzi.AI.Services.ThinkingPayloadFormat.DeepSeek = 4 -> Tnzi.AI.Services.ThinkingPayloadFormat
+Tnzi.AI.Services.ThinkingPayloadFormat.Gemini = 2 -> Tnzi.AI.Services.ThinkingPayloadFormat
+Tnzi.AI.Services.ThinkingPayloadFormat.None = 0 -> Tnzi.AI.Services.ThinkingPayloadFormat
+Tnzi.AI.Services.ThinkingPayloadFormat.OpenAI = 1 -> Tnzi.AI.Services.ThinkingPayloadFormat
+Tnzi.AI.Services.ThinkingPayloadFormat.Qwen = 3 -> Tnzi.AI.Services.ThinkingPayloadFormat
+Tnzi.AI.Services.ThinkingPayloadFormats
+static Tnzi.AI.Options.ReasoningEfforts.Names.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Tnzi.AI.Options.ReasoningEfforts.TryParse(string? value, out Tnzi.AI.Options.ReasoningEffort effort) -> bool
+static Tnzi.AI.Services.AiUtilityEffort.Resolve(string? callEffort, string? defaultEffort, Microsoft.Extensions.Logging.ILogger? logger = null) -> Tnzi.AI.Options.ReasoningEffort?
+static Tnzi.AI.Services.ModelCapabilities.IsAlwaysOnReasoning(string? model) -> bool
+static Tnzi.AI.Services.ModelCapabilities.SupportsEffortControl(string? model) -> bool
+static Tnzi.AI.Services.ModelCapabilities.SupportsReasoning(string? model) -> bool
+static Tnzi.AI.Services.ModelCapabilities.UsesClaudeAdaptiveThinking(string? model) -> bool
+static Tnzi.AI.Services.ThinkingPayload.BuildFields(Tnzi.AI.Services.ThinkingPayloadFormat format, Tnzi.AI.Options.ReasoningEffort effort, int? budgetTokens, string? model) -> System.Text.Json.Nodes.JsonObject?
+static Tnzi.AI.Services.ThinkingPayload.FieldNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Tnzi.AI.Services.ThinkingPayloadFormats.Resolve(string? name, string? providerType, string? baseUrl, string? model) -> Tnzi.AI.Services.ThinkingPayloadFormat

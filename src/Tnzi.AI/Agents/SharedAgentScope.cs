@@ -113,5 +113,6 @@ internal readonly struct SharedAgentScope
                                     && !EF.Property<Agent>(r, AgentNavigation).IsDeleted));
     }
 
-    private const string AgentNavigation = nameof(AgentToolGrant.Agent);
+    /// <summary>从属行指向所属 Agent 的导航名（各授权实体与版本快照都叫这个名字）。</summary>
+    private const string AgentNavigation = nameof(AgentVersion.Agent);
 }

@@ -43,7 +43,7 @@ public sealed class ThinkingRequestPolicy : PipelinePolicy
     internal static void InjectThinkingParams(PipelineMessage message)
     {
         var context = RequestContext.Value;
-        var format = context?.Format ?? ThinkingPayloadFormats.Resolve(new ProviderOptions { Name = context?.ProviderName ?? string.Empty }, model: null);
+        var format = context?.Format ?? ThinkingPayloadFormats.Resolve(context?.ProviderName, providerType: null, baseUrl: null, model: null);
 
         // DeepSeek: always-on reasoning, no body injection needed.
         // BUT multi-turn tool calls require all assistant messages to carry reasoning_content.
@@ -75,6 +75,15 @@ public sealed class ThinkingRequestPolicy : PipelinePolicy
             var json = Encoding.UTF8.GetString(bodyStream.ToArray());
 
             using var doc = JsonDocument.Parse(json);
+            var model = doc.RootElement.TryGetProperty("model", out var modelElement) && modelElement.ValueKind == JsonValueKind.String
+                ? modelElement.GetString()
+                : null;
+
+            // 映射表在核心（ThinkingPayload），IAiUtility 的核心实现自己拼请求体时用的是同一张
+            var fields = ThinkingPayload.BuildFields(format, thinking.Effort, thinking.BudgetTokens, model);
+            if (fields == null)
+                return;
+
             using var ms = new MemoryStream();
             using (var writer = new Utf8JsonWriter(ms))
             {
@@ -83,28 +92,18 @@ public sealed class ThinkingRequestPolicy : PipelinePolicy
                 // Copy existing properties, skipping ones we'll replace
                 foreach (var prop in doc.RootElement.EnumerateObject())
                 {
-                    if (prop.NameEquals("extra_body") || prop.NameEquals("reasoning") || prop.NameEquals("reasoning_effort") ||
-                        prop.NameEquals("enable_thinking") || prop.NameEquals("thinking_budget"))
+                    if (ThinkingPayload.FieldNames.Any(prop.NameEquals))
                         continue;
                     prop.WriteTo(writer);
                 }
 
-                var model = doc.RootElement.TryGetProperty("model", out var modelElement) && modelElement.ValueKind == JsonValueKind.String
-                    ? modelElement.GetString()
-                    : null;
-
-                // Route to provider-specific injection
-                switch (format)
+                foreach (var (name, value) in fields)
                 {
-                    case ThinkingPayloadFormat.Gemini:
-                        InjectGeminiThinking(writer, thinking, model);
-                        break;
-                    case ThinkingPayloadFormat.Qwen:
-                        InjectQwenThinking(writer, thinking);
-                        break;
-                    default:
-                        InjectOpenAIThinking(writer, thinking);
-                        break;
+                    writer.WritePropertyName(name);
+                    if (value is null)
+                        writer.WriteNullValue();
+                    else
+                        value.WriteTo(writer);
                 }
 
                 writer.WriteEndObject();
@@ -117,86 +116,6 @@ public sealed class ThinkingRequestPolicy : PipelinePolicy
             // Fail-open: skip thinking injection on malformed body
         }
     }
-
-    /// <summary>
-    /// OpenAI Chat Completions injection: { "reasoning_effort": "high" }.
-    /// The nested { "reasoning": { "effort": ... } } object belongs to the Responses API, which this client does not call.
-    /// </summary>
-    private static void InjectOpenAIThinking(Utf8JsonWriter writer, ThinkingOptions thinking)
-    {
-        writer.WriteString("reasoning_effort", MapOpenAIEffort(thinking.Effort));
-    }
-
-    /// <summary>
-    /// Gemini injection: { "extra_body": { "google": { "thinking_config": { ... } } } }.
-    /// Gemini 2.5 takes <c>thinking_budget</c>, later families take <c>thinking_level</c>; only one is sent.
-    /// </summary>
-    private static void InjectGeminiThinking(Utf8JsonWriter writer, ThinkingOptions thinking, string? model)
-    {
-        writer.WritePropertyName("extra_body");
-        writer.WriteStartObject();
-        writer.WritePropertyName("google");
-        writer.WriteStartObject();
-        writer.WritePropertyName("thinking_config");
-        writer.WriteStartObject();
-        writer.WriteBoolean("include_thoughts", true);
-        if (UsesGeminiThinkingBudget(model))
-            writer.WriteNumber("thinking_budget", thinking.BudgetTokens ?? MapGeminiBudget(thinking.Effort));
-        else
-            writer.WriteString("thinking_level", MapGeminiEffort(thinking.Effort));
-        writer.WriteEndObject(); // thinking_config
-        writer.WriteEndObject(); // google
-        writer.WriteEndObject(); // extra_body
-    }
-
-    private static bool UsesGeminiThinkingBudget(string? model)
-        => model?.Contains("gemini-2.", StringComparison.OrdinalIgnoreCase) == true;
-
-    /// <summary>
-    /// Qwen injection: { "enable_thinking": true, "thinking_budget": N }
-    /// </summary>
-    private static void InjectQwenThinking(Utf8JsonWriter writer, ThinkingOptions thinking)
-    {
-        writer.WriteBoolean("enable_thinking", true);
-        var budget = thinking.BudgetTokens ?? MapQwenBudget(thinking.Effort);
-        writer.WriteNumber("thinking_budget", budget);
-    }
-
-    private static string MapOpenAIEffort(ReasoningEffort effort) => effort switch
-    {
-        ReasoningEffort.Low => "low",
-        ReasoningEffort.Medium => "medium",
-        ReasoningEffort.High => "high",
-        ReasoningEffort.Max => "high",
-        _ => "none"
-    };
-
-    /// <summary>Gemini 3 起的 thinking_level：与 Gemini 文档里 reasoning_effort → thinking_level 的对应一致（Pro 不收 minimal）</summary>
-    private static string MapGeminiEffort(ReasoningEffort effort) => effort switch
-    {
-        ReasoningEffort.Low => "low",
-        ReasoningEffort.Medium => "medium",
-        ReasoningEffort.High => "high",
-        ReasoningEffort.Max => "high",
-        _ => "low"
-    };
-
-    /// <summary>Gemini 2.5 的 thinking_budget：与 Gemini 文档里 reasoning_effort → thinking_budget 的对应一致</summary>
-    private static int MapGeminiBudget(ReasoningEffort effort) => effort switch
-    {
-        ReasoningEffort.Low => 1024,
-        ReasoningEffort.Medium => 8192,
-        _ => 24576
-    };
-
-    private static int MapQwenBudget(ReasoningEffort effort) => effort switch
-    {
-        ReasoningEffort.Low => 512,
-        ReasoningEffort.Medium => 4096,
-        ReasoningEffort.High => 16384,
-        ReasoningEffort.Max => 32768,
-        _ => 0
-    };
 
     private static bool IsDeepSeekEndpoint(Uri? uri)
         => uri?.Host.Contains("deepseek", StringComparison.OrdinalIgnoreCase) ?? false;

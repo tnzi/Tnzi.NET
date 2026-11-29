@@ -51,34 +51,34 @@ defineEmits<{
   gap: 12px;
   width: 100%;
   padding: 10px 14px;
-  border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  background: var(--tnzi-ai-surface, #ffffff);
-  border-radius: 10px;
+  border: none;
+  background: var(--tnzi-ai-fill-card);
+  border-radius: var(--tnzi-ai-control-radius-lg);
   text-align: left;
   cursor: pointer;
   transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1);
   font-family: inherit;
 }
 .t-promo-card:hover {
-  background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
+  background: var(--tnzi-ai-fill-card-hover);
 }
 .t-promo-card__body {
   flex: 1;
   min-width: 0;
 }
 .t-promo-card__title {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
 }
 .t-promo-card__sub {
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
   margin-top: 2px;
 }
 .t-promo-card__arrow {
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   flex-shrink: 0;
 }
 </style>

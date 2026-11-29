@@ -1,6 +1,3 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-
 namespace Tnzi.Storage.Tests.TestSupport;
 
 /// <summary>
@@ -8,8 +5,8 @@ namespace Tnzi.Storage.Tests.TestSupport;
 /// （那正是「宿主没加载它」的真实现场），PDF 一侧的行为只能靠这个替身来驱动。
 /// </summary>
 /// <remarks>
-/// 渲染出来的是一张真 PNG（ImageSharp 编码，尺寸由用例定）：生成器拿到它之后还要过解码闸门、
-/// 等比缩进盒子、再编 JPEG —— 那一段是真实代码，喂它假字节测不到。
+/// 渲染出来的是一张真 PNG（本包的编码器编的，尺寸由用例定）：生成器拿到它之后还要过解码闸门、
+/// 等比缩进盒子、再编 JPEG，那一段是真实代码，喂它假字节测不到。
 /// </remarks>
 public sealed class FakePdfRasterizer : IPdfRasterizer
 {
@@ -90,7 +87,7 @@ public sealed class FakePdfRasterizer : IPdfRasterizer
             throw perFile;
 
         // 左上角一块深色：缩略图里还认得出来它在左上角 → 证明没有被裁掉、也没有被翻转。
-        using var page = new Image<Rgba32>(PageWidth, PageHeight, new Rgba32(255, 255, 255));
+        var page = new RasterImage(PageWidth, PageHeight, new Rgba32(255, 255, 255));
         for (var y = 0; y < Math.Min(40, PageHeight); y++)
         {
             for (var x = 0; x < Math.Min(40, PageWidth); x++)
@@ -99,8 +96,7 @@ public sealed class FakePdfRasterizer : IPdfRasterizer
             }
         }
 
-        using var buffer = new MemoryStream();
-        await page.SaveAsPngAsync(buffer, ct);
-        return new DocumentImage(buffer.ToArray(), "image/png", PageWidth, PageHeight);
+        ct.ThrowIfCancellationRequested();
+        return new DocumentImage(ImageCodec.EncodePng(page), "image/png", PageWidth, PageHeight);
     }
 }

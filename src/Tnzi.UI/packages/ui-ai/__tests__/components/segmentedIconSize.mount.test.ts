@@ -6,6 +6,8 @@
  * happy-dom computes neither `var()` nor `calc()`, so the sizes are worked out
  * here from the component's own stylesheet: each length the rules below declare
  * is evaluated with the icon size given (or not), the option's box for `%`.
+ * The tier's height (`--_h`, set by the `.t-sized` rules of controls.css) is
+ * the `sm` tier's 28px unless a case says otherwise.
  */
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -25,7 +27,7 @@ function declaration(selector: string, property: string): string {
 /* What the group's custom properties resolve to: its own declarations, over
    what it inherits (`inherited`, the consumer's). */
 function groupVars(inherited: Record<string, string>): Record<string, string> {
-  const vars: Record<string, string> = { ...inherited }
+  const vars: Record<string, string> = { '--_h': '28px', ...inherited }
   for (const name of ['--t-segmented-pad', '--t-segmented-icon']) vars[name] = declaration('.t-segmented', name)
   return vars
 }
@@ -131,15 +133,22 @@ function sizes(inherited: Record<string, string>) {
 }
 
 describe('TSegmented icon size', () => {
-  it('is 16px by default, in the 26px options of a 30px group, an icon-only option 32px wide', () => {
+  it('is 16px by default, in the 24px options of a 28px (sm) group, an icon-only option 30px wide', () => {
     const s = sizes({})
     expect(s.icon).toBe(16)
     expect(s.iconHeight).toBe(16)
-    expect(s.height).toBe(26)
-    expect(s.group).toBe(30)
-    expect(s.width).toBe(32)
-    expect(s.dot).toEqual({ top: 5, right: 7 })
-    expect(s.running).toEqual({ top: 3, right: 5 })
+    expect(s.height).toBe(24)
+    expect(s.group).toBe(28)
+    expect(s.width).toBe(30)
+    expect(s.dot).toEqual({ top: 4, right: 6 })
+    expect(s.running).toEqual({ top: 2, right: 4 })
+  })
+
+  it('follows its tier: a 34px (md) group has 30px options', () => {
+    const s = sizes({ '--_h': '34px' })
+    expect(s.height).toBe(30)
+    expect(s.group).toBe(34)
+    expect(s.width).toBe(34)
   })
 
   it('follows --tnzi-ai-segmented-icon-size: 20px icons in 28px options, 34px wide, a 32px group', () => {
@@ -166,8 +175,8 @@ describe('TSegmented icon size', () => {
       const s = sizes({ '--tnzi-ai-segmented-icon-size': `${size}px` })
       expect(s.height - s.icon, `${size}px`).toBeGreaterThanOrEqual(8)
       expect(s.width - s.icon, `${size}px`).toBeGreaterThanOrEqual(14)
-      expect(s.height, `${size}px`).toBeGreaterThanOrEqual(26)
-      expect(s.width, `${size}px`).toBeGreaterThanOrEqual(32)
+      expect(s.height, `${size}px`).toBeGreaterThanOrEqual(24)
+      expect(s.width, `${size}px`).toBeGreaterThanOrEqual(28)
     }
   })
 

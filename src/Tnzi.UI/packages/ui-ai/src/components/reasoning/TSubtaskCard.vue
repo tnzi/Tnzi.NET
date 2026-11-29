@@ -76,33 +76,34 @@ const statusLabel: Record<SubtaskStatus, string> = {
 
 <style scoped>
 .t-subtask {
-  border-radius: 8px;
-  border-left: 2px solid var(--tnzi-border);
-  background-color: var(--tnzi-container-bg);
+  border-radius: var(--tnzi-ai-radius-control);
+  border-left: 2px solid var(--tnzi-ai-border);
+  background-color: var(--tnzi-ai-fill-card);
   padding: 8px 12px;
   transition: border-color 0.2s;
 }
-.t-subtask--pending { border-left-color: var(--tnzi-border); }
+.t-subtask--pending { border-left-color: var(--tnzi-ai-border); }
 .t-subtask--in_progress { border-left-color: var(--tnzi-ai-node-active); }
 .t-subtask--completed { border-left-color: var(--tnzi-ai-node-completed); }
 .t-subtask--failed { border-left-color: var(--tnzi-ai-node-failed); }
 .t-subtask__icon--completed { color: var(--tnzi-ai-node-completed); }
 .t-subtask__icon--failed { color: var(--tnzi-ai-node-failed); }
-.t-subtask__icon--muted { color: var(--tnzi-base-text-muted); }
-.t-subtask__desc { color: var(--tnzi-base-text-muted); }
+.t-subtask__icon--muted { color: var(--tnzi-ai-text-secondary); }
+.t-subtask__desc { color: var(--tnzi-ai-text-secondary); }
 .t-subtask__badge {
-  font-size: 10px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--tnzi-ai-radius-inner);
 }
 .t-subtask__badge--pending {
-  border: 1px solid var(--tnzi-border);
-  color: var(--tnzi-base-text-muted);
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
+  color: var(--tnzi-ai-text-secondary);
 }
 .t-subtask__badge--in_progress {
-  background-color: var(--tnzi-container-bg);
-  border: 1px solid var(--tnzi-border);
-  color: var(--tnzi-base-text);
+  background: var(--tnzi-ai-fill-secondary);
+  border: none;
+  color: var(--tnzi-ai-text);
 }
 .t-subtask__badge--completed {
   background-color: var(--tnzi-ai-node-completed);

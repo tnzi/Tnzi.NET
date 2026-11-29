@@ -3,16 +3,22 @@
  * @experimental
  * TBackgroundCommandStep - a command the agent started in the background, as one row among a run's steps: its
  * state (the command's own, not that of the call that started it, which returns at once), what it does, and how long
- * it has run (counting while it runs). Opened, the command line and the CLI's note on how it ended.
+ * it has run (counting while it runs).
+ *
+ * The row opens the command's own view (`TTaskPanel`: its command line, exit code and the CLI's note on how it
+ * ended) in the panel the product placed, through the provided `SubAgentView`; where there is none, under the row.
  */
-import { computed, ref } from 'vue'
+import { computed, defineAsyncComponent, ref } from 'vue'
 import { Icon } from '@iconify/vue'
-import { useAiI18n } from '../../i18n/index'
+import { formatAiMessage, useAiI18n } from '../../i18n/index'
 import type { ToolCallInfo } from '../../headless/useChat'
-import { formatTaskDuration, taskElapsedMs, taskStatus, taskTitle } from '../../headless/cli-tasks'
+import { formatTaskDuration, taskCommand, taskElapsedMs, taskStatus, taskTitle } from '../../headless/cli-tasks'
 import { useNow } from '../../headless/useNow'
 import TStreamLoader from '../streaming/TStreamLoader.vue'
-import { inputString } from './web-tools'
+import { useSubAgentView } from './sub-agent-view'
+
+/* The panel is only needed when the step opens in place. */
+const TTaskPanel = defineAsyncComponent(() => import('./TTaskPanel.vue'))
 
 const props = withDefaults(
   defineProps<{
@@ -24,15 +30,26 @@ const props = withDefaults(
 )
 
 const t = useAiI18n()
+const view = useSubAgentView()
 const status = computed(() => taskStatus(props.toolCall.task))
 const running = computed(() => status.value === 'running')
 const title = computed(() => props.toolCall.task?.description?.trim() || t.value.tasks.command)
-const command = computed(() => inputString(props.toolCall.input, 'command'))
-const note = computed(() => props.toolCall.task?.result?.trim() ?? '')
+const command = computed(() => taskCommand(props.toolCall))
 const now = useNow(() => running.value)
 const duration = computed(() => formatTaskDuration(taskElapsedMs(props.toolCall.task, now.value)))
 const subject = computed(() => (command.value && command.value !== taskTitle(props.toolCall) ? command.value : ''))
-const open = ref(false)
+
+const inline = ref(false)
+const opensPanel = computed(() => !!view?.panel.value && !!props.toolCall.id)
+const isCurrent = computed(() => opensPanel.value && view?.current.value === props.toolCall.id)
+
+function open(): void {
+  if (opensPanel.value && view && props.toolCall.id) {
+    view.open(props.toolCall.id)
+    return
+  }
+  inline.value = !inline.value
+}
 
 const statusIcon: Record<string, string> = {
   completed: 'lucide:check',
@@ -42,8 +59,15 @@ const statusIcon: Record<string, string> = {
 </script>
 
 <template>
-  <div class="t-background-command" :class="`is-${status}`">
-    <button type="button" class="t-background-command__row" :aria-expanded="open" @click="open = !open">
+  <div class="t-background-command" :class="[`is-${status}`, { 'is-current': isCurrent }]">
+    <button
+      type="button"
+      class="t-background-command__row"
+      :aria-expanded="opensPanel ? undefined : inline"
+      :aria-pressed="opensPanel ? isCurrent : undefined"
+      :aria-label="formatAiMessage(t.tasks.open, { title })"
+      @click="open"
+    >
       <span class="t-background-command__mark" role="img" :aria-label="t.tasks[status]">
         <TStreamLoader v-if="running" :size="14" />
         <Icon v-else :icon="statusIcon[status] ?? ''" />
@@ -54,9 +78,8 @@ const statusIcon: Record<string, string> = {
       <span v-if="duration" class="t-background-command__duration">{{ duration }}</span>
       <Icon icon="lucide:chevron-right" class="t-background-command__chevron" aria-hidden="true" />
     </button>
-    <div v-if="open" class="t-background-command__body">
-      <pre v-if="command" class="t-background-command__command t-ai-scroll">{{ command }}</pre>
-      <p v-if="note" class="t-background-command__note">{{ note }}</p>
+    <div v-if="!opensPanel && inline" class="t-background-command__body">
+      <TTaskPanel :tool-call="toolCall" embedded />
     </div>
   </div>
 </template>
@@ -80,7 +103,7 @@ const statusIcon: Record<string, string> = {
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -93,12 +116,12 @@ const statusIcon: Record<string, string> = {
   align-items: center;
   justify-content: center;
   width: 16px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-background-command.is-completed .t-background-command__mark { color: var(--tnzi-ai-success); }
 .t-background-command.is-failed .t-background-command__mark { color: var(--tnzi-ai-danger); }
-.t-background-command__icon { flex-shrink: 0; font-size: 15px; color: var(--tnzi-ai-text-secondary); }
+.t-background-command__icon { flex-shrink: 0; font-size: var(--tnzi-ai-control-icon-size-sm); color: var(--tnzi-ai-text-secondary); }
 .t-background-command__title {
   flex: 0 1 auto;
   min-width: 3em;
@@ -115,46 +138,28 @@ const statusIcon: Record<string, string> = {
   white-space: nowrap;
   color: var(--tnzi-ai-text-tertiary);
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-background-command__duration {
   flex-shrink: 0;
   margin-left: auto;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 .t-background-command__chevron {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-tertiary);
   transition: transform var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
 }
 .t-background-command__row[aria-expanded='true'] .t-background-command__chevron { transform: rotate(90deg); }
+.t-background-command.is-current .t-background-command__row { background: var(--tnzi-ai-selected); color: var(--tnzi-ai-text); }
 .t-background-command__body {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
   padding: 0 12px 10px 36px;
-}
-.t-background-command__command {
-  margin: 0;
-  padding: 6px 8px;
-  max-height: 120px;
-  overflow: auto;
-  position: relative;
-  border-radius: 6px;
-  background: var(--tnzi-ai-code-bg);
-  color: var(--tnzi-ai-text);
-  font-family: var(--tnzi-ai-font-mono);
-  font-size: 12px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.t-background-command__note {
-  margin: 0;
-  color: var(--tnzi-ai-text-secondary);
-  font-size: 13px;
 }
 </style>

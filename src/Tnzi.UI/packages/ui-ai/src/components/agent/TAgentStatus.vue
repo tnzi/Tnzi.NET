@@ -44,9 +44,10 @@ const statusConfig = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 12px;
-  border: 1px solid var(--tnzi-border);
-  border-radius: 4px;
+  font-size: var(--tnzi-ai-font-size-xs);
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
+  border-radius: var(--tnzi-ai-radius-inner);
   padding: 1px 6px;
 }
 .t-agent-status--running {
@@ -60,7 +61,7 @@ const statusConfig = computed(() => {
   color: var(--tnzi-error);
 }
 .t-agent-status--muted {
-  color: var(--tnzi-base-text-muted);
+  color: var(--tnzi-ai-text-secondary);
 }
 @keyframes spin {
   from { transform: rotate(0deg); }

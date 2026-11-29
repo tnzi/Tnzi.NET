@@ -27,6 +27,7 @@
  * moves on. A press anywhere outside it (either button), a scroll of the page
  * and the window losing focus close it too.
  */
+import type { MenuWidth } from './menu-width'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import TPopoverMenu from './TPopoverMenu.vue'
 import { afterMenuPlaced, createMenuKeydown, isTouchScreen, menuItems } from './menu-keys'
@@ -35,10 +36,11 @@ const props = withDefaults(
   defineProps<{
     /** Header line at the top of the menu (what it acts on). */
     label?: string
-    minWidth?: number
+    /** The menu's least width: a named width or px. */
+    width?: MenuWidth
     maxWidth?: number
   }>(),
-  { label: '', minWidth: 200, maxWidth: 320 },
+  { label: '', width: 'md', maxWidth: 320 },
 )
 
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
@@ -135,7 +137,7 @@ defineExpose({ openAt, close: () => close(false) })
       v-model="open"
       :at="at"
       align="left"
-      :min-width="props.minWidth"
+      :width="props.width"
       :max-width="props.maxWidth"
       :label="props.label"
       data-context-menu

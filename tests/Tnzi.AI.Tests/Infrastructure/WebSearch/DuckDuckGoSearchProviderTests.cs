@@ -1,5 +1,5 @@
 ﻿using System.Net;
-using DuckDuckGoSearchProvider = Tnzi.AI.Infrastructure.WebSearch.DuckDuckGoSearchProvider;
+using DuckDuckGoSearchProvider = Tnzi.AI.Engine.Infrastructure.WebSearch.DuckDuckGoSearchProvider;
 
 namespace Tnzi.AI.Tests.Infrastructure.WebSearch;
 

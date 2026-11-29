@@ -1,3 +1,5 @@
+using Tnzi.AI.Engine;
+
 namespace Tnzi.AI.Cli.Tests;
 
 /// <summary>
@@ -90,6 +92,34 @@ public class CliRunHandoffTests : CliChatTurnTestBase
         Tasks()
     ];
 
+    /// <summary>The first answer, with the dev server started as a real call: a Bash tool call the CLI reports as a background task.</summary>
+    private static string[] StartsTheServerAsATask() =>
+    [
+        Init(),
+        JsonSerializer.Serialize(new
+        {
+            type = "assistant", uuid = "entry-msg_0", session_id = Session,
+            message = new
+            {
+                model = "m", id = "msg_0", role = "assistant",
+                content = new[] { new { type = "tool_use", id = "toolu_srv", name = "Bash", input = new { command = "npm run dev", run_in_background = true } } }
+            }
+        }),
+        JsonSerializer.Serialize(new
+        {
+            type = "system", subtype = "task_started", task_id = "srv", tool_use_id = "toolu_srv", description = "npm run dev",
+            is_backgrounded = true, task_type = "local_bash", session_id = Session
+        }),
+        JsonSerializer.Serialize(new
+        {
+            type = "user", session_id = Session, parent_tool_use_id = (string?)null,
+            message = new { role = "user", content = new[] { new { type = "tool_result", tool_use_id = "toolu_srv", content = "Command running in background with ID: srv" } } }
+        }),
+        Tasks("srv"),
+        Text("msg_1", "The dev server is running."),
+        Result("The dev server is running.")
+    ];
+
     // ---------------------------------------------------------------- the process
 
     /// <summary>
@@ -100,7 +130,7 @@ public class CliRunHandoffTests : CliChatTurnTestBase
     {
         private readonly FakeCliAgentTransport _transport;
 
-        public DevServerProcess(Func<string, string?> answer)
+        public DevServerProcess(Func<string, string?> answer, string[]? firstAnswer = null)
         {
             _transport = new FakeCliAgentTransport([], onWrite: line =>
             {
@@ -108,7 +138,7 @@ public class CliRunHandoffTests : CliChatTurnTestBase
                 OnPrompt?.Invoke(line);
                 if (Prompts.Count == 1)
                 {
-                    return [Init(), Tasks("srv"), Text("msg_1", "The dev server is running."), Result("The dev server is running.")];
+                    return firstAnswer ?? [Init(), Tasks("srv"), Text("msg_1", "The dev server is running."), Result("The dev server is running.")];
                 }
 
                 return answer(line) is { } text
@@ -398,6 +428,46 @@ public class CliRunHandoffTests : CliChatTurnTestBase
         process.Terminated.ShouldBeTrue("the wait ran out: the process and the server are ended");
         (await RepliesAsync(threadId)).Last().ShouldBe("assistant: Sure.");
         _handoffs.WaitingRuns().ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// The task started by the run that handed the process over is recorded on that run's reply. When the process ends under
+    /// the run that took it (here the wait limit), the task ends with it: the earlier reply says stopped. Before, only the
+    /// ending run's own tasks were settled, and the server's call stayed running in the thread for good.
+    /// </summary>
+    [Fact]
+    public async Task ATaskOfTheRunThatHandedTheProcessOver_IsStopped_WhenTheProcessEndsUnderTheNextRun()
+    {
+        var (threadId, firstMessage) = await SeedThreadWithQuestionAsync("start the dev server");
+        var first = await SeedClaimedRunAsync(threadId, firstMessage, "start the dev server");
+        var process = new DevServerProcess(_ => "Sure.", StartsTheServerAsATask());
+        var host = TestCliHost.Starting(() => process);
+
+        var firstExecution = Executor(host).ExecuteAsync(first.Id, CancellationToken.None);
+        await WaitingAsync(first.Id);
+        (await TaskStatusesAsync(threadId)).ShouldBe(["running"]);
+        var second = await EnqueueAsync(threadId, "and now?");
+        (await Processor().TryClaimContinuationAsync(CancellationToken.None)).ShouldBe(second);
+
+        await Executor(host, wait: TimeSpan.FromMilliseconds(300)).ExecuteAsync(second, CancellationToken.None).WaitAsync(TestTimeout);
+        await firstExecution.WaitAsync(TestTimeout);
+
+        process.Terminated.ShouldBeTrue();
+        (await TaskStatusesAsync(threadId)).ShouldBe(["stopped"]);
+    }
+
+    private async Task<List<string>> TaskStatusesAsync(Guid threadId)
+    {
+        var stored = await DbContext.Set<AgentThreadMessage>().AsNoTracking()
+            .Where(m => m.ThreadId == threadId && m.ToolCalls != null)
+            .OrderBy(m => m.Order)
+            .Select(m => m.ToolCalls!)
+            .ToListAsync();
+        return stored
+            .SelectMany(json => JsonSerializer.Deserialize<List<ToolCallDetail>>(json, TnziJsonDefaults.Options) ?? [])
+            .Where(c => c.Task is not null && !string.IsNullOrEmpty(c.Name))
+            .Select(c => c.Task!.Status)
+            .ToList();
     }
 
     /// <summary>With no next message, the wait limit ends the waiting run and its process as before.</summary>

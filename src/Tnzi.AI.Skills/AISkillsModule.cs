@@ -1,13 +1,13 @@
 namespace Tnzi.AI.Skills;
 
 /// <summary>
-/// AI 技能管理模块 - 提供技能注册、搜索、模板引擎、约束执行等功能
+/// AI 技能管理模块 - 提供技能注册、搜索、模板引擎、约束执行与 Agent 的技能授权。建在内建 agent 引擎之上
 /// </summary>
-[DependsOn(typeof(AIModule))]
+[DependsOn(typeof(AIEngineModule))]
 public class AISkillsModule : TnziApplicationModule
 {
     /// <summary>
-    /// 加载顺序（在 AIModule(50) 之后）
+    /// 加载顺序（在 AI 核心与引擎之后；依赖关系保证先后）
     /// </summary>
     public override int LoadOrder => 51;
 
@@ -26,6 +26,12 @@ public class AISkillsModule : TnziApplicationModule
         context.Services.AddTransient<IPermissionDefinitionProvider, AISkillsPermissions>();
 
         var services = context.Services;
+
+        // 技能授权：核心的授权服务按类别分派给它；外部 CLI 经 IAgentSkillGrants 读已授权的技能
+        //（Configure 阶段注册，先于核心在 PostConfigure 阶段的「没有技能授权」回退）
+        services.AddScoped<AgentSkillGrantKind>();
+        services.AddScoped<IAgentGrantKind>(sp => sp.GetRequiredService<AgentSkillGrantKind>());
+        services.AddScoped<IAgentSkillGrants>(sp => sp.GetRequiredService<AgentSkillGrantKind>());
 
         // 注册技能系统
         services.AddScoped<ISkillLoadTracker, SkillLoadTracker>();

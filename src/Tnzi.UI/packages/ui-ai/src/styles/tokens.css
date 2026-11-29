@@ -45,7 +45,8 @@
  * `__tests__/theme/token-map.test.ts` fails if that map drifts from this file.
  * Adding a token that an operator should control means adding it there too.
  * ========================================================================= */
-:root {
+:root,
+[data-tnzi-ai-unthemed] {
   /* Surfaces */
   --tnzi-ai-bg:         #f8f8f7;        /* warm canvas (main content area) */
   --tnzi-ai-sidebar-bg: #ebebeb;        /* sidebar canvas */
@@ -92,7 +93,7 @@
   --tnzi-ai-danger:  #dc2626;
   --tnzi-ai-info:    #2563eb;
   /* Hover wash behind a destructive row (sign out, delete). */
-  --tnzi-ai-danger-soft: rgba(220, 38, 38, 0.08);
+  --tnzi-ai-danger-soft: rgba(220, 38, 38, 0.12);
 
   /* Foreground for text/icons sitting on an accent fill (send button, primary
      buttons, the account avatar). White on a dark accent, a near-black ink on a
@@ -115,12 +116,6 @@
   --tnzi-ai-badge-warning:    #f59e0b;
   --tnzi-ai-on-badge-warning: #1a1a1a;
 
-  /* High-contrast neutral fill for a primary action that must out-rank the
-     brand accent around it (an "Upgrade" pill inside an account menu). Kept
-     separate from --tnzi-ai-accent so tinting the brand never turns these
-     into low-contrast buttons. */
-  --tnzi-ai-accent-contrast:    #1a1a1a;
-  --tnzi-ai-on-accent-contrast: #ffffff;
 
   /* Brand monogram lockup (sidebar header + collapsed rail). Tokenised because
      a fixed near-black chip disappears against the dark sidebar canvas. */
@@ -163,12 +158,8 @@
      waiting behind the dialog. */
   --tnzi-ai-backdrop:        rgb(0 0 0 / 0.32);
   --tnzi-ai-backdrop-blur:   0px;
-  /* Class C. `--tnzi-radius-xl` is the ui layer's largest step (3x base), which
-     at the default base of 6px reproduces the 18px this panel was hand-tuned
-     to within 2px - close enough that deriving is worth more than the literal.
-     A product that dials radius down now moves this too. */
-  --tnzi-ai-modal-radius:    var(--tnzi-radius-xl, 20px);
-  --tnzi-ai-modal-border:    1px solid rgba(0, 0, 0, 0.06);
+  /* None: a dialog floats on its shadow (and, in the dark, on being lighter). */
+  --tnzi-ai-modal-border:    none;
 
   /* Dialog chrome (TDialog, and the pieces TSettingsDialog / TCommandPalette /
      TWidgetCall share with it; classes in components/overlay/dialog.css).
@@ -181,9 +172,6 @@
   --tnzi-ai-dialog-close-size-narrow: 40px;
   --tnzi-ai-dialog-close-inset:    16px;
   --tnzi-ai-dialog-title-size:     18px;
-  --tnzi-ai-dialog-shadow:         0 24px 64px rgba(0, 0, 0, 0.18);
-  /* Popovers and menus anchored to a control (the popover menu, the composer's `/` menu). */
-  --tnzi-ai-popover-shadow:        0 12px 32px rgba(0, 0, 0, 0.08);
   --tnzi-ai-dialog-max-height:     860px;
   --tnzi-ai-dialog-width-sm:       400px;
   --tnzi-ai-dialog-width-md:       520px;
@@ -214,11 +202,11 @@
   --tnzi-ai-z-toast:   3000;
   --tnzi-ai-z-tooltip: 3100;
 
-  /* Tooltips (`vTooltip`, classes in components/overlay/tooltip.css). Class C.
-     The bubble is the text colour on the canvas colour, so it is dark on a
-     light page and light on a dark one without a dark-mode value of its own. */
-  --tnzi-ai-tooltip-bg: var(--tnzi-ai-text);
-  --tnzi-ai-tooltip-fg: var(--tnzi-ai-bg);
+  /* Tooltips (`vTooltip`, classes in components/overlay/tooltip.css). Class B:
+     near-black with white words on a light page; the dark block turns it
+     light, so it still stands off a dark page. */
+  --tnzi-ai-tooltip-bg: #0b0b0b;
+  --tnzi-ai-tooltip-fg: #ffffff;
 
   /* Keyboard focus of anything that is not a text field (buttons, rows, tabs,
      options): a 2px line in the accent as text, so a light brand colour still
@@ -245,26 +233,23 @@
      element gives it (`currentColor`) and follows the mode. */
   --tnzi-ai-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='6'%3E%3Cpath d='M0 3q3-3 6 0t6 0' fill='none' stroke='black' stroke-width='1'/%3E%3C/svg%3E");
 
-  /* Content pages (TResourcePage, TPageToolbar). Class C. The readable column a
-     page and its toolbar share (`max-width="page"`), the gutter each side of it,
-     and the height of the small controls of a page toolbar. */
-  --tnzi-ai-page-max-width:        1040px;
+  /* Content pages (TContentPage, TPageToolbar). Class C. The gutter each side
+     of the page's column and the room under it; the toolbar's controls take
+     the size tiers below. */
+  /* The content page widths (TContentPage `width`): `default` for lists of
+     things (projects, apps, devices), `narrow` for a form or a settings page,
+     `wide` for a dashboard; `full` (no limit) has no token. */
+  --tnzi-ai-page-width-narrow:     640px;
+  --tnzi-ai-page-width-default:    1040px;
+  --tnzi-ai-page-width-wide:       1240px;
   --tnzi-ai-page-padding-x:        32px;
   --tnzi-ai-page-padding-x-narrow: 16px;
   --tnzi-ai-page-padding-bottom:   32px;
-  --tnzi-ai-toolbar-control-size:  30px;
   --tnzi-ai-composer-radius: 22px;
 
-  /* Corner radius steps, class C: the corners the controls are drawn with, for
-     a page's own cards, panels and window frames to match them. The controls
-     read these (a step overridden here moves them too); the few in-between
-     corners (10px on a large button, 14px on a docked dialog) stay literal.
-     The largest, modal corner is --tnzi-ai-modal-radius above. */
-  --tnzi-ai-radius-xs:   4px;    /* a check box, a chip inside a field */
-  --tnzi-ai-radius-sm:   6px;    /* a tooltip, a toast's buttons, a multi-select chip */
-  --tnzi-ai-radius-md:   8px;    /* buttons, fields, selects, menu entries, the segmented control */
-  --tnzi-ai-radius-lg:   12px;   /* menus, popovers, notices: a panel or a card */
-  --tnzi-ai-radius-pill: 999px;  /* switches, tags, progress bars */
+  /* The full round end of a pill (switches, tags, progress bars). The other
+     corners are the roles of the design-system block below. */
+  --tnzi-ai-radius-pill: 999px;
   --tnzi-ai-composer-shadow: 0 12px 32px rgba(0, 0, 0, 0.02);
 
   /* Typography (consumers should `@import` Libre Baskerville themselves if
@@ -287,9 +272,10 @@
   --tnzi-ai-duration-slow: var(--tnzi-duration-slow, 320ms);
   --tnzi-ai-easing:        var(--tnzi-easing, cubic-bezier(0.2, 0, 0, 1));
 
-  /* Conversation content width - consumers may widen (e.g. 1100px) via the
-     `content-width` prop on TChatApp or by redefining this variable. */
-  --tnzi-ai-content-width: 820px;
+  /* The conversation's reading column (messages and composer), without its
+     gutters. Consumers may widen it via the `content-width` prop on TChatApp or
+     by redefining this variable. */
+  --tnzi-ai-content-width: 736px;
 
   /* Scrollbars - applied ONLY to what ui-ai renders (.t-chat-app, .t-ai-scroll-scope,
      .t-ai-scroll), never global *. Inline widgets (show_widget) are handed the same
@@ -332,10 +318,10 @@
   /* Code blocks */
   --tnzi-ai-code-bg: #f3f3f1;
   /* Code in a message: the frame of a fenced block (a shade lighter than the
-     canvas) and the colour of inline code (a muted red, so a code span reads
-     as code without a heavy box). */
+     canvas) and the colour of inline code: the text colour, set off by the
+     code wash alone. A product that wants coloured code sets this token. */
   --tnzi-ai-code-frame-bg:    rgba(255, 255, 255, 0.5);
-  --tnzi-ai-code-inline-text: #8e2626;
+  --tnzi-ai-code-inline-text: var(--tnzi-ai-text);
 
   /* Workflow node states - reuse the status palette so a failed node is the
    * same red as every other failure in the product. The handoff accent is
@@ -349,6 +335,183 @@
   /* Shimmer animation */
   --tnzi-ai-shimmer-from: rgba(0, 0, 0, 0.6);
   --tnzi-ai-shimmer-to:   rgba(0, 0, 0, 1);
+
+  /* ===== Design system (docs/design/ui-ai-design-system.md) ==============
+   * Class C, except the fills and tone families (class B, flipped below).
+   * Every value here is a literal: a token that referenced another one would be
+   * resolved here on :root, and a scope that overrides the referenced one
+   * (TConfigProvider, a named theme) would not reach it. Components derive
+   * where they draw instead: `var(--tnzi-ai-<component>-<key>, var(<common>))`.
+   * The theme compiler (`theme/compile.ts`) knows the metric defaults below
+   * (`DEFAULT_METRICS`) to apply `scale` and `radiusBase`;
+   * __tests__/theme/design-tokens.test.ts holds the two to each other. */
+
+  /* Block controls: the height of a size tier, and what goes with it. */
+  --tnzi-ai-height-tiny: 22px;
+  --tnzi-ai-height-sm:   28px;
+  --tnzi-ai-height-md:   34px;
+  --tnzi-ai-height-lg:   40px;
+  --tnzi-ai-control-padding-x-tiny: 8px;
+  --tnzi-ai-control-padding-x-sm:   10px;
+  --tnzi-ai-control-padding-x-md:   14px;
+  --tnzi-ai-control-padding-x-lg:   16px;
+  --tnzi-ai-control-font-size-tiny: 12px;
+  --tnzi-ai-control-font-size-sm:   13px;
+  --tnzi-ai-control-font-size-md:   14px;
+  --tnzi-ai-control-font-size-lg:   16px;
+  --tnzi-ai-control-icon-size-tiny: 14px;
+  --tnzi-ai-control-icon-size-sm:   16px;
+  --tnzi-ai-control-icon-size-md:   16px;
+  --tnzi-ai-control-icon-size-lg:   18px;
+  --tnzi-ai-control-gap-tiny: 4px;
+  --tnzi-ai-control-gap-sm:   6px;
+  --tnzi-ai-control-gap-md:   6px;
+  --tnzi-ai-control-gap-lg:   8px;
+  --tnzi-ai-control-radius-tiny: 6px;
+  --tnzi-ai-control-radius-sm:   8px;
+  --tnzi-ai-control-radius-md:   8px;
+  --tnzi-ai-control-radius-lg:   10px;
+  /* Rows of a menu, a list, a table. */
+  --tnzi-ai-row-height-sm: 32px;
+  --tnzi-ai-row-height-md: 40px;
+  --tnzi-ai-row-height-lg: 52px;
+
+  /* Type: sizes, then sizes paired with a pixel line height (`.t-type-*`). */
+  --tnzi-ai-font-size-2xs:   11px;
+  --tnzi-ai-font-size-xs:    12px;
+  --tnzi-ai-font-size-sm:    13px;
+  --tnzi-ai-font-size-md:    14px;
+  --tnzi-ai-font-size-prose: 15px;
+  --tnzi-ai-font-size-lg:    16px;
+  --tnzi-ai-font-size-xl:    18px;
+  --tnzi-ai-font-size-2xl:   22px;
+  --tnzi-ai-font-size-3xl:   28px;
+  --tnzi-ai-font-size-4xl:   36px;   /* the greeting of a landing page */
+  --tnzi-ai-type-caption-size: 12px;     --tnzi-ai-type-caption-line-height: 18px;
+  --tnzi-ai-type-body-size: 13px;        --tnzi-ai-type-body-line-height: 20px;
+  --tnzi-ai-type-body-lg-size: 14px;     --tnzi-ai-type-body-lg-line-height: 22px;
+  --tnzi-ai-type-prose-size: 15px;       --tnzi-ai-type-prose-line-height: 21px;
+  --tnzi-ai-type-title-size: 14px;       --tnzi-ai-type-title-line-height: 20px;
+  --tnzi-ai-type-heading-size: 18px;     --tnzi-ai-type-heading-line-height: 26px;
+  --tnzi-ai-type-page-title-size: 22px;  --tnzi-ai-type-page-title-line-height: 30px;
+  --tnzi-ai-type-display-size: 28px;     --tnzi-ai-type-display-line-height: 36px;
+  --tnzi-ai-type-code-size: 13px;        --tnzi-ai-type-code-line-height: 20px;
+  /* Weights by use. Whole hundreds: the CJK faces of the body stack are not
+     variable fonts, so 450 would round there and not in Latin. */
+  --tnzi-ai-font-weight-regular: 400;
+  --tnzi-ai-font-weight-control: 500;
+  --tnzi-ai-font-weight-badge:   500;
+  --tnzi-ai-font-weight-heading: 600;
+  --tnzi-ai-font-weight-strong:  600;
+  /* The face of message replies and long reading; a product may set a serif. */
+  --tnzi-ai-font-prose: -apple-system, BlinkMacSystemFont, 'Segoe UI Variable Text', 'Segoe UI', 'PingFang SC',
+    'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', 'Helvetica Neue', Arial, sans-serif;
+
+  /* Spacing: the raw scale (for atoms), then padding and gaps by use. */
+  --tnzi-ai-space-3xs: 2px;
+  --tnzi-ai-space-2xs: 4px;
+  --tnzi-ai-space-xs:  6px;
+  --tnzi-ai-space-sm:  8px;
+  --tnzi-ai-space-md:  12px;
+  --tnzi-ai-space-lg:  16px;
+  --tnzi-ai-space-xl:  20px;
+  --tnzi-ai-space-2xl: 24px;
+  --tnzi-ai-space-3xl: 32px;
+  --tnzi-ai-space-4xl: 48px;
+  --tnzi-ai-pad-xs: 6px;
+  --tnzi-ai-pad-sm: 8px;
+  --tnzi-ai-pad-md: 12px;
+  --tnzi-ai-pad-lg: 16px;
+  --tnzi-ai-pad-xl: 24px;
+  --tnzi-ai-gap-xs: 4px;
+  --tnzi-ai-gap-sm: 8px;
+  --tnzi-ai-gap-md: 12px;
+  --tnzi-ai-gap-lg: 16px;
+  --tnzi-ai-gap-xl: 24px;
+
+  /* Corners by role (theme `radiusBase` sets them all at once). */
+  --tnzi-ai-radius-inner:   4px;
+  --tnzi-ai-radius-control: 8px;
+  --tnzi-ai-radius-surface: 12px;
+  --tnzi-ai-radius-modal:   20px;
+
+  /* Widths: fields, menus, popovers, the control column of a setting row. */
+  --tnzi-ai-width-2xs: 80px;
+  --tnzi-ai-width-xs:  120px;
+  --tnzi-ai-width-sm:  160px;
+  --tnzi-ai-width-md:  240px;
+  --tnzi-ai-width-lg:  320px;
+  --tnzi-ai-width-xl:  480px;
+  --tnzi-ai-menu-width-sm: 160px;
+  --tnzi-ai-menu-width-md: 200px;
+  --tnzi-ai-menu-width-lg: 240px;
+  --tnzi-ai-popover-width-sm: 240px;
+  --tnzi-ai-popover-width-md: 300px;
+  --tnzi-ai-popover-width-lg: 360px;
+  --tnzi-ai-setting-control-width: 240px;
+  --tnzi-ai-menu-padding: 4px;
+
+  /* Lines, elevation, focus, motion, disabled. */
+  --tnzi-ai-border-width: 1px;
+  --tnzi-ai-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 2px 8px rgba(0, 0, 0, 0.04);
+  --tnzi-ai-shadow-md: 0 1px 3px rgba(0, 0, 0, 0.06), 0 12px 32px rgba(0, 0, 0, 0.10);
+  --tnzi-ai-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.06), 0 24px 64px rgba(0, 0, 0, 0.18);
+  --tnzi-ai-focus-outline-width:  2px;
+  --tnzi-ai-focus-outline-offset: 2px;
+  --tnzi-ai-focus-outline-offset-inset: -2px;
+  --tnzi-ai-duration-instant: 60ms;
+  --tnzi-ai-duration-slower:  450ms;
+  --tnzi-ai-easing-out:       cubic-bezier(0.2, 0, 0, 1);
+  --tnzi-ai-easing-snap:      cubic-bezier(0.5, 0, 0.1, 1);
+  --tnzi-ai-easing-overshoot: cubic-bezier(0.34, 1.4, 0.64, 1);
+  --tnzi-ai-disabled-opacity: 0.5;
+
+  /* Primary action, interactive accent, brand: three roles (decisions 14, 15).
+     The primary fill is ink, so a primary button reads on any brand colour; a
+     product that wants its brand there sets `fill-primary` to it. */
+  --tnzi-ai-brand:              var(--tnzi-primary);
+  --tnzi-ai-fill-primary:       #1a1a1a;
+  --tnzi-ai-fill-primary-hover: #333331;
+  --tnzi-ai-on-fill-primary:    #ffffff;
+
+  /* Surfaces past the canvas and the card surface. */
+  --tnzi-ai-surface-popover: #ffffff;
+  --tnzi-ai-surface-panel:   #ffffff;
+  --tnzi-ai-surface-muted:   #f0f0ee;
+  --tnzi-ai-text-disabled:   rgba(52, 50, 45, 0.32);
+
+  /* Fills by use: ink at a fixed opacity (white in dark mode). Content
+     surfaces are tinted, not outlined (decisions 30, 31). */
+  --tnzi-ai-fill-secondary:       rgba(25, 25, 24, 0.05);
+  --tnzi-ai-fill-secondary-hover: rgba(25, 25, 24, 0.08);
+  --tnzi-ai-fill-secondary-press: rgba(25, 25, 24, 0.10);
+  --tnzi-ai-fill-ghost-hover:     rgba(25, 25, 24, 0.05);
+  --tnzi-ai-fill-ghost-selected:  rgba(25, 25, 24, 0.10);
+  --tnzi-ai-fill-card:            rgba(25, 25, 24, 0.03);
+  --tnzi-ai-fill-card-hover:      rgba(25, 25, 24, 0.06);
+  --tnzi-ai-fill-disabled:        rgba(25, 25, 24, 0.02);
+  --tnzi-ai-fill-bubble:          rgba(25, 25, 24, 0.05);
+  --tnzi-ai-fill-code:            rgba(25, 25, 24, 0.05);
+  --tnzi-ai-divider-soft:         rgba(25, 25, 24, 0.10);
+
+  /* Tone families: the solid colour is above; each has a 12% wash, a text
+     colour that reads at 4.5:1 on this package's light surfaces, and a border. */
+  --tnzi-ai-success-soft:   rgba(22, 163, 74, 0.12);
+  --tnzi-ai-warning-soft:   rgba(217, 119, 6, 0.12);
+  --tnzi-ai-info-soft:      rgba(37, 99, 235, 0.12);
+  --tnzi-ai-neutral:        rgba(52, 50, 45, 0.48);
+  --tnzi-ai-neutral-soft:   rgba(25, 25, 24, 0.06);
+  --tnzi-ai-success-text:   #15803d;
+  --tnzi-ai-warning-text:   #b45309;
+  --tnzi-ai-danger-text:    #b91c1c;
+  --tnzi-ai-info-text:      #1d4ed8;
+  --tnzi-ai-neutral-text:   rgba(52, 50, 45, 0.72);
+  --tnzi-ai-accent-border:  rgb(var(--tnzi-primary-rgb) / 0.32);
+  --tnzi-ai-success-border: rgba(22, 163, 74, 0.32);
+  --tnzi-ai-warning-border: rgba(217, 119, 6, 0.32);
+  --tnzi-ai-danger-border:  rgba(220, 38, 38, 0.32);
+  --tnzi-ai-info-border:    rgba(37, 99, 235, 0.32);
+  --tnzi-ai-neutral-border: rgba(25, 25, 24, 0.12);
 }
 
 /* Chinese headlines in the serif display face fall back to a thin Song, which
@@ -359,7 +522,9 @@
 }
 
 .dark,
-[data-theme='dark'] {
+[data-theme='dark'],
+.dark [data-tnzi-ai-unthemed],
+[data-theme='dark'] [data-tnzi-ai-unthemed] {
   --tnzi-ai-bg:         #141414;
   --tnzi-ai-sidebar-bg: #0f0f0f;
   --tnzi-ai-surface:    #1c1c1b;
@@ -387,9 +552,6 @@
   --tnzi-ai-info:    #60a5fa;
   --tnzi-ai-danger-soft: rgba(255, 69, 58, 0.12);
 
-  /* Flipped: on a near-black canvas the high-contrast fill is the light one. */
-  --tnzi-ai-accent-contrast:    #f2f2f0;
-  --tnzi-ai-on-accent-contrast: #1b1b1a;
 
   /* Inverted so the monogram reads against the near-black sidebar. */
   --tnzi-ai-brand-mark-bg: linear-gradient(135deg, #efefed 0%, #b8b8b4 100%);
@@ -408,10 +570,96 @@
   --tnzi-ai-chat-user-bg:   #2a2a28;
   --tnzi-ai-code-bg:        #121211;
   --tnzi-ai-code-frame-bg:    rgba(255, 255, 255, 0.03);
-  --tnzi-ai-code-inline-text: #e8a0a0;
   --tnzi-ai-reasoning-bg:   color-mix(in srgb, var(--tnzi-ai-warning) 10%, transparent);
   --tnzi-ai-handoff-accent: #a78bfa;
 
   --tnzi-ai-shimmer-from: rgba(255, 255, 255, 0.6);
   --tnzi-ai-shimmer-to:   rgba(255, 255, 255, 1);
+
+  --tnzi-ai-tooltip-bg: #ededec;
+  --tnzi-ai-tooltip-fg: #141414;
+  /* Design system: the colour roles that flip. */
+  --tnzi-ai-fill-primary:       #f2f2f0;
+  --tnzi-ai-fill-primary-hover: #dcdcda;
+  --tnzi-ai-on-fill-primary:    #1b1b1a;
+  /* Lighter than the card: in the dark a shadow barely shows, so what floats
+     is told apart by being lighter. */
+  --tnzi-ai-surface-popover: #262625;
+  --tnzi-ai-surface-panel:   #1c1c1b;
+  --tnzi-ai-surface-muted:   #262624;
+  --tnzi-ai-text-disabled:   rgba(237, 237, 236, 0.32);
+  --tnzi-ai-fill-secondary:       rgba(255, 255, 255, 0.05);
+  --tnzi-ai-fill-secondary-hover: rgba(255, 255, 255, 0.08);
+  --tnzi-ai-fill-secondary-press: rgba(255, 255, 255, 0.10);
+  --tnzi-ai-fill-ghost-hover:     rgba(255, 255, 255, 0.05);
+  --tnzi-ai-fill-ghost-selected:  rgba(255, 255, 255, 0.10);
+  --tnzi-ai-fill-card:            rgba(255, 255, 255, 0.03);
+  --tnzi-ai-fill-card-hover:      rgba(255, 255, 255, 0.06);
+  --tnzi-ai-fill-disabled:        rgba(255, 255, 255, 0.02);
+  --tnzi-ai-fill-bubble:          rgba(255, 255, 255, 0.05);
+  --tnzi-ai-fill-code:            rgba(255, 255, 255, 0.06);
+  --tnzi-ai-divider-soft:         rgba(255, 255, 255, 0.10);
+  --tnzi-ai-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.24), 0 2px 8px rgba(0, 0, 0, 0.16);
+  --tnzi-ai-shadow-md: 0 1px 3px rgba(0, 0, 0, 0.32), 0 12px 32px rgba(0, 0, 0, 0.40);
+  --tnzi-ai-shadow-lg: 0 2px 6px rgba(0, 0, 0, 0.32), 0 24px 64px rgba(0, 0, 0, 0.56);
+  --tnzi-ai-success-soft:   rgba(48, 209, 88, 0.12);
+  --tnzi-ai-warning-soft:   rgba(245, 158, 11, 0.12);
+  --tnzi-ai-info-soft:      rgba(96, 165, 250, 0.12);
+  --tnzi-ai-neutral:        rgba(237, 237, 236, 0.48);
+  --tnzi-ai-neutral-soft:   rgba(255, 255, 255, 0.08);
+  --tnzi-ai-success-text:   #4ade80;
+  --tnzi-ai-warning-text:   #fbbf24;
+  --tnzi-ai-danger-text:    #f87171;
+  --tnzi-ai-info-text:      #93c5fd;
+  --tnzi-ai-neutral-text:   rgba(237, 237, 236, 0.72);
+  --tnzi-ai-success-border: rgba(48, 209, 88, 0.32);
+  --tnzi-ai-warning-border: rgba(245, 158, 11, 0.32);
+  --tnzi-ai-danger-border:  rgba(255, 69, 58, 0.32);
+  --tnzi-ai-info-border:    rgba(96, 165, 250, 0.32);
+  --tnzi-ai-neutral-border: rgba(255, 255, 255, 0.14);
+}
+
+/* Chinese reads cramped at 1.4: its glyphs fill the whole em box. */
+:root:lang(zh) {
+  --tnzi-ai-type-prose-line-height: 24px;
+}
+
+/* A subtree that shows the framework's defaults whatever theme surrounds it
+   (a preview of the default look, third-party content): the blocks above are
+   declared on it again, so an ancestor's overrides do not reach it. Its own
+   selectors are added to the `:root` and dark blocks. */
+
+/* High contrast (`prefers-contrast: more`): the semantic layer only. */
+@media (prefers-contrast: more) {
+  :root {
+    --tnzi-ai-text-secondary: rgba(52, 50, 45, 0.86);
+    --tnzi-ai-text-tertiary:  rgba(52, 50, 45, 0.72);
+    --tnzi-ai-border:         rgba(0, 0, 0, 0.24);
+    --tnzi-ai-border-strong:  rgba(0, 0, 0, 0.42);
+    --tnzi-ai-fill-secondary: rgba(25, 25, 24, 0.10);
+    --tnzi-ai-fill-card:      rgba(25, 25, 24, 0.06);
+    --tnzi-ai-focus-outline-width: 3px;
+    --tnzi-ai-focus-outline: 3px solid var(--tnzi-ai-accent-text);
+  }
+  .dark,
+  [data-theme='dark'] {
+    --tnzi-ai-text-secondary: rgba(237, 237, 236, 0.88);
+    --tnzi-ai-text-tertiary:  rgba(237, 237, 236, 0.72);
+    --tnzi-ai-border:         rgba(255, 255, 255, 0.28);
+    --tnzi-ai-border-strong:  rgba(255, 255, 255, 0.46);
+    --tnzi-ai-fill-secondary: rgba(255, 255, 255, 0.10);
+    --tnzi-ai-fill-card:      rgba(255, 255, 255, 0.06);
+  }
+}
+
+/* Reduced motion: every duration token collapses (1ms, not 0, so code that
+   waits for a transition's end still hears it). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --tnzi-ai-duration-instant: 1ms;
+    --tnzi-ai-duration-fast:    1ms;
+    --tnzi-ai-duration-base:    1ms;
+    --tnzi-ai-duration-slow:    1ms;
+    --tnzi-ai-duration-slower:  1ms;
+  }
 }

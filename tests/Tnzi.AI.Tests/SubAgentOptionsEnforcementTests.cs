@@ -127,10 +127,14 @@ public class SubAgentOptionsEnforcementTests
         }
     }
 
-    /// <summary>src/Tnzi.AI 里 Options/ 之外的全部源码（经 RepoScan：不跟 junction/symlink，不会够到 pnpm 工作区）。</summary>
+    /// <summary>
+    /// src/Tnzi.AI 与 src/Tnzi.AI.Engine 里 Options/ 之外的全部源码（经 RepoScan：不跟 junction/symlink，不会够到 pnpm 工作区）。
+    /// 子 agent 的选项由引擎读，绑定也在引擎。
+    /// </summary>
     private static List<string> ModuleSourcesOutsideOptions()
     {
         var sources = RepoScan.EnumerateFiles("src/Tnzi.AI", "*.cs")
+            .Concat(RepoScan.EnumerateFiles("src/Tnzi.AI.Engine", "*.cs"))
             .Where(f => !f.Replace('\\', '/').Contains("/Options/", StringComparison.Ordinal))
             .Select(File.ReadAllText)
             .ToList();

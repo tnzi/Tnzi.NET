@@ -1,6 +1,5 @@
 using System.Text;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Tnzi.Caching;
 using Tnzi.Modules;
 using Tnzi.Template;

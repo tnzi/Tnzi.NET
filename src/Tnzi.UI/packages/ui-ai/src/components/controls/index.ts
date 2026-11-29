@@ -13,6 +13,8 @@
  * are the global `controls.css`, part of the package stylesheet.
  */
 
+/* The size and theme of a subtree (docs/design/ui-ai-design-system.md). */
+export { default as TConfigProvider } from './TConfigProvider.vue';
 export { default as TButton } from './TButton.vue';
 export { default as TIconButton } from './TIconButton.vue';
 export { default as TField } from './TField.vue';
@@ -24,6 +26,8 @@ export { createSearchSelectSource, searchSelectMatches, SEARCH_SELECT_DEBOUNCE_M
 export type { TSearchSelectOption, SearchSelectLoader, SearchSelectLoadContext, SearchSelectPage, SearchSelectSource, SearchSelectSourceOptions } from './search-select';
 export { default as TSwitch } from './TSwitch.vue';
 export { default as TTag } from './TTag.vue';
+/* "5 days ago", kept current, the full date and time as its tooltip. */
+export { default as TRelativeTime } from './TRelativeTime.vue';
 export { default as TNotice } from './TNotice.vue';
 export { default as TSpinner } from './TSpinner.vue';
 export { default as TProgress } from './TProgress.vue';
@@ -53,3 +57,24 @@ export { default as TImagePicker } from './TImagePicker.vue';
 export { default as TToastHost } from './TToastHost.vue';
 export { useToast, createToaster, TOAST_DURATION_MS, TOAST_ERROR_DURATION_MS, TOAST_ACTION_DURATION_MS, TOAST_MAX_ACTIONS, TOAST_MAX_VISIBLE_WIDE, TOAST_MAX_VISIBLE_NARROW } from './toast';
 export type { Toast, Toaster, ToastAction, ToastHandle, ToastItem, ToastOptions, ToastTone, ToastUpdate } from './toast';
+
+/* Small pieces of a content page: filter chips, label/value lists, numbers,
+   links, key caps, a path, a file (docs/coding-standards/ui-ai-content-page.md). */
+export { default as TChip } from './TChip.vue';
+export { default as TChipGroup } from './TChipGroup.vue';
+export { default as TDescriptions } from './TDescriptions.vue';
+export type { DescriptionItem } from './TDescriptions.vue';
+export { default as TStat } from './TStat.vue';
+export type { StatTone, StatTrend } from './TStat.vue';
+export { default as TLink } from './TLink.vue';
+export { default as TKbd } from './TKbd.vue';
+export { formatShortcut } from './kbd';
+export type { FormattedShortcut } from './kbd';
+export { default as TBreadcrumb } from './TBreadcrumb.vue';
+export type { BreadcrumbItem } from './TBreadcrumb.vue';
+export { default as TFileChip } from './TFileChip.vue';
+export { formatFileSize } from './file-size';
+export { default as TDateBadge } from './TDateBadge.vue';
+export type { DateBadgeTone } from './TDateBadge.vue';
+export { dateBadgeParts, toCalendarDate } from './date-badge';
+export type { DateBadgeParts } from './date-badge';

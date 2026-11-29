@@ -192,10 +192,10 @@ defineExpose({ open, clear, focus: () => (isOpen.value ? input.value?.focus() : 
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: var(--tnzi-ai-toolbar-control-size, 30px);
+  height: var(--tnzi-ai-control-height, var(--tnzi-ai-height-sm));
   padding: 0 10px 0 30px;
   border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font-family: inherit;
@@ -238,10 +238,10 @@ defineExpose({ open, clear, focus: () => (isOpen.value ? input.value?.focus() : 
   height: 22px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   cursor: pointer;
 }
 .t-toolbar-search__clear:hover {

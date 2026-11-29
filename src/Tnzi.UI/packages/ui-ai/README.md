@@ -281,7 +281,7 @@ Esc、关闭按钮、点图片外的深色区域、手机上的返回手势关�
 多张卡片之间相隔 8px。插槽里没有渲染出任何元素（里面的 `v-if` 为假）时不占位、不留间距，所以卡片可以按状态出现和消失。
 内容超过窗口高度的 40% 时这一块自己滚动，长计划不会把对话挤到够不着的地方。
 它出现、变高或消失时，跟随到底的对话照常跟随；「滚到最新」按钮浮在它上方，被它挡住的最后一条消息也算「在下面」。
-只在对话里显示，落地页（还没有对话）没有这个位置。单独用 `TThreadComposer` 时是 `#top` 插槽；
+只在对话里显示，落地页（还没有对话）上的同一位置是 `#landing-composer-top`（见下文）。单独用 `TThreadComposer` 时是 `#top` 插槽；
 浮在框上方、不占位的 `#above`（「滚到最新」按钮用的）在两者都有时浮在 `#top` 之上。
 
 ```vue
@@ -307,6 +307,71 @@ agent 等用户回答的卡片（批准、提问、计划）也在这个位置�
   </template>
 </TChatApp>
 ```
+
+**用户消息里的内容**（这条消息带过来的条目画成卡片）：`TChatApp` 的 `#user-content` 插槽渲染在每条用户消息里，
+位于附件之后、气泡之前，插槽属性是 `{ message }`；内容由消费方按 `message.metadata` 自己画，框架不解读。
+它与 `#agent-mark` 一样经 `TChatApp` 传给 `TThreadMessage`（单独用时是同名插槽），不必为了它接管整个 `#message`，编辑、操作按钮照旧。
+这一块右对齐、最宽与气泡相同（列宽的 75%），里面多项从上到下相隔 8px；编辑这条消息的文字时它仍然显示（它不是文字的一部分）。
+不给插槽时用户消息里没有它的包装元素；插槽里没有渲染出任何元素时不占位、不留间距。
+`content` 为空的消息照旧不画气泡，所以只带卡片、没有文字的消息只显示卡片。
+
+```vue
+<TChatApp ...>
+  <template #user-content="{ message }">
+    <ItemCard v-for="id in itemIds(message.metadata)" :key="id" :id="id" @click="openItem(id)" />
+  </template>
+</TChatApp>
+```
+
+**落地页输入框正上方的内容**（框外、标题区里的内容；要与文件标签一样放在框内的条目用下文的 `#composer-attachments`）：`TChatApp` 的 `#landing-composer-top` 插槽
+是落地页上的 `#thread-composer-top`：渲染在落地页输入框正上方，与输入框等宽、相隔 8px，占据布局，插槽属性 `narrow` 表示当前是不是窄屏；
+没有渲染出任何元素时不占位，超过窗口高度的 40% 时自己滚动。它属于标题区，所以出现或变高时与 `landing-plan` 一样让标题区上移变化量的一半（见「落地页的布局」）。
+第一条消息发出、落地页换成对话后，这里的内容不会自己搬到对话的输入框上方；对话里要继续显示就放进 `#thread-composer-top`。
+单独用 `TLandingPage` 时是 `#composer-top` 插槽。
+
+**输入框附件条里的条目**（随下一条消息发出、但不是文件的东西：一份反馈、一封邮件、一个工单）：`TChatApp` 的 `#composer-attachments` 插槽
+渲染在输入框**框内**的附件条里，文字上方，排在文件标签之前，与它们同一行流、相隔 6px，窄了就换行。落地页的输入框和对话的输入框都用这一个插槽，
+插槽属性 `{ place, narrow }`：`place` 是 `'landing'` 或 `'thread'`，`narrow` 表示当前是不是窄屏。所以第一条消息发出、落地页换成对话后，
+没发走的条目照样留在输入框里。用 `TComposerChip` 画条目，就与文件标签完全一样（输入框画文件用的就是它）：
+
+| `TComposerChip` | 说明 |
+|---|---|
+| `name` | 条目名，过长以省略号截断（整名在悬停提示里） |
+| `detail` | 名字后面较淡的一段（文件是大小，条目可以是类型） |
+| `icon` / `image` / `#icon` | 名字前的图标（Iconify 名）、缩略图地址，或自己画的内容 |
+| `removable`（默认 true）、`removeLabel` | 移除按钮及其可访问名称（默认「Remove attachment: 名字」） |
+| `@remove` | 按了移除按钮；删掉条目归消费方 |
+
+```vue
+<TChatApp
+  :composer-extra-attachment-count="reports.length"
+  @send="(text, files) => { send(text, files, { reports }); reports = [] }"
+  ...
+>
+  <template #composer-attachments>
+    <TComposerChip
+      v-for="r in reports"
+      :key="r.id"
+      :name="r.title"
+      detail="Feedback"
+      icon="lucide:message-square-warning"
+      @remove="reports = reports.filter((x) => x.id !== r.id)"
+    />
+  </template>
+</TChatApp>
+```
+
+- **条目归消费方**：`send` / `queue` 只带文字和文件，条目由消费方自己随消息发出（例如放进消息的 metadata），发出后自己清空。
+- **能不能只发条目由消费方决定**：`composerExtraAttachmentCount` 告诉输入框附件条里有几个条目。大于 0 时它们算内容：没有文字也没有文件也能发送
+  （`send('', [])`），主按钮是发送而不是麦克风；排队（`queueWhileRunning`）时与文件同样处理，排队消息不带附件（`queueAttachments` 为 false）时
+  等这一轮结束再发。默认 0：插槽里有东西本身不让空消息发出去。
+- **附件条只有条目时也显示**；插槽里没有渲染出任何元素（`v-if` 为假）时附件条不画，不占位。附件条是 `role="group"`，可访问名称取语言包的
+  `composer.attachments`。
+- **键盘与焦点**：移除按钮是普通按钮，Tab 可达、Enter/空格触发，焦点样式与包里其它按钮相同；按了之后焦点回到文字框、光标在末尾（文件标签同样如此）。
+- 窄屏上有等用户回答的卡片时，附件条与文字一起收起（与文件标签相同）。
+- 单独用组件时：`TThreadComposer` 是 `#attachments` 插槽与 `extraAttachmentCount`，`TLandingPage` 是 `#composer-attachments` 插槽与 `extraAttachmentCount`。
+
+`#thread-composer-top` / `#landing-composer-top` 仍然是框**外**、框上方的位置，适合要先回答或要先读的内容；要和附件看起来一样的条目放进附件条。
 
 **工具栏的排版**：文字与工具栏之间 10px（窄屏 `compact` 更紧），工具栏的图标按钮是 16px 图标。输入框变窄时左侧那组先让：
 `#left` 里的选择器自己截断标签（只剩图标也行），右侧那组（模型选择、主按钮）和每个图标按钮保持原尺寸。
@@ -628,7 +693,9 @@ void chat.loadThreads()
   仍问不到才在那条回答上显示网络错误，之后页面重新显示（`visibilitychange` / `pageshow`）、恢复联网（`online`）、获得焦点、
   再次选中这个会话（例如推送通知的链接打开它）或按重试时都会再问。**重试先问服务端**：服务端已有回答或运行还在跑，就不会把这一轮再跑一遍；
   只有服务端确认既没有回答也没有运行时才重新生成。另外，页面在后台待了 5 秒以上、回到前台时还在流式输出的运行会从最后一个事件之后重新接上
-  （冻住的连接可能已经死了却不报错；接上不会重复任何内容）。消费方什么都不用做：用 `useChatThreads` 就有；自己用 `streamChat`
+  （冻住的连接可能已经死了却不报错；接上不会重复任何内容）。一直留在屏幕上的页面也一样：运行的流 `STREAM_QUIET_CHECK_MS`（30 秒）没有任何事件时，
+  每 15 秒问一次服务端这个运行还在不在跑（`getActiveRuns`），不在了（答完、失败、在别的页面被停下）就从最后一个事件之后接上，拿到结果收尾，
+  不再显示为进行中；还在跑但已经安静了 `STREAM_QUIET_RECONNECT_MS`（2 分钟）也重新接上一次。页面回到前台或获得焦点时，流已安静 5 秒以上就马上问一次。消费方什么都不用做：用 `useChatThreads` 就有；自己用 `streamChat`
   接流的消费方照此办理，网络错误（没有 HTTP `status` 的 `Error`）与服务端给出的失败要分开对待。
 - **编辑与重新生成**走后端自己的回退（`editMessageId` / `regenerate`）：服务端线程与外部 agent 的会话丢掉被替换的那几轮，而不是多出一份重复的提问。
   `enableEdit`（默认关）让用户消息带一个编辑按钮，改完发出的是 `edit(messageId, content)`。编辑框占满对话列宽、随文字增高（超过 480px 后在框内滚动），
@@ -977,6 +1044,10 @@ const chat = useChatThreads({ http, chatApi, threadApi, approvalSources: [confir
   服务端常常在上一轮结束后几十毫秒就发出下一轮，这时本页那一轮的流可能还没结束：看到消息走了的信号先记着，等本页这一轮结束再跟上，页面中途打开（接上运行中的一轮）时也一样；
   `refreshThread()` 在有一轮正在流式输出或正在打开对话时被调用，也是等页面空下来再做。一轮结束后的头几次读间隔 `QUEUE_AFTER_TURN_MS`（400 毫秒），
   服务端对等着的消息做了什么（发出，或因为这一轮被停下而扣住，`failureCode` 为 `AI_QUEUED_TURN_STOPPED`）马上显示出来。
+- **与别的页面保持一致**：同一个会话可能同时开在另一个页面里，那边可以立即发送、修改或移除这边列着的消息。所以列表只要不空就一直按间隔重读：
+  有消息等着时每 `messageQueuePollMs`，只剩扣住的消息时每 `messageQueueHeldPollMs`（`QUEUE_HELD_POLL_MS`，默认 10 秒，0 只在下面这些时候读）；
+  列表空了就不再按间隔读。扣住的消息不是本页拿掉却不见了，说明别的页面发出或移除了它，本页照样调 `refreshThread()` 跟上对话。此外页面重新显示（`visibilitychange`）或获得焦点、本页开始新的一轮时都马上读一次（只在一轮结束时读是不够的）。
+  移除一条服务端已经没有的消息（`AI_QUEUED_MESSAGE_NOT_FOUND` / 404，别的页面已经发出或移除了它）直接从列表拿掉，不报错。
 - **布局**：输入框上方从上到下是 `#thread-composer-top` 的内容、排队的消息、等用户回答的卡片。卡片离输入框最近：它们是现在就要回答的，
   手机上还会顶替输入框；有卡片在等时排队的消息收成标题一行（「排队中 N 条」与展开按钮），把地方让给卡片（输入框上方这一带最多占窗口高度 40%，超出在自己里面滚动，卡片不能被挤出去），用户可以自己展开。
   列表是 `role="region"`（名称是词典的 `queue.region`），超过窗口高度约三分之一时在自己里面滚动。颜色只用 `--tnzi-ai-*` 变量，浅色、深色都跟着主题。
@@ -987,7 +1058,8 @@ const chat = useChatThreads({ http, chatApi, threadApi, approvalSources: [confir
 
 单独使用：`TQueuedMessages`（`queue`、`folded`）；无渲染的部分在 `@tnzi/ui-ai/headless`：`createMessageQueue({ api: useChatApi(http), onDelivered, onError })`
 （`items`、`available`、`running`、`busy`、`follow(threadId, running, serverRun)`、`add`、`edit`、`remove`、`sendNow`、`refresh`、`dispose`），
-纯函数 `wentOut`、`waitsToGo`、`queuedLine`、`queuedText`，常量 `QUEUE_POLL_MS`，以及按显示的会话选队列的 `pickChatMessageQueue(registry, messages)`。
+选项 `intervalMs`、`heldIntervalMs`、`readOnPageReturn`（默认 true），
+纯函数 `wentOut`、`waitsToGo`、`queuedLine`、`queuedText`，常量 `QUEUE_POLL_MS`、`QUEUE_HELD_POLL_MS`、`QUEUE_AFTER_TURN_MS`，以及按显示的会话选队列的 `pickChatMessageQueue(registry, messages)`。
 `@tnzi/core` 的 `useChatApi()` 有对应的五个方法：`getQueue`、`queueMessage`、`updateQueuedMessage`、`removeQueuedMessage`、`sendQueuedMessageNow`。
 
 ## 只读看一个对话：`useThreadReader` 与 `readonly`
@@ -1059,6 +1131,8 @@ const reader = useThreadReader({
 - **插槽参数**：`tab`、`setTab(id)`、`close()`、`narrow`、`fullHeight`（此刻按 `asideFullHeight` 占满高度）、`threadId`。页签 id 由产品定义，框架只负责记住。
 - **以代码打开**：`TChatApp` 的模板引用上有 `openAside(tab?)`、`closeAside()`、`toggleAside()`；对话里的渲染器（工具调用行、`message` 插槽里的组件）用 `useChatAside()`（`@tnzi/ui-ai/chat`）：`useChatAside()?.show('changes')`。没有面板时它返回 `null`。状态变化时发 `aside-change`（`{ open, tab }`）。
 - **顶栏开关**：`showAsideToggle`（默认开）。想自己放按钮就关掉它，再用上面的方法。
+- **侧栏里有待处理的事**：`asideAttention`。侧栏关着时开关上一个警示色的点（`TBadge` dot），无障碍名称说明有待处理：`true` 用字典的 `chat.asideShowAttention`（「Show side panel: something needs your attention」「显示侧边面板：有待处理的事项」），字符串就用它（「显示侧边面板：2 个提交待合并」）。侧栏打开时不加，由标签自己的点提示。
+  外壳不知道侧栏里有哪些标签（标签条是产品在 `#aside` 里自己画的），所以传给标签 `dot` 的那个事实也传给它：`:aside-attention="pendingMerge ? '显示侧边面板：有提交待合并' : false"`。
 - **落地页上的面板**：`asideOnLanding`（默认关）。打开后新对话的落地页上也有面板：顶栏出现开关，`openAside()` / `useChatAside()` 在落地页上同样生效，外框、拖动调宽、宽度上限与对话里相同，落地页的内容在剩下的宽度里重新居中。落地页的状态（开关、宽度、页签）记在新对话的草稿位，发出第一条消息、对话有了 id 后交给这个对话；切换时面板一直挂着（同一个元素，插槽内容不重挂载），只是旁边的落地页换成了会话。适合在第一条消息之前面板就有内容可看的起始页，例如从项目卡片打开的「项目起始页」：空输入框，右侧是这个项目的文件与历史。
 
   ```vue
@@ -1094,30 +1168,36 @@ const reader = useThreadReader({
 - **行尾**：不用展开就能看到这几步改了多少行（绿色 `+12`、红色 `-3`，按 `Edit` / `MultiEdit` / `Write` 的参数算，只算完成的那些）和它们返回的图片（`TRunImages`：约 36x22 的缩略图，右对齐到内容区右缘）。
   鼠标悬停（或键盘聚焦）在缩略图上弹出小预览，写着来自哪一步（这一步在摘要里的说法，跟着界面语言，如「Read a file」「读取了文件」，即词典 `tools` 与 `tasks` 里的词条）与第几张（「2 of 2」）；点击（回车、空格）打开大图查看器（`TImageViewer`），左右方向键切换这一行的图片，Escape 关闭；
   触屏上点一下直接打开查看器。图片是存好的附件，经渲染上下文的 `resolveAttachmentUrl` 读（`TChatApp` 从 `useChatThreads` 拿到）。子 agent 步骤里的图片在它自己的视图里，不在主对话的摘要行上。
-- **展开之后**：子 agent 是一行（`TSubAgentStep`：状态、任务说明、类型、工具调用次数、用时，进行中时转圈且用时每秒走），点它打开它自己的视图；后台命令是一行（`TBackgroundCommandStep`：它自己的状态与用时，展开是命令行与退出说明）。
-- **子 agent 的视图（`TSubAgentPanel`）**：标题是任务说明；状态、类型、模型、是否后台、工具调用次数、用时；它收到的完整提示（长的收成几行，「Show more」展开）；它此刻在做什么；
-  然后按顺序是它写的字、它的工具调用（同样的摘要行，带图片；每一步按自己的结果显示完成或失败，只有还没返回的那一步算进行中，子 agent 接下来在做什么看上面那句）、它再派出的子 agent（一行，点开进入，有返回）和最后交回的报告。子 agent 再派出的子 agent，CLI 不发它的步骤，视图里写明这一点，只有状态、用量与报告。
-  在跑时有「Stop」按钮。
-- **侧栏列表（`TBackgroundTasks`）**：「Background tasks」一组，每个进行中的子 agent 或后台命令一行：左边图标（子 agent / 命令）、名称、右边已用时间（「18s」「6m」，每秒走）和一个停止方块；
-  完成的收成一行「15 finished」，点开逐个列出（结局与用时）。点一个子 agent 打开它的视图，每次点击都发 `select`。
-- **放在哪里**：`TChatApp` 的 `subAgentAside` 说侧栏的哪个页签显示子 agent 的视图：打开一个子 agent 时侧栏打开到这个页签，关掉视图时侧栏回到之前的样子（之前关着就关上，之前在别的页签就回去）；
-  用户关掉侧栏或换了页签，视图也随之关闭。没给 `subAgentAside`（或没有 `#aside`）时，子 agent 那一行在原地展开它的视图。
+- **展开之后**：子 agent 是一行（`TSubAgentStep`：状态、任务说明、类型、工具调用次数、用时，进行中时转圈且用时每秒走），后台命令是一行（`TBackgroundCommandStep`：它自己的状态与用时）；点哪一行都打开那个任务的视图。
+- **任务的视图（`TTaskPanel`，子 agent 与后台命令共用）**：按「在做什么 → 产出了什么 → 过程 → 原始任务」排：
+  头部是返回（从另一个任务打开时）、标题、关闭；下一行是状态胶囊、停止按钮，和一行弱化的元信息（类型、子 agent 的 agentType 与模型、工具调用次数、用时）；
+  在跑时是醒目的「正在做」（子 agent 是 CLI 报的当前活动，否则最近写的一句；命令是「在后台运行」）；
+  然后是产出：子 agent 的报告（markdown，完成前写「完成后报告会显示在这里」），命令的命令行（等宽）、退出码（0 绿、非 0 红）与 CLI 的结局说明；
+  再是过程（子 agent）：每次工具调用一行（图标 + 说法 + 对象，点开看入参与结果），它写的字作为小段穿插，它再派出的子 agent 是一行（点开进入，有返回），多于 8 步时只显示最近的、上面一行「显示前面 N 步」，整段可折叠；
+  最后是它收到的任务说明，折叠到三行。子 agent 再派出的子 agent，CLI 不发它的步骤，视图里写明这一点。CLI 也不把后台命令的输出放进流里，所以命令没有实时输出。`TSubAgentPanel` 是它的弃用别名。
+- **侧栏列表（`TBackgroundTasks`）**：标题「Tasks / 任务」，每个进行中的任务一行，两行字（`TTaskRow`）：第一行名称、已用时间（「18s」「6m」，每秒走）和停止按钮；第二行灰字写类型（子 agent · agentType / 后台命令）和当前活动（子 agent 的活动、命令的命令行）；
+  完成的收成一行「15 finished」，点开逐个列出（图标与第二行写结局，命令还有退出码）。点任何一行打开它的视图，每次点击都发 `select`。
+- **composer 的任务指示（`TTaskIndicator`）**：有任务时线程 composer 的工具栏里一个图标 + 运行数角标，点开一个小面板：运行中的任务（同样的两行）、已结束的一行计数（点开列出最近的）、「查看全部」。点一行在侧栏打开它的视图。没有任务时不占位。
+  `TChatApp` 默认就放（`taskIndicator`，传 `false` 去掉）；「查看全部」打开 `tasksAside` 说的侧栏页签并发 `view-all-tasks`，没给 `tasksAside` 时不显示这个按钮。自己的 composer 用 `#right` 槽放 `<TTaskIndicator :messages view-all @view-all>`。
+- **放在哪里**：`TChatApp` 的 `subAgentAside` 说侧栏的哪个页签显示任务的视图：打开一个任务时侧栏打开到这个页签，关掉视图时侧栏回到之前的样子（之前关着就关上，之前在别的页签就回去）；
+  用户关掉侧栏或换了页签，视图也随之关闭。没给 `subAgentAside`（或没有 `#aside`）时，运行里那一行在原地展开同一个视图。
 
   ```vue
-  <TChatApp v-bind="..." sub-agent-aside="sub-agent" aside-default-tab="tasks">
+  <TChatApp v-bind="..." sub-agent-aside="task" tasks-aside="tasks" aside-default-tab="tasks">
     <template #aside="{ tab }">
-      <TSubAgentPanel v-if="tab === 'sub-agent'" :messages="chat.messages.value" />
+      <TTaskPanel v-if="tab === 'task'" :messages="chat.messages.value" />
       <TBackgroundTasks v-else :messages="chat.messages.value" />
     </template>
   </TChatApp>
   ```
 
-  不用 `TChatApp` 的外壳自己 `provideSubAgentView(createSubAgentView({ panel, stopTask }))`，再把 `TSubAgentPanel` 放在想放的地方（它读同一个视图状态）。
+  侧栏页签的名字用词典的 `tasks.listTitle`（「Tasks」「任务」），够短。
+  不用 `TChatApp` 的外壳自己 `provideSubAgentView(createSubAgentView({ panel, stopTask }))`，再把 `TTaskPanel` 放在想放的地方（它读同一个视图状态）。
 - **停下一个任务**：`useChatThreads().stopTask(taskId)` 请服务端停下一个子 agent 或后台命令，这一轮照常（`POST /api/chat/threads/{threadId}/tasks/{taskId}/stop`，`@tnzi/core` 的 `useChatApi().stopTask`）。
   `TChatApp` 默认从屏幕上那个 `useChatThreads` 拿到它（与审批卡片同一个挑法），`stopTask` 属性可以换掉或传 `null` 去掉停止按钮。停下请求被接受后按钮显示「Stopping...」，直到任务以 `stopped` 结束；
   服务端拒绝（没有在跑的运行 409、CLI 做不到 501：ACP 的 agent 只能停整轮）经 `onError` 报（`operation` 为 `stop-task`）。
 - **后台任务跨轮**：派出它的那一轮先结束、它还在跑时，它后来的进展与结局更新的是那一轮回答里的那条调用，不是正在写的下一条回答；等后台任务的那一行（`status: 'waiting'`）不会因此变成进行中。
-  下一条消息接过了运行的进程、结局落在另一次运行里时，那条回答里带一个占位条目（同一个 id、没有工具名），加载对话时并回原处（`mergeTaskCalls`）。运行结束时还没做完的任务记为「已停止」。
+  下一条消息接过了运行的进程、结局落在另一次运行里时，那条回答里带一个占位条目（同一个 id、没有工具名），加载对话时并回原处（`mergeTaskCalls`）；原处不在已加载的页里（或 CLI 从没发过起它的调用）时，占位条目本身进列表。进程结束时，整条线程里还没做完的任务记为「已停止」，界面在运行结束、仍有任务显示在运行时重新读一次对话。
 - **数据形状**：起任务的那条工具调用带 `task`（`ToolTaskDetailDto`：`kind` `agent` / `command`、`taskId`、`description`、`status`、`startedAt`、`durationMs`、`toolUseCount`、`totalTokens`、`activity`、`result`，
   子 agent 还有 `agentType`、`model`、`prompt`、`steps`）；子 agent 调的工具是同一份 `toolCalls` 里 `parentId` 指向派出调用 id 的条目，没有 `textOffset`。
   **自己渲染 `toolCalls` 的应用**要先用 `replyToolCalls(toolCalls)` 去掉 `parentId` 属于本条回答里某个派出调用的条目，否则子 agent 的调用会出现在回答里。
@@ -1413,7 +1493,7 @@ import { TButton, TSelect, TSwitch, TDropdownMenu, TMenuItem } from '@tnzi/ui-ai
 | 组件 | 用途 | 要点 |
 |---|---|---|
 | `TButton` | 按钮 | `variant`：`primary`（强调色填充，一个界面只留给它的主操作）/ `soft`（浅强调色底、强调色字：一页有多张卡片、每张都有主操作时用它，不用一排黄色主按钮）/ `secondary`（默认，描边）/ `ghost`（工具栏、行内）/ `danger`（不可撤销）/ `link`（长得像链接、行为是按钮，没有框、行高随文字，悬停下划线：「查看全部提交」）；`size`：`sm` 30px / `md` 36px；`icon`；`loading`（保持宽度、显示转圈、不接受点击、`aria-busy`）；`block`；`type`；`inverse`（`ghost` / `link` 放在反色深底上：取所在条的文字色 `currentColor`，悬停是这个颜色的浅底，而不是变成正文色） |
-| `TIconButton` | 只有图标的方形按钮 | `label` 既是无障碍名称也是 tooltip（默认在下方，跟随祖先的 `data-tooltip-side`，`tooltipSide` 可改）；`size`：`sm` 30px（默认，与 `TButton`、`.t-input` 同高，放在一排对齐）/ `xs` 28px（密集列表行、字段里）/ `md` 34px（需要更大目标的页头）；`active`（开着，带 `aria-pressed`；不传就是普通动作）；`danger`（悬停变红）；`inverse`（反色深底上，同 `TButton`） |
+| `TIconButton` | 只有图标的方形按钮 | `label` 既是无障碍名称也是 tooltip（默认在下方，跟随祖先的 `data-tooltip-side`，`tooltipSide` 可改；`tooltip: false` 只作名称、不显示）；`size`：`sm` 30px（默认，与 `TButton`、`.t-input` 同高，放在一排对齐）/ `xs` 28px（密集列表行、字段里）/ `md` 34px（需要更大目标的页头）；`active`（开着，带 `aria-pressed`；不传就是普通动作）；`danger`（悬停变红）；`inverse`（反色深底上，同 `TButton`） |
 | `TField` | 带标签的字段 | 标签在上，控件在默认插槽，下面是错误（危险色，`role="alert"`）或提示。插槽给 `id`、`describedBy`、`invalid`，分别放到控件的 `id`、`aria-describedby`、`aria-invalid` 上；`required` 只画星号 |
 | `TSelect` | 单选下拉 | 见下方键盘；`options: TSelectOption[]`（`value` / `label` / `disabled`）；`placeholder`；`size`；`bare`（没有自己的框，宽度随所选的字、箭头紧跟其后：写信窗的「发件人」行，放进 `TInlineField` 与 `.t-input--bare` 的行一排看起来一致；在行里由行显示焦点，单独用时有键盘焦点线）；`class` / `style` 落在外层盒子，其余属性落在字段按钮上（放进 `TField` 的插槽正合适）；选中后在字段上派发原生 `change` |
 | `TSearchSelect` | 从很多项里挑一个（关联的记录：几百上千个客户里选一个） | 字段与 `TSelect` 一样，打开后列表上方是搜索框（焦点在里面）。两种来源：`options: TSearchSelectOption[]`（`value` / `label` / `disabled` / `description`：行尾较淡的第二段文字，区分同名项）全在手里，按输入过滤标签与 `description`（不分大小写、不分重音）；或 `load(query, { offset, signal })` 按输入取一页 `{ options, hasMore }`，停顿 `debounce`（默认 250ms）后才调用，新输入会 abort 上一个请求且丢弃它迟到的结果，滚到列表底部（或用键盘走过最后一行）取下一页。列表有加载中、无匹配、加载失败（带重试，重试的是失败的那一页）三种状态行。远程时选中的记录多半不在第一页，用 `selectedLabel` 给出它的名字；都没有时显示值本身。`clearable` 在字段里加一个清除按钮（设为 `null`）；`placeholder`、`searchPlaceholder`、`size`、`disabled`；发 `update:modelValue` 与 `select(option \| null)`；选中或清除后在字段上派发原生 `change`。`class` / `style` 落在外层盒子，其余属性落在字段按钮上。取数逻辑 `createSearchSelectSource` 也单独导出 |
@@ -1499,14 +1579,15 @@ import { TButton, TSelect, TSwitch, TDropdownMenu, TMenuItem } from '@tnzi/ui-ai
 按住时手指移动超过 10px 算滚动，不出提示。控件自己的长按另有用途（拖动、长按菜单）时传 `{ text, touch: 'none' }` 关掉。
 
 长按没人会去找，所以提示只适合放**控件的名字**（名字本来就在无障碍名称里，触屏用户靠图标认得）。**触屏上也必须看得到的补充说明**
-（「排序只作用于本页的行」）不要放进提示，放进 `TInfoTip`：一个「i」小按钮，点一下（鼠标、手指、Enter / Space 都一样）在旁边打开那段说明，
-是一个非模态的 `TPopover`，Escape 关闭、焦点回到按钮，在外面按下或 Tab 离开也关闭。
+（「排序只作用于本页的行」）不要放进提示，放进 `TInfoTip`：一个「i」小按钮，旁边的非模态 `TPopover` 里是那段说明。鼠标指上去停一下（150ms）就打开，不先出提示气泡；
+移到面板上保持打开，离开按钮与面板约 300ms 后关闭，悬停打开不移动焦点；点击把它固定住，再点一次关闭。触屏轻点打开、点外面关闭；
+键盘 Enter / Space 打开并把焦点移进面板。Escape 关闭、焦点回到按钮，在外面按下或 Tab 离开也关闭。
 
 ```vue
 <span>排序 <TInfoTip text="排序只作用于本页显示的行。" /></span>
 ```
 
-`TInfoTip`：`text` 或默认插槽，`label`（按钮与面板的名称，默认词典的 `common.moreInfo`「More information / 更多说明」），`icon`（默认 `lucide:info`），
+`TInfoTip`：`text` 或默认插槽，`label`（按钮与面板的无障碍名称，不作提示气泡显示；默认词典的 `common.moreInfo`「More information / 更多说明」），`icon`（默认 `lucide:info`），
 `side`（默认 `top`）、`align`（默认 `center`）、`width`（默认随文字，最宽 280px）、`size`（`xs` 默认 / `sm`）。
 
 **一片区域的提示统一朝一个方向**：在那片区域的容器上写 `data-tooltip-side`（`top` / `right` / `bottom` / `left`），里面没有自己指定 `side`
@@ -2380,7 +2461,7 @@ disableRemoteIcons() // 之后没注册过的图标渲染为空白，不再发�
 
 ## 落地页的布局：输入框不随建议移动
 
-落地页（`TLandingPage`，`TChatApp` 的空对话）分三段：上方一段空白、中间的标题区（`landing-plan`、标题、`landing-subline`、输入框）、
+落地页（`TLandingPage`，`TChatApp` 的空对话）分三段：上方一段空白、中间的标题区（`landing-plan`、标题、`landing-subline`、`landing-composer-top`、输入框）、
 下方的建议与页脚（`landingChips` / `#landing-chips`，然后 `#landing-footer`）。**只有标题区居中**：上方空白与下方区域平分剩下的高度，所以
 
 - 没有建议、一行、几行，建议晚到或换了一批，**标题和输入框都停在同一个位置**；建议始终紧贴在输入框下面。
@@ -2388,7 +2469,7 @@ disableRemoteIcons() // 之后没注册过的图标渲染为空白，不再发�
 - 建议和页脚放不进下半部分时继续往下排，页面可以滚动到它们，标题区不因此上移；最后一项后面留出与页面底边距相同的空白。
 - 窗口矮到连标题区都放不下时，页面从顶端开始滚动，没有内容被裁掉或叠在一起。
 - 手机（`compact`）同样如此：同一视口里输入框的位置与建议无关。
-- 会移动标题区的只有它自己的内容：`landing-plan`、标题、`landing-subline` 变高时，标题区上移变化量的一半。
+- 会移动标题区的只有它自己的内容：`landing-plan`、标题、`landing-subline`、`landing-composer-top` 变高时，标题区上移变化量的一半。
   需要两种模式下输入框也对齐时，让这些内容在两种模式里一样高。
 - 标题与输入框一样宽（`maxWidth`，默认 768px），并且是尺寸容器（`container-type: inline-size`）：`landing-headline` 插槽里的问候语
   可以用 `cqi` 按这块宽度定字号，例如 `font-size: min(36px, 7cqi)`，窗口窄了自己变小而不换行。

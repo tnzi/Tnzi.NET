@@ -5,13 +5,13 @@ packages:
 # Packages reference these via "catalog:" in dependencies/devDependencies.
 # peerDependencies keep their own hand-written (looser) ranges on purpose.
 catalog:
-  vue: ^3.5.44
-  vue-router: ^5.4.0
+  vue: ^3.5.46
+  vue-router: ^5.5.1
   pinia: ^4.1.0
   naive-ui: ^2.45.3
   echarts: ^6.1.0
   '@vueuse/core': ^15.0.0
-  '@iconify/vue': ^5.0.3
+  '@iconify/vue': ^5.0.5
   '@iconify/utils': ^3.1.7
 
 # 依赖自带的安装脚本：pnpm 11 起没有在这里表态的包直接让安装失败（strictDepBuilds），所以每个都要写明。

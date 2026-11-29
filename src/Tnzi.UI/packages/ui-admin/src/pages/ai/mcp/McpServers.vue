@@ -23,7 +23,7 @@
     :help="t('banner')"
     :translate="t"
     :sections="sections"
-    default-section="servers"
+    :default-section="sections[0]?.name"
     v-model:section="activeTab"
   >
     <!-- ─── Tab 1: External Servers ─────────────────────────────── -->
@@ -394,12 +394,28 @@ const { can } = usePermissionGuard()
 
 // Primary tabs. TTabsPage owns the `?section=` deep-linking + Back/Forward; the
 // `status` pane holds mixed variable-height content so it owns its own scroll.
-const sections: TabSection[] = [
+// The External Servers tab is the client registry of the built-in agent engine (Tnzi.AI.Engine); This Server and
+// Tool Analytics are Tnzi.AI.Mcp. A host may load either one alone, so each half is gated on its own module.
+const ENGINE_MODULE = 'ai-engine'
+const MCP_SERVER_MODULE = 'ai-mcp'
+const {
+  has: hasModule,
+  canActivate,
+  pending: modulesPending,
+  modules: loadedModules,
+} = useModuleAvailability()
+
+const allSections: TabSection[] = [
   { name: 'servers', label: t('tabs.servers') },
   { name: 'status', label: t('tabs.status'), scroll: true },
   { name: 'analytics', label: t('tabs.analytics') },
 ]
-const activeTab = ref('servers')
+/** The registry tab only with the engine (fail-open while the module signal is unavailable). */
+const sections = computed(() => allSections.filter((s) => s.name !== 'servers' || hasModule(ENGINE_MODULE)))
+const activeTab = ref(sections.value[0]?.name ?? 'status')
+watch(sections, (now) => {
+  if (!now.some((s) => s.name === activeTab.value)) activeTab.value = now[0]?.name ?? 'status'
+})
 
 // ─── Tab 1: External servers CRUD ──────────────────────────────────────
 const serverCrud = useCrudPage<McpServerRegistrationDto>({
@@ -415,6 +431,8 @@ const serverCrud = useCrudPage<McpServerRegistrationDto>({
   updateData: (id, data) =>
     bridge.mcpServers.update(String(id), toUpdateMcpServerDto(data as Record<string, unknown>)),
   deleteData: (ids) => bridge.mcpServers.delete(ids.map(String)),
+  // Loaded once the module signal says the engine is there (a host without it has no registry to read)
+  autoLoad: false,
 })
 
 type TestEntry = { busy: boolean; result: { ok: boolean; message: string } | null }
@@ -447,18 +465,10 @@ async function removeServer(item: McpServerRegistrationDto): Promise<void> {
 }
 
 // ─── Server sub-module availability ────────────────────────────────────
-// The External Servers tab is the AI core client registry and works on every
-// host that loads Tnzi.AI. This Server + Tool Analytics are the optional
-// Tnzi.AI.Mcp sub-module, so they ask the loaded-module signal before firing a
-// request that can only 404. `has` is fail-open (no signal = old backend), so a
-// 404 / 501 from the server endpoints also reads as "not loaded".
-const MCP_SERVER_MODULE = 'ai-mcp'
-const {
-  has: hasModule,
-  canActivate,
-  pending: modulesPending,
-  modules: loadedModules,
-} = useModuleAvailability()
+// This Server + Tool Analytics are the optional Tnzi.AI.Mcp sub-module, so they
+// ask the loaded-module signal before firing a request that can only 404. `has`
+// is fail-open (no signal = old backend), so a 404 / 501 from the server
+// endpoints also reads as "not loaded".
 const serverAnsweredAbsent = ref(false)
 const showModuleNotLoaded = computed(() => !hasModule(MCP_SERVER_MODULE) || serverAnsweredAbsent.value)
 
@@ -709,8 +719,22 @@ function loadServerTabs(): void {
   void loadAnalyticsTab()
 }
 
-onMounted(loadServerTabs)
-watch(() => [modulesPending.value, loadedModules.value] as const, loadServerTabs)
+// The registry tab loads the same way, on the engine's signal.
+let registryRequested = false
+function loadRegistryTab(): void {
+  if (registryRequested || !canActivate(ENGINE_MODULE)) return
+  registryRequested = true
+  void serverCrud.refresh().catch(() => undefined)
+}
+
+onMounted(() => {
+  loadRegistryTab()
+  loadServerTabs()
+})
+watch(() => [modulesPending.value, loadedModules.value] as const, () => {
+  loadRegistryTab()
+  loadServerTabs()
+})
 
 defineExpose({
   activeTab,

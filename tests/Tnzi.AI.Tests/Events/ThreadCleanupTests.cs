@@ -47,6 +47,15 @@ public class ThreadCleanupTests
     }
 
     [Fact]
+    public async Task AgentRunThreadCleanupHandler_NoRepositories_CompletesWithoutError()
+    {
+        // The engine's half of the cleanup has the same soft dependencies as the core's
+        var handler = new AgentRunThreadCleanupHandler(NullLogger<AgentRunThreadCleanupHandler>.Instance);
+
+        await handler.HandleAsync(new ThreadDeletedEvent { ThreadId = Guid.NewGuid() });
+    }
+
+    [Fact]
     public void ThreadDeletedEvent_TenantId_FromBase()
     {
         // TenantId comes from EventBase, not duplicated in ThreadDeletedEvent

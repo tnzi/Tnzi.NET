@@ -2,7 +2,7 @@ namespace Tnzi.AI.Dtos;
 
 /// <summary>
 /// Admin-facing read-only view of a workspace-discovered Agent definition.
-/// Mirrors <see cref="Tnzi.AI.Workspace.WorkspaceAgentDefinition"/> with
+/// Mirrors <c>WorkspaceAgentDefinition</c> (built-in agent engine) with
 /// `Source` + `IsReadOnly` provenance fields added so the admin UI's
 /// `TSourceBadge` + `TRowActions` infrastructure can render it uniformly.
 ///

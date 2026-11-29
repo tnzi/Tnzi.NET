@@ -84,6 +84,9 @@ public static class IdentityConstants
 
         /// <summary>应用代码签发的委派会话（<c>IAuthService.IssueDelegatedSessionAsync</c>）。</summary>
         public const string Delegated = "Delegated";
+
+        /// <summary>交接签发：已登录会话里生成的一次性凭据换来的会话（<c>IAuthService.IssueHandoffTokenAsync</c>）。</summary>
+        public const string Handoff = "Handoff";
     }
 
     /// <summary>

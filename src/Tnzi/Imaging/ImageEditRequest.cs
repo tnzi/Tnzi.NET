@@ -80,7 +80,7 @@ public class ImageEditRequest
     public ImageOutputFormat? OutputFormat { get; set; }
 
     /// <summary>
-    /// JPEG / WebP 的编码质量（1-100），默认 <c>85</c>；PNG 忽略此项。
+    /// JPEG 的编码质量（1-100），默认 <c>85</c>；PNG 与 WebP（无损）忽略此项。
     /// </summary>
     public int Quality { get; set; } = 85;
 }
@@ -96,6 +96,6 @@ public enum ImageOutputFormat
     /// <summary>PNG。无损，支持透明。</summary>
     Png = 1,
 
-    /// <summary>WebP。</summary>
+    /// <summary>WebP（无损）。像素逐个保留，支持透明，体积通常小于 PNG。</summary>
     WebP = 2
 }

@@ -296,9 +296,9 @@ function onGroupAction(group: NavGroup, actionId: string, event: MouseEvent): vo
   height: 20px;
   border: none;
   background: transparent;
-  border-radius: 5px;
+  border-radius: var(--tnzi-ai-radius-inner);
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -323,7 +323,7 @@ function onGroupAction(group: NavGroup, actionId: string, event: MouseEvent): vo
   padding: 0 9px;
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   color: var(--tnzi-ai-text);
   font-family: inherit;
   font-size: var(--tnzi-ai-row-font-size, 14px);
@@ -355,7 +355,7 @@ function onGroupAction(group: NavGroup, actionId: string, event: MouseEvent): vo
 }
 .t-sidebar-nav__item-badge {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 /* A badge that asks for attention: a filled pill, its ink chosen per fill so
@@ -369,7 +369,7 @@ function onGroupAction(group: NavGroup, actionId: string, event: MouseEvent): vo
   height: 18px;
   padding: 0 5px;
   box-sizing: border-box;
-  border-radius: 9px;
+  border-radius: var(--tnzi-ai-radius-pill);
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -410,9 +410,9 @@ function onGroupAction(group: NavGroup, actionId: string, event: MouseEvent): vo
   height: var(--tnzi-ai-row-action-size, 24px);
   border: none;
   background: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using Tnzi.Exceptions;
 
 namespace Tnzi.AI.Tests;
 
@@ -33,7 +34,7 @@ public class AgentGrantServiceTests : IDisposable
         _context.Database.EnsureCreated();
 
         _serviceProvider = new ServiceCollection().AddLogging().BuildServiceProvider();
-        _service = new AgentGrantService(
+        _service = TestHelpers.CreateGrantService(
             _serviceProvider,
             new EFCoreRepository<AgentGrantDbContext, AgentToolGrant, Guid>(_context),
             new EFCoreRepository<AgentGrantDbContext, AgentSkillGrant, Guid>(_context),
@@ -46,6 +47,84 @@ public class AgentGrantServiceTests : IDisposable
         _connection.Close();
         _connection.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    // =====================================================================
+    // Kinds - each kind of grant is read and written only by its own kind
+    // =====================================================================
+
+    [Fact]
+    public async Task Projection_ReadsOnlyTheKindsWhoseContributorIsRegistered()
+    {
+        // A host with Tnzi.AI.Skills but without the agent engine has only the skill kind: its projection has skills and
+        // nothing else, although tool and knowledge grants exist (written through the full service, which has every kind)
+        var agentId = await SeedAgentAsync();
+        await _service.ReconcileToolGroupsAsync(agentId, ["web"]);
+        await _service.ReconcileSkillsAsync(agentId, ["writing"]);
+        await _service.ReconcileKnowledgeAsync(agentId, [Guid.NewGuid()]);
+        _context.ChangeTracker.Clear();
+
+        var skillsOnly = new AgentGrantService([new AgentSkillGrantKind(new EFCoreRepository<AgentGrantDbContext, AgentSkillGrant, Guid>(_context))]);
+
+        var projection = await skillsOnly.GetGrantsAsync(agentId);
+
+        projection.SkillSlugs.ShouldBe(["writing"]);
+        projection.ToolGroups.ShouldBeEmpty();
+        projection.ToolNames.ShouldBeEmpty();
+        projection.KnowledgeBaseIds.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Projection_GivesEveryRequestedAgentAnEntry_EvenWithoutGrants()
+    {
+        var withGrants = await SeedAgentAsync("with");
+        var without = await SeedAgentAsync("without");
+        await _service.ReconcileSkillsAsync(withGrants, ["writing"]);
+        _context.ChangeTracker.Clear();
+
+        var projections = await _service.GetGrantsAsync([withGrants, without, withGrants]);
+
+        projections.Keys.ShouldBe([withGrants, without], ignoreOrder: true);
+        projections[without].SkillSlugs.ShouldBeEmpty();
+        projections[withGrants].SkillSlugs.ShouldBe(["writing"]);
+    }
+
+    [Fact]
+    public async Task WithoutAKind_WritingItsGrantsIsRefusedWith501_ButEmptyAndNullAreFine()
+    {
+        // A host without the engine: tool grants cannot be written, and saying "none" (or nothing) is not an error
+        var agentId = await SeedAgentAsync();
+        var skillsOnly = new AgentGrantService([new AgentSkillGrantKind(new EFCoreRepository<AgentGrantDbContext, AgentSkillGrant, Guid>(_context))]);
+
+        var refused = await Should.ThrowAsync<BusinessException>(() => skillsOnly.ReconcileToolGroupsAsync(agentId, ["web"]));
+        refused.HttpStatusCode.ShouldBe(501);
+        refused.Code.ShouldBe(ErrorCodes.AgentGrantKindNotLoaded);
+        await Should.ThrowAsync<BusinessException>(() => skillsOnly.ReconcileKnowledgeAsync(agentId, [Guid.NewGuid()]));
+
+        await skillsOnly.ReconcileToolGroupsAsync(agentId, []);
+        await skillsOnly.ReconcileToolNamesAsync(agentId, null);
+        await skillsOnly.ReconcileKnowledgeAsync(agentId, []);
+
+        (await skillsOnly.GetAgentsUsingToolAsync("web")).ShouldBeEmpty();
+        (await skillsOnly.SetGrantEnabledAsync(GrantResourceType.Tool, Guid.NewGuid(), false)).ShouldBeFalse();
+        (await skillsOnly.ListGrantsAsync(agentId)).ToolGroups.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task SkillGrants_AreTheEnabledSlugs_HighestPriorityFirst()
+    {
+        var agentId = await SeedAgentAsync();
+        await _service.ReconcileSkillsAsync(agentId, ["first", "second", "disabled"]);
+        _context.ChangeTracker.Clear();
+        var rows = await _context.Set<AgentSkillGrant>().AsNoTracking().ToListAsync();
+        await _service.SetGrantPriorityAsync(GrantResourceType.Skill, rows.Single(r => r.SkillSlug == "second").Id, 10);
+        await _service.SetGrantEnabledAsync(GrantResourceType.Skill, rows.Single(r => r.SkillSlug == "disabled").Id, false);
+        _context.ChangeTracker.Clear();
+
+        IAgentSkillGrants skillGrants = new AgentSkillGrantKind(new EFCoreRepository<AgentGrantDbContext, AgentSkillGrant, Guid>(_context));
+
+        (await skillGrants.GetSkillSlugsAsync(agentId)).ShouldBe(["second", "first"]);
+        (await _service.GetGrantsAsync(agentId)).SkillSlugs.ShouldBe(["second", "first"]);
     }
 
     private async Task<Guid> SeedAgentAsync(string name = "GrantAgent")

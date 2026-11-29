@@ -91,7 +91,7 @@ const hasReading = computed(() => props.controller.status.value !== null)
         stacked
       >
         <div v-if="w.limited" class="t-usage-settings__meter">
-          <TProgress :value="usageBarPercent(w.usedPercent)" :tone="meterTone(w)" :height="8" />
+          <TProgress :value="usageBarPercent(w.usedPercent)" :tone="meterTone(w)" size="md" />
           <div class="t-usage-settings__meter-line">
             <span>{{ resetLine(w) }}</span>
             <span class="t-usage-settings__percent">{{ usedLine(w) }}</span>
@@ -136,7 +136,7 @@ const hasReading = computed(() => props.controller.status.value !== null)
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-usage-settings__percent {
@@ -149,7 +149,7 @@ const hasReading = computed(() => props.controller.status.value !== null)
   justify-content: flex-end;
   gap: 8px;
   padding-top: 12px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-usage-settings__refresh {
@@ -160,7 +160,7 @@ const hasReading = computed(() => props.controller.status.value !== null)
   height: 26px;
   padding: 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   cursor: pointer;

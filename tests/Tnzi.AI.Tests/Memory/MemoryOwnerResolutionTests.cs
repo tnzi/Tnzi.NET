@@ -1,6 +1,6 @@
-using Tnzi.AI.Infrastructure.ContextProviders.Contributors;
-using Tnzi.AI.Infrastructure.Memory;
-using BuiltInMemoryTools = Tnzi.AI.Tools.BuiltIn.MemoryTools;
+using Tnzi.AI.Engine.Infrastructure.ContextProviders.Contributors;
+using Tnzi.AI.Engine.Infrastructure.Memory;
+using BuiltInMemoryTools = Tnzi.AI.Engine.Tools.BuiltIn.MemoryTools;
 
 namespace Tnzi.AI.Tests.Memory;
 

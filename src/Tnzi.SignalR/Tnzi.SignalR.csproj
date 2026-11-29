@@ -16,10 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Redis Backplane 支持 -->
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="10.0.13" />
-    <!-- MessagePack 协议支持 -->
-    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.13" />
+    <!-- Redis Backplane 支持。10.0.15 起修复 GHSA-wr8v-9x5q-ggcm（大小写不一致的组移除留下订阅，
+         可被反复放大成拒绝服务），不得低于此版本。 -->
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.StackExchangeRedis" Version="10.0.15" />
+    <!-- MessagePack 协议支持（与上面同一发布批次，版本保持一致） -->
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.15" />
     <!-- MessagePack 序列化库 -->
   </ItemGroup>
 

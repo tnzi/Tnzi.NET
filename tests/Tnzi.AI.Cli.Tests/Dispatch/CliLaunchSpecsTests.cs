@@ -96,7 +96,7 @@ public class CliLaunchSpecsTests
             Spec(("DATABASE_URL", "postgres://secret"), (Token, "a")), None,
             Spec((Token, "b"), ("GIT_AUTHOR_NAME", "someone")), None);
         difference.ShouldBe($"environment variables {Token}, DATABASE_URL, GIT_AUTHOR_NAME");
-        difference.ShouldNotContain("secret");
+        difference!.ShouldNotContain("secret");
 
         CliLaunchSpecs.FindDifference(Spec((Token, "a")), Scoped(Token, "g"), Spec((Token, "b")), Scoped(Token, "g")).ShouldBeNull();
     }

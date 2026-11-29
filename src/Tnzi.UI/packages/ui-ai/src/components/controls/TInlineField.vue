@@ -77,7 +77,7 @@ const labelStyle = computed(() => {
 .t-inline-field__label {
   flex: none;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   white-space: nowrap;
   cursor: default;
 }
@@ -87,7 +87,7 @@ const labelStyle = computed(() => {
   align-items: center;
   min-width: 0;
   min-height: 30px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 .t-inline-field__end {
   display: flex;

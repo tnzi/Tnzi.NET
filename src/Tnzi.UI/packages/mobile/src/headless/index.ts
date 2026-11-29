@@ -5,3 +5,15 @@ export { useDataList, type UseDataListOptions, type UseDataListReturn } from './
 export { useSwipeCell, type UseSwipeCellOptions, type UseSwipeCellReturn, type SwipeDirection } from './useSwipeCell'
 export { useDynamicForm, type UseDynamicFormOptions, type UseDynamicFormReturn, type DynamicFormField } from './useDynamicForm'
 export { useMobileViewport } from './useMobileViewport'
+
+// Shell logic, for apps that draw their own shell components
+export { usePinnedViewport, isKeyboardOpen, MOBILE_VIEWPORT_HEIGHT_VAR, MOBILE_VIEWPORT_TOP_VAR, DEFAULT_KEYBOARD_THRESHOLD, type UsePinnedViewportOptions, type UsePinnedViewportReturn } from './usePinnedViewport'
+export { createRouterSync, connectRouterSync, matchRootPaths, normalizeMobilePath, canonicalMobileUrl, sameMobileUrl, decodeMobilePath, type RouterSync, type RouterSyncView, type RouterSyncRouter, type ConnectableRouter, type RootMatcher, type ViewChangeOutcome, type RouterChangeOutcome } from './router-sync'
+export { createPageLifecycle, providePageLifecycle, usePageLifecycle, onPageEnter, onPageReenter, onPageLeave, MOBILE_PAGE_LIFECYCLE_KEY, type MobilePageLifecycle, type MobilePagePhase, type MobilePageTransition, type MobilePageListener } from './page-lifecycle'
+export { usePageSnapshot, type UsePageSnapshotOptions } from './usePageSnapshot'
+export { useMobileRoute, provideMobileRoute, rootMatcherFromRoutes, routeLoader, resolveRouteProps, matchMobileRoute, parentOf, mobileParentChain, sheetGroupOf, MOBILE_ROUTE_KEY, type MobileRoute, type MobileRouteProps, type MobileParent, type ParentChainOptions, type MobileRouteInfo, type MobilePageLoader } from './mobile-routes'
+export { useMobileShell, useMobileView, panelSwipeEnabled, MOBILE_SHELL_KEY, MOBILE_VIEW_KEY, type MobileShell, type MobileViewContext, type MobileNavigateOptions, type MobileSyncRouter } from './mobile-shell'
+export { usePageScroll, providePageScroll, createPageScroll, scrollEdges, MOBILE_PAGE_SCROLL_KEY, type MobilePageScroll, type UsePageScrollReturn, type EdgeOptions } from './page-scroll'
+export { createNavigationGate, type NavigationGate, type NavigationGateHost, type NavigationGateOutcome, type MobileNavigationRequest } from './navigation-gate'
+export { createMobileStacks, type MobileStacks, type MobileStack, type MobileSheetPresenter, type MobileStacksOptions } from './mobile-stacks'
+export { moveItem } from './move-item'

@@ -134,7 +134,7 @@ function toggle(): void {
   align-items: flex-start;
   min-width: 0;
   max-width: 100%;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 1.5;
 }
 /* The line: secondary text, no box. Only as wide as its words, so the hover and
@@ -148,7 +148,7 @@ function toggle(): void {
   margin: 0;
   padding: 2px 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
@@ -168,7 +168,7 @@ button.t-tool-step__line:focus-visible {
   justify-content: center;
   width: 16px;
   height: 16px;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-tool-step--failed .t-tool-step__mark { color: var(--tnzi-ai-danger); }
@@ -190,20 +190,20 @@ button.t-tool-step__line:focus-visible {
 }
 .t-tool-step__subject.is-mono {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 .t-tool-step__meta {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
 }
 .t-tool-step__chevron {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-tertiary);
   transition: transform var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
 }
@@ -216,10 +216,11 @@ button.t-tool-step__line:focus-visible {
   min-width: 0;
   margin: 4px 0 6px;
   padding: 10px 12px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 10px;
+  border: none;
+  background: var(--tnzi-ai-fill-card);
+  border-radius: var(--tnzi-ai-control-radius-lg);
   color: var(--tnzi-ai-text);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 .t-tool-step__after {
   align-self: stretch;

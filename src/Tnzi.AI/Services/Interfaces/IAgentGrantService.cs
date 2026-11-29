@@ -6,13 +6,13 @@ namespace Tnzi.AI.Services;
 /// </summary>
 public enum GrantResourceType
 {
-    /// <summary>工具授权（<see cref="AgentToolGrant"/>）。Tool grant.</summary>
+    /// <summary>工具授权（<c>AgentToolGrant</c>）。Tool grant.</summary>
     Tool = 0,
 
-    /// <summary>技能授权（<see cref="AgentSkillGrant"/>）。Skill grant.</summary>
+    /// <summary>技能授权（<c>AgentSkillGrant</c>，随 Tnzi.AI.Skills）。Skill grant.</summary>
     Skill = 1,
 
-    /// <summary>知识库授权（<see cref="AgentKnowledgeGrant"/>）。Knowledge grant.</summary>
+    /// <summary>知识库授权（<c>AgentKnowledgeGrant</c>）。Knowledge grant.</summary>
     Knowledge = 2
 }
 

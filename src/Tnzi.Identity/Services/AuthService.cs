@@ -268,9 +268,50 @@ public class AuthService : ApplicationService, IAuthService
     }
 
     /// <inheritdoc />
-    public async Task<Result<TokenResult>> IssueTokenAsync(User user, LoginMethod method, TwoFactorType? satisfiedFactor = null)
+    public Task<Result<TokenResult>> IssueTokenAsync(
+        User user, LoginMethod method, TwoFactorType? satisfiedFactor = null, SessionAbsoluteLifetime? absoluteLifetime = null)
     {
         Check.NotNull(user);
+
+        if (method == LoginMethod.Handoff)
+        {
+            // Handoff 是 IssueHandoffTokenAsync 专有的标记：经这里传进来的 Handoff 照常挑战二次验证，
+            // 登录日志上却写着「交接」，读日志的人会以为它没被挑战。直接拒绝，让调用方走对的入口。
+            throw new ArgumentException(
+                $"{nameof(LoginMethod)}.{nameof(LoginMethod.Handoff)} is issued through {nameof(IssueHandoffTokenAsync)}.", nameof(method));
+        }
+
+        return IssueTokenCoreAsync(user, method, satisfiedFactor, absoluteLifetime, twoFactorCompletedByIssuingSession: false);
+    }
+
+    /// <inheritdoc />
+    public Task<Result<TokenResult>> IssueHandoffTokenAsync(User user, SessionAbsoluteLifetime? absoluteLifetime = null)
+    {
+        Check.NotNull(user);
+
+        // ★★ 唯一一处传 true 的调用。框架自己的登录路径（密码 / 验证码 / OAuth / passkey / 邀请 / 待办办完）
+        //    全部经 IssueTokenAsync 进来，那里写死 false；这条声明只能由消费方显式调用本方法作出。
+        return IssueTokenCoreAsync(user, LoginMethod.Handoff, satisfiedFactor: null, absoluteLifetime, twoFactorCompletedByIssuingSession: true);
+    }
+
+    /// <summary>
+    /// <see cref="IssueTokenAsync"/> 与 <see cref="IssueHandoffTokenAsync"/> 共用的签发出口。
+    /// </summary>
+    /// <param name="user">已通过身份校验的用户。</param>
+    /// <param name="method">登录方式，交给登录守卫与登录日志。</param>
+    /// <param name="satisfiedFactor">本次校验已经证明、从挑战里扣除的那个因子。</param>
+    /// <param name="absoluteLifetime">本次直接建立的会话的绝对上限；null 照全局配置。</param>
+    /// <param name="twoFactorCompletedByIssuingSession">
+    /// 二次验证已由生成这枚凭据的已登录会话完成，本次不判定 2FA。只有 <see cref="IssueHandoffTokenAsync"/> 传 true。
+    /// 其余每一步（守卫、待办义务、多登录策略、会话绑定、登录日志、绝对上限）两者完全相同。
+    /// </param>
+    private async Task<Result<TokenResult>> IssueTokenCoreAsync(
+        User user,
+        LoginMethod method,
+        TwoFactorType? satisfiedFactor,
+        SessionAbsoluteLifetime? absoluteLifetime,
+        bool twoFactorCompletedByIssuingSession)
+    {
 
         // 与 LoginWithRefreshTokenAsync 的后半段**逐步同构**，这是刻意的：
         // 凭据校验可以发生在别处（passkey 的断言由运行时完成），但校验通过之后的每一步
@@ -287,7 +328,17 @@ public class AuthService : ApplicationService, IAuthService
         }
 
         // 2FA 照常判定：框架不替部署方决定「passkey 是否已经算两个因子」。
-        if (await _userManager.GetTwoFactorEnabledAsync(user))
+        // 交接签发例外：整套二次验证已在生成凭据的那条会话上完成（见 IssueHandoffTokenAsync 的注释）。
+        if (twoFactorCompletedByIssuingSession)
+        {
+            if (await _userManager.GetTwoFactorEnabledAsync(user))
+            {
+                LogInformation(
+                    "User {UserId} has 2FA enabled; issuing via {Method} without a challenge because the signed-in session that generated the credential completed it.",
+                    user.Id, method);
+            }
+        }
+        else if (await _userManager.GetTwoFactorEnabledAsync(user))
         {
             var supportedTypes = await ResolveSupportedTwoFactorTypesAsync(user);
 
@@ -299,6 +350,11 @@ public class AuthService : ApplicationService, IAuthService
 
             if (challengeTypes.Count > 0)
             {
+                if (absoluteLifetime != null)
+                {
+                    LogAbsoluteLifetimeNotApplied(user.Id, method, "a two-factor challenge");
+                }
+
                 return await Handle2FAChallengeAsync<TokenResult>(user, challengeTypes);
             }
 
@@ -314,9 +370,15 @@ public class AuthService : ApplicationService, IAuthService
             }
         }
 
-        var sessionResult = await EstablishLoginSessionAsync(user);
+        // 按次指定的绝对上限只落在这里直接建立的会话上；上面答了挑战的话，办完挑战建立的会话按全局配置。
+        var sessionResult = await EstablishLoginSessionAsync(user, absoluteLifetime);
         if (!sessionResult.Succeeded)
         {
+            if (absoluteLifetime != null && sessionResult.ErrorCode == ErrorCodes.IDENTITY_PENDING_ACTIONS_REQUIRED)
+            {
+                LogAbsoluteLifetimeNotApplied(user.Id, method, "a pending-action challenge");
+            }
+
             // ★ ErrorDetails 必须原样带出：待办挑战的临时令牌就在里面，丢了前端就没法继续。
             return Fail<TokenResult>(sessionResult.Message ?? "Login rejected", sessionResult.Code ?? 403, sessionResult.ErrorCode, sessionResult.ErrorDetails);
         }
@@ -330,6 +392,15 @@ public class AuthService : ApplicationService, IAuthService
 
         return Result<TokenResult>.Success(tokenResult);
     }
+
+    /// <summary>
+    /// 按次指定的绝对上限没有落到会话上：这次调用答的是挑战，办完挑战之后建立的会话按全局配置封顶。
+    /// 记下来是因为调用方（例如设备配对）多半以为自己拿到了一条不受全局上限约束的会话。
+    /// </summary>
+    private void LogAbsoluteLifetimeNotApplied(Guid userId, LoginMethod method, string challenge)
+        => LogInformation(
+            "Issuing for user {UserId} via {Method} answered with {Challenge}; the requested absolute session lifetime does not carry over, and the session established after the challenge uses the configured cap.",
+            userId, method, challenge);
 
     /// <inheritdoc />
     public async Task<Result<TokenResult>> IssueDelegatedSessionAsync(User user, DelegatedSessionRequest request)
@@ -416,6 +487,7 @@ public class AuthService : ApplicationService, IAuthService
         LoginMethod.OAuth => IdentityConstants.LoginProvider.OAuth,
         LoginMethod.Invitation => IdentityConstants.LoginProvider.Invitation,
         LoginMethod.Delegated => IdentityConstants.LoginProvider.Delegated,
+        LoginMethod.Handoff => IdentityConstants.LoginProvider.Handoff,
         _ => IdentityConstants.LoginProvider.JWT
     };
 
@@ -1413,7 +1485,7 @@ public class AuthService : ApplicationService, IAuthService
     /// 「强制」二字就没有了。
     /// </para>
     /// </remarks>
-    private async Task<Result<Guid>> EstablishLoginSessionAsync(User user)
+    private async Task<Result<Guid>> EstablishLoginSessionAsync(User user, SessionAbsoluteLifetime? absoluteLifetime = null)
     {
         var obligations = user.GetOwedObligations();
         if (obligations != PendingUserActions.None)
@@ -1426,7 +1498,7 @@ public class AuthService : ApplicationService, IAuthService
             return Ok(Guid.Empty);
         }
 
-        return await _loginSessionCoordinator.EstablishAsync(user.Id);
+        return await _loginSessionCoordinator.EstablishAsync(user.Id, absoluteLifetime);
     }
 
     /// <summary>

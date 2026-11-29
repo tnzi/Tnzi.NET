@@ -233,7 +233,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
           </div>
           <div v-if="isChangeable(item)" class="t-queued-messages__actions">
             <TIconButton icon="lucide:pencil" :label="t.queue.edit" :disabled="busy(item.id)" data-queued-edit @click="startEdit(item)" />
-            <TIconButton icon="lucide:x" :label="t.queue.remove" danger :disabled="busy(item.id)" data-queued-remove @click="queue.remove(item.id)" />
+            <TIconButton icon="lucide:x" :label="t.queue.remove" tone="danger" :disabled="busy(item.id)" data-queued-remove @click="queue.remove(item.id)" />
             <!-- The secondary (outlined) button in either theme: it is one action of the row, not the page's
                  main one, and it must not read as the composer's send button. -->
             <TButton
@@ -261,12 +261,12 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   box-sizing: border-box;
   flex-shrink: 0;
   padding: 8px 10px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 14px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
   text-align: left;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
 }
 .t-queued-messages__head {
@@ -294,11 +294,11 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   margin-left: auto;
   padding: 2px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   cursor: pointer;
 }
 .t-queued-messages__toggle:hover {
@@ -331,7 +331,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   align-items: center;
   gap: 6px 8px;
   padding: 6px 4px 6px 10px;
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   background: var(--tnzi-ai-hover);
 }
 .t-queued-messages__body {
@@ -351,7 +351,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
 .t-queued-messages__line {
   margin: 2px 0 0;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-queued-messages__item.is-failed .t-queued-messages__line {
   color: var(--tnzi-ai-danger);
@@ -364,7 +364,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   padding: 0;
   list-style: none;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-queued-messages__file {
   display: inline-flex;
@@ -396,12 +396,12 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   max-height: 160px;
   padding: 6px 8px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-surface);
   color: inherit;
   font: inherit;
   /* 16px on a phone: smaller text makes iOS zoom the page on focus. */
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   resize: vertical;
 }
 .t-queued-messages__editor:focus {
@@ -417,7 +417,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
 }
 @media (min-width: 600px) {
   .t-queued-messages__editor {
-    font-size: 13px;
+    font-size: var(--tnzi-ai-font-size-sm);
   }
 }
 </style>

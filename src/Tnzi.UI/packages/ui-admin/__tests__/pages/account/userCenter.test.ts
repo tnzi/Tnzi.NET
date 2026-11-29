@@ -157,6 +157,15 @@ describe('resolveUserCenterSections', () => {
   })
 })
 
+describe('resolveUserCenterSections: badge', () => {
+  it('threads a custom section badge source through untouched; built-ins carry none', () => {
+    const src = () => 4
+    const out = resolve({ sections: [{ key: 'mail', label: 'Mail', component: C('mail'), badge: src }] })
+    expect(out.find((s) => s.key === 'custom:mail')?.badge).toBe(src)
+    expect(out.filter((s) => !s.key.startsWith('custom:')).every((s) => s.badge === undefined)).toBe(true)
+  })
+})
+
 describe('useUserCenterProfileExtra', () => {
   const registry = () => createUserCenterProfileExtraRegistry()
 

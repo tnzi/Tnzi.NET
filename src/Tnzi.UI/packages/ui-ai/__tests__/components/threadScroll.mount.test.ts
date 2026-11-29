@@ -327,14 +327,15 @@ describe('TThreadMessage edit row while a reply streams', () => {
     );
     app.mount(host);
     await settle();
-    const row = () => host!.querySelector('.t-thread-message__user-actions');
+    const row = () => host!.querySelector('.t-thread-message__actions--user');
     expect(row()).not.toBeNull();
-    expect((row()!.querySelector('button') as HTMLButtonElement).disabled).toBe(false);
+    expect((row()!.querySelector('[data-message-edit]') as HTMLButtonElement).disabled).toBe(false);
 
     disabled.value = true;
     await settle();
     expect(row()).not.toBeNull();
-    expect(row()!.classList.contains('is-disabled')).toBe(true);
-    expect((row()!.querySelector('button') as HTMLButtonElement).disabled).toBe(true);
+    // Edit waits for the reply; Copy still works.
+    expect((row()!.querySelector('[data-message-edit]') as HTMLButtonElement).disabled).toBe(true);
+    expect((row()!.querySelector('[data-message-copy]') as HTMLButtonElement).disabled).toBe(false);
   });
 });

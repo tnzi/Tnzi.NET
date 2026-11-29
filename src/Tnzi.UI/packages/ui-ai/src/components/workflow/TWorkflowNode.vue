@@ -44,11 +44,11 @@ defineProps<{
   max-width: 250px;
   padding: 10px 12px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font-family: var(--tnzi-ai-font-body, inherit);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  box-shadow: var(--tnzi-ai-shadow-sm);
   transition: border-color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
               box-shadow var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
@@ -62,14 +62,14 @@ defineProps<{
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--tnzi-ai-node-failed) 20%, transparent);
 }
 .t-wf-node__label {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
 .t-wf-node__desc {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   line-height: 1.4;
   color: var(--tnzi-ai-text-secondary);
 }

@@ -443,15 +443,18 @@ export class HttpClient {
             ));
           }
         } else {
-          // Try to parse response as ApiResult, fallback to createFailedApiResult
+          // A JSON object body goes through the same rule as the fetch path,
+          // with the status: an envelope with `code` speaks for itself, one
+          // without `code` (or a ProblemDetails / gateway body) fails with
+          // this status. Anything else gets the generic upload failure.
           try {
             const raw = JSON.parse(xhr.responseText);
-            if (raw && typeof raw === 'object' && ('Code' in raw || 'code' in raw)) {
-              finish(normalizeApiResult<T>(raw));
+            if (raw && typeof raw === 'object') {
+              finish(normalizeApiResult<T>(raw, xhr.status));
               return;
             }
           } catch {
-            // Response is not valid JSON or not an ApiResult, create a failed result
+            // Response is not valid JSON, create a failed result
           }
           finish(createFailedApiResult<T>({
             message: `Upload failed: ${xhr.status} ${xhr.statusText}`,

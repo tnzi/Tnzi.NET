@@ -1288,6 +1288,7 @@ export const defaultAdminRoutes: RouteRecordRaw[] = [
               permission: 'ai.agentRun.view',
               hideInMenu: true,
               activeMenu: 'ai.agents',
+              moduleGate: 'AI.Engine',
             },
           },
           {
@@ -1391,12 +1392,11 @@ export const defaultAdminRoutes: RouteRecordRaw[] = [
               // (OR), each tab's actions gated by its own code.
               permissions: ['ai.mcp.view', 'ai.mcpServer.view'],
               keepAlive: true,
-              // No `moduleGate: 'AI.Mcp'`: the External Servers tab is the AI
-              // core client registry (`admin/mcp/client`), which every host
-              // loading Tnzi.AI serves. Gating the route on the optional server
-              // sub-module hid that registry from hosts that consume external
-              // MCP servers without exposing one. The page gates its two
-              // server-side tabs on `ai-mcp` itself.
+              // No route-level module gate: the page has two halves owned by
+              // two optional modules. The External Servers tab is the client
+              // registry of the built-in engine (`admin/mcp/client`), the This
+              // Server + Tool Analytics tabs are Tnzi.AI.Mcp. A host may load
+              // either one alone, so the page gates each half on its own module.
             },
           },
           {
@@ -1407,6 +1407,7 @@ export const defaultAdminRoutes: RouteRecordRaw[] = [
               title: 'tnzi.admin.modules.ai.workspaceAgents.title',
               permission: 'ai.agent.view',
               keepAlive: true,
+              moduleGate: 'AI.Engine',
             },
           },
           {
@@ -1463,6 +1464,7 @@ export const defaultAdminRoutes: RouteRecordRaw[] = [
               title: 'tnzi.admin.modules.ai.permissions.title',
               permission: 'ai.permissions.view',
               keepAlive: true,
+              moduleGate: 'AI.Engine',
             },
           },
           {
@@ -1493,6 +1495,7 @@ export const defaultAdminRoutes: RouteRecordRaw[] = [
               title: 'tnzi.admin.modules.ai.evaluations.title',
               permission: 'ai.evaluation.view',
               keepAlive: true,
+              moduleGate: 'AI.Engine',
             },
           },
         ],

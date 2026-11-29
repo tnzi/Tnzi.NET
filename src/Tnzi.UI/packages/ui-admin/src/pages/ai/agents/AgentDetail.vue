@@ -83,29 +83,32 @@
                 <!-- Not clearable: an update cannot clear a stored number (null
                      means "no change"), so an emptied input returns to the
                      stored value when it loses focus. -->
-                <NFormItem :label="t('form.temperature')">
+                <!-- Sampling and routing are read by the built-in engine only; an agent on an external CLI runtime does not use them -->
+                <NFormItem v-if="engineLoaded" :label="t('form.temperature')">
                   <NInputNumber v-model:value="edit.temperature" :step="0.1" :min="0" :max="2" class="w-140px" @blur="restoreEmptiedNumber('temperature')" />
                 </NFormItem>
-                <NFormItem :label="t('form.maxTokens')">
+                <NFormItem v-if="engineLoaded" :label="t('form.maxTokens')">
                   <NInputNumber v-model:value="edit.maxTokens" :min="0" class="w-140px" @blur="restoreEmptiedNumber('maxTokens')" />
                 </NFormItem>
 
-                <div class="t-agent-detail__subhead">{{ t('detail.basicInfo.capabilities') }}</div>
-                <NFormItem :label="t('detail.capabilities.domains')">
-                  <NDynamicTags v-model:value="domainsModel" />
-                </NFormItem>
-                <NFormItem :label="t('detail.capabilities.roles')">
-                  <NDynamicTags v-model:value="rolesModel" />
-                </NFormItem>
-                <NFormItem :label="t('detail.capabilities.qualityTier')">
-                  <NInputNumber v-model:value="edit.qualityTier" :min="1" :max="5" class="w-140px" />
-                </NFormItem>
-                <NFormItem :label="t('detail.capabilities.latencyTier')">
-                  <NInputNumber v-model:value="edit.latencyTier" :min="1" :max="5" class="w-140px" />
-                </NFormItem>
-                <NFormItem :label="t('detail.capabilities.costTier')">
-                  <NInputNumber v-model:value="edit.costTier" :min="1" :max="5" class="w-140px" />
-                </NFormItem>
+                <template v-if="engineLoaded">
+                  <div class="t-agent-detail__subhead">{{ t('detail.basicInfo.capabilities') }}</div>
+                  <NFormItem :label="t('detail.capabilities.domains')">
+                    <NDynamicTags v-model:value="domainsModel" />
+                  </NFormItem>
+                  <NFormItem :label="t('detail.capabilities.roles')">
+                    <NDynamicTags v-model:value="rolesModel" />
+                  </NFormItem>
+                  <NFormItem :label="t('detail.capabilities.qualityTier')">
+                    <NInputNumber v-model:value="edit.qualityTier" :min="1" :max="5" class="w-140px" />
+                  </NFormItem>
+                  <NFormItem :label="t('detail.capabilities.latencyTier')">
+                    <NInputNumber v-model:value="edit.latencyTier" :min="1" :max="5" class="w-140px" />
+                  </NFormItem>
+                  <NFormItem :label="t('detail.capabilities.costTier')">
+                    <NInputNumber v-model:value="edit.costTier" :min="1" :max="5" class="w-140px" />
+                  </NFormItem>
+                </template>
               </NForm>
               <template #savebar>
                 <NButton size="small" :disabled="!isDirty" @click="resetEdits">{{ t('detail.reset') }}</NButton>
@@ -536,6 +539,7 @@ import AgentResourcePicker, { type ResourcePickerItem } from './sections/AgentRe
 import AgentPersonaPanel from './sections/AgentPersonaPanel.vue'
 import AgentExecutionPanel from './sections/AgentExecutionPanel.vue'
 import { useDetail, type DetailSection } from '../../../headless/useDetail'
+import { useModuleAvailability } from '../../../headless/useModuleAvailability'
 import { fetchAllPages } from '../../../headless/fetchAllPages'
 import { useTabTitle } from '../../../headless/useTabTitle'
 import { usePermissionGuard } from '../../../headless/usePermissionGuard'
@@ -594,7 +598,39 @@ function toast(kind: 'ok' | 'err', text: string): void {
 
 // ---- Sections ----------------------------------------------------------------
 
-const sections: DetailSection[] = [
+// What a section needs beyond the AI core. Ungated sections (basic info, persona, versions) are the core's own: an agent
+// on an external CLI runtime uses its instructions and persona, and every agent has versions.
+const SECTION_MODULES: Readonly<Record<string, string>> = {
+  skills: 'ai-skills',
+  tools: 'ai-engine',
+  knowledge: 'ai-rag',
+  memory: 'ai-engine',
+  execution: 'ai-cli',
+  runs: 'ai-engine',
+  abtest: 'ai-engine',
+  validation: 'ai-engine',
+}
+const { has: hasModule, canActivate, pending: modulesPending } = useModuleAvailability()
+/** The built-in engine is loaded (fail-open while the module signal is unavailable). */
+const engineLoaded = computed(() => hasModule('ai-engine'))
+
+/**
+ * Runs `load` once the loaded-module signal says `module` is there: at once when it already does, after the initial
+ * probe settles when that is still in flight, never when the module is absent (its endpoints can only 404).
+ */
+function loadWithModule(module: string, load: () => Promise<void>): Promise<void> {
+  if (canActivate(module)) return load()
+  if (!modulesPending.value) return Promise.resolve()
+  return new Promise((resolve) => {
+    const stop = watch(modulesPending, (pending) => {
+      if (pending) return
+      stop()
+      void (canActivate(module) ? load() : Promise.resolve()).finally(resolve)
+    })
+  })
+}
+
+const allSections: DetailSection[] = [
   // Setup group - what the agent IS + the resources it can use
   { key: 'basicInfo', label: t('detail.panels.basicInfo'), icon: 'mdi:information-outline', group: t('detail.groups.setup') },
   { key: 'persona', label: t('detail.panels.persona'), icon: 'mdi:account-circle-outline', group: t('detail.groups.setup') },
@@ -609,6 +645,7 @@ const sections: DetailSection[] = [
   { key: 'abtest', label: t('detail.abtest.title'), icon: 'mdi:ab-testing', group: t('detail.groups.operations') },
   { key: 'validation', label: t('detail.health.title'), icon: 'mdi:shield-check-outline', group: t('detail.groups.operations') },
 ]
+const sections = computed(() => allSections.filter((s) => !SECTION_MODULES[s.key] || hasModule(SECTION_MODULES[s.key]!)))
 
 // The single detail engine, page mode. The active section is two-way bound to
 // the `?section=` query key (deep-linkable + the browser Back/Forward buttons
@@ -634,7 +671,8 @@ watch(activeSection, (k) => {
  */
 function maybeLoadSection(k: string | null): void {
   const id = currentRouteId()
-  if (!id) return
+  // A deep link may name a section whose module this host does not load
+  if (!id || !sections.value.some((s) => s.key === k)) return
   if (k === 'versions' && !versionsLoaded.value && !versionsLoading.value) {
     void loadVersions(id)
   } else if (k === 'validation' && !validation.value && !validating.value) {
@@ -1630,12 +1668,12 @@ onMounted(async () => {
   await Promise.all([
     loadAgent(id),
     loadProviderOptions(),
-    loadKnowledgeBases(),
-    loadSkills(),
-    loadToolGroups(),
+    loadWithModule(SECTION_MODULES.knowledge!, loadKnowledgeBases),
+    loadWithModule(SECTION_MODULES.skills!, loadSkills),
+    loadWithModule(SECTION_MODULES.tools!, loadToolGroups),
   ])
   if (agent.value) {
-    void loadRecentRuns(id)
+    void loadWithModule(SECTION_MODULES.runs!, () => loadRecentRuns(id))
     // Populate the model dropdown for the agent's current provider.
     void loadModels(agent.value.provider)
     // Deep-link landing directly on a lazy section (?section=versions|validation|memory)
@@ -1667,7 +1705,7 @@ watch(() => route.params?.id, async (next, prev) => {
   memoryLoaded.value = false
   await loadAgent(id)
   if (agent.value) {
-    void loadRecentRuns(id)
+    void loadWithModule(SECTION_MODULES.runs!, () => loadRecentRuns(id))
     maybeLoadSection(activeSection.value)
   }
 })

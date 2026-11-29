@@ -63,7 +63,7 @@ const toggleLabel = computed(() =>
   align-self: stretch;
   margin: 0;
   min-width: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.55;
   color: var(--tnzi-ai-text);
   white-space: pre-wrap;
@@ -74,21 +74,21 @@ const toggleLabel = computed(() =>
   overflow: auto;
   position: relative;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-code-bg);
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: var(--tnzi-ai-code-line-height, 1.5);
 }
 .t-tool-output.is-error .t-tool-output__text { color: var(--tnzi-ai-danger); }
 .t-tool-output__toggle {
   padding: 2px 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--tnzi-ai-radius-inner);
   background: transparent;
   color: var(--tnzi-ai-accent-text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   cursor: pointer;
 }
 .t-tool-output__toggle:hover { text-decoration: underline; }

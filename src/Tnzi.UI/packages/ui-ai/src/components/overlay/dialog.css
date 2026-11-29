@@ -47,8 +47,8 @@
   background: var(--tnzi-ai-surface, #fff);
   color: var(--tnzi-ai-text, inherit);
   border: var(--tnzi-ai-modal-border, 1px solid rgba(0, 0, 0, 0.06));
-  border-radius: var(--tnzi-ai-modal-radius, 20px);
-  box-shadow: var(--tnzi-ai-dialog-shadow, 0 24px 64px rgba(0, 0, 0, 0.18));
+  border-radius: var(--tnzi-ai-radius-modal);
+  box-shadow: var(--tnzi-ai-shadow-lg);
   font-family: var(--tnzi-ai-font-body, inherit);
   outline: none;
 }
@@ -94,7 +94,7 @@
 }
 .t-dialog__description {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
   color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
 }
@@ -109,10 +109,10 @@
   height: var(--tnzi-ai-dialog-close-size, 32px);
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
-  font-size: 18px;
+  font-size: var(--tnzi-ai-control-icon-size-lg);
   cursor: pointer;
   transition: background var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease),
     color var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
@@ -143,7 +143,7 @@
   overscroll-behavior: contain;
   position: relative;
   padding: 8px var(--t-dialog-pad) var(--t-dialog-pad);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 1.6;
   overflow-wrap: break-word;
 }
@@ -176,4 +176,19 @@
   .t-dialog__close {
     transition: none;
   }
+}
+
+/* The footer's left side (`#footer-start`): a secondary or destructive action,
+   pushed away from the answers on the right. On a phone the answers fill the
+   width, stacked, and the left side goes last. */
+.t-dialog__footer-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}
+.t-dialog--narrow .t-dialog__footer-start {
+  order: 1;
+  width: 100%;
+  margin-right: 0;
 }

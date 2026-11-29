@@ -60,8 +60,8 @@ public class ThreadCleanupAgentTaskTests : IDisposable
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
 
-        var handler = new ThreadCleanupHandler(
-            NullLogger<ThreadCleanupHandler>.Instance,
+        var handler = new AgentRunThreadCleanupHandler(
+            NullLogger<AgentRunThreadCleanupHandler>.Instance,
             runRepository: new EFCoreRepository<ThreadCleanupDbContext, AgentRun, Guid>(_context),
             nodeRepository: new EFCoreRepository<ThreadCleanupDbContext, AgentRunNode, Guid>(_context),
             taskRepository: new EFCoreRepository<ThreadCleanupDbContext, AgentTask, Guid>(_context));
@@ -86,8 +86,8 @@ public class ThreadCleanupAgentTaskTests : IDisposable
         await _context.SaveChangesAsync();
         _context.ChangeTracker.Clear();
 
-        var handler = new ThreadCleanupHandler(
-            NullLogger<ThreadCleanupHandler>.Instance,
+        var handler = new AgentRunThreadCleanupHandler(
+            NullLogger<AgentRunThreadCleanupHandler>.Instance,
             runRepository: new EFCoreRepository<ThreadCleanupDbContext, AgentRun, Guid>(_context));
 
         await handler.HandleAsync(new ThreadDeletedEvent { ThreadId = thread.Id });

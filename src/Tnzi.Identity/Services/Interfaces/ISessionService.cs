@@ -73,8 +73,14 @@ public interface ISessionService
     /// <param name="ipAddress">IP地址</param>
     /// <param name="userAgent">UserAgent</param>
     /// <param name="expiresAt">会话硬过期时间（绑定刷新令牌生命周期）；null 表示不过期（遗留语义）。Redis 模式据此设置记录 TTL。</param>
+    /// <param name="absoluteLifetime">
+    /// 这条会话的绝对上限；<c>null</c> 表示按 <c>Identity:Session:AbsoluteLifetimeHours</c>。
+    /// 实现必须把它落到 <see cref="UserSessionDto.AbsoluteExpiresAt"/>（<see cref="SessionAbsoluteLifetime.Unbounded"/> 即 <c>null</c>），
+    /// 并照常把 <paramref name="expiresAt"/> 夹在它之内。
+    /// </param>
     /// <returns>会话ID</returns>
-    Task<Guid> CreateSessionAsync(Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt = null);
+    Task<Guid> CreateSessionAsync(
+        Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt = null, SessionAbsoluteLifetime? absoluteLifetime = null);
 
     /// <summary>
     /// 创建一条委派会话：与 <see cref="CreateSessionAsync"/> 相同，另把分组键、显示名与应用声明落到会话记录上，

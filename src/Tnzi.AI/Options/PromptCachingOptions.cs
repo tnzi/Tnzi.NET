@@ -6,6 +6,11 @@ namespace Tnzi.AI.Options;
 public class PromptCachingOptions
 {
     /// <summary>
+    /// Anthropic 每个请求最多接受 4 个带 cache_control 的块，多一个整条请求 400（配置校验与缓存中间件共用这个上限）。
+    /// </summary>
+    internal const int MaxAnthropicBreakpoints = 4;
+
+    /// <summary>
     /// 是否启用 Prompt Caching（默认关闭）
     /// </summary>
     public bool Enabled { get; set; }

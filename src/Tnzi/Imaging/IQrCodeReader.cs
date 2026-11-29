@@ -38,7 +38,7 @@ public interface IQrCodeReader
     /// 一张图里有多个码时只返回其中一个，且<b>不保证是哪一个</b>。要在多码场景下区分，
     /// 调用方应当先按版面裁切再逐块读。
     /// </para>
-    /// <para><paramref name="image"/> 不是可识别的图片格式时抛 <see cref="ArgumentException"/>。</para>
+    /// <para><paramref name="image"/> 不是可识别的图片格式、或者大到不值得读码（实现自定的边长与像素上限）时抛 <see cref="ArgumentException"/>。</para>
     /// </remarks>
     Task<QrCodeScanResult> ReadAsync(byte[] image, CancellationToken ct = default);
 }

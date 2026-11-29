@@ -85,6 +85,7 @@ namespace Tnzi.Architecture.Tests;
     typeof(Tnzi.Finance.Tax.Ca.FinanceTaxCaModule),
     // AI 家族
     typeof(Tnzi.AI.AIModule),
+    typeof(Tnzi.AI.Engine.AIEngineModule),
     typeof(Tnzi.AI.Skills.AISkillsModule),
     typeof(Tnzi.AI.Workflow.AIWorkflowModule),
     typeof(Tnzi.AI.Mcp.AIMcpModule),

@@ -119,7 +119,7 @@ describe('composer toolbar', () => {
     expect(cssRule(file, '.t-thread-composer__left')).toMatch(/flex: 0 1 auto;\s*min-width: 0;/)
     expect(cssRule(file, '.t-thread-composer__right')).toMatch(/flex: none;/)
     expect(cssRule(file, '.t-thread-composer__act')).toMatch(/flex: none;/)
-    expect(cssRule(file, '.t-thread-composer__act')).toMatch(/font-size: 16px;/)
+    expect(cssRule(file, '.t-thread-composer__act')).toMatch(/font-size: var\(--tnzi-ai-control-icon-size-sm\);/)
     // A phone keeps its tighter bar.
     expect(cssRule(file, '.t-thread-composer-wrap.is-compact .t-thread-composer__bar')).toMatch(/padding: 2px 4px 0;/)
   })

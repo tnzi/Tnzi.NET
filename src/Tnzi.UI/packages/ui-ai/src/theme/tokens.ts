@@ -398,65 +398,37 @@ export const TOKEN_TO_VAR: Record<keyof AiThemeTokens, string> = {
   easing: '--tnzi-ai-easing',
 };
 
-/** Prefix owned by this package. `resetAiTheme` only removes these. */
-const VAR_PREFIX = '--tnzi-ai-';
-
-function resolveTarget(target?: HTMLElement): HTMLElement | null {
-  if (target) return target;
-  if (typeof document === 'undefined') return null;
-  return document.documentElement;
-}
 
 /**
- * Write AI theme overrides as inline CSS variables on `target`
- * (`document.documentElement` by default).
- *
- * Only the keys present in `tokens` are written, so successive calls compose.
- * Inline styles beat the stylesheet, including the `.dark` block: an override
- * applied here stays in force across light/dark switches until
- * {@link resetAiTheme} removes it.
+ * The flat keys above are the format of appearance snapshots saved before the
+ * theme object existed (`AiThemeSnapshotV1.ai`). They are read, never written:
+ * `legacyTokensToCommon` turns them into a theme's `common` block. A key whose
+ * token was replaced by the design-system tokens maps to its successor; one
+ * with no successor keeps its name (a variable nothing reads any more).
  */
-export function applyAiTheme(tokens: AiThemeTokens, target?: HTMLElement): void {
-  const el = resolveTarget(target);
-  if (!el) return;
+const SUCCESSOR: Readonly<Record<string, string>> = {
+  '--tnzi-ai-radius-xs': 'radiusInner',
+  '--tnzi-ai-radius-sm': 'controlRadiusTiny',
+  '--tnzi-ai-radius-md': 'radiusControl',
+  '--tnzi-ai-radius-lg': 'radiusSurface',
+  '--tnzi-ai-modal-radius': 'radiusModal',
+  '--tnzi-ai-popover-shadow': 'shadowMd',
+  '--tnzi-ai-dialog-shadow': 'shadowLg',
+  '--tnzi-ai-accent-contrast': 'fillPrimary',
+  '--tnzi-ai-on-accent-contrast': 'onFillPrimary',
+  '--tnzi-ai-toolbar-control-size': 'heightSm',
+  '--tnzi-ai-page-max-width': 'pageWidthDefault',
+};
+
+export function legacyTokensToCommon(tokens: AiThemeTokens): Record<string, string> {
+  const common: Record<string, string> = {};
   for (const [key, value] of Object.entries(tokens)) {
     if (value == null) continue;
     const varName = TOKEN_TO_VAR[key as keyof AiThemeTokens];
-    if (varName) el.style.setProperty(varName, value);
+    if (!varName) continue;
+    const successor = SUCCESSOR[varName];
+    const name = successor ?? varName.slice('--tnzi-ai-'.length).replace(/-([a-z0-9])/g, (_, c: string) => c.toUpperCase());
+    common[name] = value;
   }
-}
-
-/**
- * Write raw `--tnzi-ai-*` variables, for tokens the typed map does not cover.
- * Names may be given with or without the leading `--`.
- *
- * @example applyThemeVars({ 'tnzi-ai-modal-radius': '12px' })
- */
-export function applyThemeVars(
-  overrides: Readonly<Record<string, string | null | undefined>>,
-  target?: HTMLElement,
-): void {
-  const el = resolveTarget(target);
-  if (!el) return;
-  for (const [key, value] of Object.entries(overrides)) {
-    if (value == null) continue;
-    el.style.setProperty(key.startsWith('--') ? key : `--${key}`, value);
-  }
-}
-
-/**
- * Remove every inline `--tnzi-ai-*` override previously written by
- * {@link applyAiTheme} / {@link applyThemeVars}, restoring the values that the
- * package stylesheet provides.
- */
-export function resetAiTheme(target?: HTMLElement): void {
-  const el = resolveTarget(target);
-  if (!el) return;
-  const style = el.style;
-  for (let i = style.length - 1; i >= 0; i--) {
-    const prop = style[i];
-    if (prop?.startsWith(VAR_PREFIX)) {
-      style.removeProperty(prop);
-    }
-  }
+  return common;
 }

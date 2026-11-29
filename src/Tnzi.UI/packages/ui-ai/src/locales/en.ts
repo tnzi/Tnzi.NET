@@ -7,6 +7,8 @@ export const en = {
     asideLabel: 'Side panel',
     asideShow: 'Show side panel',
     asideHide: 'Hide side panel',
+    /** The side panel toggle while the panel is closed and something in it waits for the user (`asideAttention`). */
+    asideShowAttention: 'Show side panel: something needs your attention',
     asideBack: 'Back to the conversation',
     asideResize: 'Resize side panel',
     retry: 'Retry',
@@ -29,6 +31,9 @@ export const en = {
     regenerate: 'Regenerate',
     like: 'Like',
     dislike: 'Dislike',
+    /** The speaker button under an answer, when the app gave the conversation a voice. */
+    readAloud: 'Read aloud',
+    stopReading: 'Stop reading',
     /** Arrows between the versions of a message (an edited question, a regenerated answer). */
     previousVersion: 'Previous version',
     nextVersion: 'Next version',
@@ -290,6 +295,8 @@ export const en = {
     } as Record<string, string>,
     attach: 'Attach files',
     removeAttachment: 'Remove attachment',
+    /** Accessible name of the strip of attachments inside the composer. */
+    attachments: 'Attachments',
     voiceInput: 'Voice input',
     /** The primary button while dictating: ends it, keeping what was heard. */
     stopRecording: 'Stop dictation',
@@ -599,12 +606,27 @@ export const en = {
     tools: '{count} tool calls',
     /** What a running sub-agent does when the CLI has not said yet. */
     working: 'Working...',
-    /** A sub-agent's own panel. */
-    prompt: 'Prompt',
+    /** A task's own panel (`TTaskPanel`): the task it was given, folded. */
+    prompt: 'Instructions',
     showMore: 'Show more',
     showLess: 'Show less',
     model: 'Model',
-    result: 'Result',
+    result: 'Report',
+    /** The panel's sections, in order: what it does now, what it produced, its steps. */
+    now: 'Now',
+    /** A command's output section. */
+    output: 'Output',
+    /** The command line of a command task. */
+    commandLine: 'Command',
+    /** {code} = the exit code a finished command reported. */
+    exitCode: 'Exit code {code}',
+    /** A running command: the CLI does not stream its output. */
+    runningInBackground: 'Running in the background. The CLI keeps its output and says how it ended.',
+    /** A running sub-agent before its report. */
+    reportPending: 'Its report shows here when it finishes.',
+    steps: 'Steps',
+    /** {count} = steps folded above the latest ones. */
+    earlierSteps: 'Show {count} earlier steps',
     noSteps: 'No steps yet',
     nestedSteps: 'The CLI does not stream the steps of a sub-agent that another sub-agent started; its state and report are here.',
     back: 'Back',
@@ -615,9 +637,17 @@ export const en = {
     /** {title} = the task's description. Accessible name of a stop button. */
     stopNamed: 'Stop {title}',
     stopping: 'Stopping...',
-    /** The side panel's list. */
-    listTitle: 'Background tasks',
-    listEmpty: 'No background tasks',
+    /** The side panel's list, and the short name for a tab or a button that shows it. */
+    listTitle: 'Tasks',
+    listEmpty: 'No tasks yet',
+    /** The composer's task indicator (`TTaskIndicator`). {count} = tasks running. */
+    indicator: 'Tasks',
+    indicatorRunning: '{count} tasks running',
+    indicatorOneRunning: '1 task running',
+    /** The indicator's panel with nothing left running. */
+    noneRunning: 'Nothing is running',
+    /** Opens the full list. */
+    viewAll: 'View all',
     /** {count} = how many have finished. A row that opens and closes the finished ones. */
     finished: '{count} finished',
     /** Images a run's steps returned, at the end of its line. */
@@ -748,6 +778,15 @@ export const en = {
     active: 'On',
     /** {label} = the primary action, e.g. "New task". */
     primaryMenu: '{label}: more options',
+  },
+  list: {
+    loadingMore: 'Loading more',
+    loadMoreFailed: "Couldn't load more.",
+    loadMore: 'Load more',
+    end: "That's everything",
+    /** {count} = how many are selected. */
+    selected: '{count} selected',
+    clearSelection: 'Clear selection',
   },
   approvals: {
     /** Accessible name of the cards above the composer. */
@@ -895,6 +934,17 @@ export const en = {
     clear: 'Clear',
     /** A list whose options could not be loaded. */
     loadFailed: 'Could not load',
+    /** A remove button on a chip or a file; `{name}` is what it removes. */
+    removeItem: 'Remove {name}',
+    /** The navigation landmark of a breadcrumb. */
+    breadcrumb: 'Breadcrumb',
+    /** The button that shows the folded middle of a long breadcrumb. */
+    showPath: 'Show the whole path',
+    /** A file on its way up or down; `{percent}` is how far along. */
+    uploading: 'Uploading {percent}%',
+    downloading: 'Downloading {percent}%',
+    /** A file whose transfer failed. */
+    transferFailed: 'Failed',
   },
 };
 

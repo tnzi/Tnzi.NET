@@ -345,8 +345,8 @@ function onBackdropClick(): void {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: 8px;
-  box-shadow: var(--tnzi-ai-dialog-shadow);
+  border-radius: var(--tnzi-ai-radius-control);
+  box-shadow: var(--tnzi-ai-shadow-lg);
   transform-origin: center;
   transition: transform var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
   cursor: zoom-in;
@@ -384,7 +384,7 @@ function onBackdropClick(): void {
   background: color-mix(in srgb, var(--tnzi-ai-on-image) 12%, var(--tnzi-ai-image-viewer-backdrop));
   color: var(--tnzi-ai-on-image);
   font: inherit;
-  font-size: 22px;
+  font-size: var(--tnzi-ai-font-size-2xl);
   cursor: pointer;
 }
 .t-image-viewer__btn:hover {
@@ -424,7 +424,7 @@ function onBackdropClick(): void {
   align-items: center;
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   background: var(--tnzi-ai-image-viewer-backdrop);
 }
 .t-image-viewer__bar:empty {
@@ -433,20 +433,20 @@ function onBackdropClick(): void {
 .t-image-viewer__tool {
   width: 36px;
   height: 36px;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
 }
 .t-image-viewer__level {
   width: auto;
   min-width: 56px;
   padding: 0 8px;
-  border-radius: 18px;
-  font-size: 13px;
+  border-radius: var(--tnzi-ai-radius-modal);
+  font-size: var(--tnzi-ai-font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 .t-image-viewer__count {
   padding: 0 10px 0 6px;
   color: color-mix(in srgb, var(--tnzi-ai-on-image) 80%, transparent);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 </style>

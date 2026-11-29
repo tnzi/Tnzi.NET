@@ -92,6 +92,6 @@ watch(
   height: auto;
   aspect-ratio: 1;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: var(--tnzi-ai-radius-md, 8px);
+  border-radius: var(--tnzi-ai-radius-control);
 }
 </style>

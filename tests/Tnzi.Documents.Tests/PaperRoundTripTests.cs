@@ -71,20 +71,10 @@ public class PaperRoundTripTests
         // 而「渲染整页」不在乎页面内容是什么。
         var code = PrintableCode();
 
-        using var sheet = new Image<L8>(1700, 2200, new L8(255));
-        using (var stamped = Image.Load<L8>(code.Content))
-        {
-            sheet.Mutate(x => x.DrawImage(stamped, new Point(1120, 100), 1f));
-        }
+        var sheet = new RasterImage(1700, 2200, Rgba32.White);
+        new RasterCanvas(sheet).DrawImage(ImageCodec.Decode(code.Content), new Point(1120, 100));
 
-        using var scan = new MemoryStream();
-        sheet.Save(scan, new SixLabors.ImageSharp.Formats.Png.PngEncoder
-        {
-            ColorType = SixLabors.ImageSharp.Formats.Png.PngColorType.Grayscale,
-            BitDepth = SixLabors.ImageSharp.Formats.Png.PngBitDepth.Bit8
-        });
-
-        var pdf = TestPdfs.ScannedPage(scan.ToArray());
+        var pdf = TestPdfs.ScannedPage(ImageCodec.EncodePng(sheet));
 
         var page = await Rasterizer().RenderPageAsync(pdf, 0, new PdfRasterRequest { Dpi = 200 });
 

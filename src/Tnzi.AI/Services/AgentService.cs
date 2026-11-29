@@ -286,7 +286,7 @@ public class AgentService : ApplicationService, IAgentService
         agent.ExecutionMode = snapshot.ExecutionMode;
         // 快照恢复的是 Agent 的定义；进行中的 A/B 实验是运营状态，不随回滚开停：
         // 当前的实验原样保留，快照里记着的旧实验不复活
-        agent.Configuration = WithAbTest(snapshot.Configuration, AgentVersionRouter.ExtractAbTestConfig(agent.Configuration));
+        agent.Configuration = WithAbTest(snapshot.Configuration, AgentAbTestConfiguration.Extract(agent.Configuration));
         agent.Domains = snapshot.Domains;
         agent.Roles = snapshot.Roles;
         agent.QualityTier = snapshot.QualityTier;
@@ -555,7 +555,7 @@ public class AgentService : ApplicationService, IAgentService
             VersionB = input.VersionB,
             TrafficPercentB = input.TrafficPercentB
         };
-        agent.Configuration = AgentVersionRouter.MergeAbTestConfig(agent.Configuration, abTestConfig);
+        agent.Configuration = AgentAbTestConfiguration.Merge(agent.Configuration, abTestConfig);
         await _repository.UpdateAsync(agent);
 
         Logger.LogInformation(
@@ -583,14 +583,14 @@ public class AgentService : ApplicationService, IAgentService
 
     /// <summary>Configuration 去掉 A/B 实验后的样子（去掉后没有别的键则为 null）。</summary>
     private static string? WithoutAbTest(string? configuration)
-        => AgentVersionRouter.ExtractAbTestConfig(configuration) == null
+        => AgentAbTestConfiguration.Extract(configuration) == null
             ? configuration
             : WithAbTest(configuration, null);
 
     /// <summary>Configuration 的 A/B 实验替换为 <paramref name="abTest"/>（null = 不带实验），其余键原样保留。</summary>
     private static string? WithAbTest(string? configuration, AbTestConfig? abTest)
     {
-        var merged = AgentVersionRouter.MergeAbTestConfig(configuration, abTest);
+        var merged = AgentAbTestConfiguration.Merge(configuration, abTest);
         return merged == "{}" ? null : merged;
     }
 

@@ -1,4 +1,4 @@
-using Tnzi.AI.Tools.Sql;
+using Tnzi.AI.Engine.Tools.Sql;
 
 namespace Tnzi.AI.Tests.Tools.Sql;
 

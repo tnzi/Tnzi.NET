@@ -53,6 +53,36 @@ public enum SessionRevocationReason
 }
 
 /// <summary>
+/// 一次会话撤销波及的范围，写进 <see cref="Events.SessionsRevokedEvent.Scope"/>。
+/// </summary>
+/// <remarks>
+/// ★ 事件处理器据它区分「只踢掉了一条会话」与「这个账号的登录被整体撤销」。
+/// 要做<b>账号级</b>清理（例如删掉该用户所有设备的本地连接）的处理器只认 <see cref="User"/>：
+/// 单条撤销（个人中心移除一个会话、移除一台设备的配对、登出、令牌重放）与委派分组撤销都只涉及具体的会话，
+/// 按 <see cref="Events.SessionsRevokedEvent.SessionIds"/> 做会话级清理即可。
+/// <see cref="Unspecified"/> 是默认值，只出现在不是由 <see cref="ISessionRevocationService"/> 构造的事件上
+/// （自定义发布者、旧版本发布者经分布式事件总线发来的消息）；不知道范围时不要做账号级清理。
+/// </remarks>
+public enum SessionRevocationScope
+{
+    /// <summary>未说明范围（不是本框架的撤销出口发布的事件）</summary>
+    Unspecified = 0,
+
+    /// <summary>单条会话（<see cref="ISessionRevocationService.RevokeSessionAsync"/>）</summary>
+    Session = 1,
+
+    /// <summary>
+    /// 该用户的全部会话（<see cref="ISessionRevocationService.RevokeUserSessionsAsync"/>）：
+    /// 管理员撤销全部、登出其它设备、改密 / 重置密码、停用、锁定、删除。
+    /// 保留了发起操作的当前会话时，它记在 <see cref="Events.SessionsRevokedEvent.ExcludedSessionId"/>。
+    /// </summary>
+    User = 2,
+
+    /// <summary>一组委派会话（<see cref="ISessionRevocationService.RevokeSessionGroupAsync"/>）</summary>
+    Group = 3,
+}
+
+/// <summary>
 /// 会话撤销的<b>唯一出口</b>：撤销会话记录，并连带删除绑定在这些会话上的刷新令牌。
 /// </summary>
 /// <remarks>

@@ -1,9 +1,9 @@
 import { defineConfig } from 'vite';
-import UnoCSS from 'unocss/vite';
 import vue from '@vitejs/plugin-vue';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { preservedModuleFileName } from '../../tools/vite/preserved-module-filename.mjs';
+import scopeEngineCss from './tools/scope-engine-css.mjs';
 
 const packageJson = JSON.parse(readFileSync(resolve(import.meta.dirname, 'package.json'), 'utf8')) as {
   dependencies?: Record<string, string>;
@@ -16,8 +16,12 @@ const externalPackages = new Set([
 ]);
 
 export default defineConfig({
+  css: {
+    // The engine's element resets (`a`, `button`, `input`, `body`, ...) are
+    // confined to the shell; see tools/scope-engine-css.mjs.
+    postcss: { plugins: [scopeEngineCss()] },
+  },
   plugins: [
-    UnoCSS(),
     vue(),
     // .d.ts emitted by `vue-tsc -p tsconfig.build.json` in the build script.
   ],
@@ -32,6 +36,7 @@ export default defineConfig({
         // `./headless` subpath export would resolve to a missing file.
         'headless/index': resolve(import.meta.dirname, 'src/headless/index.ts'),
         'adapters/index': resolve(import.meta.dirname, 'src/adapters/index.ts'),
+        'theme/index': resolve(import.meta.dirname, 'src/theme/index.ts'),
       },
       name: 'TnziMobile',
       formats: ['es'],
@@ -42,6 +47,9 @@ export default defineConfig({
     rolldownOptions: {
       external: (id) => {
         const normalizedId = id.replace(/\\/g, '/');
+        // The engine's stylesheets are bundled (and scoped) into style.css,
+        // not left as imports for the consumer's bundler.
+        if (/(^|\/)css$|\.css$/.test(normalizedId)) return false;
 
         return Array.from(externalPackages).some(packageName =>
           normalizedId === packageName || normalizedId.startsWith(`${packageName}/`)

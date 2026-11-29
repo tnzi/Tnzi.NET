@@ -1,21 +1,16 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.Formats.Tiff;
-using SixLabors.ImageSharp.Formats.Tiff.Constants;
-using SixLabors.ImageSharp.PixelFormats;
-
 namespace Tnzi.Storage.Tests;
 
 /// <summary>
-/// 上传后自动生成缩略图，是 ImageSharp BigTIFF 死循环（GHSA-wmxv-xphr-5c9g）在本仓里最短的可达路径：
-/// 任何能上传的人传一个 24 字节的文件，扩展名随便起，就能占住一个线程几十秒。
+/// 上传后自动生成缩略图，是 BigTIFF 一类解析器死循环（公开披露为 GHSA-wmxv-xphr-5c9g）最短的可达路径：
+/// 任何能上传的人传一个 24 字节的文件，扩展名随便起，若解码器空转就能占住一个线程几十秒。
 /// </summary>
 /// <remarks>
-/// 生成器经 <c>ImageDecodeGuard</c> 解码，拒绝发生在那里；这里守的是「缩略图这条路确实走到了那道判定」：
+/// 生成器经 <c>ImageDecodeGuard</c> 解码，TIFF 解码器按文件头拒绝 BigTIFF；这里守的是「缩略图这条路确实走到了那道判定」：
 /// 没有缩略图、不抛、记一条带着那个拒绝的 Warning，而且在时限内返回。
 /// </remarks>
 public class BigTiffThumbnailTests
 {
-    /// <summary>拒绝是毫秒级的；未缓解时一次解码要空转几十秒。</summary>
+    /// <summary>拒绝是毫秒级的；出问题的解码器一次要空转几十秒。</summary>
     private static readonly TimeSpan Budget = TimeSpan.FromSeconds(5);
 
     [Theory]
@@ -71,7 +66,7 @@ public class BigTiffThumbnailTests
 
     private static async Task<string?> RunWithinBudget(Func<Task<string?>> call)
     {
-        // 放到线程池上：未缓解时卡住的是同步的解析循环，在测试线程上直接调用的话计时器没有机会开始
+        // 放到线程池上：出问题时卡住的是同步的解析循环，在测试线程上直接调用的话计时器没有机会开始
         var running = Task.Run(call);
         var finished = await Task.WhenAny(running, Task.Delay(Budget));
 
@@ -100,12 +95,62 @@ public class BigTiffThumbnailTests
             0x00, 0xF2, 0x05, 0x2A, 0x01, 0x00, 0x00, 0x00,
         ];
 
+    /// <summary>
+    /// 逐字节拼的经典 TIFF（魔数 42，小端）：40×30、8 位 RGB、不压缩、单条带，整幅一种颜色。
+    /// </summary>
     private static byte[] ClassicTiff()
     {
-        using var image = new Image<Rgba32>(40, 30, new Rgba32(30, 120, 200));
-        using var stream = new MemoryStream();
-        // 显式不压缩：CCITT 编码器正是被压制的两条告警所在，测试也不去碰它
-        image.SaveAsTiff(stream, new TiffEncoder { Compression = TiffCompression.None });
-        return stream.ToArray();
+        const int width = 40, height = 30, ifdOffset = 8;
+        const ushort typeShort = 3, typeLong = 4;
+
+        // 条目按标签号升序；BitsPerSample 三个值放在 IFD 之后
+        (ushort Tag, ushort Type, uint Count, uint Value)[] entries =
+        [
+            (256, typeShort, 1, width),                 // ImageWidth
+            (257, typeShort, 1, height),                // ImageLength
+            (258, typeShort, 3, 0),                     // BitsPerSample（偏移，下面回填）
+            (259, typeShort, 1, 1),                     // Compression: none
+            (262, typeShort, 1, 2),                     // PhotometricInterpretation: RGB
+            (273, typeLong, 1, 0),                      // StripOffsets（下面回填）
+            (277, typeShort, 1, 3),                     // SamplesPerPixel
+            (278, typeShort, 1, height),                // RowsPerStrip
+            (279, typeLong, 1, width * height * 3)      // StripByteCounts
+        ];
+
+        var bitsOffset = ifdOffset + 2 + (entries.Length * 12) + 4;
+        var pixelOffset = bitsOffset + 6;
+        entries[2].Value = (uint)bitsOffset;
+        entries[5].Value = (uint)pixelOffset;
+
+        var bytes = new byte[pixelOffset + (width * height * 3)];
+        "II"u8.CopyTo(bytes);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(2), 42);
+        BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(4), ifdOffset);
+        BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(ifdOffset), (ushort)entries.Length);
+
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var at = bytes.AsSpan(ifdOffset + 2 + (i * 12));
+            var (tag, type, count, value) = entries[i];
+            BinaryPrimitives.WriteUInt16LittleEndian(at, tag);
+            BinaryPrimitives.WriteUInt16LittleEndian(at[2..], type);
+            BinaryPrimitives.WriteUInt32LittleEndian(at[4..], count);
+            if (type == typeShort && count == 1)
+                BinaryPrimitives.WriteUInt16LittleEndian(at[8..], (ushort)value);
+            else
+                BinaryPrimitives.WriteUInt32LittleEndian(at[8..], value);
+        }
+
+        for (var i = 0; i < 3; i++)
+            BinaryPrimitives.WriteUInt16LittleEndian(bytes.AsSpan(bitsOffset + (i * 2)), 8);
+
+        for (var p = pixelOffset; p < bytes.Length; p += 3)
+        {
+            bytes[p] = 30;
+            bytes[p + 1] = 120;
+            bytes[p + 2] = 200;
+        }
+
+        return bytes;
     }
 }

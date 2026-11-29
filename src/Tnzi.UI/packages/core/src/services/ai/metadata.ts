@@ -25,6 +25,18 @@ export {
 } from './types';
 
 /**
+ * Server capabilities the AI modules declare (backend `AICapabilities`), read with `fetchServerCapabilities`.
+ */
+export const AiServerCapabilities = {
+  /**
+   * The built-in agent engine is loaded, so its user-facing surfaces exist: the user profile it injects into prompts
+   * (`/user-profile`) and the artifacts its tools write. Absent in an application whose agents all run on external CLI
+   * runtimes.
+   */
+  Engine: 'ai-engine-v1',
+} as const;
+
+/**
  * Error codes of the chat endpoints a client is likely to branch on (backend `ErrorCodes`).
  */
 export const AiChatErrorCodes = {

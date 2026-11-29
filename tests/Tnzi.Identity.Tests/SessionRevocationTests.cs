@@ -208,6 +208,89 @@ public class SessionRevocationTests
             x => x.RemoveSessionTokensAsync(It.IsAny<IReadOnlyCollection<Guid>>()), Times.Never);
     }
 
+    /// <summary>
+    /// ★ 单条撤销的事件带上被撤销的会话号，并标为单条范围：
+    /// 处理器据此只做会话级清理，不把「移除一个会话 / 一台设备」当成整个账号被撤销。
+    /// </summary>
+    [Theory]
+    [InlineData(SessionRevocationReason.UserRequested)]
+    [InlineData(SessionRevocationReason.AdminRevoked)]
+    [InlineData(SessionRevocationReason.Logout)]
+    [InlineData(SessionRevocationReason.RefreshTokenReuse)]
+    public async Task RevokeSession_PublishesTheSessionIdWithSessionScope(SessionRevocationReason reason)
+    {
+        var sessionId = Guid.NewGuid();
+        var owner = Guid.NewGuid();
+        _sessionServiceMock.Setup(x => x.GetSessionAsync(sessionId))
+            .ReturnsAsync(new UserSessionDto { Id = sessionId, UserId = owner });
+        _authTokenServiceMock.Setup(x => x.RemoveSessionTokensAsync(It.IsAny<IReadOnlyCollection<Guid>>())).ReturnsAsync(1);
+        SessionsRevokedEvent? published = null;
+        _eventBusMock
+            .Setup(x => x.PublishAsync(It.IsAny<SessionsRevokedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback((SessionsRevokedEvent e, CancellationToken _) => published = e)
+            .Returns(Task.CompletedTask);
+
+        await _service.RevokeSessionAsync(sessionId, reason);
+
+        Assert.NotNull(published);
+        Assert.Equal(SessionRevocationScope.Session, published.Scope);
+        Assert.Equal(sessionId, published.SessionId);
+        Assert.Equal([sessionId], published.SessionIds);
+        Assert.Equal(owner, published.UserId);
+        Assert.Equal(reason, published.Reason);
+        Assert.Equal(1, published.SessionCount);
+        Assert.Null(published.ExcludedSessionId);
+        Assert.Null(published.GroupKey);
+    }
+
+    /// <summary>
+    /// ★ 撤销全部会话的每一种触发（管理员撤全部、登出其它设备、改密、重置密码、停用、锁定、删除）
+    /// 都标为整号范围，不带单条会话号；保留的当前会话记在 ExcludedSessionId。
+    /// </summary>
+    [Theory]
+    [InlineData(SessionRevocationReason.AdminRevoked, false)]
+    [InlineData(SessionRevocationReason.UserRequested, true)]
+    [InlineData(SessionRevocationReason.PasswordChanged, true)]
+    [InlineData(SessionRevocationReason.PasswordReset, false)]
+    [InlineData(SessionRevocationReason.AccountDisabled, false)]
+    [InlineData(SessionRevocationReason.AccountLocked, false)]
+    [InlineData(SessionRevocationReason.AccountDeleted, false)]
+    public async Task RevokeUserSessions_PublishesUserScopeWithoutASessionId(SessionRevocationReason reason, bool keepCurrent)
+    {
+        var userId = Guid.NewGuid();
+        Guid? keep = keepCurrent ? Guid.NewGuid() : null;
+        _sessionServiceMock.Setup(x => x.GetUserSessionsAsync(userId, It.IsAny<bool>()))
+            .ReturnsAsync(Result<IEnumerable<UserSessionDto>>.Success(
+                [new UserSessionDto { Id = Guid.NewGuid(), UserId = userId }]));
+        SessionsRevokedEvent? published = null;
+        _eventBusMock
+            .Setup(x => x.PublishAsync(It.IsAny<SessionsRevokedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback((SessionsRevokedEvent e, CancellationToken _) => published = e)
+            .Returns(Task.CompletedTask);
+
+        await _service.RevokeUserSessionsAsync(userId, reason, keep);
+
+        Assert.NotNull(published);
+        Assert.Equal(SessionRevocationScope.User, published.Scope);
+        Assert.Null(published.SessionId);
+        Assert.Empty(published.SessionIds);
+        Assert.Equal(userId, published.UserId);
+        Assert.Equal(reason, published.Reason);
+        Assert.Equal(keep, published.ExcludedSessionId);
+        Assert.Null(published.GroupKey);
+    }
+
+    /// <summary>事件新增的字段对自己构造事件的代码是可选的：默认范围是 Unspecified，会话号为空。</summary>
+    [Fact]
+    public void SessionsRevokedEvent_Defaults_AreUnspecifiedAndEmpty()
+    {
+        var revoked = new SessionsRevokedEvent { UserId = Guid.NewGuid(), SessionCount = 1 };
+
+        Assert.Equal(SessionRevocationScope.Unspecified, revoked.Scope);
+        Assert.Null(revoked.SessionId);
+        Assert.Empty(revoked.SessionIds);
+    }
+
     /// <summary>Guid.Empty 不是一条会话（那是「未绑定会话」的标记），直接返回 0 且不做任何事。</summary>
     [Fact]
     public async Task RevokeSession_WithEmptyId_DoesNothing()

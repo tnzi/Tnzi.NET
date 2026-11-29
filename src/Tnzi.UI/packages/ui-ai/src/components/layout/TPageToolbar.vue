@@ -16,7 +16,7 @@
  *      with `items` the button opens a menu of ways to create, with `split`
  *      too only its chevron does.
  *
- * Controls are the small size (`--tnzi-ai-toolbar-control-size`, 30px). Menus
+ * Controls take the scope's size tier (`sm`, 28px, by default). Menus
  * are `TActionMenu`s on the popover layer, above the page, its sticky bars and
  * any dialog.
  *
@@ -31,7 +31,7 @@
  * `primary.menuAttrs`, `searchInputAttrs` / `searchButtonAttrs`, `moreAttrs`.
  * A folded item's id is `<actionId>::<itemId>` (`FOLDED_ID_SEPARATOR`).
  *
- * Put it in `TResourcePage`'s `#toolbar` slot, or anywhere a page needs it.
+ * Put it in `TContentPage`'s `#toolbar` slot, or anywhere a page needs it.
  */
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -318,7 +318,7 @@ const primaryMenuLabel = computed(() =>
   align-items: center;
   gap: 8px;
   min-width: 0;
-  min-height: var(--tnzi-ai-toolbar-control-size, 30px);
+  min-height: var(--tnzi-ai-control-height, var(--tnzi-ai-height-sm));
 }
 .t-page-toolbar__start {
   display: flex;
@@ -350,7 +350,7 @@ const primaryMenuLabel = computed(() =>
 /* -- A phone: one line. The start scrolls sideways under the fold of the
    tools; 16px field text so the browser does not zoom into the search. -- */
 .t-page-toolbar--narrow {
-  --tnzi-ai-field-font-size: 16px;
+  --tnzi-ai-field-font-size: var(--tnzi-ai-font-size-lg);
   flex-wrap: nowrap;
 }
 .t-page-toolbar--narrow .t-page-toolbar__start {

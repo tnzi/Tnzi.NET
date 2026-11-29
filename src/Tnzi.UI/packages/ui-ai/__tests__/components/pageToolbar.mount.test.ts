@@ -2,7 +2,7 @@
  * The page toolbar, mounted for real: the Scheduled page's bar (tabs; search,
  * filter, sort, a primary button that opens a menu) on a wide screen and on a
  * phone, the collapsible search on its own, the tabs, the fold of the icon
- * actions into one "more" menu, and `TResourcePage`'s shared column.
+ * actions into one "more" menu, and `TContentPage`'s shared column.
  *
  * happy-dom does no layout: what is checked is structure, names, events and
  * focus, not geometry.
@@ -15,7 +15,7 @@ import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue';
 const { default: TPageToolbar } = await import('../../src/components/layout/TPageToolbar.vue');
 const { default: TToolbarSearch } = await import('../../src/components/layout/TToolbarSearch.vue');
 const { default: TSegmented } = await import('../../src/components/layout/TSegmented.vue');
-const { default: TResourcePage } = await import('../../src/components/layout/TResourcePage.vue');
+const { default: TContentPage } = await import('../../src/components/layout/TContentPage.vue');
 const { foldActions, foldedItemId, parseFoldedId } = await import('../../src/components/layout/page-toolbar');
 const { en } = await import('../../src/locales/en');
 
@@ -344,22 +344,26 @@ describe('TSegmented', () => {
     };
     const decl = (body: string, prop: string) => new RegExp(`(?:^|;)\\s*${prop}\\s*:\\s*([^;]+)`).exec(body)?.[1]?.trim();
 
-    it('is as tall as the toolbar controls: 2px around options 4px shorter', () => {
+    it('is as tall as its tier: 2px around options 4px shorter, corners nested', () => {
       expect(decl(rule('.t-segmented'), '--t-segmented-pad')).toBe('2px');
       expect(decl(rule('.t-segmented'), 'padding')).toBe('var(--t-segmented-pad)');
-      expect(decl(rule('.t-segmented'), 'border-radius')).toBe('9px');
+      expect(decl(rule('.t-segmented'), 'border-radius')).toBe('var(--tnzi-ai-segmented-radius, var(--_radius))');
       // Or 4px above and below a larger icon: segmentedIconSize.mount.test.ts works the sizes out.
       expect(decl(rule('.t-segmented__option'), 'height')?.replace(/\s+/g, ' ')).toBe(
-        'max( calc(var(--tnzi-ai-toolbar-control-size, 30px) - 2 * var(--t-segmented-pad)), calc(var(--t-segmented-icon) + 8px) )',
+        'max( calc(var(--_h) - 2 * var(--t-segmented-pad)), calc(var(--t-segmented-icon) + 8px) )',
       );
-      expect(decl(rule('.t-segmented__option'), 'border-radius')).toBe('7px');
-      expect(decl(rule('.t-segmented__option'), 'font-size')).toBe('13px');
+      expect(decl(rule('.t-segmented__option'), 'border-radius')).toBe(
+        'calc(var(--tnzi-ai-segmented-radius, var(--_radius)) - var(--t-segmented-pad))',
+      );
+      expect(decl(rule('.t-segmented__option'), 'font-size')).toBe('var(--_fs)');
       expect(decl(rule('.t-segmented'), '--t-segmented-icon')).toBe('var(--tnzi-ai-segmented-icon-size, 16px)');
       expect(decl(rule('.t-segmented__option :deep(svg)'), 'width')).toBe('var(--t-segmented-icon)');
     });
 
-    it('icon-only options are 32px wide (or 7px either side of a larger icon), block options share the width', () => {
-      expect(decl(rule('.t-segmented__option.is-icon'), 'width')).toBe('max(32px, calc(var(--t-segmented-icon) + 14px))');
+    it('icon-only options are 4px wider than tall (or 7px either side of a larger icon), block options share the width', () => {
+      expect(decl(rule('.t-segmented__option.is-icon'), 'width')).toBe(
+        'max(calc(var(--_h) - 2 * var(--t-segmented-pad) + 4px), calc(var(--t-segmented-icon) + 14px))',
+      );
       expect(decl(rule('.t-segmented--block'), 'width')).toBe('100%');
       expect(decl(rule('.t-segmented--block .t-segmented__option'), 'flex')).toBe('1 1 0');
     });
@@ -380,20 +384,20 @@ describe('page toolbar folding', () => {
   });
 });
 
-describe('TResourcePage column', () => {
-  it('puts toolbar and body in one column of the page width', async () => {
-    mount(() => h(TResourcePage, { maxWidth: 'page', narrow: false }, { toolbar: () => h('span', 'bar'), default: () => h('p', 'body') }));
+describe('TContentPage column', () => {
+  it('puts toolbar and body in one column of the default page width', async () => {
+    mount(() => h(TContentPage, { narrow: false }, { toolbar: () => h('span', 'bar'), default: () => h('p', 'body') }));
     await settle();
-    const page = q('.t-resource-page')!;
-    expect(page.style.getPropertyValue('--t-resource-page-max-width')).toBe('var(--tnzi-ai-page-max-width, 1040px)');
-    expect(page.classList.contains('t-resource-page--narrow')).toBe(false);
+    const page = q('.t-content-page')!;
+    expect(page.style.getPropertyValue('--t-content-page-width')).toBe('var(--tnzi-ai-page-width-default)');
+    expect(page.classList.contains('t-content-page--narrow')).toBe(false);
   });
 
   it('takes a width of its own, and uses the phone gutters when narrow', async () => {
-    mount(() => h(TResourcePage, { maxWidth: 720, narrow: true }, { default: () => h('p', 'body') }));
+    mount(() => h(TContentPage, { width: 720, narrow: true }, { default: () => h('p', 'body') }));
     await settle();
-    const page = q('.t-resource-page')!;
-    expect(page.style.getPropertyValue('--t-resource-page-max-width')).toBe('720px');
-    expect(page.classList.contains('t-resource-page--narrow')).toBe(true);
+    const page = q('.t-content-page')!;
+    expect(page.style.getPropertyValue('--t-content-page-width')).toBe('720px');
+    expect(page.classList.contains('t-content-page--narrow')).toBe(true);
   });
 });

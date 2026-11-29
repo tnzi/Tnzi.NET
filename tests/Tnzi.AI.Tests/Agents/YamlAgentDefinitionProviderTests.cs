@@ -1,4 +1,4 @@
-using Tnzi.AI.Agents.Definitions;
+using Tnzi.AI.Engine.Agents.Definitions;
 
 namespace Tnzi.AI.Tests.Agents;
 

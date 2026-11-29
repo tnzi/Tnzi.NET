@@ -32,7 +32,7 @@
 import { _api, addCollection, type IconifyJSON } from '@iconify/vue'
 import { getIcons } from '@iconify/utils'
 
-/** Every Iconify name `@tnzi/ui-admin` and its @tnzi dependencies can render (592 names, 6 collections). */
+/** Every Iconify name `@tnzi/ui-admin` and its @tnzi dependencies can render (596 names, 6 collections). */
 export const tnziIconNames: readonly string[] = [
   'line-md:menu-fold-left',
   'line-md:menu-fold-right',
@@ -64,6 +64,7 @@ export const tnziIconNames: readonly string[] = [
   'lucide:circle-alert',
   'lucide:circle-check',
   'lucide:circle-dashed',
+  'lucide:circle-stop',
   'lucide:circle-user-round',
   'lucide:clock',
   'lucide:cloud-off',
@@ -149,9 +150,12 @@ export const tnziIconNames: readonly string[] = [
   'lucide:thumbs-down',
   'lucide:thumbs-up',
   'lucide:trash-2',
+  'lucide:trending-down',
+  'lucide:trending-up',
   'lucide:triangle-alert',
   'lucide:unplug',
   'lucide:user',
+  'lucide:volume-2',
   'lucide:wand-2',
   'lucide:wrench',
   'lucide:x',

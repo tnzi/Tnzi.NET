@@ -18,12 +18,12 @@
   z-index: var(--tnzi-ai-z-tooltip, 3100);
   box-sizing: border-box;
   max-width: min(280px, calc(100vw - 16px));
-  padding: 4px 8px;
-  border-radius: var(--tnzi-ai-radius-sm, 6px);
+  padding: 3px 8px;
+  border-radius: var(--tnzi-ai-tooltip-radius, var(--tnzi-ai-control-radius-tiny));
   background: var(--tnzi-ai-tooltip-bg);
   color: var(--tnzi-ai-tooltip-fg);
   font-family: var(--tnzi-ai-font-body, inherit);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-tooltip-font-size, var(--tnzi-ai-font-size-sm));
   font-weight: 400;
   line-height: 1.35;
   overflow-wrap: anywhere;

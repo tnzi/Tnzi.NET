@@ -2,7 +2,7 @@
 namespace Tnzi.Imaging.Services;
 
 /// <summary>
-/// 验证码生成类（使用SixLabors.ImageSharp实现，支持跨平台）
+/// 验证码生成类（跨平台：字体取自系统已安装的 TrueType 字体）
 /// 所有属性使用 init setter，确保单例注册后线程安全（不可变）
 /// </summary>
 public class ValidateCoder
@@ -21,12 +21,12 @@ public class ValidateCoder
         FontNamesForHanzi = [
             // Windows
             "SimSun", "SimHei", "KaiTi", "FangSong", "Microsoft YaHei",
-            // Linux
-            "Noto Sans CJK SC", "WenQuanYi Micro Hei", "Droid Sans Fallback"
+            // Linux（Noto Sans CJK 是 CFF 轮廓，本包的字体引擎只画 TrueType 轮廓，列着是为了装了 TrueType 版本的机器）
+            "Noto Sans CJK SC", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Droid Sans Fallback"
         ];
         FontSize = 20;
         FontWidth = FontSize;
-        BgColor = Color.FromRgb(240, 240, 240);
+        BgColor = new Rgba32(240, 240, 240);
         RandomPointPercent = 0;
         RandomLineCount = 0;
     }
@@ -61,7 +61,7 @@ public class ValidateCoder
     /// <summary>
     /// 获取或设置 背景颜色
     /// </summary>
-    public Color BgColor { get; init; }
+    public Rgba32 BgColor { get; init; }
 
     /// <summary>
     /// 获取或设置 是否有边框
@@ -125,10 +125,7 @@ public class ValidateCoder
     {
         Check.NotNullOrEmpty(code);
 
-        using var image = CreateImageInternal(code, codeType);
-        using var ms = new MemoryStream();
-        image.SaveAsPng(ms);
-        return ms.ToArray();
+        return ImageCodec.EncodePng(CreateImageInternal(code, codeType));
     }
 
     /// <summary>
@@ -137,7 +134,7 @@ public class ValidateCoder
     /// <param name="code">验证码字符串</param>
     /// <param name="codeType">验证码类型</param>
     /// <returns>验证码图片</returns>
-    public Image<Rgba32> CreateImage(string code, ValidateCodeType codeType)
+    public RasterImage CreateImage(string code, ValidateCodeType codeType)
     {
         Check.NotNullOrEmpty(code);
 
@@ -166,7 +163,7 @@ public class ValidateCoder
     /// <param name="code">输出的验证码字符串</param>
     /// <param name="codeType">验证码类型</param>
     /// <returns>验证码图片</returns>
-    public Image<Rgba32> CreateImage(int length, out string code, ValidateCodeType codeType = ValidateCodeType.NumberAndLetter)
+    public RasterImage CreateImage(int length, out string code, ValidateCodeType codeType = ValidateCodeType.NumberAndLetter)
     {
         Check.GreaterThan(length, 0);
 
@@ -178,97 +175,85 @@ public class ValidateCoder
 
     #region 私有方法
 
-    private Image<Rgba32> CreateImageInternal(string code, ValidateCodeType codeType)
+    private RasterImage CreateImageInternal(string code, ValidateCodeType codeType)
     {
         int width = FontWidth * code.Length + FontWidth;
         int height = Height > 0 ? Height : FontSize + FontSize / 2;
 
-        var image = new Image<Rgba32>(width, height);
-        image.Mutate(ctx =>
+        var image = new RasterImage(width, height, BgColor);
+        var canvas = new RasterCanvas(image);
+
+        // 绘制边框
+        if (HasBorder)
         {
-            // 填充背景色
-            ctx.Fill(BgColor);
+            var border = new PathBuilder().AddRectangle(new RectangleF(0, 0, width - 1, height - 1)).Build();
+            canvas.StrokePath(Rgba32.Silver, 1, border);
+        }
 
-            // 绘制边框
-            if (HasBorder)
+        // 绘制干扰线
+        for (int i = 0; i < RandomLineCount; i++)
+        {
+            var start = new PointF(Random.Shared.Next(width), Random.Shared.Next(height));
+            var end = new PointF(Random.Shared.Next(width), Random.Shared.Next(height));
+
+            Rgba32 lineColor = RandomColor
+                ? new Rgba32((byte)Random.Shared.Next(70, 200), (byte)Random.Shared.Next(70, 200), (byte)Random.Shared.Next(70, 200))
+                : new Rgba32(90, 90, 90);
+
+            canvas.DrawLine(lineColor, 2, start, end);
+        }
+
+        // 绘制干扰点
+        int pointCount = (int)(width * height * RandomPointPercent / 100);
+        for (int i = 0; i < pointCount; i++)
+        {
+            int x = Random.Shared.Next(width);
+            int y = Random.Shared.Next(height);
+            Rgba32 pointColor = RandomColor
+                ? new Rgba32((byte)Random.Shared.Next(100, 200), (byte)Random.Shared.Next(100, 200), (byte)Random.Shared.Next(100, 200))
+                : new Rgba32(100, 100, 100);
+
+            canvas.FillRectangle(pointColor, new RectangleF(x, y, 2, 2));
+        }
+
+        // 绘制验证码字符
+        // 汉字验证码走 FontNamesForHanzi，其余走 FontNames；挑的是第一个能画出全部字符的字体
+        // （拉丁字体多数不含汉字，用它就是一排方框，而它并不报错）。
+        var preferredFonts = codeType == ValidateCodeType.Hanzi ? FontNamesForHanzi : FontNames;
+        var font = FontResolver.Resolve(preferredFonts, code).CreateFont(FontSize, FontStyle.Bold);
+
+        // 每个字符水平占一个 FontWidth 槽位；垂直方向以图片中线为基准居中对齐
+        // （字形顶部钉在 y = FontSize 的写法会让 24px 粗体字画到 y≈48、超出 36px 图片高度而被底部裁切）。
+        // 随机位置模式在中线附近做有界抖动，仍保证不越界。
+        float centerY = height / 2f;
+        int jitter = Math.Max(1, FontSize / 6);
+        var defaultCharColor = new Rgba32((byte)(255 - BgColor.R), (byte)(255 - BgColor.G), (byte)(255 - BgColor.B));
+
+        for (int i = 0; i < code.Length; i++)
+        {
+            float slotCenterX = i * FontWidth + FontWidth / 2f + FontWidth / 2f; // 槽位中心（含左侧半格留白）
+            float x = RandomPosition ? slotCenterX + Random.Shared.Next(-FontWidth / 4, FontWidth / 4 + 1) : slotCenterX;
+            float y = RandomPosition ? centerY + Random.Shared.Next(-jitter, jitter + 1) : centerY;
+
+            Rgba32 charColor = RandomColor
+                ? new Rgba32((byte)Random.Shared.Next(50, 150), (byte)Random.Shared.Next(50, 150), (byte)Random.Shared.Next(50, 150))
+                : defaultCharColor;
+
+            var glyph = font.CreateTextPath(code[i].ToString(), new PointF(x, y), HorizontalAlignment.Center, VerticalAlignment.Center);
+
+            if (RandomItalic)
             {
-                ctx.Draw(Color.Silver, 1, new RectangleF(0, 0, width - 1, height - 1));
+                // 以字符中心为原点水平错切：只倾斜这个字，不把它推出自己的槽位。
+                var skew = Matrix3x2.CreateTranslation(-x, -y)
+                           * Matrix3x2.CreateSkew((float)(Random.Shared.Next(2, 9) / 10.0 - 0.5), 0.001f)
+                           * Matrix3x2.CreateTranslation(x, y);
+                glyph = glyph.Transform(skew);
             }
 
-            // 绘制干扰线
-            for (int i = 0; i < RandomLineCount; i++)
-            {
-                int x1 = Random.Shared.Next(width);
-                int y1 = Random.Shared.Next(height);
-                int x2 = Random.Shared.Next(width);
-                int y2 = Random.Shared.Next(height);
-
-                Color lineColor = RandomColor
-                    ? Color.FromRgb((byte)Random.Shared.Next(70, 200), (byte)Random.Shared.Next(70, 200), (byte)Random.Shared.Next(70, 200))
-                    : Color.FromRgb(90, 90, 90);
-
-                ctx.DrawLine(lineColor, 2, new PointF(x1, y1), new PointF(x2, y2));
-            }
-
-            // 绘制干扰点
-            int pointCount = (int)(width * height * RandomPointPercent / 100);
-            for (int i = 0; i < pointCount; i++)
-            {
-                int x = Random.Shared.Next(width);
-                int y = Random.Shared.Next(height);
-                Color pointColor = RandomColor
-                    ? Color.FromRgb((byte)Random.Shared.Next(100, 200), (byte)Random.Shared.Next(100, 200), (byte)Random.Shared.Next(100, 200))
-                    : Color.FromRgb(100, 100, 100);
-
-                ctx.Fill(pointColor, new RectangleF(x, y, 2, 2));
-            }
-
-            // 绘制验证码字符
-            // 使用字体回退机制：汉字验证码走 FontNamesForHanzi（拉丁字体多数不含 CJK 字形，
-            // 用 FontNames 会画成豆腐块），其余类型走 FontNames
-            var preferredFonts = codeType == ValidateCodeType.Hanzi ? FontNamesForHanzi : FontNames;
-            var fontFamily = GetAvailableFontFamily(preferredFonts);
-            Font font = fontFamily.CreateFont(FontSize, FontStyle.Bold);
-
-            // 每个字符水平占一个 FontWidth 槽位；垂直方向以图片中线为基准居中对齐
-            // （旧实现把字形顶部钉在 y = FontSize，24px 粗体字会画到 y≈48、超出 36px
-            // 图片高度而被底部裁切）。随机位置模式在中线附近做有界抖动，仍保证不越界。
-            float centerY = height / 2f;
-            int jitter = Math.Max(1, FontSize / 6);
-            for (int i = 0; i < code.Length; i++)
-            {
-                string charStr = code[i].ToString();
-                float slotCenterX = i * FontWidth + FontWidth / 2f + FontWidth / 2f; // 槽位中心（含左侧半格留白）
-                float x = RandomPosition ? slotCenterX + Random.Shared.Next(-FontWidth / 4, FontWidth / 4 + 1) : slotCenterX;
-                float y = RandomPosition ? centerY + Random.Shared.Next(-jitter, jitter + 1) : centerY;
-
-                Rgba32 bgRgba = BgColor.ToPixel<Rgba32>();
-                Color charColor = RandomColor
-                    ? Color.FromRgb((byte)Random.Shared.Next(50, 150), (byte)Random.Shared.Next(50, 150), (byte)Random.Shared.Next(50, 150))
-                    : Color.FromRgb((byte)(255 - bgRgba.R), (byte)(255 - bgRgba.G), (byte)(255 - bgRgba.B));
-
-                var textOptions = new RichTextOptions(font)
-                {
-                    Origin = new PointF(x, y),
-                    HorizontalAlignment = HorizontalAlignment.Center,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-
-                if (RandomItalic)
-                {
-                    // 应用倾斜变换 - 使用DrawingOptions的Transform
-                    var drawingOptions = new DrawingOptions
-                    {
-                        Transform = System.Numerics.Matrix3x2.CreateSkew((float)(Random.Shared.Next(2, 9) / 10.0 - 0.5), 0.001f)
-                    };
-                    ctx.DrawText(drawingOptions, textOptions, charStr, Brushes.Solid(charColor), Pens.Solid(charColor, 1));
-                }
-                else
-                {
-                    ctx.DrawText(textOptions, charStr, Brushes.Solid(charColor), Pens.Solid(charColor, 1));
-                }
-            }
-        });
+            // 填充之外再描一圈 1px 的边：笔画更粗，扫描识别更难，人眼更易读。
+            canvas.FillPath(charColor, glyph);
+            canvas.StrokePath(charColor, 1, glyph);
+        }
 
         return image;
     }
@@ -312,42 +297,6 @@ public class ValidateCoder
             result.Append((char)unicode);
         }
         return result.ToString();
-    }
-
-    /// <summary>
-    /// 从字体名称列表中获取第一个可用的字体族，回退到系统任意可用字体
-    /// </summary>
-    private static FontFamily GetAvailableFontFamily(IReadOnlyList<string> fontNames)
-    {
-        foreach (var name in fontNames)
-        {
-            if (SystemFonts.TryGet(name, out var family) && IsFontUsable(family))
-                return family;
-        }
-        // 回退：遍历所有系统字体，跳过无法使用的（如 CFF 字体缺少 loca 表）
-        foreach (var family in SystemFonts.Families)
-        {
-            if (IsFontUsable(family))
-                return family;
-        }
-        throw new InvalidOperationException("No usable TrueType fonts available on the system.");
-    }
-
-    /// <summary>
-    /// 检测字体是否可用（部分字体缺少 TrueType 所需的 loca 表，会在渲染时抛异常）
-    /// </summary>
-    private static bool IsFontUsable(FontFamily family)
-    {
-        try
-        {
-            var font = family.CreateFont(12, FontStyle.Regular);
-            TextMeasurer.MeasureSize("A", new TextOptions(font));
-            return true;
-        }
-        catch
-        {
-            return false;
-        }
     }
 
     #endregion

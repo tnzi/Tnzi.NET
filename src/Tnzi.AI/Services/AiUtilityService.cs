@@ -77,7 +77,7 @@ public class AiUtilityService : IAiUtility
     /// 提供商是这次调用解析到的配置名（未指定时即 <c>AI:DefaultProvider</c>，与 <c>IChatClientFactory</c> 同一规则），
     /// 模型取响应自报的模型、没报时取请求的模型；调用方自带提供商时提供商名是它的日志描述。
     /// </remarks>
-    public async Task<AiUtilityResponse?> ExecuteForResponseAsync(
+    public Task<AiUtilityResponse?> ExecuteForResponseAsync(
         string systemPrompt,
         string userMessage,
         AiUtilityCallOptions? options = null,
@@ -86,9 +86,44 @@ public class AiUtilityService : IAiUtility
         Check.NotNullOrWhiteSpace(systemPrompt);
         Check.NotNullOrWhiteSpace(userMessage);
 
+        return ExecuteCoreAsync(BuildMessages(systemPrompt, userMessage, []), options, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>图片作为 <see cref="DataContent"/> 进用户消息，由提供商的 <see cref="IChatClient"/> 转成各自协议的图片块。</remarks>
+    public bool SupportsImageInput => true;
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 用户消息是一个 <see cref="TextContent"/> 加每张图片一个 <see cref="DataContent"/>：OpenAI 兼容提供商发成
+    /// <c>image_url</c> 数据 URL 部件，原生 Anthropic 提供商发成 base64 <c>image</c> 块。提供商解析、降级链、
+    /// 停止原因与用量的投影与 <see cref="ExecuteForResponseAsync"/> 相同。
+    /// </remarks>
+    public Task<AiUtilityResponse?> ExecuteWithImagesAsync(
+        string systemPrompt,
+        string userMessage,
+        IReadOnlyList<AiUtilityImage> images,
+        AiUtilityCallOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        Check.NotNullOrWhiteSpace(systemPrompt);
+        Check.NotNullOrWhiteSpace(userMessage);
+        AiUtilityImage.ThrowIfInvalid(images);
+
+        return ExecuteCoreAsync(BuildMessages(systemPrompt, userMessage, images), options, cancellationToken);
+    }
+
+    /// <summary>
+    /// 两个入口共用的执行段：自带提供商走 <see cref="ExecuteInlineAsync"/>，否则经 <see cref="IChatClientFactory"/>。
+    /// </summary>
+    private async Task<AiUtilityResponse?> ExecuteCoreAsync(
+        List<ChatMessage> messages,
+        AiUtilityCallOptions? options,
+        CancellationToken cancellationToken)
+    {
         if (options?.Provider is { } inline)
         {
-            return await ExecuteInlineAsync(systemPrompt, userMessage, options, inline, cancellationToken);
+            return await ExecuteInlineAsync(messages, options, inline, cancellationToken);
         }
 
         try
@@ -100,10 +135,10 @@ public class AiUtilityService : IAiUtility
 
             var chatClient = _chatClientFactory.GetChatClient(model: model);
 
-            var response = await chatClient.GetResponseAsync(
-                BuildMessages(systemPrompt, userMessage), BuildChatOptions(options, defaults), cancellationToken);
-
             var provider = _aiOptions?.CurrentValue.DefaultProvider;
+            var response = await GetResponseAsync(
+                chatClient, messages, BuildChatOptions(options, defaults), ResolveEffort(options, defaults), provider, cancellationToken);
+
             return ToResponse(response, provider, model ?? _chatClientFactory.GetDefaultModel(provider));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -112,7 +147,8 @@ public class AiUtilityService : IAiUtility
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "IAiUtility.ExecuteAsync failed");
+            // 不把异常对象交给日志：SDK 把错误响应体写进异常消息，而出错的请求可能被回显（图片字节）。改记抹过的全文。
+            _logger.LogWarning("IAiUtility call failed: {Error}", AiUtilityImage.RedactEncodedData(ex.ToString()));
             return null;
         }
     }
@@ -133,8 +169,7 @@ public class AiUtilityService : IAiUtility
     /// </para>
     /// </remarks>
     private async Task<AiUtilityResponse?> ExecuteInlineAsync(
-        string systemPrompt,
-        string userMessage,
+        List<ChatMessage> messages,
         AiUtilityCallOptions options,
         AiUtilityInlineProvider inline,
         CancellationToken cancellationToken)
@@ -184,8 +219,9 @@ public class AiUtilityService : IAiUtility
         {
             using var chatClient = _inlineClientProvider.CreateChatClient(providerOptions, model);
 
-            var response = await chatClient.GetResponseAsync(
-                BuildMessages(systemPrompt, userMessage), BuildChatOptions(options, _options.CurrentValue), cancellationToken);
+            var defaults = _options.CurrentValue;
+            var response = await GetResponseAsync(
+                chatClient, messages, BuildChatOptions(options, defaults), ResolveEffort(options, defaults), label, cancellationToken);
 
             return ToResponse(response, label, model);
         }
@@ -196,17 +232,72 @@ public class AiUtilityService : IAiUtility
         catch (Exception ex)
         {
             _logger.LogWarning(
-                "IAiUtility.ExecuteAsync failed for caller-supplied provider '{Provider}': {Error}",
-                label, inline.Redact(ex.ToString()));
+                "IAiUtility call failed for caller-supplied provider '{Provider}': {Error}",
+                label, AiUtilityImage.RedactEncodedData(inline.Redact(ex.ToString())));
             return null;
         }
     }
 
-    private static List<ChatMessage> BuildMessages(string systemPrompt, string userMessage) =>
-    [
-        new(ChatRole.System, systemPrompt),
-        new(ChatRole.User, userMessage)
-    ];
+    /// <summary>系统消息加一条用户消息；有图片时用户消息是文本在前、图片按序在后的多部件消息。</summary>
+    private static List<ChatMessage> BuildMessages(string systemPrompt, string userMessage, IReadOnlyList<AiUtilityImage> images)
+    {
+        if (images.Count == 0)
+        {
+            return [new(ChatRole.System, systemPrompt), new(ChatRole.User, userMessage)];
+        }
+
+        var contents = new List<AIContent>(images.Count + 1) { new TextContent(userMessage) };
+        contents.AddRange(images.Select(image => new DataContent(image.Data, image.MediaType.Trim().ToLowerInvariant())));
+        return [new(ChatRole.System, systemPrompt), new(ChatRole.User, contents)];
+    }
+
+    private ReasoningEffort? ResolveEffort(AiUtilityCallOptions? options, AiUtilityOptions defaults)
+        => AiUtilityEffort.Resolve(options?.Effort, defaults.Effort, _logger);
+
+    /// <summary>
+    /// 发一次请求；有推理强度时，在这次请求期间把它写进 <see cref="ThinkingRequestPolicy.RequestContext"/>。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 走的是聊天 / Agent 路径同一条通道（那里由 <c>ThinkingMiddleware</c> 写这个上下文）：
+    /// <see cref="ReasoningAwareChatClientDecorator"/> 按客户端绑定的模型把一次关（不收推理强度、推理常开的模型不注入），
+    /// <see cref="ThinkingRequestPolicy"/> 按提供商形态写请求体，原生 Anthropic 由 <see cref="AnthropicThinkingChatClient"/>
+    /// 转成 <see cref="ChatOptions.Reasoning"/>。所以各提供商的映射与聊天路径逐字相同。
+    /// </para>
+    /// <para>
+    /// 没有强度时上下文一个字都不动 —— 行为与加这项之前相同：调用在 Agent 运行里时沿用运行的上下文，
+    /// 不在时装饰器回退到提供商配置的 <c>Thinking</c>。有强度时请求结束即还原，不漏给调用方后续的调用。
+    /// </para>
+    /// </remarks>
+    private static async Task<ChatResponse> GetResponseAsync(
+        IChatClient chatClient,
+        List<ChatMessage> messages,
+        ChatOptions chatOptions,
+        ReasoningEffort? effort,
+        string? providerName,
+        CancellationToken cancellationToken)
+    {
+        if (effort is not { } requested)
+        {
+            return await chatClient.GetResponseAsync(messages, chatOptions, cancellationToken);
+        }
+
+        var previous = ThinkingRequestPolicy.RequestContext.Value;
+        ThinkingRequestPolicy.RequestContext.Value = new ThinkingRequestContext
+        {
+            Thinking = new ThinkingOptions { Effort = requested },
+            ProviderName = providerName
+        };
+
+        try
+        {
+            return await chatClient.GetResponseAsync(messages, chatOptions, cancellationToken);
+        }
+        finally
+        {
+            ThinkingRequestPolicy.RequestContext.Value = previous;
+        }
+    }
 
     private static ChatOptions BuildChatOptions(AiUtilityCallOptions? options, AiUtilityOptions defaults) => new()
     {

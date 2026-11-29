@@ -83,7 +83,7 @@ const logLevelClass: Record<string, string> = {
 <template>
   <div class="flex h-full flex-col">
     <div class="t-artifact-preview__bar">
-      <TIconButton icon="lucide:refresh-cw" :label="t.common.refresh" size="xs" @click="refresh" />
+      <TIconButton icon="lucide:refresh-cw" :label="t.common.refresh" size="sm" @click="refresh" />
       <input
         v-model="draftUrl"
         type="text"
@@ -94,7 +94,7 @@ const logLevelClass: Record<string, string> = {
         autocomplete="off"
         @keydown.enter="navigate"
       />
-      <TIconButton icon="lucide:square-arrow-out-up-right" :label="t.artifact.openExternal" size="xs" @click="openExternal" />
+      <TIconButton icon="lucide:square-arrow-out-up-right" :label="t.artifact.openExternal" size="sm" @click="openExternal" />
     </div>
     <div class="relative flex-1 min-h-0">
       <iframe v-if="srcdoc" :key="`doc-${reloadKey}`" :srcdoc="srcdoc" class="h-full w-full border-0" :sandbox="iframeSandbox ?? undefined" />

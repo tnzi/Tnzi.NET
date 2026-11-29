@@ -251,7 +251,7 @@ public class SharedYamlAgentMtVisibilityTests : IDisposable
     private static EFCoreRepository<SharedAgentMtDbContext, Agent, Guid> CreateAgentServiceRepo(SharedAgentMtDbContext ctx) => new(ctx);
 
     private static AgentGrantService CreateGrantService(SharedAgentMtDbContext ctx, Guid tenantId)
-        => new(
+        => TestHelpers.CreateGrantService(
             ServiceProvider(),
             new EFCoreRepository<SharedAgentMtDbContext, AgentToolGrant, Guid>(ctx),
             new EFCoreRepository<SharedAgentMtDbContext, AgentSkillGrant, Guid>(ctx),

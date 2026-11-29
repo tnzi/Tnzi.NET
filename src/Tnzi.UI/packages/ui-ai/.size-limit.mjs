@@ -618,8 +618,70 @@ export default [
 // dialogs 9.55 -> 11.91 kB; chat 173.08 and embed 90.50 kB went past 171 / 88.5 by the same ~2 kB.
 // New capability, not creep. Limits: index 328.5 -> 330.5, components 291 -> 293, dialogs 10 -> 12.5,
 // widget 32.5 -> 34.5, chat 171 -> 173.5, embed 88.5 -> 91 kB.
-  budget('index (whole package barrel)', 'dist/index.js', '330.5 kB'),
-  budget('components barrel', 'dist/components.js', '293 kB'),
+// 2026-11-22, the conversation's tasks (sub-agents, background commands) redone: the composer's task indicator
+// (`TTaskIndicator`, which brings `TPopover` into `chat` for the first time), two-line rows (`TTaskRow`), one panel
+// for both kinds (`TTaskPanel`, a command opens it too), the task helpers in `headless/cli-tasks` and their words.
+// Measured against 4abf24620 built the same way: index 331.07 -> 333.46, components 293.13 -> 295.25,
+// chat 173.84 -> 177.95, embed 90.92 -> 91.83, headless 91.92 -> 92.15, i18n 8.43 -> 8.58, locales 15.47 ->
+// 15.78 kB. index, components, chat and headless were already over on 4abf24620 (by 0.57, 0.13, 0.34 and 0.42 kB);
+// their limits now say what they weigh. New capability, not creep. Limits: index 330.5 -> 334, components
+// 293 -> 296, chat 173.5 -> 178.5, embed 91 -> 92, headless 91.5 -> 92.5, i18n 8.5 -> 8.75, locales 15.5 -> 16 kB.
+// 2026-11-28, the composer's attachment strip opened to the host: `TComposerChip` (the chip the files are
+// drawn with, exported for a host's own items), the `#attachments` slot and `extraAttachmentCount`. Measured
+// against d486f7115 built the same way: index 333.97 -> 334.47, components 295.79 -> 296.35, chat 177.34 ->
+// 177.89 kB. New capability, not creep. Limits: index 334 -> 334.75, components 296 -> 296.75 kB.
+// 2026-11-28, the design-system layer (docs/design/ui-ai-design-system.md): the token layer in both
+// stylesheets, the theme compiler and its page stylesheet (`theme/compile`, `theme/apply`), the size tiers
+// (`headless/controlConfig`, `TConfigProvider`). The appearance snapshot now applies through the compiler, so
+// every barrel that reaches `useGlobalAiTheme` carries it. Measured against ffc994a7c built the same way:
+// index 334.47 -> 339, components 296.35 -> 299.38, controls 34.5 -> 38.1, controls.css 11.4 -> 13.52,
+// chat 177.89 -> 180.15, headless 92.15 -> 94.38, theme 2.6 -> 5.41 kB. The common token names are checked
+// by type only, not shipped as a runtime list (that list alone was ~1 kB in each of these). New capability,
+// not creep. Limits: index 334.75 -> 339.5, components 296.75 -> 300, controls 35 -> 38.5, controls.css
+// 12 -> 14, chat 178.5 -> 180.5, headless 92.5 -> 94.75, theme 3 -> 5.5 kB.
+// 2026-11-28, the controls moved to the size tiers (batch 2 of the same document): every sized control
+// resolves its tier (`useControlSize`) and draws from the tier variables, overlays carry their scope's theme
+// and size when they teleport (`useConfigScopeAttrs`), the native field rules per tier, the menu widths,
+// `TDialogActions` and the dialog's `#footer-start`, `TEmptyState` sizes, `TDataGrid` density. Measured after
+// the previous note: index 339 -> 339.89, components 299.38 -> 300.6, controls.css 13.52 -> 14.49, dialogs
+// 12.4 -> 12.77, widget 34.4 -> 34.82, chat 180.15 -> 181.17 kB. New capability, not creep. Limits: index
+// 339.5 -> 340.5, components 300 -> 301, controls.css 14 -> 15, dialogs 12.5 -> 13, widget 34.5 -> 35,
+// chat 180.5 -> 181.5 kB.
+// 2026-11-28, the conversation's look (batch 3): the action rows under questions and answers (tooltips,
+// `TRelativeTime` with its shared clock and `Intl` formatting, Retry under a question), read aloud
+// (`headless/readAloud`: the controller, the browser voice, `readableText`), the prose type. Measured after
+// the previous note: index 339.89 -> 341.89, components 300.6 -> 302.37, controls 38.1 -> 39.18 (TRelativeTime),
+// chat 181.17 -> 182.9, headless 94.38 -> 95.36 kB. New capability, not creep. Limits: index 340.5 -> 342.5,
+// components 301 -> 303, controls 38.5 -> 39.5, chat 181.5 -> 183.5, headless 94.75 -> 95.75 kB.
+// 2026-11-28, content pages (docs/coding-standards/ui-ai-content-page.md): TContentPage replaces TResourcePage,
+// TCard replaces TResourceCard, and the list pieces are new (TCardGrid, TList / TListItem, TTable, TVirtualList,
+// TListFooter, TSelectionBar) with useListDetail, useInfiniteList and the list words. Measured after the previous
+// note: index 341.89 -> 346.93, components 302.37 -> 306.54, headless 95.36 -> 96.16, embed 92.0 -> 92.03,
+// locales 16.0 -> 16.03 kB. New capability, not creep. Limits: index 342.5 -> 347.5, components 303 -> 307,
+// headless 95.75 -> 96.5, embed 92 -> 92.5, locales 16 -> 16.25 kB.
+// 2026-11-28, the small pieces of a content page (same document, section 0): TChip / TChipGroup,
+// TDescriptions, TStat, TLink, TKbd, TBreadcrumb (its folded middle is a TDropdownMenu) and TFileChip
+// (the file-kind icons come with it), with formatShortcut and formatFileSize. All of them are controls,
+// so the controls entry carries them too. Measured after: index 352.28, components 311.94, controls
+// 44.80, controls.css 16.31, widget 35.11 kB. New capability, not creep. Limits: index 347.5 -> 353,
+// components 307 -> 312.5, controls 39.5 -> 45.5, controls.css 15 -> 16.5, widget 35 -> 35.5 kB.
+// 2026-11-28, what pages asked for while moving onto the content page pieces: TDateBadge (a day as a small
+// block, with its date parts), TStat's tone, TDialogActions' button attributes, and TContentPage seeing slots
+// that arrive later and wrapping a toolbar that does not fit instead of covering the back button. Measured
+// after: index 353.03, components 312.74, controls.css 16.66 kB. New capability, not creep. Limits: index
+// 353 -> 354, components 312.5 -> 313.5, controls.css 16.5 -> 17 kB.
+// 2026-11-28, TChatApp's top bar scrolls away above a main content page (headless/topbar-scroll-away:
+// the page's claim, the scroll-linked bar, the phone's reveal on scroll up and its settling). Measured
+// after: index 354.81, components 314.41, chat 184.48 kB. New capability, not creep. Limits: index
+// 354 -> 355.5, components 313.5 -> 315, chat 183.5 -> 185 kB.
+// 2026-11-29, TSettingRow's label reads as a sentence (`components/layout/setting-row-label.ts`: from the
+// first text on the label is one inline flow, and its last character and the tip or tag ending it are kept
+// together) and its `tip` prop (TSettingRow now reaches TInfoTip itself). Measured against 4a0a3b9f6 built
+// the same way: index 354.81 -> 355.4, components 314.41 -> 315.2, controls 45.47 -> 46.13, controls.css
+// 16.66 -> 16.71, chat 184.48 -> 185.44 kB. New capability, not creep. Limits: index 355.5 -> 356,
+// components 315 -> 315.75, controls 45.5 -> 46.5, chat 185 -> 186 kB.
+  budget('index (whole package barrel)', 'dist/index.js', '356 kB'),
+  budget('components barrel', 'dist/components.js', '315.75 kB'),
   // Buttons, fields, dropdowns, switches, menus, tooltip, with nothing but vue and @iconify/vue
   // behind them (conventions/controls-entry.test.ts keeps it that way).
   // 24.5 -> 29.5 kB (2026-11-09): measured 24.29 -> 29.17 kB with `TQrCode`. Almost all of it
@@ -636,24 +698,24 @@ export default [
   // built the same way: controls 30.88 -> 31.14 kB, controls.css 9.50 -> 9.62 kB (index, components,
   // chat, headless grow by 0.05-0.43 kB and stay inside theirs). New capability, not creep.
   // Limit: controls 31 -> 31.5 kB.
-  budget('controls barrel (form controls, menus, tooltip)', 'dist/controls.js', '35 kB'),
+  budget('controls barrel (form controls, menus, tooltip)', 'dist/controls.js', '46.5 kB'),
   // The controls stylesheet (`vite.controls-css.config.ts`): tokens, the global control classes,
   // the tooltip, the thin scrollbars and the scoped styles of the components the controls entry
   // reaches. Measured 9.5 kB on 2026-11-09 (B9), against 47.6 kB for the whole `style.css`.
   // What it may not contain is a convention test (conventions/controls-stylesheet.test.ts);
   // this is the weight.
-  budget('controls.css (controls stylesheet)', 'dist/controls.css', '12 kB'),
+  budget('controls.css (controls stylesheet)', 'dist/controls.css', '17 kB'),
   // TDialog and the confirmation for a page of controls (2026-11-14), with the page's overlay
   // stack (`@tnzi/ui/headless` over `@tnzi/core`) behind them. Its styles are in controls.css.
   // Measured 9.55 kB; 11.91 kB with TImageViewer (2026-11-14).
-  budget('dialogs barrel (TDialog, confirmation, TImageViewer)', 'dist/dialogs.js', '12.5 kB'),
+  budget('dialogs barrel (TDialog, confirmation, TImageViewer)', 'dist/dialogs.js', '13 kB'),
   // Reached from ui-admin's WorkflowEditor, which lazy-loads it; pulls @vue-flow.
   // Previously had no budget at all.
   budget('workflow barrel (@vue-flow canvas)', 'dist/workflow.js', '90 kB'),
   // Inline widgets: the frame (sandboxed runner iframe, lazy mount), the host
   // bridge and the bootstrap written into each widget's document, plus the
   // tool step shell they fall back to. Measured 19.48 kB on 2026-10-22.
-  budget('widget barrel (inline show_widget frames)', 'dist/widget.js', '34.5 kB'),
+  budget('widget barrel (inline show_widget frames)', 'dist/widget.js', '35.5 kB'),
   // 85 -> 88 kB on 2026-08-05: the shell gained three wired settings pages
   // (Account / Security / Personalization, which call the framework's own
   // user-facing routes) plus the theme provider that made every control inside
@@ -662,11 +724,11 @@ export default [
   // increase should be argued rather than nudged.
   // 157.5 -> 158 kB (2026-11-09): measured 157.42 kB with the password placeholders and the
   // shared TQrCode (157.24 before); the 80 B left would fail on the next label.
-  budget('chat barrel (TChatApp + markdown pipeline)', 'dist/chat.js', '173.5 kB'),
+  budget('chat barrel (TChatApp + markdown pipeline)', 'dist/chat.js', '186 kB'),
   // The embeddable widgets. Their whole value proposition is dropping onto a
   // third-party page, so this is the budget that matters most to defend.
-  budget('embed barrel (floating / sidebar / inline chat)', 'dist/embed.js', '91 kB'),
-  budget('headless barrel (incl. eager markdown-it ~52.8 kB)', 'dist/headless.js', '91.5 kB'),
+  budget('embed barrel (floating / sidebar / inline chat)', 'dist/embed.js', '92.5 kB'),
+  budget('headless barrel (incl. eager markdown-it ~52.8 kB)', 'dist/headless.js', '96.5 kB'),
   // The `shell` barrel is gone as of 2026-08-02. Its seven components (sidebar,
   // nav, rail, thread list, command palette, settings dialog, landing page) are
   // region frames, and `components/layout` + `components/overlay` are already
@@ -702,12 +764,12 @@ export default [
   // their user-facing text into the catalogues. Before that those strings
   // were English literals in the SFCs, shipped in every locale; the growth is
   // the text moving here, not new weight.
-  budget('i18n engine (bundles `en` as the fallback catalogue)', 'dist/i18n.js', '8.5 kB'),
+  budget('i18n engine (bundles `en` as the fallback catalogue)', 'dist/i18n.js', '8.75 kB'),
   // 13.5 -> 14 kB (2026-11-09): measured 13.50 kB once the account settings' password boxes
   // say what to type (three placeholders in each catalogue).
-  budget('locales barrel', 'dist/locales.js', '15.5 kB'),
+  budget('locales barrel', 'dist/locales.js', '16.25 kB'),
   // Tiny today. Budgeted anyway because a `utils` barrel is the easiest place
   // for something heavy to be dropped without anyone noticing.
   budget('utils barrel', 'dist/utils.js', '3 kB'),
-  budget('theme barrel', 'dist/theme.js', '3 kB'),
+  budget('theme barrel', 'dist/theme.js', '5.5 kB'),
 ]

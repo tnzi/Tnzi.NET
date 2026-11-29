@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using Tnzi.Json;
 
 namespace Tnzi.AI.Cli.Tests;
 
@@ -295,7 +294,7 @@ public class CliRunUsageLimitRetryTests : IntegratedTestBase<CliBudgetDbContext>
             Mock.Of<ICliMcpConfigComposer>(),
             new CliRunTokenService(runs, NullLogger<CliRunTokenService>.Instance),
             new CliLaunchEnvironmentComposer(Mock.Of<ICliAuthStatusProbe>(), NullLogger<CliLaunchEnvironmentComposer>.Instance),
-            Mock.Of<IAgentGrantService>(),
+            Mock.Of<IAgentSkillGrants>(),
             Mock.Of<ISkillService>(),
             new CliRunSignalHub(),
             options.Object,

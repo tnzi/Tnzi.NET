@@ -21,7 +21,6 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
     ];
 
     protected string Workspaces { get; } = TestScratch.NewPath("chat-turn");
-    protected Mock<IEventPublisher> Publisher { get; } = new();
     protected List<CliRunFinishedEvent> Finished { get; } = [];
 
     /// <summary>Handovers of a process to the thread's next run, in order; <see cref="OnHandedOver"/> runs as a synchronous handler.</summary>
@@ -49,7 +48,6 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
         services.AddScoped<IAgentThreadService>(sp => sp.GetRequiredService<AgentThreadService>());
         services.AddScoped<IAgentThreadInternalService>(sp => sp.GetRequiredService<AgentThreadService>());
         services.AddScoped<IAgentAttachmentService, AgentAttachmentService>();
-        services.AddScoped(_ => Publisher.Object);
         services.AddScoped<ICliFileAttachmentPolicy>(_ => FilePolicy);
 
         // 运行与线程的 DTO 投影要 Mapster：用默认配置，与其它调度器测试同一做法
@@ -192,7 +190,7 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
             mcpConfigComposer ?? Mock.Of<ICliMcpConfigComposer>(),
             new CliRunTokenService(runs, NullLogger<CliRunTokenService>.Instance),
             launchEnvironment ?? new CliLaunchEnvironmentComposer(Mock.Of<ICliAuthStatusProbe>(), NullLogger<CliLaunchEnvironmentComposer>.Instance),
-            Mock.Of<IAgentGrantService>(),
+            Mock.Of<IAgentSkillGrants>(),
             Mock.Of<ISkillService>(),
             new CliRunSignalHub(),
             Options(options),

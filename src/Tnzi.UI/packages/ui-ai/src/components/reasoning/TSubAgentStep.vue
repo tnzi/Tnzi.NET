@@ -4,7 +4,7 @@
  * TSubAgentStep - a sub-agent the agent dispatched, as one row among a run's steps: its state, what it was sent to
  * do, its type, how many tool calls it made and how long it ran (the clock keeps counting while it runs).
  *
- * The row opens the sub-agent's own view: in the panel the product placed (`TSubAgentPanel`, via the provided
+ * The row opens the sub-agent's own view: in the panel the product placed (`TTaskPanel`, via the provided
  * `SubAgentView`), or, where there is none, in place under the row.
  */
 import { computed, defineAsyncComponent, ref } from 'vue'
@@ -17,7 +17,7 @@ import TStreamLoader from '../streaming/TStreamLoader.vue'
 import { useMessageToolCalls, useSubAgentView } from './sub-agent-view'
 
 /* The panel is only needed when the step opens in place. */
-const TSubAgentPanel = defineAsyncComponent(() => import('./TSubAgentPanel.vue'))
+const TTaskPanel = defineAsyncComponent(() => import('./TTaskPanel.vue'))
 
 const props = withDefaults(
   defineProps<{
@@ -100,7 +100,7 @@ const statusIcon: Record<string, string> = {
       <Icon icon="lucide:chevron-right" class="t-sub-agent-step__chevron" aria-hidden="true" />
     </button>
     <div v-if="!opensPanel && inline" class="t-sub-agent-step__inline">
-      <TSubAgentPanel :tool-call="toolCall" :tool-calls="calls" embedded />
+      <TTaskPanel :tool-call="toolCall" :tool-calls="calls" embedded />
     </div>
   </div>
 </template>
@@ -124,7 +124,7 @@ const statusIcon: Record<string, string> = {
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -142,14 +142,14 @@ const statusIcon: Record<string, string> = {
   align-items: center;
   justify-content: center;
   width: 16px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-sub-agent-step.is-completed .t-sub-agent-step__mark { color: var(--tnzi-ai-success); }
 .t-sub-agent-step.is-failed .t-sub-agent-step__mark { color: var(--tnzi-ai-danger); }
 .t-sub-agent-step__icon {
   flex-shrink: 0;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-accent-text);
 }
 .t-sub-agent-step__title {
@@ -167,11 +167,11 @@ const statusIcon: Record<string, string> = {
   text-overflow: ellipsis;
   white-space: nowrap;
   padding: 0 6px;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: var(--tnzi-ai-tool-call-bg);
   color: var(--tnzi-ai-text-secondary);
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 18px;
 }
 .t-sub-agent-step__meta {
@@ -180,13 +180,13 @@ const statusIcon: Record<string, string> = {
   gap: 4px;
   margin-left: auto;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   white-space: nowrap;
 }
 .t-sub-agent-step__duration { font-variant-numeric: tabular-nums; }
 .t-sub-agent-step__chevron {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-tertiary);
   transition: transform var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
 }

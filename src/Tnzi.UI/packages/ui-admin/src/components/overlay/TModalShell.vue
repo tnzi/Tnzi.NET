@@ -10,6 +10,7 @@
        hand-rolled overlays, so the three cannot drift. See TOverlayTheme. -->
   <TOverlayTheme>
     <NModal
+      v-bind="$attrs"
       :show="show"
       preset="card"
       :size="size"
@@ -181,6 +182,10 @@ const props = withDefaults(defineProps<Props>(), {
   minContentHeight: 120,
   animateHeight: true,
 })
+
+// The root is the renderless TOverlayTheme, which has no element to carry a
+// caller's attributes (`class`, `style`, `data-test`, aria): they go to NModal.
+defineOptions({ inheritAttrs: false })
 
 const emit = defineEmits<{ 'update:show': [value: boolean] }>()
 

@@ -1,84 +1,85 @@
 /**
  * @tnzi/mobile/adapters/dialog
  *
- * Dialog adapter implementation for Vant.
+ * `@tnzi/core`'s `useDialog()` drawn by the shell's engine: alert, confirm
+ * and prompt as native-looking dialogs. Before the shell exists the
+ * browser's own dialogs answer (a confirm never answers yes by itself).
  */
-
-import { h, ref } from 'vue';
 import type { DialogAdapter, DialogOptions } from '@tnzi/core/adapters';
-import type { DialogOptions as VantDialogOptions } from 'vant';
-import { Field as VanField, showConfirmDialog, showDialog } from 'vant';
+import { useI18n } from '@tnzi/core/adapters/i18n';
+import { engineApp, type EngineObject } from '../engine/framework7';
 
-// Re-export Vant functions so consumers can call them directly
-export { showConfirmDialog, showDialog };
-
-/**
- * Map DialogOptions.type to the dialog severity class.
- * The classes live in `styles/dialog.css`; `info` is the default dialog look
- * and therefore carries no class.
- */
-function getThemeClass(type?: DialogOptions['type']): string | undefined {
-  if (!type || type === 'info') return undefined;
-  return `t-dialog-${type}`;
+function labels(options: DialogOptions = {}): { ok: string; cancel: string } {
+  const { t } = useI18n();
+  return { ok: options.confirmText ?? t('common.confirm'), cancel: options.cancelText ?? t('common.cancel') };
 }
 
-export function createVantDialogAdapter(): DialogAdapter {
+function title(options: DialogOptions = {}): string {
+  return options.title ?? '';
+}
+
+export function createMobileDialogAdapter(): DialogAdapter {
   return {
-    confirm: async (message: string, options?: DialogOptions) => {
-      try {
-        await showConfirmDialog({
-          title: options?.title ?? 'Confirm',
-          message: message,
-          confirmButtonText: options?.confirmText,
-          cancelButtonText: options?.cancelText,
-          className: getThemeClass(options?.type),
-        });
-        return true;
-      } catch {
-        return false;
+    alert(message, options) {
+      const app: EngineObject = engineApp();
+      if (!app?.dialog) {
+        if (typeof window !== 'undefined') window.alert(message);
+        return Promise.resolve();
       }
-    },
-    alert: async (message: string, options?: DialogOptions) => {
-      await showDialog({
-        title: options?.title ?? 'Alert',
-        message: message,
-        confirmButtonText: options?.confirmText,
-        className: getThemeClass(options?.type),
+      const { ok } = labels(options);
+      return new Promise<void>((resolve) => {
+        app.dialog.create({
+          title: title(options),
+          text: options?.content ?? message,
+          buttons: [{ text: ok, strong: true, onClick: () => resolve() }],
+          destroyOnClose: true,
+        }).open();
       });
     },
-    prompt: async (message: string, options?: DialogOptions) => {
-      // window.prompt is unusable here: iOS WKWebView only shows it when the
-      // host app implements the panel delegate, and many in-app browsers no-op
-      // it outright. Render a real Vant dialog with a field instead.
-      if (typeof window === 'undefined') return null;
 
-      const value = ref('');
-      // Vant types the render form of `message` as `() => JSX.Element`; this
-      // package compiles without JSX types, so the VNode goes through a cast.
-      const renderBody = (() =>
-        h('div', { class: 't-dialog-prompt' }, [
-          h('p', { class: 't-dialog-prompt__message' }, message),
-          h(VanField, {
-            'modelValue': value.value,
-            'autofocus': true,
-            'onUpdate:modelValue': (next: string) => {
-              value.value = next;
-            },
-          }),
-        ])) as unknown as VantDialogOptions['message'];
-
-      try {
-        await showConfirmDialog({
-          title: options?.title,
-          message: renderBody,
-          confirmButtonText: options?.confirmText,
-          cancelButtonText: options?.cancelText,
-          className: getThemeClass(options?.type),
-        });
-        return value.value;
-      } catch {
-        return null;
+    confirm(message, options) {
+      const app: EngineObject = engineApp();
+      if (!app?.dialog) {
+        return Promise.resolve(typeof window !== 'undefined' && typeof window.confirm === 'function' ? window.confirm(message) : false);
       }
+      const { ok, cancel } = labels(options);
+      return new Promise<boolean>((resolve) => {
+        app.dialog.create({
+          title: title(options),
+          text: options?.content ?? message,
+          buttons: [
+            { text: cancel, onClick: () => resolve(false) },
+            { text: ok, strong: true, color: options?.type === 'error' || options?.type === 'warning' ? 'red' : undefined, onClick: () => resolve(true) },
+          ],
+          destroyOnClose: true,
+        }).open();
+      });
+    },
+
+    prompt(message, options) {
+      const app: EngineObject = engineApp();
+      if (!app?.dialog) {
+        return Promise.resolve(typeof window !== 'undefined' && typeof window.prompt === 'function' ? window.prompt(message) : null);
+      }
+      const { ok, cancel } = labels(options);
+      return new Promise<string | null>((resolve) => {
+        const dialog = app.dialog.create({
+          title: title(options),
+          text: message,
+          content: '<div class="dialog-input-field input"><input type="text" class="dialog-input"></div>',
+          buttons: [
+            { text: cancel, onClick: () => resolve(null) },
+            {
+              text: ok,
+              strong: true,
+              onClick: (d: EngineObject) => resolve(String(d?.$el?.find?.('.dialog-input')?.val?.() ?? '')),
+            },
+          ],
+          destroyOnClose: true,
+          on: { opened: (d: EngineObject) => d?.$el?.find?.('.dialog-input')?.focus?.() },
+        });
+        dialog.open();
+      });
     },
   };
 }

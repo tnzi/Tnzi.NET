@@ -6,5 +6,4 @@
  */
 declare module '*.css';
 
-/** UnoCSS virtual entry; resolved by `unocss/vite` at build time. */
-declare module 'virtual:uno.css';
+

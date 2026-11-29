@@ -4,37 +4,22 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Description>Image processing and CAPTCHA generation module for Tnzi.NET framework using ImageSharp</Description>
+    <Description>Image decoding, encoding, processing, drawing and CAPTCHA generation for the Tnzi.NET framework, in fully managed code</Description>
   </PropertyGroup>
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!--
-      SixLabors 授权铁律：ImageSharp 3.2.0 与 v4 线、ImageSharp.Drawing v3、Fonts v3 起引入构建期
-      license-key 强制校验（商业使用需向 sixlabors.com 购买授权，否则构建直接失败）。
-      本框架为 MIT 开源、被商业应用消费，不能强制所有下游购买授权，故锁定在最后一个
-      免授权版本 ImageSharp 3.1.12。升级到 3.2.0 或 v4（包括只为拿安全修复而升）之前，
-      须先取得 Six Labors 商业授权。
-
-      漏洞处置（2026-10）：3.1.12 有六条已披露的 GHSA，修复版都在授权线上，所以不升级。
-      本仓可达的有两条，都由 ImageDecodeGuard 与 QrCodeReader 在把字节交给 ImageSharp 之前拒绝：
-      BigTIFF 解码空转（GHSA-wmxv-xphr-5c9g，按文件头）与 CCITT 解压器越界写（GHSA-v76p-62qx-wwq2，
-      逐页读 IFD，拒绝 MH / Group 3 页与分块的 Group 4 页）；其余四条只在调用本仓从不调用的
-      API 时可达（HistogramEqualization、TIFF CCITT 编码、读取 IccProfile.Entries）。
-      六条的 NuGet 审计告警在根目录 Directory.Build.props 逐条压制并写明理由，
-      tests/Tnzi.Imaging.Tests/ImageSharpAdvisoryGateTests 守着那些理由不失效。
+      图片编解码、处理、绘图与字体全部是本包自己的托管实现（src/Tnzi.Imaging/Raster/），
+      不引第三方图像库：免授权约束、零原生二进制，漏洞也只能出在由本仓审查与模糊测试覆盖的代码里。
     -->
-    <PackageReference Include="SixLabors.Fonts" Version="2.1.3" />
-    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
-    <PackageReference Include="SixLabors.ImageSharp.Drawing" Version="2.1.7" />
     <!--
       QR 原语的两个依赖，都是纯托管、零传递依赖、无原生二进制：
       - Net.Codecrete.QrCodeGenerator (MIT)：编码 + 自带 PNG 写出。刻意不用 QRCoder ——
         它在 net6.0 这一档带 System.Drawing.Common，而 .NET 10 正好解析到那一档，
         于是每个消费应用都会凭空多出一个仅限 Windows 的过时包。
       - ZXing.Net (Apache-2.0)：解码。亮度源由本包手写（Services/Internal/BitmapLuminanceSource），
-        不引 ZXing.ImageSharp.Bindings —— 那个绑定包会握住 ImageSharp 的版本下限，
-        而上面那条授权铁律要求这条线由本框架自己控制。
+        不引任何 ZXing 的图像库绑定包：亮度直接取自本包的位图。
     -->
     <PackageReference Include="Net.Codecrete.QrCodeGenerator" Version="3.2.1" />
     <PackageReference Include="ZXing.Net" Version="0.16.11" />

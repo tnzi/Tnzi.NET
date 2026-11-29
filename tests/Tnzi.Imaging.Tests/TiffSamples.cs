@@ -6,8 +6,8 @@ namespace Tnzi.Imaging.Tests;
 /// 逐字节拼出来的 TIFF：BigTIFF 攻击样本与经典 TIFF 正控制，两种字节序各一份。
 /// </summary>
 /// <remarks>
-/// 不用 ImageSharp 的 <c>TiffEncoder</c> 生成：它只写小端，大端那一半就没人覆盖；
-/// 而这里要守的恰恰是「只看前四个字节」这条判定两侧的边界，每个字节都应当在测试里看得见。
+/// 逐字节拼而不用编码器生成：两种字节序都要覆盖，而这里要守的恰恰是文件头与 IFD 里每一个字段的边界，
+/// 每个字节都应当在测试里看得见。
 /// </remarks>
 internal static class TiffSamples
 {
@@ -21,7 +21,7 @@ internal static class TiffSamples
     /// 公开披露的 BigTIFF 样本（GHSA-wmxv-xphr-5c9g）：24 字节，首个 IFD 声明 50 亿个条目，其后没有任何条目字节。
     /// </summary>
     /// <remarks>
-    /// ImageSharp 3.1 对每个声明的条目循环一次，而剩余不足一个条目（20 字节）时那一次读取直接返回、
+    /// 受影响的解码器对每个声明的条目循环一次，而剩余不足一个条目（20 字节）时那一次读取直接返回、
     /// 不前进流。于是这 24 个字节就能让一个线程空转几十秒。
     /// </remarks>
     public static byte[] BigTiffBomb(bool bigEndian)
@@ -41,8 +41,14 @@ internal static class TiffSamples
     /// <summary>
     /// 一张最小的经典 TIFF（魔数 42）：8 位灰度、不压缩、单条带。
     /// </summary>
-    /// <remarks>像素值由 <see cref="PixelValue"/> 决定，每个像素各不相同，好断言字节序没有读反。</remarks>
-    public static byte[] ClassicGrayscale(bool bigEndian, int width, int height)
+    /// <remarks>
+    /// 不给 <paramref name="pixels"/> 时像素值由 <see cref="PixelValue"/> 决定，每个像素各不相同，好断言字节序没有读反。
+    /// </remarks>
+    /// <param name="bigEndian">是否写成大端（MM）。</param>
+    /// <param name="width">宽度。</param>
+    /// <param name="height">高度。</param>
+    /// <param name="pixels">逐行的 8 位灰度像素；为 null 时按 <see cref="PixelValue"/> 生成。</param>
+    public static byte[] ClassicGrayscale(bool bigEndian, int width, int height, byte[]? pixels = null)
     {
         const int ifdOffset = 8;
 
@@ -92,7 +98,7 @@ internal static class TiffSamples
         {
             for (var x = 0; x < width; x++)
             {
-                bytes[pixelOffset + (y * width) + x] = PixelValue(x, y, width);
+                bytes[pixelOffset + (y * width) + x] = pixels?[(y * width) + x] ?? PixelValue(x, y, width);
             }
         }
 
@@ -191,7 +197,7 @@ internal static class TiffSamples
     public sealed record Page(int Width, int Height, ushort Compression, bool Tiled, byte[] Data, int BitsPerSample, bool CompressionAsLong = false);
 
     /// <summary>
-    /// 一页 CCITT 压缩的页，像素数据是随便填的：拒绝发生在解码之前，数据不会被读到。
+    /// 一页 CCITT 压缩的页，像素数据是随便填的：解码器必须安全地解出它，或者以格式异常拒绝它。
     /// 分块时整页 64×16 是一块（TIFF 要求块边长是 16 的倍数）。
     /// </summary>
     public static Page Ccitt(ushort compression, bool tiled, bool compressionAsLong = false)

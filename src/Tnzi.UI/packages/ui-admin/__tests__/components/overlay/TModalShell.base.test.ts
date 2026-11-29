@@ -36,6 +36,21 @@ describe('TModalShell', () => {
     expect(modal.attributes('data-preset')).toBe('card')
   })
 
+  it("hands the caller's attributes to the modal, not to the renderless root", () => {
+    // The root is TOverlayTheme (an abstract NConfigProvider, no element): left
+    // to Vue, `data-test` / `class` were dropped with an "Extraneous non-props
+    // attributes" warning.
+    const w = mount(TModalShell, {
+      props: { show: true },
+      attrs: { 'data-test': 'probe', class: 'caller-class', 'aria-describedby': 'hint' },
+      global: { stubs },
+    })
+    const modal = w.find('.n-modal-stub')
+    expect(modal.attributes('data-test')).toBe('probe')
+    expect(modal.attributes('aria-describedby')).toBe('hint')
+    expect(modal.classes()).toEqual(expect.arrayContaining(['caller-class', 't-modal-shell']))
+  })
+
   it('defaults to the compact `small` card size (tighter padding)', () => {
     const w = mount(TModalShell, { props: { show: true }, global: { stubs } })
     expect(w.find('.n-modal-stub').attributes('data-size')).toBe('small')

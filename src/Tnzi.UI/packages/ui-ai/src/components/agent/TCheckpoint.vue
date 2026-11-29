@@ -56,10 +56,10 @@ const label = computed(() => props.tooltip ?? t.value.checkpoint.label);
   height: 28px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   cursor: pointer;
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
     color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);

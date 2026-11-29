@@ -1,4 +1,4 @@
-using Tnzi.AI.Tools.Sql;
+using Tnzi.AI.Engine.Tools.Sql;
 using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace Tnzi.AI.Tests.Tools.Sql;

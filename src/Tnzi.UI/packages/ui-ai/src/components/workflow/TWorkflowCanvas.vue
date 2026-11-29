@@ -59,7 +59,7 @@ const forwardedSlotNames = computed(() =>
       @edge-click="$emit('edge-click', $event)"
       @connect="$emit('connect', $event)"
     >
-      <Background :style="{ backgroundColor: 'var(--tnzi-layout-bg)' }" />
+      <Background :style="{ backgroundColor: 'var(--tnzi-ai-bg)' }" />
       <slot />
       <!-- The types useWorkflowVisualization emits; a consumer slot wins. -->
       <template v-if="!$slots['node-custom']" #node-custom="nodeProps">

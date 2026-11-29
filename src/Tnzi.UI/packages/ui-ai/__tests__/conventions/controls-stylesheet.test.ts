@@ -133,8 +133,8 @@ describe('controls stylesheet: built (needs `pnpm build` first)', () => {
   const graph = controlsGraph()
 
   it('holds the tokens in both modes, the --tnzi-* defaults, the control classes and the tooltip', () => {
-    expect(css).toMatch(/:root\s*\{[^}]*--tnzi-ai-accent:/)
-    expect(css).toMatch(/\.dark,\s*\[data-theme=['"]?dark['"]?\]\s*\{[^}]*--tnzi-ai-bg:/)
+    expect(css).toMatch(/:root(?:,\[data-tnzi-ai-unthemed\])?\s*\{[^}]*--tnzi-ai-accent:/)
+    expect(css).toMatch(/\.dark,\s*\[data-theme=['"]?dark['"]?\][^{]*\{[^}]*--tnzi-ai-bg:/)
     expect(css).toMatch(/:where\(:root\)\s*\{[^}]*--tnzi-primary:/)
     for (const selector of ['.t-input', '.t-select', '.t-check', '.t-tooltip', '.t-ai-scroll']) {
       expect(css, selector).toContain(selector)
@@ -142,8 +142,8 @@ describe('controls stylesheet: built (needs `pnpm build` first)', () => {
   })
 
   it('holds the overlays the controls open: dialog chrome and tokens, menus, popovers, toasts', () => {
-    expect(css).toMatch(/:root\s*\{[^}]*--tnzi-ai-dialog-width-md:/)
-    expect(css).toMatch(/:root\s*\{[^}]*--tnzi-ai-z-dialog:/)
+    expect(css).toMatch(/:root(?:,\[data-tnzi-ai-unthemed\])?\s*\{[^}]*--tnzi-ai-dialog-width-md:/)
+    expect(css).toMatch(/:root(?:,\[data-tnzi-ai-unthemed\])?\s*\{[^}]*--tnzi-ai-z-dialog:/)
     for (const selector of ['.t-dialog-backdrop', '.t-dialog__close', '.t-dialog__footer', '.t-dialog-host', '.t-confirm__message', '.t-popover-menu', '.t-popover', '.t-toast']) {
       expect(css, selector).toMatch(new RegExp(`\\${selector}(?![\\w-])`))
     }
@@ -156,7 +156,7 @@ describe('controls stylesheet: built (needs `pnpm build` first)', () => {
       expect(css, selector).toMatch(new RegExp(`\\${selector}(?![\\w-])[^{]*\\[data-v-[0-9a-f]{8}\\]`))
     }
     const viewer = stripComments(read('src/components/overlay/TImageViewer.vue').split('<style scoped>')[1]!)
-    const root = [...css.matchAll(/:root\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';')
+    const root = [...css.matchAll(/:root(?:,\[data-tnzi-ai-unthemed\])?\s*\{([^}]*)\}/g)].map((m) => m[1]).join(';')
     const declared = (block: string, name: string) => new RegExp(`${name}:\\s*([^;]*);`).exec(block)?.[1]
     // The tokens the viewer reads and those their values read in turn (the focus ring's accent).
     const tokens = new Set<string>()
@@ -171,11 +171,15 @@ describe('controls stylesheet: built (needs `pnpm build` first)', () => {
     }
     expect(tokens.size).toBeGreaterThan(5)
     // Dark mode reaches the viewer through the same tokens: each one the dark palette sets is in the sheet's dark block.
-    const sourceDark = /\[data-theme='dark'\]\s*\{([^}]*)\}/.exec(stripComments(read('src/styles/tokens.css')))![1]!
-    const builtDark = /\.dark,\s*\[data-theme=['"]?dark['"]?\]\s*\{([^}]*)\}/.exec(css)![1]!
+    const sourceDark = /\[data-theme='dark'\] \[data-tnzi-ai-unthemed\]\s*\{([^}]*)\}/.exec(stripComments(read('src/styles/tokens.css')))![1]!
+    const builtDark = /\.dark,\s*\[data-theme=['"]?dark['"]?\][^{]*\{([^}]*)\}/.exec(css)![1]!
     const darkened = [...tokens].filter((token) => declared(sourceDark, token) !== undefined)
     expect(darkened.length).toBeGreaterThan(0)
-    const bare = (value: string | undefined) => value?.replace(/\s+/g, '')
+    // The minifier writes rgba(r, g, b, a) as #rrggbbaa: compare in that form.
+    const hex = (n: number) => Math.round(n).toString(16).padStart(2, '0')
+    const rgbaToHex = (value: string) =>
+      value.replace(/rgba\((\d+),(\d+),(\d+),([\d.]+)\)/g, (_, r, g, b, a) => `#${hex(+r)}${hex(+g)}${hex(+b)}${hex(+a * 255)}`)
+    const bare = (value: string | undefined) => (value === undefined ? undefined : rgbaToHex(value.replace(/\s+/g, '')))?.replace(/\s+/g, '')
     for (const token of darkened) expect(bare(declared(builtDark, token)), token).toBe(bare(declared(sourceDark, token)))
   })
 

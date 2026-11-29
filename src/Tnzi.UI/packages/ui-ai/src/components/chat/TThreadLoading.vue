@@ -46,11 +46,11 @@ const labelText = computed(() => props.label ?? t.value.chat.openingThread)
   width: min(45%, 320px);
   height: 44px;
   margin-bottom: 12px;
-  border-radius: 18px;
+  border-radius: var(--tnzi-ai-radius-modal);
 }
 .t-thread-loading__line {
   height: 14px;
-  border-radius: 7px;
+  border-radius: var(--tnzi-ai-radius-control);
 }
 .t-thread-loading__bubble,
 .t-thread-loading__line {

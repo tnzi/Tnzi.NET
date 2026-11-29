@@ -142,7 +142,7 @@ public class ToolScannerTests
     [Fact]
     public void ScanAssembly_FrameworkAssembly_RegistersProtocolToolGroups()
     {
-        var tools = _scanner.ScanAssembly(typeof(AIModule).Assembly).ToList();
+        var tools = _scanner.ScanAssembly(typeof(AIEngineModule).Assembly).ToList();
 
         new[] { "task", "todo", "clarification", "artifact" }
             .ShouldBeSubsetOf(tools.Select(t => t.GroupName).Distinct());

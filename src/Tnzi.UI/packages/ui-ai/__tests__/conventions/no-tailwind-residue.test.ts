@@ -63,7 +63,9 @@ describe('no Tailwind / shadcn residue', () => {
   });
 
   it('uses no shadcn semantic class names', () => {
-    const offenders = files.flatMap(({ path, text }) =>
+    // token-names.ts lists the stylesheet's token names as quoted strings
+    // ('fill-card'); they are variable names, not classes.
+    const offenders = files.filter(({ path }) => !path.endsWith('src/theme/token-names.ts')).flatMap(({ path, text }) =>
       Array.from(text.matchAll(SHADCN_ATOMS), (m) => `${path}: ${m[0].trim()}`),
     );
 

@@ -141,3 +141,7 @@ Thumbs.db
 *.swo
 
 /.playwright-mcp
+
+# Python bytecode (fixture generators under tests/**/Assets)
+__pycache__/
+*.pyc

@@ -126,9 +126,9 @@ watch(isOpen, (v) => {
   flex-direction: column;
   /* A phone narrower than the panel gets the whole width. */
   max-width: 100vw;
-  border-left: 1px solid var(--tnzi-ai-border);
-  background-color: var(--tnzi-ai-surface);
-  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.1);
+  /* Docked to the edge, floating over the page: a shadow, no border. */
+  background-color: var(--tnzi-ai-surface-panel);
+  box-shadow: var(--tnzi-ai-shadow-lg);
 }
 .t-sidebar-chat__header {
   display: flex;

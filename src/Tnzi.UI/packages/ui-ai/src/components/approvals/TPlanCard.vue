@@ -117,7 +117,7 @@ async function choose(id: string): Promise<void> {
   max-height: min(420px, 45dvh);
   overflow: auto;
   padding: 8px 14px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-hover);
   overscroll-behavior: contain;
   /* Gives way, down to about three lines, when the card would outgrow its ceiling (TApprovalCard). */
@@ -131,7 +131,7 @@ async function choose(id: string): Promise<void> {
 .t-plan-card__note {
   margin: 8px 0 0;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-plan-card__note + .t-plan-card__plan {
   margin-top: 4px;
@@ -147,7 +147,7 @@ async function choose(id: string): Promise<void> {
   margin-top: 10px;
 }
 .t-plan-card__feedback-label {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 @media (max-width: 480px) {

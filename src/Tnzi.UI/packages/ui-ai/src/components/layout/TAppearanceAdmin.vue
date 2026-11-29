@@ -232,7 +232,7 @@ const canManage = computed(() => props.theme.canManage.value);
 .t-appearance-admin__readonly,
 .t-appearance-admin__scope {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 18px;
   color: var(--tnzi-ai-text-secondary);
 }
@@ -243,7 +243,7 @@ const canManage = computed(() => props.theme.canManage.value);
 
 .t-appearance-admin__error {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-danger);
 }
 
@@ -252,7 +252,7 @@ const canManage = computed(() => props.theme.canManage.value);
   height: 28px;
   padding: 0;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: var(--tnzi-ai-surface);
   cursor: pointer;
 }
@@ -262,10 +262,10 @@ const canManage = computed(() => props.theme.canManage.value);
   height: 28px;
   padding: 0 8px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-family: inherit;
   outline: none;
 }
@@ -286,8 +286,8 @@ const canManage = computed(() => props.theme.canManage.value);
 .t-appearance-admin__publish {
   height: 32px;
   padding: 0 14px;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: var(--tnzi-ai-radius-control);
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -295,15 +295,15 @@ const canManage = computed(() => props.theme.canManage.value);
 }
 
 .t-appearance-admin__reset {
-  border: 1px solid var(--tnzi-ai-border);
-  background: var(--tnzi-ai-surface);
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text-secondary);
 }
 
 .t-appearance-admin__publish {
   border: none;
-  background: var(--tnzi-ai-accent);
-  color: var(--tnzi-ai-on-accent);
+  background: var(--tnzi-ai-fill-primary);
+  color: var(--tnzi-ai-on-fill-primary);
 }
 
 .t-appearance-admin__reset:disabled,

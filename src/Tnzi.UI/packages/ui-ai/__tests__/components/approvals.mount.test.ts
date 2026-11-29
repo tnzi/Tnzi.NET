@@ -115,11 +115,11 @@ describe('TApprovalCard', () => {
     expect(choose).toHaveBeenLastCalledWith('no', undefined);
   });
 
-  it('the code field is the 36px one-time-code field, not the 30px default', async () => {
+  it('the code field is the md (34px) one-time-code field, not the scope default', async () => {
     const el = mount(TApprovalCard, () => ({ card: card({ code: { length: 6, label: 'Code from the mail' } }), expiresText: (t: string) => t }));
     await settle();
     const input = el.querySelector<HTMLInputElement>('[data-approval-code]')!;
-    expect(input.classList.contains('t-input--md')).toBe(true);
+    expect(input.dataset.size).toBe('md');
     expect(input.classList.contains('t-input--code')).toBe(true);
     expect(input.getAttribute('autocomplete')).toBe('one-time-code');
     expect(input.getAttribute('inputmode')).toBe('numeric');

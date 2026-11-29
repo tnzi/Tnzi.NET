@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
- * Convention gate: `@tnzi/mobile` renders with Vant and never reaches for
- * naive-ui. A mobile app installs one component library; an import of the
+ * Convention gate: `@tnzi/mobile` renders with its own engine (see
+ * `src/engine/`) and never reaches for naive-ui. A mobile app installs one
+ * component library; an import of the
  * other (`import type` included, since the emitted `.d.ts` keeps it) would make
  * it install two. Nor does this package style naive's classes or variables.
  */

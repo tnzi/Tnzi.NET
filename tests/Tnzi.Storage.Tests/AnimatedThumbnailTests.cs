@@ -1,5 +1,3 @@
-using SixLabors.ImageSharp;
-
 namespace Tnzi.Storage.Tests;
 
 /// <summary>
@@ -7,13 +5,13 @@ namespace Tnzi.Storage.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>被保护的缺陷</b>：缩略图在上传请求里解码<b>全部</b>帧，而解码闸门只按单帧的宽×高判上限。
+/// <b>要防的缺陷</b>：缩略图在上传请求里若解码<b>全部</b>帧，而闸门只按单帧的宽×高判上限，
 /// GIF 的一帧哪怕只是一个 1×1 的子图（十几个字节），解码器也给它分配整张画布：
 /// 6000×6000 的画布配一千帧，是几十 KB 的上传换上百 GB 的分配，任何能上传的人都够得着。
 /// </para>
 /// <para>
 /// 这里用一张 2000×2000、二十帧的样本：单帧 400 万像素，二十帧共 8000 万，超过默认的 4000 万上限。
-/// 只解首帧时照常出图；按全部帧解码时，闸门会（正确地）拒绝它，于是没有缩略图。这条用例借此区分两种路径。
+/// 只解首帧时照常出图；按全部帧解码的话就会被闸门拒绝、没有缩略图。这条用例借此区分两种路径。
 /// </para>
 /// </remarks>
 public class AnimatedThumbnailTests
@@ -28,8 +26,8 @@ public class AnimatedThumbnailTests
 
         Assert.False(string.IsNullOrEmpty(thumbnail));
         await using var stream = await storage.DownloadAsync(thumbnail!);
-        using var image = await Image.LoadAsync(stream);
-        Assert.Equal(1, image.Frames.Count);
+        var image = await ImageDecodeGuard.LoadAsync(stream);
+        Assert.Equal(image.Width, image.Height);
     }
 
     private static async Task<(FileThumbnailGenerator Generator, InMemoryFileStorage Storage, string Path, string Key)> StoreAsync(

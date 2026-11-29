@@ -27,7 +27,12 @@
  */
 import { buildCssVars, defaultThemeSettings } from '@tnzi/ui/theme';
 import type { ThemeContext } from '@tnzi/ui/headless';
-import { applyAiTheme, resetAiTheme, type AiThemeTokens } from './tokens';
+import { legacyTokensToCommon, type AiThemeTokens } from './tokens';
+import { applyAiTheme, resetAiTheme } from './apply';
+import type { AiTheme } from './compile';
+
+/** The page-theme slot the published appearance takes, beside the app's own theme. */
+const APPEARANCE_KEY = 'appearance';
 
 /** Snapshot format version. Bump only on a breaking shape change. */
 export const AI_THEME_SNAPSHOT_VERSION = 1;
@@ -41,8 +46,14 @@ export interface AiThemeSnapshotV1 {
     /** `--tnzi-primary`. The AI accent derives from it. */
     primary?: string;
   };
-  /** This package's own tokens. Absent keys fall back to the stylesheet. */
+  /**
+   * This package's own tokens in the flat format snapshots were first saved
+   * in. Still read (each key becomes its `common` token); new snapshots put
+   * their tokens in `theme`, where `theme` wins on a key both set.
+   */
   ai: AiThemeTokens;
+  /** The appearance as a theme object: common tokens, component blocks, a dark layer. */
+  theme?: AiTheme;
   /**
    * Reserved for a light / dark / follow-system default. Not applied by
    * `applyAiThemeSnapshot` and not editable in `TAppearanceAdmin`, which only
@@ -61,11 +72,13 @@ export function isValidAiThemeSnapshot(value: unknown): value is AiThemeSnapshot
   if (snapshot.version !== AI_THEME_SNAPSHOT_VERSION) return false;
   if (snapshot.ai !== undefined && typeof snapshot.ai !== 'object') return false;
   if (snapshot.ui !== undefined && typeof snapshot.ui !== 'object') return false;
+  if (snapshot.theme !== undefined && (snapshot.theme === null || typeof snapshot.theme !== 'object')) return false;
   return true;
 }
 
 export interface BuildAiThemeSnapshotInput {
   ai?: AiThemeTokens;
+  theme?: AiTheme;
   primary?: string;
   mode?: AiThemeSnapshotV1['mode'];
   /** Injectable for tests; defaults to now. */
@@ -79,6 +92,7 @@ export function buildAiThemeSnapshot(input: BuildAiThemeSnapshotInput = {}): AiT
     exportedAt: now.toISOString(),
     ui: input.primary ? { primary: input.primary } : {},
     ai: { ...(input.ai ?? {}) },
+    ...(input.theme ? { theme: input.theme } : {}),
     ...(input.mode ? { mode: input.mode } : {}),
   };
 }
@@ -178,7 +192,6 @@ export function applyAiThemeSnapshot(
 ): void {
   if (!target) return;
 
-  resetAiTheme(target);
   clearOwnedSharedVars(target);
 
   const primary = snapshot?.ui?.primary || undefined;
@@ -188,5 +201,21 @@ export function applyAiThemeSnapshot(
     for (const [name, value] of Object.entries(primaryVars(primary))) writeSharedVar(target, name, value);
   }
 
-  if (snapshot?.ai) applyAiTheme(snapshot.ai, target);
+  applySnapshotTheme(snapshot);
+}
+
+/**
+ * The snapshot's tokens as one theme, through the page stylesheet. A value
+ * that is not a CSS value (the data is edited in a form and stored as JSON)
+ * drops the whole appearance rather than half of it, and says so.
+ */
+function applySnapshotTheme(snapshot: AiThemeSnapshot | null): void {
+  const legacy = snapshot?.ai ? legacyTokensToCommon(snapshot.ai) : {};
+  const theme: AiTheme = { ...(snapshot?.theme ?? {}), common: { ...legacy, ...(snapshot?.theme?.common ?? {}) } };
+  try {
+    applyAiTheme(theme, { key: APPEARANCE_KEY, unknownKeys: 'drop' });
+  } catch (error) {
+    resetAiTheme(APPEARANCE_KEY);
+    console.warn('[@tnzi/ui-ai] The published appearance was not applied:', error);
+  }
 }

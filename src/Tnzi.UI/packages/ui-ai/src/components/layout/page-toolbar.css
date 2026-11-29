@@ -12,7 +12,7 @@
  *   .t-page-toolbar-split       a primary button and its chevron as one control
  *   .t-page-toolbar-chevron     the chevron inside a button that opens a menu
  *
- * Height is `--tnzi-ai-toolbar-control-size` (30px).
+ * Height is the scope's control height (`--tnzi-ai-control-height`, `sm` 28px by default).
  * ======================================================================== */
 
 .t-page-toolbar-icon {
@@ -21,14 +21,14 @@
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  width: var(--tnzi-ai-toolbar-control-size, 30px);
-  height: var(--tnzi-ai-toolbar-control-size, 30px);
+  width: var(--tnzi-ai-control-height, var(--tnzi-ai-height-sm));
+  height: var(--tnzi-ai-control-height, var(--tnzi-ai-height-sm));
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   cursor: pointer;
   transition: background var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease),
     color var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
@@ -56,14 +56,14 @@
   gap: 6px;
   box-sizing: border-box;
   min-width: 0;
-  height: var(--tnzi-ai-toolbar-control-size, 30px);
+  height: var(--tnzi-ai-control-height, var(--tnzi-ai-height-sm));
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text, #000);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   line-height: 1;
   white-space: nowrap;
@@ -77,22 +77,22 @@
   height: 15px;
 }
 .t-page-toolbar-button--primary {
-  background: var(--tnzi-ai-accent);
-  color: var(--tnzi-ai-on-accent);
+  background: var(--tnzi-ai-fill-primary);
+  color: var(--tnzi-ai-on-fill-primary);
 }
 .t-page-toolbar-button--primary:hover:not(:disabled),
 .t-page-toolbar-button--primary[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--tnzi-ai-accent) 88%, black);
+  background: var(--tnzi-ai-fill-primary-hover);
 }
 .t-page-toolbar-button--secondary {
-  background: var(--tnzi-ai-surface);
-  border-color: var(--tnzi-ai-border-strong);
+  background: var(--tnzi-ai-fill-secondary);
+  border-color: transparent;
 }
 .t-page-toolbar-button--secondary:hover:not(:disabled) {
-  background: var(--tnzi-ai-hover);
+  background: var(--tnzi-ai-fill-secondary-hover);
 }
 .t-page-toolbar-button:disabled {
-  opacity: 0.5;
+  opacity: var(--tnzi-ai-disabled-opacity);
   cursor: default;
 }
 .t-page-toolbar-button > svg.t-page-toolbar-chevron {
@@ -114,7 +114,7 @@
   padding: 0 6px;
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
-  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--tnzi-ai-on-accent) 30%, transparent);
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--tnzi-ai-on-fill-primary) 30%, transparent);
 }
 
 .t-page-toolbar-icon:focus-visible,

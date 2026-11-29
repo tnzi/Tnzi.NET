@@ -101,7 +101,8 @@ onBeforeUnmount(() => {
       <span class="t-approval-card__code-label">{{ card.code.label }}</span>
       <input
         v-model="typed"
-        class="t-input t-input--md t-input--code t-approval-card__code-input"
+        data-size="md"
+        class="t-input t-input--code t-approval-card__code-input"
         type="text"
         inputmode="numeric"
         autocomplete="one-time-code"
@@ -144,12 +145,12 @@ onBeforeUnmount(() => {
   overscroll-behavior: contain;
   box-sizing: border-box;
   padding: 12px 14px;
-  border: 1px solid color-mix(in srgb, var(--tnzi-ai-accent) 45%, var(--tnzi-ai-border));
-  border-radius: 14px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
   text-align: left;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
 }
 .t-approval-card > * {
@@ -163,7 +164,7 @@ onBeforeUnmount(() => {
 .t-approval-card__icon {
   flex-shrink: 0;
   margin-top: 2px;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-control-icon-size-lg);
   color: var(--tnzi-ai-accent-text);
 }
 .t-approval-card__titles {
@@ -171,7 +172,7 @@ onBeforeUnmount(() => {
 }
 .t-approval-card__title {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 600;
 }
 .t-approval-card__summary {
@@ -185,7 +186,7 @@ onBeforeUnmount(() => {
   gap: 8px;
   margin: 10px 0 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   border: 1px solid var(--tnzi-ai-accent);
   background: color-mix(in srgb, var(--tnzi-ai-accent) 18%, var(--tnzi-ai-surface));
   font-weight: 600;
@@ -194,7 +195,7 @@ onBeforeUnmount(() => {
 .t-approval-card__warning-icon {
   flex-shrink: 0;
   margin-top: 2px;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
 }
 .t-approval-card__fields {
   display: grid;
@@ -219,14 +220,14 @@ onBeforeUnmount(() => {
 .t-approval-card__more summary {
   width: fit-content;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   cursor: pointer;
 }
 .t-approval-card__more ul {
   margin: 4px 0 0;
   padding-left: 18px;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-approval-card__detail {
   position: relative;
@@ -234,7 +235,7 @@ onBeforeUnmount(() => {
   max-height: 220px;
   overflow: auto;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-hover);
   font-family: inherit;
   white-space: pre-wrap;
@@ -252,7 +253,7 @@ onBeforeUnmount(() => {
 .t-approval-card__field dd.is-mono,
 .t-approval-card__detail.is-mono {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-approval-card__code {
   display: grid;
@@ -266,7 +267,7 @@ onBeforeUnmount(() => {
   max-width: 220px;
 }
 .t-approval-card__code-hint {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-approval-card__choices {
@@ -277,7 +278,7 @@ onBeforeUnmount(() => {
 }
 .t-approval-card__expires {
   margin: 8px 0 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 @media (max-width: 480px) {

@@ -98,9 +98,9 @@ const tooltipValue = computed(() =>
   height: 40px;
   border: none;
   background: transparent;
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   color: var(--tnzi-ai-text-secondary);
-  font-size: 19px;
+  font-size: var(--tnzi-ai-font-size-2xl);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -132,9 +132,9 @@ const tooltipValue = computed(() =>
   height: 16px;
   padding: 0 4px;
   box-sizing: border-box;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   box-shadow: 0 0 0 2px var(--tnzi-ai-sidebar-bg);
-  font-size: 10px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;

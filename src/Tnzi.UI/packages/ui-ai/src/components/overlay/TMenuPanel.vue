@@ -106,10 +106,11 @@ onBeforeUnmount(() => listenWindow(false))
 <style scoped>
 .t-menu-panel {
   box-sizing: border-box;
-  background: var(--tnzi-ai-surface, #ffffff);
-  border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  border-radius: var(--tnzi-ai-radius-lg, 12px);
-  padding: 6px;
+  /* Floats on its shadow, not on a border (a hairline is for fields). */
+  background: var(--tnzi-ai-surface-popover);
+  border-radius: var(--tnzi-ai-radius-surface);
+  box-shadow: var(--tnzi-ai-shadow-md);
+  padding: var(--tnzi-ai-menu-padding);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -118,12 +119,12 @@ onBeforeUnmount(() => listenWindow(false))
   text-align: left;
 }
 .t-menu-panel--flat {
-  border: none;
   border-radius: 0;
+  box-shadow: none;
 }
 .t-popover-menu__head {
   padding: 6px 10px 4px;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
   letter-spacing: 0.02em;
@@ -136,14 +137,15 @@ onBeforeUnmount(() => listenWindow(false))
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 34px;
+  height: var(--tnzi-ai-row-height-sm);
   padding: 0 10px;
   border: none;
   background: transparent;
-  border-radius: var(--tnzi-ai-radius-md, 8px);
+  /* Concentric with the panel: its corner less the panel's inset. */
+  border-radius: calc(var(--tnzi-ai-radius-surface) - var(--tnzi-ai-menu-padding));
   color: var(--tnzi-ai-text, #1a1a1a);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   /* Its own, not the page reset's (see TSegmented). */
   line-height: 1.5;
   text-align: left;
@@ -151,11 +153,11 @@ onBeforeUnmount(() => listenWindow(false))
   width: 100%;
 }
 .t-menu-panel :deep(.t-popover-menu__item:hover) {
-  background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
+  background: var(--tnzi-ai-fill-ghost-hover);
 }
 .t-menu-panel :deep(.t-popover-menu__item .iconify) {
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   flex-shrink: 0;
 }
 .t-menu-panel :deep(.t-popover-menu__item-check) {
@@ -175,14 +177,14 @@ onBeforeUnmount(() => listenWindow(false))
 .t-menu-panel :deep(.t-popover-menu__item-value) {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 .t-menu-panel :deep(.t-popover-menu__item-hint) {
   margin-left: auto;
   flex-shrink: 0;
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
 }
 /* A value plus a hint (e.g. "300 ›") - the value already claimed the auto
    margin, so the hint only needs its own gap. */
@@ -195,11 +197,11 @@ onBeforeUnmount(() => listenWindow(false))
   height: 26px;
   padding: 0 12px;
   border: none;
-  border-radius: var(--tnzi-ai-radius-pill, 999px);
-  background: var(--tnzi-ai-accent-contrast, #1a1a1a);
-  color: var(--tnzi-ai-on-accent-contrast, #ffffff);
+  border-radius: var(--tnzi-ai-radius-pill);
+  background: var(--tnzi-ai-fill-primary);
+  color: var(--tnzi-ai-on-fill-primary);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   cursor: pointer;
 }
@@ -220,7 +222,7 @@ onBeforeUnmount(() => listenWindow(false))
   align-items: center;
   gap: 10px;
   padding: 4px 10px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
 }

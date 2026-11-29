@@ -38,9 +38,18 @@ export function isSubAgentCall(call: ToolCallInfo): boolean {
   return !!call.task && (call.task.kind === 'agent' || (!call.task.kind && !!(call.task.agentType || call.task.steps?.length)))
 }
 
-/** Whether a call started a command that runs in the background. */
+/**
+ * Whether a call started a command that runs in the background: any task that is not a sub-agent and runs in the
+ * background. Besides `command` (claude's Bash and Monitor) that is any other word the CLI has for a task kind (a
+ * PowerShell command, a workflow): listed and shown as a command rather than dropped.
+ */
 export function isBackgroundCommand(call: ToolCallInfo): boolean {
-  return call.task?.kind === 'command' && call.task.background === true
+  return !!call.task && call.task.background === true && !isSubAgentCall(call)
+}
+
+/** The kind a listed task is shown as: a sub-agent, or a command (every other kind of background task). */
+export function taskKind(call: ToolCallInfo): 'agent' | 'command' {
+  return isSubAgentCall(call) ? 'agent' : 'command'
 }
 
 /** Whether a call started a task the conversation lists apart (a sub-agent, a background command). */
@@ -137,11 +146,58 @@ export function formatTaskDuration(ms: number | null | undefined): string {
 /** The name a task goes by: its description, else a sub-agent's type, else a command's text. */
 export function taskTitle(call: ToolCallInfo): string {
   const detail = call.task
-  const command = call.input && typeof call.input === 'object' ? (call.input as Record<string, unknown>).command : undefined
   return detail?.description?.trim()
     || detail?.agentType?.trim()
-    || (typeof command === 'string' ? command.trim() : '')
+    || taskCommand(call)
     || ''
+}
+
+/** The command line a command task runs (its call's `command` input); empty when the call does not say. */
+export function taskCommand(call: ToolCallInfo): string {
+  const command = call.input && typeof call.input === 'object' ? (call.input as Record<string, unknown>).command : undefined
+  return typeof command === 'string' ? command.trim() : ''
+}
+
+/**
+ * The exit code a finished command reported, read from its report ("... completed (exit code 0)", the CLI's words);
+ * null when it says none.
+ */
+export function taskExitCode(detail: ToolTaskDetailDto | null | undefined): number | null {
+  const match = /exit code[:\s]+(-?\d+)/i.exec(detail?.result ?? '')
+  return match ? Number(match[1]) : null
+}
+
+/**
+ * What a task is doing now, in a line: what the CLI last said it does (a sub-agent's `activity`, "Running tests"),
+ * else the text of its latest step for a sub-agent, else nothing. Only for a running task: a finished one has an outcome.
+ */
+export function taskActivity(call: ToolCallInfo): string {
+  const detail = call.task
+  if (!detail || taskStatus(detail) !== 'running') return ''
+  const activity = detail.activity?.trim()
+  if (activity) return activity
+  const lastText = [...(detail.steps ?? [])].reverse().find((step) => step.type === 'text' && step.text?.trim())
+  return lastText?.text ? firstLine(lastText.text) : ''
+}
+
+function firstLine(text: string): string {
+  return text.trim().split(/\r?\n/)[0]!.trim()
+}
+
+/** One step of a sub-agent's work in its timeline: text it wrote, one tool call, or a sub-agent it dispatched. */
+export type TaskTimelineStep =
+  | { readonly kind: 'text'; readonly text: string }
+  | { readonly kind: 'tool'; readonly toolCall: ToolCallInfo }
+  | { readonly kind: 'sub-agent'; readonly toolCall: ToolCallInfo }
+
+/**
+ * A sub-agent's steps one by one, in order ({@link subAgentSteps} without folding calls made back to back into runs):
+ * what a timeline shows, one line per call.
+ */
+export function taskTimeline(dispatch: ToolCallInfo, toolCalls: readonly ToolCallInfo[] | null | undefined): TaskTimelineStep[] {
+  return subAgentSteps(dispatch, toolCalls).flatMap((step): TaskTimelineStep[] =>
+    step.kind === 'tools' ? step.toolCalls.map((toolCall) => ({ kind: 'tool', toolCall })) : [step],
+  )
 }
 
 const isStandIn = (call: ToolCallInfo): boolean => !call.name
@@ -276,9 +332,12 @@ export interface TaskEntry {
 export function collectTasks(messages: readonly ChatMessage[]): TaskEntry[] {
   const entries: TaskEntry[] = []
   const seen = new Set<string>()
+  // A nameless entry stands in for a call shown elsewhere; with no such call on screen (the message that holds it is not
+  // loaded, or the CLI never streamed it: a sub-agent's own sub-agent) the entry is the only trace of the task, and is listed
+  const named = new Set(messages.flatMap((m) => (m.toolCalls ?? []).filter((c) => c.id && !isStandIn(c)).map((c) => c.id as string)))
   for (const message of messages) {
     const calls = message.toolCalls ?? []
-    const listed = calls.filter((c) => c.id && !isStandIn(c) && isListedTask(c))
+    const listed = calls.filter((c) => c.id && isListedTask(c) && (!isStandIn(c) || !named.has(c.id)))
     const ids = new Set(listed.map((c) => c.id as string))
     const visit = (call: ToolCallInfo, depth: number): void => {
       const id = call.id as string
@@ -290,7 +349,7 @@ export function collectTasks(messages: readonly ChatMessage[]): TaskEntry[] {
         toolCall: call,
         detail: call.task!,
         status: taskStatus(call.task),
-        kind: isSubAgentCall(call) ? 'agent' : 'command',
+        kind: taskKind(call),
         depth,
       })
       for (const child of listed.filter((c) => c.parentId === id)) visit(child, depth + 1)
@@ -300,14 +359,25 @@ export function collectTasks(messages: readonly ChatMessage[]): TaskEntry[] {
   return entries
 }
 
-/** The call with this id and the message that holds it, among the conversation's messages. */
+/**
+ * The call with this id and the message that holds it, among the conversation's messages: the call itself, else a
+ * stand-in for it when the call is not on screen (as `collectTasks` lists it).
+ */
 export function findToolCall(
   messages: readonly ChatMessage[],
   id: string,
 ): { readonly toolCall: ToolCallInfo; readonly message: ChatMessage } | null {
+  let standIn: { readonly toolCall: ToolCallInfo; readonly message: ChatMessage } | null = null
   for (const message of messages) {
-    const toolCall = (message.toolCalls ?? []).find((c) => c.id === id && !isStandIn(c))
-    if (toolCall) return { toolCall, message }
+    const toolCall = (message.toolCalls ?? []).find((c) => c.id === id)
+    if (toolCall && !isStandIn(toolCall)) return { toolCall, message }
+    if (toolCall && !standIn) standIn = { toolCall, message }
   }
-  return null
+  return standIn
+}
+
+/** How many of a conversation's tasks run and how many have finished. */
+export function countTasks(entries: readonly TaskEntry[]): { readonly running: number; readonly finished: number } {
+  const running = entries.filter((e) => e.status === 'running').length
+  return { running, finished: entries.length - running }
 }

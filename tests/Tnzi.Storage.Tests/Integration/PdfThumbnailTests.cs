@@ -1,5 +1,3 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Tnzi.Storage.Helpers;
 
 namespace Tnzi.Storage.Tests.Integration;
@@ -29,12 +27,12 @@ public class PdfThumbnailTests : StorageIntegrationTestBase
         return options;
     }
 
-    private async Task<Image<Rgba32>> ReadThumbnailAsync(FileStorageService service, Guid id)
+    private async Task<RasterImage> ReadThumbnailAsync(FileStorageService service, Guid id)
     {
         var stream = await service.GetThumbnailAsync(id);
         Assert.True(stream.Succeeded, stream.Message);
         using var s = stream.Data!;
-        return await Image.LoadAsync<Rgba32>(s);
+        return await ImageDecodeGuard.LoadAsync(s);
     }
 
     // ---------- 主路径：包在、原生库在 ----------
@@ -60,7 +58,7 @@ public class PdfThumbnailTests : StorageIntegrationTestBase
 
         // 整页等比缩进 600×800 的盒子：横向的 1700×700 → 600×247，两边都还在
         // （ResizeToFit 用 (int) 截断，浮点误差可能少一个像素；守的是形状不是那一个像素）
-        using var thumbnail = await ReadThumbnailAsync(service, record.Id);
+        var thumbnail = await ReadThumbnailAsync(service, record.Id);
         Assert.InRange(thumbnail.Width, 599, 600);
         Assert.InRange(thumbnail.Height, 246, 248);
         // 左上角那块深色仍在左上角（没有被中心裁剪吃掉）
@@ -77,7 +75,7 @@ public class PdfThumbnailTests : StorageIntegrationTestBase
 
         var saved = await service.SaveAsync("letter.pdf", new MemoryStream(PdfBytes));
 
-        using var thumbnail = await ReadThumbnailAsync(service, saved.Data!.Id);
+        var thumbnail = await ReadThumbnailAsync(service, saved.Data!.Id);
         // 850×1100 缩进 600×800：受宽度约束 → 600×776
         Assert.InRange(thumbnail.Width, 599, 600);
         Assert.InRange(thumbnail.Height, 774, 777);
@@ -114,7 +112,7 @@ public class PdfThumbnailTests : StorageIntegrationTestBase
         var saved = await service.SaveAsync("a.pdf", new MemoryStream(PdfBytes));
 
         Assert.Equal(72, rasterizer.LastRequest!.Dpi);
-        using var thumbnail = await ReadThumbnailAsync(service, saved.Data!.Id);
+        var thumbnail = await ReadThumbnailAsync(service, saved.Data!.Id);
         Assert.InRange(thumbnail.Width, 299, 300);
         Assert.InRange(thumbnail.Height, 122, 124);
     }
@@ -378,7 +376,7 @@ public class PdfThumbnailTests : StorageIntegrationTestBase
         var saved = await service.SaveAsync("wide.png", new MemoryStream(TinyPng(400, 100)));
 
         Assert.False(string.IsNullOrEmpty(saved.Data!.ThumbnailPath));
-        using var thumbnail = await ReadThumbnailAsync(service, saved.Data.Id);
+        var thumbnail = await ReadThumbnailAsync(service, saved.Data.Id);
         Assert.Equal(200, thumbnail.Width);
         Assert.Equal(200, thumbnail.Height);
     }
@@ -744,9 +742,6 @@ public class PdfThumbnailTests : StorageIntegrationTestBase
 
     private static byte[] TinyPng(int width, int height)
     {
-        using var image = new Image<Rgba32>(width, height, new Rgba32(200, 30, 30));
-        using var buffer = new MemoryStream();
-        image.SaveAsPng(buffer);
-        return buffer.ToArray();
+        return ImageCodec.EncodePng(new RasterImage(width, height, new Rgba32(200, 30, 30)));
     }
 }

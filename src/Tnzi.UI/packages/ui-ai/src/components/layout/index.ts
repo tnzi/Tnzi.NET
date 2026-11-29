@@ -8,8 +8,20 @@
  */
 
 export { default as TWorkspaceTopbar } from './TWorkspaceTopbar.vue';
-export { default as TResourcePage } from './TResourcePage.vue';
-export { default as TResourceCard } from './TResourceCard.vue';
+/* Content pages (docs/coding-standards/ui-ai-content-page.md): the page shell,
+   and the lists it holds: cards in a grid, rows, a table, a virtual list, the
+   line that loads more, the batch-action bar. */
+export { default as TContentPage } from './TContentPage.vue';
+export { default as TCard } from './TCard.vue';
+export { default as TCardGrid } from './TCardGrid.vue';
+export { default as TList } from './TList.vue';
+export { default as TListItem } from './TListItem.vue';
+export type { ListSize } from './list-context';
+export { default as TTable } from './TTable.vue';
+export type { TableColumn, TableSort } from './TTable.vue';
+export { default as TVirtualList } from './TVirtualList.vue';
+export { default as TListFooter } from './TListFooter.vue';
+export { default as TSelectionBar } from './TSelectionBar.vue';
 export { default as TSettingRow } from './TSettingRow.vue';
 export { default as TSettingGroup } from './TSettingGroup.vue';
 export { default as TAppearanceAdmin } from './TAppearanceAdmin.vue';
@@ -28,7 +40,7 @@ export { default as TRailButton } from './TRailButton.vue';
 export { default as TRailFlyout } from './TRailFlyout.vue';
 export { default as TAsidePanel } from './TAsidePanel.vue';
 
-/* The standard toolbar of a content page (`TResourcePage`'s `#toolbar`): tabs
+/* The standard toolbar of a content page (`TContentPage`'s `#toolbar`): tabs
    on the left; search, icon actions and the primary action on the right. Its
    control classes (`.t-page-toolbar-icon`, `.t-page-toolbar-button`) are the
    global `page-toolbar.css`. */

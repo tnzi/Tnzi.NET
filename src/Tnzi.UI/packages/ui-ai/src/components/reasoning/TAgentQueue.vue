@@ -108,8 +108,9 @@ function toggleSection(label: string): void {
 
 <style scoped>
 .t-agent-queue {
-  border-radius: 12px;
-  border: 1px solid var(--tnzi-ai-border);
+  border-radius: var(--tnzi-ai-radius-surface);
+  border: none;
+  background: var(--tnzi-ai-fill-card);
   overflow: hidden;
 }
 .t-agent-queue__body {
@@ -124,7 +125,7 @@ function toggleSection(label: string): void {
   gap: 8px;
   width: 100%;
   padding: 8px 12px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   color: var(--tnzi-ai-text-secondary);
   background: none;
@@ -145,7 +146,7 @@ function toggleSection(label: string): void {
   align-items: flex-start;
   gap: 8px;
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   cursor: pointer;
   transition: background-color 0.15s;
   border-top: 1px solid color-mix(in srgb, var(--tnzi-ai-border) 50%, transparent);
@@ -177,11 +178,11 @@ function toggleSection(label: string): void {
   display: inline-flex;
   align-items: center;
   gap: 3px;
-  border-radius: 4px;
-  background-color: var(--tnzi-ai-surface);
-  border: 1px solid var(--tnzi-ai-border);
+  border-radius: var(--tnzi-ai-radius-inner);
+  background: var(--tnzi-ai-fill-secondary);
+  border: none;
   padding: 1px 6px;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   color: var(--tnzi-ai-text-secondary);
 }
 </style>

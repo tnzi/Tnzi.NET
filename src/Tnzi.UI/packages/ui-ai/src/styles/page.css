@@ -56,7 +56,7 @@
 }
 .t-flow-tab {
   position: relative;
-  border-radius: 8px 8px 0 0;
+  border-radius: var(--tnzi-ai-radius-control) var(--tnzi-ai-radius-control) 0 0;
 }
 .t-flow-tabs .t-flow-tab.is-on {
   background: var(--tnzi-ai-surface);
@@ -89,7 +89,7 @@
      </div>
 */
 .t-flow-tabs--bottom .t-flow-tab {
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 var(--tnzi-ai-radius-control) var(--tnzi-ai-radius-control);
 }
 .t-flow-tabs--bottom .t-flow-tab.is-on::before,
 .t-flow-tabs--bottom .t-flow-tab.is-on::after {
@@ -120,7 +120,7 @@
   gap: 10px;
   min-height: 6px;
   color: var(--tnzi-ai-border-strong);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 18px;
 }
 .t-wave-divider::before,

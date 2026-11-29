@@ -26,7 +26,7 @@ public class CliRunExecutor
     private readonly ICliMcpConfigComposer _mcpConfigComposer;
     private readonly CliRunTokenService _tokenService;
     private readonly ICliLaunchEnvironmentComposer _launchEnvironmentComposer;
-    private readonly IAgentGrantService _grantService;
+    private readonly IAgentSkillGrants _skillGrants;
     private readonly ISkillService _skillService;
     private readonly CliRunSignalHub _signalHub;
     private readonly ICostCalculator? _costCalculator;
@@ -79,7 +79,7 @@ public class CliRunExecutor
         ICliMcpConfigComposer mcpConfigComposer,
         CliRunTokenService tokenService,
         ICliLaunchEnvironmentComposer launchEnvironmentComposer,
-        IAgentGrantService grantService,
+        IAgentSkillGrants skillGrants,
         ISkillService skillService,
         CliRunSignalHub signalHub,
         IOptionsMonitor<CliAgentOptions> options,
@@ -111,7 +111,7 @@ public class CliRunExecutor
         _mcpConfigComposer = Check.NotNull(mcpConfigComposer);
         _tokenService = Check.NotNull(tokenService);
         _launchEnvironmentComposer = Check.NotNull(launchEnvironmentComposer);
-        _grantService = Check.NotNull(grantService);
+        _skillGrants = Check.NotNull(skillGrants);
         _skillService = Check.NotNull(skillService);
         _signalHub = Check.NotNull(signalHub);
         _options = Check.NotNull(options);
@@ -1370,14 +1370,15 @@ public class CliRunExecutor
 
     private async Task<List<CliSkillPayload>> LoadSkillsAsync(Guid agentId, CancellationToken cancellationToken)
     {
-        var grants = await _grantService.GetGrantsAsync(agentId, cancellationToken);
-        if (grants.SkillSlugs is not { Count: > 0 })
+        // 只读技能授权：工具与知识库授权属于内建引擎，外部 CLI 用不上，不必去查它们的表
+        var slugs = await _skillGrants.GetSkillSlugsAsync(agentId, cancellationToken);
+        if (slugs.Count == 0)
         {
             return [];
         }
 
-        var payloads = new List<CliSkillPayload>(grants.SkillSlugs.Count);
-        foreach (var slug in grants.SkillSlugs)
+        var payloads = new List<CliSkillPayload>(slugs.Count);
+        foreach (var slug in slugs)
         {
             var skill = await _skillService.GetBySlugAsync(slug);
             if (!skill.Succeeded || skill.Data is null)
@@ -2687,6 +2688,7 @@ public class CliRunExecutor
             if (processEnds)
             {
                 reply.SettleTasks();
+                await SettleThreadTasksAsync(messages, threadId);
             }
 
             // 后台子 agent 在后面几轮里的进展与结局记在派出它的那一轮：先把那几条消息的工具调用改成现在的样子
@@ -2805,6 +2807,45 @@ public class CliRunExecutor
         }
 
         return (reply, previousTurnText, turnMessageIds);
+    }
+
+    /// <summary>
+    /// 进程随这次运行结束：线程里还标着进行中的任务一律停止。
+    /// </summary>
+    /// <remarks>
+    /// <see cref="CliReplyAccumulator.SettleTasks"/> 只看得见这次运行自己的事件。进程交接过（等后台任务时同线程的下一条运行接过进程）时，
+    /// 更早那条运行起的任务记在那条运行写的消息上；它们在这次运行里没再出声（进程在等后台任务到了上限时被终止、崩溃、交接被拒），
+    /// 就永远停在进行中，而 CLI 自己已经不知道它们了。一个线程同一时刻只有一个进程，进程结束时它起的任务全都随之结束，
+    /// 所以这里按线程收，不必追溯是哪个进程起的。写失败只记日志。
+    /// </remarks>
+    private async Task SettleThreadTasksAsync(IRepository<AgentThreadMessage, Guid> messages, Guid threadId)
+    {
+        try
+        {
+            var candidates = await messages.AsQueryable()
+                .IgnoreQueryFilters()
+                .Where(m => m.ThreadId == threadId && m.ToolCalls != null && m.ToolCalls.Contains("\"running\""))
+                .Select(m => new { m.Id, m.ToolCalls })
+                .ToListAsync(CancellationToken.None);
+
+            foreach (var candidate in candidates)
+            {
+                var settled = CliTaskSettlement.Settle(candidate.ToolCalls);
+                if (settled is null)
+                {
+                    continue;
+                }
+
+                await messages.AsQueryable()
+                    .IgnoreQueryFilters()
+                    .Where(m => m.Id == candidate.Id)
+                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.ToolCalls, settled), CancellationToken.None);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "The tasks still shown running in thread {ThreadId} could not be settled when its CLI process ended", threadId);
+        }
     }
 
     /// <summary>

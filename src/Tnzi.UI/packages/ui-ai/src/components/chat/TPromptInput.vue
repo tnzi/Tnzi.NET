@@ -162,7 +162,7 @@ watch(textareaRef, (el) => {
     <div v-if="rejectedMessage" class="t-prompt-input__reject" role="status">
       <Icon icon="lucide:triangle-alert" class="t-prompt-input__reject-icon" />
       <span class="t-prompt-input__reject-text">{{ rejectedMessage }}</span>
-      <TIconButton icon="lucide:x" size="xs" :label="t.composer.dismiss" @click="clearRejected" />
+      <TIconButton icon="lucide:x" size="sm" :label="t.composer.dismiss" @click="clearRejected" />
     </div>
 
     <!-- File previews -->
@@ -192,7 +192,7 @@ watch(textareaRef, (el) => {
         <span class="text-[10px] text-tnzi-muted">{{ formatFileSize(file.size) }}</span>
 
         <!-- Remove button -->
-        <TIconButton icon="lucide:x" size="xs" :label="t.composer.removeAttachment" @click="removeFile(index)" />
+        <TIconButton icon="lucide:x" size="sm" :label="t.composer.removeAttachment" @click="removeFile(index)" />
       </div>
     </div>
 
@@ -276,26 +276,26 @@ watch(textareaRef, (el) => {
   height: 30px;
   margin-bottom: 3px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   background: var(--tnzi-ai-hover);
   color: var(--tnzi-ai-text-tertiary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   cursor: pointer;
   transition:
     background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
     color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-prompt-input__send.is-ready {
-  background: var(--tnzi-ai-accent);
-  color: var(--tnzi-ai-on-accent);
+  background: var(--tnzi-ai-fill-primary);
+  color: var(--tnzi-ai-on-fill-primary);
 }
 .t-prompt-input__send.is-stop {
   background: var(--tnzi-ai-text);
   color: var(--tnzi-ai-surface);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-prompt-input__send.is-stop:hover {
   opacity: 0.85;
@@ -315,12 +315,12 @@ watch(textareaRef, (el) => {
   padding: 2px 2px 2px 10px;
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-warning) 32%, transparent);
   background: color-mix(in srgb, var(--tnzi-ai-warning) 10%, transparent);
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--tnzi-ai-radius-control);
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-prompt-input__reject-icon {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-warning);
 }
 .t-prompt-input__reject-text {

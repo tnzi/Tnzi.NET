@@ -96,7 +96,7 @@ defineProps<{
   width: 1px;
 }
 .t-cot__connector--done { background-color: color-mix(in srgb, var(--tnzi-ai-node-completed) 40%, transparent); }
-.t-cot__connector--default { background-color: var(--tnzi-border); }
+.t-cot__connector--default { background-color: var(--tnzi-ai-border); }
 .t-cot__dot {
   position: relative;
   z-index: 1; /* over its connector, within this component */
@@ -117,9 +117,9 @@ defineProps<{
   color: var(--tnzi-ai-node-active);
 }
 .t-cot__dot--pending {
-  background-color: var(--tnzi-container-bg);
-  color: var(--tnzi-base-text-muted);
+  background-color: var(--tnzi-ai-fill-card);
+  color: var(--tnzi-ai-text-secondary);
 }
-.t-cot__label--pending { color: var(--tnzi-base-text-muted); }
-.t-cot__desc { color: var(--tnzi-base-text-muted); }
+.t-cot__label--pending { color: var(--tnzi-ai-text-secondary); }
+.t-cot__desc { color: var(--tnzi-ai-text-secondary); }
 </style>

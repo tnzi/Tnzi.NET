@@ -39,14 +39,33 @@ function failedFromStatus<T>(httpStatus: number, raw: Record<string, unknown> | 
 }
 
 /**
+ * A failed result for an envelope that carries no `code` on a non-2xx status:
+ * the status becomes the code, the envelope's own message / errorCode /
+ * errorDetails are kept, and a missing message falls back as for a
+ * non-envelope body.
+ */
+function failedEnvelopeFromStatus<T>(httpStatus: number, raw: Record<string, unknown>): ApiResult<T> {
+  const fromStatus = failedFromStatus<T>(httpStatus, raw);
+  const errorCode = raw.errorCode ?? raw.ErrorCode;
+  const errorDetails = raw.errorDetails ?? raw.ErrorDetails;
+  return {
+    ...fromStatus,
+    errorCode: typeof errorCode === 'string' ? errorCode : undefined,
+    errorDetails: (errorDetails ?? undefined) as Record<string, unknown> | undefined,
+  };
+}
+
+/**
  * Normalize API response from backend.
  *
  * The backend serializes with `JsonNamingPolicy.CamelCase`. This function also
  * handles PascalCase keys for backward compatibility with older endpoints.
  *
  * @param httpStatus The response's HTTP status, when the caller has one. A body
- *   that carries envelope fields (`code` / `succeeded` / `success`) wins over
- *   it, as it always has. A body WITHOUT them on a non-2xx status becomes a
+ *   that carries a `code` wins over it. An envelope WITHOUT `code` takes the
+ *   HTTP status as its code, and on a non-2xx status it is a failed result
+ *   even when its `succeeded` / `success` flag says true. A body without any
+ *   envelope field on a non-2xx status becomes a
  *   failed result with that status - ProblemDetails, an API gateway's JSON
  *   error page, a consumer controller's `BadRequest(obj)` all look like this.
  *   Before this parameter existed such a response normalised to
@@ -90,7 +109,17 @@ export function normalizeApiResult<T>(
     };
   }
 
-  const code = (raw.code ?? raw.Code ?? 200) as number;
+  const bodyCode = raw.code ?? raw.Code;
+  // An envelope without `code` (a mock, a hand-written endpoint, a gateway
+  // that answers `{ success: false }`) says nothing about the status, so the
+  // HTTP status is the code. On a non-2xx that is a failure whatever the
+  // body's flags say: the status is never overridden into success. With a
+  // `code`, the body wins as before; framework envelopes always carry one and
+  // their HTTP status equals it.
+  if (bodyCode === undefined || bodyCode === null) {
+    if (statusFails) return failedEnvelopeFromStatus<T>(httpStatus, raw);
+  }
+  const code = (bodyCode ?? httpStatus ?? 200) as number;
   const succeededRaw = (raw.succeeded ?? raw.Succeeded) as boolean | undefined;
   const success = (raw.success ?? raw.Success ?? (code >= 200 && code < 300)) as boolean;
   const succeeded = succeededRaw ?? success;

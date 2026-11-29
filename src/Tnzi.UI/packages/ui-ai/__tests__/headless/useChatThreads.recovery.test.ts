@@ -19,7 +19,7 @@ vi.mock('@tnzi/core/services/ai', () => ({
   ChatStreamRequestError,
 }));
 
-const { useChatThreads } = await import('../../src/headless/useChatThreads');
+const { useChatThreads, STREAM_QUIET_CHECK_MS, STREAM_QUIET_RECONNECT_MS } = await import('../../src/headless/useChatThreads');
 
 /** What `streamChat` does with one frame: the event, then its delta, then done. */
 function emit(opts: StreamOpts, event: Record<string, unknown>): void {
@@ -472,5 +472,109 @@ describe('the page coming back while a run streams', () => {
     expect(calls).toHaveLength(1);
     expect(d.chatApi.cancelRun).toHaveBeenCalledWith('r-1');
     expect(reply(chat).status).toBe('stopped');
+  });
+});
+
+describe('a run stream that goes quiet', () => {
+  /** A stream that says nothing more until it is closed: a connection that died without the fetch saying so. */
+  function deadAfterStart(calls: StreamOpts[]) {
+    return async (opts: StreamOpts) => {
+      calls.push(opts);
+      if (calls.length === 1) {
+        runStarted(opts);
+        await new Promise<void>((r) => (opts.signal as AbortSignal).addEventListener('abort', () => r()));
+        return { text: 'Hel' };
+      }
+      emit(opts, { delta: 'lo', sequence: 3 });
+      emit(opts, { isDone: true, threadId: 't-new', assistantMessageId: 'srv-a', runId: 'r-1' });
+      return { text: 'lo' };
+    };
+  }
+
+  it('a run the server no longer lists is picked up again and the turn ends, on a page that never left', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const calls: StreamOpts[] = [];
+    streamRunner = deadAfterStart(calls);
+    const d = deps();
+    const chat = useChatThreads(d as never);
+    const turn = chat.send('long task');
+    await vi.waitFor(() => expect(chat.activeRunId.value).toBe('r-1'));
+
+    // The run finished on the server (another page saw it end); this stream never said so.
+    vi.advanceTimersByTime(STREAM_QUIET_CHECK_MS);
+    await turn;
+
+    expect(d.chatApi.getActiveRuns).toHaveBeenCalledWith('t-new');
+    expect(calls[1].url).toBe('/api/chat/runs/r-1/stream?fromSequence=2');
+    expect(chat.isStreaming.value).toBe(false);
+    expect(reply(chat)).toMatchObject({ content: 'Hello', status: 'done' });
+  });
+
+  it('a quiet run the server still lists is left alone until it has been quiet for long', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const calls: StreamOpts[] = [];
+    streamRunner = deadAfterStart(calls);
+    const d = deps({ chatApi: { getActiveRuns: vi.fn(async () => ({ succeeded: true, data: [{ runId: 'r-1' }] })) } });
+    const chat = useChatThreads(d as never);
+    const turn = chat.send('long task');
+    await vi.waitFor(() => expect(chat.activeRunId.value).toBe('r-1'));
+
+    vi.advanceTimersByTime(STREAM_QUIET_CHECK_MS);
+    await vi.waitFor(() => expect(d.chatApi.getActiveRuns).toHaveBeenCalled());
+    await Promise.resolve();
+    expect(calls).toHaveLength(1);
+    expect(chat.isStreaming.value).toBe(true);
+
+    vi.advanceTimersByTime(STREAM_QUIET_RECONNECT_MS);
+    await turn;
+    expect(calls[1].url).toBe('/api/chat/runs/r-1/stream?fromSequence=2');
+    expect(reply(chat)).toMatchObject({ content: 'Hello', status: 'done' });
+  });
+
+  it('a stream that keeps talking is not checked', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    let finish: (() => void) | undefined;
+    let talk: ((seq: number) => void) | undefined;
+    const calls: StreamOpts[] = [];
+    streamRunner = async (opts) => {
+      calls.push(opts);
+      runStarted(opts);
+      talk = (seq) => emit(opts, { delta: '.', sequence: seq });
+      await new Promise<void>((r) => (finish = r));
+      emit(opts, { isDone: true, threadId: 't-new', assistantMessageId: 'srv-a' });
+      return { text: 'Hel' };
+    };
+    const d = deps();
+    const chat = useChatThreads(d as never);
+    const turn = chat.send('long task');
+    await vi.waitFor(() => expect(chat.activeRunId.value).toBe('r-1'));
+    for (let i = 0; i < 6; i++) {
+      vi.advanceTimersByTime(STREAM_QUIET_CHECK_MS / 2);
+      talk?.(3 + i);
+    }
+    finish?.();
+    await turn;
+    expect(d.chatApi.getActiveRuns).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('coming back to a page whose stream went quiet checks the run, even after a short trip away', async () => {
+    let now = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const calls: StreamOpts[] = [];
+    streamRunner = deadAfterStart(calls);
+    const d = deps();
+    const chat = useChatThreads(d as never);
+    const turn = chat.send('long task');
+    await vi.waitFor(() => expect(chat.activeRunId.value).toBe('r-1'));
+
+    // Quiet for a while on screen (another window in front), then focused again.
+    now += 10_000;
+    window.dispatchEvent(new Event('focus'));
+    await turn;
+
+    expect(d.chatApi.getActiveRuns).toHaveBeenCalledWith('t-new');
+    expect(calls[1].url).toBe('/api/chat/runs/r-1/stream?fromSequence=2');
+    expect(reply(chat)).toMatchObject({ content: 'Hello', status: 'done' });
   });
 });

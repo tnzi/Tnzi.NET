@@ -17,3 +17,20 @@ _api.setAPIModule('', {
   prepare: () => [],
   send: () => {},
 })
+
+/**
+ * `Response.prototype.bytes`. Shiki 4.6 inlines its WASM gzipped and reads it
+ * back with `new Response(stream).bytes()`; every browser the package targets
+ * has it (Chrome 132, Firefox 128, Safari 18), happy-dom's `Response` does not.
+ * Without it each test that reaches the highlighter leaves an unhandled
+ * rejection behind and the run goes red with every test passing.
+ */
+if (typeof Response !== 'undefined' && typeof Response.prototype.bytes !== 'function') {
+  Object.defineProperty(Response.prototype, 'bytes', {
+    configurable: true,
+    writable: true,
+    value: async function bytes(this: Response): Promise<Uint8Array> {
+      return new Uint8Array(await this.arrayBuffer())
+    },
+  })
+}

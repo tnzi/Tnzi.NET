@@ -1,4 +1,4 @@
-using Tnzi.AI.Infrastructure.Readability;
+using Tnzi.AI.Engine.Infrastructure.Readability;
 
 namespace Tnzi.AI.Tests.Readability;
 

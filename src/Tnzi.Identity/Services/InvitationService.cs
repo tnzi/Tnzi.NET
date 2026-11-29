@@ -231,6 +231,7 @@ public class InvitationService : ApplicationService, IInvitationService
 
         await _authTokenService.RemoveTokenAsync(user.Id, TokenLoginProvider, TokenName);
         await _authTokenService.RemoveTokenAsync(user.Id, TokenLoginProvider, ProfileTokenName);
+        await _authTokenService.RemoveTokenAsync(user.Id, TokenLoginProvider, DeliveredEmailTokenName);
 
         LogInformation("Invitation revoked for user {UserId} ({UserName}).", user.Id, user.UserName ?? string.Empty);
         return Ok();
@@ -304,6 +305,14 @@ public class InvitationService : ApplicationService, IInvitationService
             return InvalidToken<AcceptInvitationResultDto>();
         }
 
+        // ★★ 邮箱验证与下面的激活落在同一次写里：链接是发到这个邮箱的，打开它就证明了能收这个邮箱的信
+        //   （判据与边界见 InvitationOptions.ConfirmEmailOnAccept）。单独再写一次，失败时就是
+        //   「已激活却永远未验证」，开不了邮箱两步验证，而这次接受已经不可重来。
+        if (await ShouldConfirmEmailAsync(user))
+        {
+            user.EmailConfirmed = true;
+        }
+
         // ★ 解锁与清状态放在**同一次写**里。分两次写有个安静的坏结果：
         //   SetLockoutEndDateAsync 在 LockoutEnabled 为 false 时直接返回失败且什么都不写，
         //   而紧随其后的 UpdateAsync 照样会把 PendingActions 落库 ——
@@ -335,6 +344,7 @@ public class InvitationService : ApplicationService, IInvitationService
 
         // 预填资料只在「已邀请、还没接受」这个窗口里有意义，交给 handler 之后就该消失（见 ProfileTokenName）。
         await _authTokenService.RemoveTokenAsync(user.Id, TokenLoginProvider, ProfileTokenName);
+        await _authTokenService.RemoveTokenAsync(user.Id, TokenLoginProvider, DeliveredEmailTokenName);
 
         // 账号从这一刻起才可用：注册事件在这里发（发邀请时刻意没发，见 InviteAsync），每个账号恰好一次：
         // 令牌的条件消费保证同一份邀请只会走到这里一次。
@@ -414,6 +424,8 @@ public class InvitationService : ApplicationService, IInvitationService
             TokenName,
             OneTimeToken.Hash(token),
             expiresAt);
+
+        await RecordDeliveredEmailAsync(user, expiresAt);
 
         var acceptUrl = _urlGenerator.GenerateUrl(user, token);
 
@@ -530,6 +542,58 @@ public class InvitationService : ApplicationService, IInvitationService
     /// </para>
     /// </remarks>
     private const string ProfileTokenName = "InvitationProfile";
+
+    /// <summary>
+    /// 最近一次签发的链接发往的邮箱，接受时用来判定能不能把账号上的邮箱标为已验证。
+    /// </summary>
+    /// <remarks>
+    /// ★ 与链接同一个过期时间：链接过期之后它也没用了，过期清理顺带收走。
+    /// 接受成功与撤销时仍显式删掉，与 <see cref="ProfileTokenName"/> 同一收尾。
+    /// </remarks>
+    private const string DeliveredEmailTokenName = "InvitationEmail";
+
+    /// <summary>
+    /// 记下这一次签发的链接发往的邮箱；账号没有邮箱时清掉旧的记录。
+    /// </summary>
+    private async Task RecordDeliveredEmailAsync(User user, DateTime expiresAt)
+    {
+        if (string.IsNullOrWhiteSpace(user.Email))
+        {
+            await _authTokenService.RemoveTokenAsync(user.Id, TokenLoginProvider, DeliveredEmailTokenName);
+            return;
+        }
+
+        await _authTokenService.SaveTokenAsync(user.Id, TokenLoginProvider, DeliveredEmailTokenName, user.Email, expiresAt);
+    }
+
+    /// <summary>
+    /// 接受这一刻能不能把账号上的邮箱标为已验证：开关开着、账号有邮箱，且它就是链接当初发往的那个地址。
+    /// </summary>
+    /// <remarks>
+    /// ★ 比对的是「发往的地址」而不是「账号上的地址」：管理员在发出邀请后改了邮箱却没有重发，
+    /// 旧链接仍能接受，而新地址从没收到过它。拿账号上的地址直接置位，等于替一个没人证明过的地址盖章。
+    /// </remarks>
+    private async Task<bool> ShouldConfirmEmailAsync(User user)
+    {
+        if (!_options.CurrentValue.Invitation.ConfirmEmailOnAccept
+            || user.EmailConfirmed
+            || string.IsNullOrWhiteSpace(user.Email))
+        {
+            return false;
+        }
+
+        var deliveredTo = await _authTokenService.GetTokenAsync(user.Id, TokenLoginProvider, DeliveredEmailTokenName);
+        if (string.Equals(deliveredTo, user.Email, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        LogWarning(
+            "Invitation for user {UserId} was accepted, but the account's email is not the address the link was sent to; "
+            + "the email stays unconfirmed.",
+            user.Id);
+        return false;
+    }
 
     private async Task<JsonElement?> ReadProfileAsync(Guid userId)
     {

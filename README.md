@@ -93,7 +93,7 @@ longs, whichever suits the provider.
 | `@tnzi/ui` | Common layer: theme context and tokens, login stack, library-neutral components |
 | `@tnzi/ui-admin` | Admin console on Naive UI: layout, menu permissions, CRUD page scaffolding, settings centre |
 | `@tnzi/ui-ai` | AI chat surface: streaming, tool-call display, workflow editor |
-| `@tnzi/mobile` | Mobile components (on Vant) |
+| `@tnzi/mobile` | Phone app shell: native page stack and back swipe, drawer, sheets, composer (engine: Framework7, wrapped) |
 
 ## Documentation
 

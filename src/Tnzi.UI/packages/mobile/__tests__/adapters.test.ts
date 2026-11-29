@@ -1,74 +1,73 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { flushPromises } from '@vue/test-utils'
-import { createVantThemeAdapter } from '../src/adapters/theme'
-import { createVantDialogAdapter } from '../src/adapters/dialog'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createMobileThemeAdapter, resolveMobileThemeMode } from '../src/adapters/theme'
+import { createMobileMessageAdapter } from '../src/adapters/message'
+import { createMobileDialogAdapter } from '../src/adapters/dialog'
+import { createMobileUiAdapter } from '../src/adapters/create-ui-adapter'
 
-describe('createVantThemeAdapter', () => {
-  beforeEach(() => {
-    document.documentElement.className = ''
-  })
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.useRealTimers()
+  document.documentElement.className = ''
+  document.documentElement.removeAttribute('style')
+  document.body.innerHTML = ''
+})
 
-  it('flips the Vant dark class on the document root', () => {
-    const adapter = createVantThemeAdapter()
-
-    adapter.applyTheme('dark')
-    expect(document.documentElement.classList.contains('van-theme-dark')).toBe(true)
+describe('theme adapter', () => {
+  it('writes the dark class on <html> (the one the engine and @tnzi/ui use) and reads it back', () => {
+    const theme = createMobileThemeAdapter()
+    theme.applyTheme('dark')
     expect(document.documentElement.classList.contains('dark')).toBe(true)
-    expect(adapter.getResolvedTheme()).toBe('dark')
-
-    adapter.applyTheme('light')
-    expect(document.documentElement.classList.contains('van-theme-dark')).toBe(false)
-    expect(document.documentElement.classList.contains('van-theme-light')).toBe(true)
-    expect(adapter.getResolvedTheme()).toBe('light')
+    expect(theme.getResolvedTheme()).toBe('dark')
+    theme.applyTheme('light')
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
+    expect(document.documentElement.style.colorScheme).toBe('light')
   })
 
-  it('resolves auto mode against the media query', () => {
-    const matchMedia = vi.fn().mockReturnValue({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })
-    vi.stubGlobal('matchMedia', matchMedia)
-
-    createVantThemeAdapter().applyTheme('auto')
-
-    expect(document.documentElement.classList.contains('van-theme-dark')).toBe(true)
-    vi.unstubAllGlobals()
+  it('resolves auto from the system', () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('dark'), addEventListener() {}, removeEventListener() {} }))
+    expect(resolveMobileThemeMode('auto')).toBe('dark')
+    expect(resolveMobileThemeMode('light')).toBe('light')
   })
 
-  it('sets the Vant primary color variable', () => {
-    createVantThemeAdapter().setPrimaryColor?.('rgb(7, 193, 96)')
-    expect(document.documentElement.style.getPropertyValue('--van-primary-color')).toBe('rgb(7, 193, 96)')
+  it('without a shell, sets the primary colour through the CSS token', () => {
+    createMobileThemeAdapter().setPrimaryColor?.('#ff0000')
+    expect(document.documentElement.style.getPropertyValue('--tnzi-mobile-primary')).toBe('#ff0000')
   })
 })
 
-describe('createVantDialogAdapter', () => {
-  it('prompts through a Vant dialog field rather than window.prompt', async () => {
-    const windowPrompt = vi.fn()
-    vi.stubGlobal('prompt', windowPrompt)
+describe('message adapter before the shell exists', () => {
+  it('shows a plain toast that goes away, and a loading toast until closed', () => {
+    vi.useFakeTimers()
+    const message = createMobileMessageAdapter()
+    message.error('Nope', { duration: 1000 })
+    const toast = document.querySelector('.tnzi-mobile-toast--error')
+    expect(toast?.textContent).toBe('Nope')
+    expect(toast?.getAttribute('role')).toBe('alert')
+    vi.advanceTimersByTime(1000)
+    expect(document.querySelector('.tnzi-mobile-toast--error')).toBeNull()
 
-    const adapter = createVantDialogAdapter()
-    const pending = adapter.prompt('Your name?')
-    await flushPromises()
-
-    const input = document.querySelector('.van-dialog input') as HTMLInputElement | null
-    expect(input).not.toBeNull()
-
-    input!.value = 'alice'
-    input!.dispatchEvent(new Event('input'))
-    await flushPromises()
-
-    const confirmButton = document.querySelector('.van-dialog__confirm') as HTMLElement | null
-    expect(confirmButton).not.toBeNull()
-    confirmButton!.click()
-    await flushPromises()
-
-    await expect(pending).resolves.toBe('alice')
-    expect(windowPrompt).not.toHaveBeenCalled()
-    vi.unstubAllGlobals()
+    const stop = message.loading('Saving')
+    vi.advanceTimersByTime(60_000)
+    expect(document.querySelector('.tnzi-mobile-toast--loading')).not.toBeNull()
+    stop()
+    expect(document.querySelector('.tnzi-mobile-toast--loading')).toBeNull()
   })
+})
 
-  it('tags severity dialogs with a class that has styling behind it', async () => {
-    const adapter = createVantDialogAdapter()
-    void adapter.alert('Boom', { type: 'error' })
-    await flushPromises()
+describe('dialog adapter before the shell exists', () => {
+  it('asks through the browser and never answers yes by itself', async () => {
+    const confirm = vi.fn(() => true)
+    vi.stubGlobal('confirm', confirm)
+    await expect(createMobileDialogAdapter().confirm('Sure?')).resolves.toBe(true)
+    expect(confirm).toHaveBeenCalledWith('Sure?')
+    vi.stubGlobal('confirm', () => false)
+    await expect(createMobileDialogAdapter().confirm('Sure?')).resolves.toBe(false)
+  })
+})
 
-    expect(document.querySelector('.van-dialog')?.className).toContain('t-dialog-error')
+describe('composite UI adapter', () => {
+  it('has message, dialog and theme', () => {
+    const ui = createMobileUiAdapter()
+    expect(Object.keys(ui).sort()).toEqual(['dialog', 'message', 'theme'])
   })
 })

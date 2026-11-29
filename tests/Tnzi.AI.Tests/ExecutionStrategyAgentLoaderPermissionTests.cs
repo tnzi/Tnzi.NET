@@ -41,7 +41,7 @@ public class ExecutionStrategyAgentLoaderPermissionTests : IDisposable
         _context.Database.EnsureCreated();
 
         var grantSp = new ServiceCollection().AddLogging().BuildServiceProvider();
-        _grantService = new AgentGrantService(
+        _grantService = TestHelpers.CreateGrantService(
             grantSp,
             new EFCoreRepository<LoaderGrantDbContext, AgentToolGrant, Guid>(_context),
             new EFCoreRepository<LoaderGrantDbContext, AgentSkillGrant, Guid>(_context),

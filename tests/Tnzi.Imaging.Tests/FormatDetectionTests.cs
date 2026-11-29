@@ -176,7 +176,7 @@ public class FormatDetectionTests
     [Fact]
     public void ComputePerceptualHash_ReturnsHexString()
     {
-        using var image = new Image<Rgba32>(100, 100, Color.Red);
+        var image = new RasterImage(100, 100, new Rgba32(255, 0, 0));
 
         var hash = image.ComputePerceptualHash();
 
@@ -187,8 +187,8 @@ public class FormatDetectionTests
     [Fact]
     public void ComputePerceptualHash_SameImage_SameHash()
     {
-        using var image1 = new Image<Rgba32>(100, 100, Color.Blue);
-        using var image2 = new Image<Rgba32>(100, 100, Color.Blue);
+        var image1 = new RasterImage(100, 100, new Rgba32(0, 0, 255));
+        var image2 = new RasterImage(100, 100, new Rgba32(0, 0, 255));
 
         var hash1 = image1.ComputePerceptualHash();
         var hash2 = image2.ComputePerceptualHash();
@@ -200,23 +200,23 @@ public class FormatDetectionTests
     public void ComputePerceptualHash_DifferentImages_DifferentHash()
     {
         // Use images with different visual patterns (not solid colors, which all hash to the same value)
-        using var image1 = new Image<Rgba32>(100, 100);
+        var image1 = new RasterImage(100, 100);
         // Top half white, bottom half black
         for (var y = 0; y < 50; y++)
             for (var x = 0; x < 100; x++)
-                image1[x, y] = Color.White;
+                image1[x, y] = Rgba32.White;
         for (var y = 50; y < 100; y++)
             for (var x = 0; x < 100; x++)
-                image1[x, y] = Color.Black;
+                image1[x, y] = Rgba32.Black;
 
-        using var image2 = new Image<Rgba32>(100, 100);
+        var image2 = new RasterImage(100, 100);
         // Left half white, right half black
         for (var y = 0; y < 100; y++)
         {
             for (var x = 0; x < 50; x++)
-                image2[x, y] = Color.White;
+                image2[x, y] = Rgba32.White;
             for (var x = 50; x < 100; x++)
-                image2[x, y] = Color.Black;
+                image2[x, y] = Rgba32.Black;
         }
 
         var hash1 = image1.ComputePerceptualHash();
@@ -229,7 +229,7 @@ public class FormatDetectionTests
     public void ComputePerceptualHash_SolidColor_ReturnsConsistentHash()
     {
         // Solid color images should have all pixels equal to mean, so hash = 0
-        using var image = new Image<Rgba32>(100, 100, Color.Red);
+        var image = new RasterImage(100, 100, new Rgba32(255, 0, 0));
         var hash = image.ComputePerceptualHash();
 
         hash.ShouldBe("0000000000000000");
@@ -238,14 +238,14 @@ public class FormatDetectionTests
     [Fact]
     public void HammingDistance_IdenticalHashes_ReturnsZero()
     {
-        using var image = new Image<Rgba32>(50, 50);
+        var image = new RasterImage(50, 50);
         // Create pattern so hash is non-zero
         for (var y = 0; y < 25; y++)
             for (var x = 0; x < 50; x++)
-                image[x, y] = Color.White;
+                image[x, y] = Rgba32.White;
         for (var y = 25; y < 50; y++)
             for (var x = 0; x < 50; x++)
-                image[x, y] = Color.Black;
+                image[x, y] = Rgba32.Black;
 
         var hash = image.ComputePerceptualHash();
 
@@ -257,17 +257,17 @@ public class FormatDetectionTests
     [Fact]
     public void HammingDistance_DifferentHashes_ReturnsPositive()
     {
-        using var image1 = new Image<Rgba32>(100, 100);
+        var image1 = new RasterImage(100, 100);
         // Top-left quadrant white, rest black
         for (var y = 0; y < 50; y++)
             for (var x = 0; x < 50; x++)
-                image1[x, y] = Color.White;
+                image1[x, y] = Rgba32.White;
 
-        using var image2 = new Image<Rgba32>(100, 100);
+        var image2 = new RasterImage(100, 100);
         // Bottom-right quadrant white, rest black
         for (var y = 50; y < 100; y++)
             for (var x = 50; x < 100; x++)
-                image2[x, y] = Color.White;
+                image2[x, y] = Rgba32.White;
 
         var hash1 = image1.ComputePerceptualHash();
         var hash2 = image2.ComputePerceptualHash();

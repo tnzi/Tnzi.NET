@@ -65,6 +65,7 @@
     <ProjectReference Include="..\Tnzi.Authorization\Tnzi.Authorization.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Tnzi.Storage\Tnzi.Storage.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Tnzi.AI\Tnzi.AI.csproj" PrivateAssets="all" />
+    <ProjectReference Include="..\Tnzi.AI.Engine\Tnzi.AI.Engine.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Tnzi.AI.Skills\Tnzi.AI.Skills.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Tnzi.AI.Workflow\Tnzi.AI.Workflow.csproj" PrivateAssets="all" />
     <ProjectReference Include="..\Tnzi.AI.Mcp\Tnzi.AI.Mcp.csproj" PrivateAssets="all" />

@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Tnzi.AI.Services;
 
 /// <summary>
@@ -87,6 +89,10 @@ public class OpenAiCompatibleAiUtility : IAiUtility
     }
 
     /// <inheritdoc />
+    /// <remarks>图片按 OpenAI 的内容部件形式发出（见 <see cref="ExecuteWithImagesAsync"/>）。</remarks>
+    public bool SupportsImageInput => true;
+
+    /// <inheritdoc />
     /// <remarks>
     /// <see cref="AiUtilityCallOptions.Provider"/> 设置时完全绕过 <c>AI:Providers</c>；
     /// 两条路径在「解析出目标」之后共用同一段发送、重试与响应解析。
@@ -97,9 +103,62 @@ public class OpenAiCompatibleAiUtility : IAiUtility
         AiUtilityCallOptions? options = null,
         CancellationToken cancellationToken = default)
     {
+        var response = await ExecuteForResponseAsync(systemPrompt, userMessage, options, cancellationToken);
+        return string.IsNullOrEmpty(response?.Text) ? null : response.Text;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 停止原因读 <c>choices[0].finish_reason</c>，用量读 <c>usage.prompt_tokens</c> / <c>completion_tokens</c> /
+    /// <c>prompt_tokens_details.cached_tokens</c>，模型取响应自报的 <c>model</c>、没报时取请求的模型；
+    /// 提供商是配置名，调用方自带提供商时是它的日志描述（<see cref="AiUtilityInlineProvider.DescribeForLog"/>）。
+    /// 回答里带 <c>tool_calls</c> 时一律报 <see cref="AiUtilityFinishReason.ToolCalls"/>：utility 调用不给工具，
+    /// 模型仍要调就说明它没按要求作答，有的提供商此时写的却是 stop。
+    /// </remarks>
+    public Task<AiUtilityResponse?> ExecuteForResponseAsync(
+        string systemPrompt,
+        string userMessage,
+        AiUtilityCallOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
         Check.NotNullOrWhiteSpace(systemPrompt);
         Check.NotNullOrWhiteSpace(userMessage);
 
+        return ExecuteCoreAsync(systemPrompt, userMessage, options, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 用户消息的 <c>content</c> 是部件数组：一个 <c>text</c> 部件，再每张图片一个 <c>image_url</c> 部件，
+    /// 地址是 <see cref="AiUtilityImage.ToDataUrl"/>。不带 <c>detail</c>：OpenAI 默认 auto，Anthropic 忽略它。
+    /// 重试、超时、停止原因与用量的读法与 <see cref="ExecuteForResponseAsync"/> 相同。
+    /// </remarks>
+    public Task<AiUtilityResponse?> ExecuteWithImagesAsync(
+        string systemPrompt,
+        string userMessage,
+        IReadOnlyList<AiUtilityImage> images,
+        AiUtilityCallOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        Check.NotNullOrWhiteSpace(systemPrompt);
+        Check.NotNullOrWhiteSpace(userMessage);
+        AiUtilityImage.ThrowIfInvalid(images);
+
+        var parts = new List<object>(images.Count + 1) { new TextPart(userMessage) };
+        parts.AddRange(images.Select(image => new ImagePart(new ImageUrl(image.ToDataUrl()))));
+
+        return ExecuteCoreAsync(systemPrompt, parts, options, cancellationToken);
+    }
+
+    /// <summary>
+    /// 解析目标、拼请求体、发送并读回完整结果；<paramref name="userContent"/> 是字符串或部件数组。
+    /// </summary>
+    private async Task<AiUtilityResponse?> ExecuteCoreAsync(
+        string systemPrompt,
+        object userContent,
+        AiUtilityCallOptions? options,
+        CancellationToken cancellationToken)
+    {
         var defaults = _utilityOptions.CurrentValue;
         var target = options?.Provider is { } inline
             ? ResolveInlineTarget(inline, options.Model)
@@ -114,13 +173,16 @@ public class OpenAiCompatibleAiUtility : IAiUtility
             Messages:
             [
                 new ChatCompletionMessage("system", systemPrompt),
-                new ChatCompletionMessage("user", userMessage)
+                new ChatCompletionMessage("user", userContent)
             ],
             MaxTokens: options?.MaxTokens ?? defaults.MaxTokens,
             // 没配就不发（null 不进请求体）；型号不收采样参数时配了也不发，否则整次调用 400
             Temperature: ModelSamplingSupport.AcceptsSamplingParameters(target.Model)
                 ? options?.Temperature ?? defaults.Temperature
-                : null);
+                : null)
+        {
+            Reasoning = BuildReasoningFields(target, AiUtilityEffort.Resolve(options?.Effort, defaults.Effort, _logger))
+        };
 
         try
         {
@@ -132,11 +194,46 @@ public class OpenAiCompatibleAiUtility : IAiUtility
         }
         catch (Exception ex)
         {
-            // 不把异常对象交给日志：抹不到它。改记抹掉密钥后的全文（含内层异常与堆栈）。
-            _logger.LogWarning("IAiUtility.ExecuteAsync failed for provider '{Provider}': {Error}",
-                target.Provider.Name, RedactKey(ex.ToString(), target.ApiKey));
+            // 不把异常对象交给日志：抹不到它。改记抹掉密钥与图片内容后的全文（含内层异常与堆栈）。
+            _logger.LogWarning("IAiUtility call failed for provider '{Provider}': {Error}",
+                target.Provider.Name, Redact(ex.ToString(), target.ApiKey));
             return null;
         }
+    }
+
+    /// <summary>
+    /// 推理强度在本次请求体里落成的顶层字段；不带强度、模型不收或这家的 OpenAI 兼容端点不收时为 <see langword="null"/>。
+    /// </summary>
+    /// <remarks>
+    /// 与聊天 / Agent 路径同一套判断：模型要在 <see cref="ModelCapabilities"/> 的推理表里且推理不是常开的，
+    /// 形态按提供商名与端点主机识别（<see cref="ThinkingPayloadFormats"/>），字段取自同一张映射表（<see cref="ThinkingPayload"/>）。
+    /// 识别成 Anthropic 时不发：本实现走的是它的 OpenAI 兼容端点，推理强度要经原生协议，那需要加载 <c>Tnzi.AI</c>。
+    /// </remarks>
+    private Dictionary<string, JsonElement>? BuildReasoningFields(ResolvedTarget target, ReasoningEffort? effort)
+    {
+        if (effort is not { } requested)
+        {
+            return null;
+        }
+
+        if (!ModelCapabilities.SupportsReasoning(target.Model) || ModelCapabilities.IsAlwaysOnReasoning(target.Model))
+        {
+            _logger.LogDebug(
+                "IAiUtility reasoning effort {Effort} not sent: model '{Model}' (provider '{Provider}') takes no reasoning effort.",
+                requested, target.Model, target.Provider.Name);
+            return null;
+        }
+
+        var format = ThinkingPayloadFormats.Resolve(target.Provider.Name, providerType: null, target.Endpoint.ToString(), target.Model);
+        var fields = ThinkingPayload.BuildFields(format, requested, budgetTokens: null, target.Model);
+        if (fields == null && requested != ReasoningEffort.None)
+        {
+            _logger.LogDebug(
+                "IAiUtility reasoning effort {Effort} not sent: provider '{Provider}' ({Format}) takes none over the OpenAI-compatible endpoint.",
+                requested, target.Provider.Name, format);
+        }
+
+        return fields?.ToDictionary(field => field.Key, field => JsonSerializer.SerializeToElement(field.Value));
     }
 
     /// <summary>
@@ -234,7 +331,7 @@ public class OpenAiCompatibleAiUtility : IAiUtility
     /// 框架自身的重试各带自己的失败判据与预算（见该常量的注释）。这里的判据是
     /// 429 / 5xx / 传输层异常 / 超时，且尊重 <c>Retry-After</c>。
     /// </remarks>
-    private async Task<string?> SendWithRetryAsync(ResolvedTarget target, ChatCompletionRequest payload, CancellationToken cancellationToken)
+    private async Task<AiUtilityResponse?> SendWithRetryAsync(ResolvedTarget target, ChatCompletionRequest payload, CancellationToken cancellationToken)
     {
         var provider = target.Provider;
         var client = _httpClientFactory.CreateClient(target.ClientName);
@@ -259,7 +356,7 @@ public class OpenAiCompatibleAiUtility : IAiUtility
                 if (response.IsSuccessStatusCode)
                 {
                     var content = await response.Content.ReadAsStringAsync(effectiveToken);
-                    return ExtractMessageContent(content, provider.Name);
+                    return ParseCompletion(content, target);
                 }
 
                 retryDelay = ResolveRetryDelay(response, attempt);
@@ -279,7 +376,7 @@ public class OpenAiCompatibleAiUtility : IAiUtility
                 _logger.LogDebug(
                     "Provider '{Provider}' transport failure; retrying in {Delay}ms (attempt {Attempt}/{Max}): {Error}",
                     provider.Name, retryDelay.Value.TotalMilliseconds, attempt + 1, MaxRetryAttempts,
-                    RedactKey(ex.ToString(), target.ApiKey));
+                    Redact(ex.ToString(), target.ApiKey));
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested && attempt < MaxRetryAttempts)
             {
@@ -303,14 +400,18 @@ public class OpenAiCompatibleAiUtility : IAiUtility
     }
 
     /// <summary>
-    /// 从 OpenAI 兼容响应中取出首个 choice 的文本内容。
+    /// 把 OpenAI 兼容响应投影成 <see cref="AiUtilityResponse"/>：首个 choice 的文本与停止原因、用量、实际模型。
     /// </summary>
-    private string? ExtractMessageContent(string responseBody, string providerName)
+    /// <returns>响应不是 JSON 或没有 choice 时返回 <see langword="null"/>（记 Warning）；choice 没有文本时文本为空串。</returns>
+    private AiUtilityResponse? ParseCompletion(string responseBody, ResolvedTarget target)
     {
+        var providerName = target.Provider.Name;
         try
         {
             using var document = JsonDocument.Parse(responseBody);
-            if (!document.RootElement.TryGetProperty("choices", out var choices)
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("choices", out var choices)
                 || choices.ValueKind != JsonValueKind.Array
                 || choices.GetArrayLength() == 0)
             {
@@ -318,17 +419,44 @@ public class OpenAiCompatibleAiUtility : IAiUtility
                 return null;
             }
 
-            if (!choices[0].TryGetProperty("message", out var message)
-                || !message.TryGetProperty("content", out var content)
-                || content.ValueKind != JsonValueKind.String)
+            var choice = choices[0];
+            var message = choice.ValueKind == JsonValueKind.Object && choice.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.Object
+                ? m
+                : default;
+
+            string? text = null;
+            if (message.ValueKind == JsonValueKind.Object
+                && message.TryGetProperty("content", out var content)
+                && content.ValueKind == JsonValueKind.String)
+            {
+                text = content.GetString()?.Trim();
+            }
+            else
             {
                 // 纯推理模型可能只回 reasoning_content 而 content 为空，视同无结果。
                 _logger.LogWarning("Provider '{Provider}' returned a choice without text content", providerName);
-                return null;
             }
 
-            var text = content.GetString()?.Trim();
-            return string.IsNullOrEmpty(text) ? null : text;
+            var callsTools = message.ValueKind == JsonValueKind.Object
+                && message.TryGetProperty("tool_calls", out var toolCalls)
+                && toolCalls.ValueKind == JsonValueKind.Array
+                && toolCalls.GetArrayLength() > 0;
+
+            var usage = root.TryGetProperty("usage", out var u) && u.ValueKind == JsonValueKind.Object ? u : default;
+
+            return new AiUtilityResponse
+            {
+                Text = text ?? string.Empty,
+                FinishReason = callsTools ? AiUtilityFinishReason.ToolCalls : MapFinishReason(StringOf(choice, "finish_reason")),
+                Provider = providerName,
+                Model = StringOf(root, "model") is { Length: > 0 } reported ? reported : target.Model,
+                InputTokens = IntOf(usage, "prompt_tokens"),
+                OutputTokens = IntOf(usage, "completion_tokens"),
+                CachedInputTokens = usage.ValueKind == JsonValueKind.Object
+                    && usage.TryGetProperty("prompt_tokens_details", out var details)
+                        ? IntOf(details, "cached_tokens")
+                        : null
+            };
         }
         catch (JsonException ex)
         {
@@ -336,6 +464,34 @@ public class OpenAiCompatibleAiUtility : IAiUtility
             return null;
         }
     }
+
+    /// <summary>
+    /// <c>finish_reason</c> 到 <see cref="AiUtilityFinishReason"/>。OpenAI 的取值之外也认 Anthropic 原生协议的名字
+    /// （<c>end_turn</c> / <c>max_tokens</c> 等），有的兼容网关会原样透传它们。
+    /// </summary>
+    private static AiUtilityFinishReason MapFinishReason(string? reason) => reason?.ToLowerInvariant() switch
+    {
+        "stop" or "end_turn" or "stop_sequence" => AiUtilityFinishReason.Stop,
+        "length" or "max_tokens" => AiUtilityFinishReason.Length,
+        "tool_calls" or "function_call" or "tool_use" => AiUtilityFinishReason.ToolCalls,
+        "content_filter" or "refusal" => AiUtilityFinishReason.ContentFilter,
+        _ => AiUtilityFinishReason.Unknown
+    };
+
+    private static string? StringOf(JsonElement element, string property)
+        => element.ValueKind == JsonValueKind.Object
+           && element.TryGetProperty(property, out var value)
+           && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
+
+    private static int? IntOf(JsonElement element, string property)
+        => element.ValueKind == JsonValueKind.Object
+           && element.TryGetProperty(property, out var value)
+           && value.ValueKind == JsonValueKind.Number
+           && value.TryGetInt64(out var number)
+            ? (int)Math.Clamp(number, 0, int.MaxValue)
+            : null;
 
     /// <summary>
     /// 返回本次失败应等待的时长；返回 <see langword="null"/> 表示不可重试或次数已用尽。
@@ -377,11 +533,12 @@ public class OpenAiCompatibleAiUtility : IAiUtility
         => provider.TimeoutSeconds is { } seconds && seconds > 0 ? TimeSpan.FromSeconds(seconds) : DefaultAttemptTimeout;
 
     /// <summary>
-    /// 把 <paramref name="text"/> 里的密钥换成 <c>***</c>。用在所有要写进日志的第三方文本上
-    /// （错误响应体、异常全文）：有的提供商在 401 里回显收到的密钥。
+    /// 把 <paramref name="text"/> 里的密钥换成 <c>***</c>、图片编码（见 <see cref="AiUtilityImage.RedactEncodedData"/>）换成占位符。
+    /// 用在所有要写进日志的第三方文本上（错误响应体、异常全文）：有的提供商在 401 里回显收到的密钥，
+    /// 在 400 里回显出错的那段请求（可能就是图片）。
     /// </summary>
-    private static string RedactKey(string text, string apiKey)
-        => text.Replace(apiKey, "***", StringComparison.Ordinal);
+    private static string Redact(string text, string apiKey)
+        => AiUtilityImage.RedactEncodedData(text.Replace(apiKey, "***", StringComparison.Ordinal));
 
     private static TimeSpan BackoffDelay(int attempt)
         => TimeSpan.FromMilliseconds(RetryBaseDelay.TotalMilliseconds * Math.Pow(2, attempt));
@@ -394,7 +551,7 @@ public class OpenAiCompatibleAiUtility : IAiUtility
         string detail;
         try
         {
-            var content = RedactKey(await response.Content.ReadAsStringAsync(ct), target.ApiKey);
+            var content = Redact(await response.Content.ReadAsStringAsync(ct), target.ApiKey);
             detail = content.FitToLength(500);
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
@@ -501,9 +658,35 @@ public class OpenAiCompatibleAiUtility : IAiUtility
         [property: JsonPropertyName("model")] string Model,
         [property: JsonPropertyName("messages")] IReadOnlyList<ChatCompletionMessage> Messages,
         [property: JsonPropertyName("max_tokens")] int? MaxTokens,
-        [property: JsonPropertyName("temperature")] double? Temperature);
+        [property: JsonPropertyName("temperature")] double? Temperature)
+    {
+        /// <summary>推理强度的顶层字段（<see cref="ThinkingPayload.BuildFields"/>）；null 时请求体里没有任何推理参数。</summary>
+        /// <remarks>
+        /// ★是 <see cref="JsonElement"/> 字典而不是 <see cref="JsonObject"/>：<see cref="JsonObject"/> 作扩展数据序列化时被当成一个值整个写出
+        /// （<c>{"model":"m",{"reasoning_effort":"high"}}</c>），请求体不再是合法 JSON。
+        /// </remarks>
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? Reasoning { get; init; }
+    }
 
+    /// <summary>一条消息；<paramref name="Content"/> 是字符串，或（带图片时）部件数组。按运行时类型序列化。</summary>
     private sealed record ChatCompletionMessage(
         [property: JsonPropertyName("role")] string Role,
-        [property: JsonPropertyName("content")] string Content);
+        [property: JsonPropertyName("content")] object Content);
+
+    private sealed record TextPart([property: JsonPropertyName("text")] string Text)
+    {
+        [JsonPropertyName("type")]
+        [JsonPropertyOrder(-1)]
+        public string Type => "text";
+    }
+
+    private sealed record ImagePart([property: JsonPropertyName("image_url")] ImageUrl ImageUrl)
+    {
+        [JsonPropertyName("type")]
+        [JsonPropertyOrder(-1)]
+        public string Type => "image_url";
+    }
+
+    private sealed record ImageUrl([property: JsonPropertyName("url")] string Url);
 }

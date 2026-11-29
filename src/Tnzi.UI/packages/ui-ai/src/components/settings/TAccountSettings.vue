@@ -302,7 +302,8 @@ async function onChangePassword(): Promise<void> {
         <input
           v-if="codeSent"
           v-model="changeCode"
-          class="t-input t-input--md t-input--code"
+          data-size="md"
+        class="t-input t-input--code"
           type="text"
           inputmode="numeric"
           autocomplete="one-time-code"
@@ -377,7 +378,7 @@ async function onChangePassword(): Promise<void> {
         />
         <TIconButton
           class="t-account__reveal"
-          size="xs"
+          size="sm"
           :icon="revealed[field.box] ? 'lucide:eye-off' : 'lucide:eye'"
           :label="revealed[field.box] ? t.accountSettings.hidePassword : t.accountSettings.showPassword"
           :active="revealed[field.box]"
@@ -437,7 +438,8 @@ async function onChangePassword(): Promise<void> {
             {{ t.accountSettings.cancel }}
           </TButton>
           <TButton
-            variant="danger"
+            variant="primary"
+            tone="danger"
             :loading="controller.deleteBusy.value"
             :disabled="!deleteMatches"
             @click="confirmDelete"

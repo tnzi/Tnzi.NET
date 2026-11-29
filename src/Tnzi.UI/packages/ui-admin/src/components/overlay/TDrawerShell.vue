@@ -6,6 +6,7 @@
        the app's root componentOptions says otherwise. -->
   <TOverlayTheme>
     <NDrawer
+      v-bind="$attrs"
       :show="show"
       :width="effectiveWidth"
       :height="effectiveHeight"
@@ -68,6 +69,10 @@ const props = withDefaults(defineProps<Props>(), {
   mobileBottomSheet: false,
   mobileSheetHeight: '85%',
 })
+
+// The root is the renderless TOverlayTheme, which has no element to carry a
+// caller's attributes (`class`, `style`, `data-test`, aria): they go to NDrawer.
+defineOptions({ inheritAttrs: false })
 
 const emit = defineEmits<{ 'update:show': [value: boolean] }>()
 

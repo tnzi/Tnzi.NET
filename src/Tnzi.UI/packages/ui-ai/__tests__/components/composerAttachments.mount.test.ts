@@ -55,7 +55,7 @@ function mountApp(render: () => ReturnType<typeof h>): HTMLElement {
 }
 
 function chipNames(el: HTMLElement): string[] {
-  return Array.from(el.querySelectorAll('.t-thread-composer__chip-name')).map((n) => n.textContent?.trim() ?? '');
+  return Array.from(el.querySelectorAll('.t-composer-chip__name')).map((n) => n.textContent?.trim() ?? '');
 }
 
 describe('TThreadComposer.addAttachments', () => {
@@ -127,7 +127,7 @@ describe('TChatApp.addAttachments', () => {
     const result = shell.value!.addAttachments([file('shot.png', 10, 'image/png')]);
     await settle();
 
-    expect(el.querySelector('.t-landing .t-thread-composer__chip')).not.toBeNull();
+    expect(el.querySelector('.t-landing .t-composer-chip')).not.toBeNull();
     expect(result).toEqual({ added: [expect.any(File)], rejected: [], pending: [] });
   });
 

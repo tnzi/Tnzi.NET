@@ -58,7 +58,7 @@
 .t-ai-scroll-scope ::-webkit-scrollbar-thumb,
 .t-ai-scroll::-webkit-scrollbar-thumb {
   background: var(--tnzi-ai-scrollbar-thumb, rgba(0, 0, 0, 0.18));
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   border: 2px solid transparent;
   background-clip: padding-box;
 }

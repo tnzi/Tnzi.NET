@@ -70,10 +70,10 @@ function onEnter(event: KeyboardEvent): void {
   height: 40px;
   padding: 0 12px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-family: inherit;
   outline: none;
   transition: border-color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
@@ -82,7 +82,7 @@ function onEnter(event: KeyboardEvent): void {
 }
 
 .t-auth-field--zoom-safe {
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
 }
 
 .t-auth-field::placeholder {

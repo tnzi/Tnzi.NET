@@ -99,7 +99,7 @@ function openViewer(): void {
   height: 80px;
   padding: 0;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   border: 1px solid var(--tnzi-ai-border);
   background: var(--tnzi-ai-surface);
   font: inherit;

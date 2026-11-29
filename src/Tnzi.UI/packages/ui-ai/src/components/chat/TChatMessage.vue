@@ -93,8 +93,8 @@ const feedbackValue = computed<FeedbackValue>(() => {
           :icon="isUser ? 'lucide:user' : 'lucide:bot'"
           prefer-icon
           :size="32"
-          :color="isUser ? 'var(--tnzi-primary)' : 'var(--tnzi-border)'"
-          :text-color="isUser ? 'var(--tnzi-on-primary, #fff)' : 'var(--tnzi-base-text-muted)'"
+          :color="isUser ? 'var(--tnzi-primary)' : 'var(--tnzi-ai-border)'"
+          :text-color="isUser ? 'var(--tnzi-on-primary, #fff)' : 'var(--tnzi-ai-text-secondary)'"
         />
       </slot>
     </div>
@@ -229,12 +229,12 @@ const feedbackValue = computed<FeedbackValue>(() => {
   align-items: flex-end;
 }
 .t-chat-message__agent-name {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
-  color: var(--tnzi-base-text-muted);
+  color: var(--tnzi-ai-text-secondary);
 }
 .t-chat-message__bubble {
-  border-radius: 16px;
+  border-radius: var(--tnzi-ai-radius-surface);
   padding: 10px 16px;
 }
 .t-chat-message__bubble--user {
@@ -242,9 +242,9 @@ const feedbackValue = computed<FeedbackValue>(() => {
   color: var(--tnzi-ai-chat-user-text);
 }
 .t-chat-message__bubble--assistant {
-  background-color: var(--tnzi-ai-chat-assistant-bg);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-chat-assistant-text);
-  border: 1px solid var(--tnzi-border);
+  border: none;
 }
 .t-chat-message__error {
   display: flex;
@@ -254,13 +254,13 @@ const feedbackValue = computed<FeedbackValue>(() => {
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-danger) 28%, transparent);
   background: color-mix(in srgb, var(--tnzi-ai-danger) 6%, var(--tnzi-ai-surface));
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   color: var(--tnzi-ai-danger);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
 }
 .t-chat-message__error-icon {
   flex-shrink: 0;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
 }
 .t-chat-message__error-retry {
   margin-left: auto;
@@ -271,10 +271,10 @@ const feedbackValue = computed<FeedbackValue>(() => {
   background: none;
   color: var(--tnzi-ai-danger);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
 }
 .t-chat-message__error-retry:hover {
   background: color-mix(in srgb, var(--tnzi-ai-danger) 10%, transparent);
@@ -283,14 +283,14 @@ const feedbackValue = computed<FeedbackValue>(() => {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
   user-select: none;
 }
 .t-chat-message__stopped-mark {
   width: 9px;
   height: 9px;
-  border-radius: 2px;
+  border-radius: calc(var(--tnzi-ai-radius-inner) / 2);
   background: currentColor;
   flex-shrink: 0;
 }

@@ -64,7 +64,9 @@
  *   that sets `modelValue` false has already decided: the leave animation still
  *   runs before the dialog is removed, but it cannot be cancelled.
  */
-import { computed, onBeforeUnmount, ref, useId, useSlots, watch } from 'vue'
+import { useConfigScopeAttrs } from '../../headless/control-config'
+import { computed, onBeforeUnmount, provide, ref, useId, useSlots, watch } from 'vue'
+import { DIALOG_CLOSE_KEY } from './dialog-close'
 import { Icon } from '@iconify/vue'
 import { useFocusTrap } from '@tnzi/ui/headless'
 import { useBodyScrollLock } from '../../headless/useBodyScrollLock'
@@ -178,6 +180,8 @@ defineSlots<{
   default?: (props: { close: () => Promise<boolean> }) => unknown
   header?: (props: { close: () => Promise<boolean>; titleId: string }) => unknown
   footer?: (props: { close: () => Promise<boolean> }) => unknown
+  /** The footer's left side: a secondary or destructive action ("Delete"), apart from the right-aligned answers. */
+  'footer-start'?: (props: { close: () => Promise<boolean> }) => unknown
 }>()
 
 const slots = useSlots()
@@ -231,6 +235,8 @@ function requestClose(reason: DialogCloseReason): Promise<boolean> {
 
 /** The close given to slots and exposed. */
 const close = (): Promise<boolean> => requestClose('programmatic')
+/* `TDialogActions` (and anything else inside) closes the dialog it is in. */
+provide(DIALOG_CLOSE_KEY, close)
 
 /* The dialog layer plus this dialog's depth in the stack of open dialogs. */
 const zIndex = useDialogLayer(() => props.modelValue)
@@ -363,6 +369,9 @@ const transitionHooks = computed(() => (motionByScript.value ? { onEnter, onLeav
 /* `panel` is the `.t-dialog` element while the dialog is shown (exposed refs
    are unwrapped: `dialogRef.value.panel` is the element). */
 defineExpose({ close, panel })
+
+/* Teleported out of its TConfigProvider: carry its theme and size along. */
+const scopeAttrs = useConfigScopeAttrs()
 </script>
 
 <template>
@@ -378,11 +387,11 @@ defineExpose({ close, panel })
         v-if="modelValue"
         ref="host"
         class="t-dialog-host t-dialog-backdrop t-ai-scroll-scope"
-        :class="`t-dialog-host--${layout}`"
-        :style="hostStyle"
+        :class="[`t-dialog-host--${layout}`, scopeAttrs.class]"
+        :style="[hostStyle, scopeAttrs.style]"
         @mousedown="onBackdropDown"
         @click="onBackdropClick"
-      >
+       :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
         <div
           ref="panel"
           v-bind="$attrs"
@@ -430,7 +439,10 @@ defineExpose({ close, panel })
           >
             <slot :close="close" />
           </div>
-          <footer v-if="$slots.footer" class="t-dialog__footer" :class="{ 'is-divided': scrolledFromBottom }">
+          <footer v-if="$slots.footer || $slots['footer-start']" class="t-dialog__footer" :class="{ 'is-divided': scrolledFromBottom }">
+            <div v-if="$slots['footer-start']" class="t-dialog__footer-start">
+              <slot name="footer-start" :close="close" />
+            </div>
             <slot name="footer" :close="close" />
           </footer>
         </div>
@@ -477,7 +489,7 @@ defineExpose({ close, panel })
   width: 100%;
   max-height: calc(100% - 32px);
   border-bottom: none;
-  border-radius: var(--tnzi-ai-modal-radius, 20px) var(--tnzi-ai-modal-radius, 20px) 0 0;
+  border-radius: var(--tnzi-ai-radius-modal) var(--tnzi-ai-radius-modal) 0 0;
   padding: 0 env(safe-area-inset-right, 0px) var(--t-dialog-safe-bottom) env(safe-area-inset-left, 0px);
 }
 .t-dialog-host--sheet .t-dialog-host__panel--sized {

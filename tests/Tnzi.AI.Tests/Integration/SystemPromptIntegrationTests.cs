@@ -1,8 +1,8 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
-using Tnzi.AI.Infrastructure.Network;
-using Tnzi.AI.Infrastructure.Readability;
+using Tnzi.AI.Engine.Infrastructure.Network;
+using Tnzi.AI.Engine.Infrastructure.Readability;
 
 namespace Tnzi.AI.Tests.Integration;
 

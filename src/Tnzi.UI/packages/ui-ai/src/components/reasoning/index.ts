@@ -74,11 +74,23 @@ export type { WebSearchResult } from './web-tools';
    among a run's steps, its own view beside the conversation, the conversation's tasks for a side panel, and the run
    line's images. */
 export { default as TSubAgentStep } from './TSubAgentStep.vue';
-export { default as TSubAgentPanel } from './TSubAgentPanel.vue';
+export { default as TTaskPanel } from './TTaskPanel.vue';
+/** @deprecated The same component as `TTaskPanel`, which shows background commands too. */
+export { default as TSubAgentPanel } from './TTaskPanel.vue';
 export { default as TBackgroundTasks } from './TBackgroundTasks.vue';
+export { default as TTaskRow } from './TTaskRow.vue';
+export { default as TTaskIndicator } from './TTaskIndicator.vue';
+export { default as TBackgroundCommandStep } from './TBackgroundCommandStep.vue';
 export { default as TRunImages } from './TRunImages.vue';
-export { createSubAgentView, provideSubAgentView, useSubAgentView, provideMessageToolCalls, useMessageToolCalls } from './sub-agent-view';
-export type { SubAgentView, SubAgentViewOptions, StopTaskHandler } from './sub-agent-view';
+export {
+  createSubAgentView,
+  provideSubAgentView,
+  useSubAgentView,
+  provideMessageToolCalls,
+  useMessageToolCalls,
+  useTaskStopping,
+} from './sub-agent-view';
+export type { SubAgentView, SubAgentViewOptions, StopTaskHandler, TaskStopping } from './sub-agent-view';
 export { isTaskStep, taskStepDescription, taskStepState } from './task-steps';
 export { runImages, runLineChanges, callLineChanges, lineDiff } from './run-extras';
 export type { RunImage, LineChanges } from './run-extras';

@@ -1,7 +1,7 @@
 /**
  * @tnzi/mobile/stores/factory
  *
- * Store runtime management for Vant stores.
+ * Store runtime management for the mobile stores.
  * Provides HTTP client and storage adapter injection.
  */
 

@@ -18,12 +18,12 @@ describe('useAppStore theme wiring', () => {
     store.setTheme('dark')
 
     expect(store.theme).toBe('dark')
-    expect(document.documentElement.classList.contains('van-theme-dark')).toBe(true)
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
 
     store.setTheme('light')
 
     expect(store.theme).toBe('light')
-    expect(document.documentElement.classList.contains('van-theme-dark')).toBe(false)
+    expect(document.documentElement.classList.contains('dark')).toBe(false)
   })
 
   it('keeps toggleTheme and the document in sync', () => {
@@ -33,6 +33,6 @@ describe('useAppStore theme wiring', () => {
     store.toggleTheme()
 
     expect(store.theme).toBe('dark')
-    expect(document.documentElement.classList.contains('van-theme-dark')).toBe(true)
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 })

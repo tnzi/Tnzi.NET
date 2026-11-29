@@ -15,21 +15,25 @@
  * accessibility tree.
  */
 import { computed } from 'vue'
+import { useControlSize, type ControlSize } from '../../headless/control-config'
 
 const props = withDefaults(
   defineProps<{
     /** Percentage, clamped to 0..100. */
     value: number
     tone?: 'accent' | 'warning' | 'danger'
-    /** Bar thickness in px. */
-    height?: number
+    /** Thickness by the row it sits in: `tiny` 4, `sm` 6, `md` 8, `lg` 10 (its scope's when unset). */
+    size?: ControlSize
     /** Fixed width (any CSS length). Default: the container's. */
     width?: string
     /** Accessible name. Without it the bar is decorative. */
     label?: string
   }>(),
-  { tone: 'accent', height: 6, width: undefined, label: undefined },
+  { tone: 'accent', size: undefined, width: undefined, label: undefined },
 )
+
+const resolvedSize = useControlSize(() => props.size)
+const THICKNESS: Record<ControlSize, number> = { tiny: 4, sm: 6, md: 8, lg: 10 }
 
 const percent = computed(() => {
   const v = Number.isFinite(props.value) ? props.value : 0
@@ -41,7 +45,7 @@ const percent = computed(() => {
   <div
     class="t-progress"
     :class="`t-progress--${tone}`"
-    :style="{ height: `${height}px`, width }"
+    :style="{ height: `${THICKNESS[resolvedSize]}px`, width }"
     :role="label ? 'progressbar' : undefined"
     :aria-label="label"
     :aria-valuenow="label ? Math.round(percent) : undefined"
@@ -59,7 +63,7 @@ const percent = computed(() => {
   position: relative;
   overflow: hidden;
   min-width: 24px;
-  border-radius: var(--tnzi-ai-radius-pill, 999px);
+  border-radius: var(--tnzi-ai-radius-pill);
   background: color-mix(in srgb, var(--tnzi-ai-text) 10%, transparent);
 }
 .t-progress__fill {

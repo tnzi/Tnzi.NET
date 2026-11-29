@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, provide, type Component } from 'vue'
+import { computed, defineAsyncComponent, onMounted, provide, toValue, type Component } from 'vue'
 import { useRouter } from 'vue-router'
 import { NButton, NSpin, NTag } from 'naive-ui'
 import { TSvgIcon, TAvatar } from '@tnzi/ui'
@@ -158,8 +158,16 @@ const resolvedSections = computed(() =>
   }),
 )
 
+// `badge` is read here (not in the resolver) so a live count re-renders only the
+// nav: the resolved list, and the component cache keyed off it, stay put.
 const sections = computed<DetailSection[]>(() =>
-  resolvedSections.value.map((s) => ({ key: s.key, label: s.label, icon: s.icon, group: s.group })),
+  resolvedSections.value.map((s) => ({
+    key: s.key,
+    label: s.label,
+    icon: s.icon,
+    group: s.group,
+    badge: s.badge === undefined ? undefined : toValue(s.badge),
+  })),
 )
 
 // Active section is two-way bound to `?section=` (deep-linkable + Back/Forward)

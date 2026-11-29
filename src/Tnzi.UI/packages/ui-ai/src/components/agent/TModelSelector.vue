@@ -170,7 +170,7 @@ function logoUrl(provider: string): string | null {
   top: 50%;
   left: 10px;
   transform: translateY(-50%);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-tertiary);
   pointer-events: none;
 }
@@ -185,7 +185,7 @@ function logoUrl(provider: string): string | null {
 .t-model-selector__empty {
   padding: 24px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-model-selector__group + .t-model-selector__group {
@@ -195,7 +195,7 @@ function logoUrl(provider: string): string | null {
 }
 .t-model-selector__group-label {
   padding: 6px 8px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   color: var(--tnzi-ai-text-secondary);
 }
@@ -207,11 +207,11 @@ function logoUrl(provider: string): string | null {
   min-height: 32px;
   padding: 6px 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -240,7 +240,7 @@ function logoUrl(provider: string): string | null {
 }
 .t-model-selector__check {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-accent-text);
 }
 /* Provider logos that need dark-mode inversion */

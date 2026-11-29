@@ -26,6 +26,7 @@
  * `trigger` slot props: `open`, `toggle()` and `attrs` (`aria-haspopup`,
  * `aria-expanded`), to bind on the trigger button. Default slot: `close()`.
  */
+import type { MenuWidth } from './menu-width'
 import { computed, nextTick, ref, watch } from 'vue'
 import TPopoverMenu from './TPopoverMenu.vue'
 import { afterMenuPlaced, createMenuKeydown, isTouchScreen, menuItems } from './menu-keys'
@@ -34,12 +35,13 @@ const props = withDefaults(
   defineProps<{
     align?: 'left' | 'right'
     placement?: 'top' | 'bottom'
-    minWidth?: number
+    /** The menu's least width: a named width or px. */
+    width?: MenuWidth
     maxWidth?: number
     /** Header line at the top of the menu. */
     label?: string
   }>(),
-  { align: 'right', placement: 'bottom', minWidth: 200, maxWidth: 320, label: '' },
+  { align: 'right', placement: 'bottom', width: 'md', maxWidth: 320, label: '' },
 )
 
 const emit = defineEmits<{ 'update:open': [open: boolean] }>()
@@ -86,7 +88,7 @@ defineExpose({ close: () => close(false), open: () => (open.value = true) })
     <div data-menu-trigger class="t-dropdown-menu__trigger">
       <slot name="trigger" :open="open" :toggle="toggle" :attrs="triggerAttrs" />
     </div>
-    <TPopoverMenu v-model="open" :align="props.align" :placement="props.placement" :min-width="props.minWidth" :max-width="props.maxWidth" :label="props.label">
+    <TPopoverMenu v-model="open" :align="props.align" :placement="props.placement" :width="props.width" :max-width="props.maxWidth" :label="props.label">
       <slot :close="() => close()" />
     </TPopoverMenu>
   </div>

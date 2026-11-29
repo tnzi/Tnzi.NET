@@ -1,5 +1,3 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Tnzi.EFCore;
 
 namespace Tnzi.Storage.Tests.Integration;
@@ -94,10 +92,7 @@ public class WriteAbortCleanupTests : StorageIntegrationTestBase
 
     private static byte[] TinyPng()
     {
-        using var image = new Image<Rgba32>(8, 8);
-        using var buffer = new MemoryStream();
-        image.SaveAsPng(buffer);
-        return buffer.ToArray();
+        return ImageCodec.EncodePng(new RasterImage(8, 8));
     }
 
     private sealed class ThrowingInsertRepository(StorageTestDbContext dbContext, IServiceProvider serviceProvider)

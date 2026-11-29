@@ -34,6 +34,7 @@ namespace Tnzi.Hosting;
 [OptionalDependsOn(typeof(PaymentSubscriptionsModule))]
 [OptionalDependsOn(typeof(PaymentPromotionsModule))]
 [OptionalDependsOn(typeof(AIModule))]
+[OptionalDependsOn(typeof(AIEngineModule))]
 [OptionalDependsOn(typeof(AISkillsModule))]
 [OptionalDependsOn(typeof(AIWorkflowModule))]
 [OptionalDependsOn(typeof(AIMcpModule))]

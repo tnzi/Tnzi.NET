@@ -56,7 +56,11 @@
  *     a run's stream is picked up after the last event seen, otherwise the
  *     thread is read back. It asks again when the page is shown, comes back
  *     online or is focused, and Retry asks before it re-runs anything. Only a
- *     server that cannot be reached leaves the turn as an error.
+ *     server that cannot be reached leaves the turn as an error. A run's stream
+ *     that goes quiet (`STREAM_QUIET_CHECK_MS`) is checked against the server, also
+ *     when the page comes back: a run no longer going is picked up again after the
+ *     last event, which brings its outcome, and one quiet for long
+ *     (`STREAM_QUIET_RECONNECT_MS`) is picked up again anyway.
  *   - **Edit and regenerate** through the backend's own rewind
  *     (`editMessageId` / `regenerate`), so the server thread and the agent's
  *     session lose the replaced turns too, not just the screen.
@@ -116,7 +120,7 @@ import {
 } from './usage-limits';
 import type { ThreadItem } from '../components/chat/TThreadList.vue';
 import { toChatMessages, toMessageRole, toThreadItem, toThreadItems } from '../adapters/index';
-import { findToolCallOwner, mergeTaskCalls, mergeToolCall, upsertToolCalls } from './cli-tasks';
+import { collectTasks, findToolCallOwner, mergeTaskCalls, mergeToolCall, upsertToolCalls } from './cli-tasks';
 import {
   RECENTS_STORAGE_KEY,
   changesRecentsQuery,
@@ -264,6 +268,12 @@ export interface UseChatThreadsOptions {
    * `QUEUE_POLL_MS` (2 s); 0 reads only when a conversation opens and when its turn ends. See `messageQueue`.
    */
   messageQueuePollMs?: number;
+  /**
+   * How often the queued messages are read while the list shows only held ones (another page showing
+   * the same conversation may send or remove them). Default `QUEUE_HELD_POLL_MS` (10 s); 0 reads them
+   * only when the page returns, a turn starts or ends, or the conversation opens.
+   */
+  messageQueueHeldPollMs?: number;
   /**
    * The running / unread summary (`attention`): how often it is read while a conversation runs and while
    * none does (defaults `ATTENTION_RUNNING_POLL_MS` and `ATTENTION_IDLE_POLL_MS`; 0 = only on the hook's
@@ -526,6 +536,20 @@ const RECOVERY_RETRY_DELAY_MS = 2_000;
  * comes back: a frozen page's connection can be dead without the fetch ever saying so.
  */
 const RECONNECT_AFTER_HIDDEN_MS = 5_000;
+/**
+ * A run's stream that has said nothing this long is checked against the server: a run that is no
+ * longer going (it finished, failed or was stopped, here or in another page) is picked up again
+ * after the last event seen, which ends the turn on screen with its outcome. Checked every half of it.
+ */
+export const STREAM_QUIET_CHECK_MS = 30_000;
+/**
+ * A run's stream that has said nothing this long is picked up again even while the server still
+ * lists the run: a connection can go dead without the fetch saying so, on a page that never left
+ * the screen. A stream that is in fact alive loses nothing by it.
+ */
+export const STREAM_QUIET_RECONNECT_MS = 120_000;
+/** On coming back to the page (shown, focused, online), a run's stream quiet this long is checked against the server. */
+const STREAM_QUIET_ON_RETURN_MS = 5_000;
 
 /**
  * The stream broke without the server answering (the fetch rejected, the body stopped): not a
@@ -605,6 +629,7 @@ export function createChatThreads(
   const messageQueue = createMessageQueue({
     api: chatApi,
     intervalMs: options.messageQueuePollMs,
+    heldIntervalMs: options.messageQueueHeldPollMs,
     // A queued message went out as a turn the server started: follow the conversation to stream it.
     onDelivered: () => void refreshThread(),
     onError: (operation, source) => fail(operation, QUEUE_FAILURES[operation], source),
@@ -679,6 +704,10 @@ export function createChatThreads(
    * conversation is free, but its stream stays open for the answer the CLI gives by itself later.
    */
   let parkedTurn: number | null = null;
+  /** When the stream on screen last said anything (or started): how long it has been quiet. */
+  let lastStreamSignAt = 0;
+  /** A check of a quiet stream against the server is on its way. */
+  let checkingQuietStream = false;
 
   /** Object URLs of the open thread's attachments, by attachment id. */
   let attachmentUrls = new Map<string, Promise<string | null>>();
@@ -1917,6 +1946,7 @@ export function createChatThreads(
       signal,
       onDelta: (text) => {
         if (isReleased() || !isCurrent()) return;
+        lastStreamSignAt = Date.now();
         bufferedText += text;
         updateMessage(liveAssistantId, answering({ content: bufferedText }));
       },
@@ -1939,6 +1969,7 @@ export function createChatThreads(
         if (event.threadId && (live.released || isCurrent())) live.threadId = event.threadId;
         if (isReleased(event.eventType === 'run_started' ? event.runId : undefined)) return;
         if (!isCurrent()) return;
+        lastStreamSignAt = Date.now();
         // Where to pick the turn up again if this stream breaks.
         if (typeof event.sequence === 'number' && event.sequence > sequence) sequence = event.sequence;
         if (event.threadId) {
@@ -2050,6 +2081,7 @@ export function createChatThreads(
       },
     });
 
+    if (isCurrent()) lastStreamSignAt = Date.now();
     let result = await streamOnce(http.getAccessToken());
 
     if (unauthorized && isCurrent()) {
@@ -2166,6 +2198,11 @@ export function createChatThreads(
             },
     );
     endTurn();
+
+    // The run is over and a task still shows running: the process may have ended with it (the wait for background
+    // tasks ran out, the run was stopped), which the server settles in the transcript rather than on this stream.
+    // Read the transcript again (once the page is free) so the task shows how it ended
+    if (!streamFailed && runId && collectTasks(messages.value).some((entry) => entry.status === 'running')) void refreshThread();
 
     // Roll the optimistic row back if the stream died before the backend
     // committed a thread. A turn that ended cleanly but never reported one
@@ -2410,8 +2447,51 @@ export function createChatThreads(
       return;
     }
     if (isStreaming.value && activeRunId.value && abortController && hiddenForMs >= RECONNECT_AFTER_HIDDEN_MS) {
-      reconnectTurn = turnSeq;
-      abortController.abort();
+      reconnectStream();
+      return;
+    }
+    // A page that stayed on screen (another window in front, a short trip away) can sit on a stream
+    // that died quietly too: one that has been quiet a while is checked against the server.
+    if (streamQuietFor() >= STREAM_QUIET_ON_RETURN_MS) void checkQuietStream();
+  }
+
+  /** How long the run's stream on screen has said nothing; 0 when no run streams here. */
+  function streamQuietFor(): number {
+    if (!isStreaming.value || !activeRunId.value || !abortController) return 0;
+    return Date.now() - lastStreamSignAt;
+  }
+
+  /** Close the run's stream on screen on purpose, to pick it up again after the last event seen. */
+  function reconnectStream(): void {
+    if (!isStreaming.value || !activeRunId.value || !abortController) return;
+    reconnectTurn = turnSeq;
+    abortController.abort();
+  }
+
+  /**
+   * The run's stream on screen has been quiet: ask the server whether the run still goes. One it no
+   * longer lists has ended (here or in another page) without the stream saying so, and is picked up
+   * again, which brings its outcome; one quiet past `STREAM_QUIET_RECONNECT_MS` is picked up again anyway.
+   */
+  async function checkQuietStream(): Promise<void> {
+    const runId = activeRunId.value;
+    const threadId = liveStream?.threadId ?? activeThreadId.value;
+    const turn = turnSeq;
+    if (!runId || !threadId || isPendingId(threadId) || streamQuietFor() <= 0) return;
+    if (streamQuietFor() >= STREAM_QUIET_RECONNECT_MS) {
+      reconnectStream();
+      return;
+    }
+    if (checkingQuietStream) return;
+    checkingQuietStream = true;
+    try {
+      const runs = await chatApi.getActiveRuns(threadId);
+      if (turn !== turnSeq || runId !== activeRunId.value || !runs.succeeded) return;
+      if (!(runs.data ?? []).some((run) => run.runId === runId)) reconnectStream();
+    } catch {
+      // The server cannot be reached: the stream breaking says so, and the next check asks again.
+    } finally {
+      checkingQuietStream = false;
     }
   }
 
@@ -2449,6 +2529,19 @@ export function createChatThreads(
     () => isStreaming.value || unresolved.value !== null,
     (needed, _previous, onCleanup) => {
       if (needed) onCleanup(listenForPageReturn());
+    },
+    { immediate: true, flush: 'sync' },
+  );
+
+  // While a run streams here, a stream that has gone quiet is checked against the server now and then.
+  watch(
+    () => isStreaming.value && !!activeRunId.value,
+    (streamingRun, _previous, onCleanup) => {
+      if (!streamingRun) return;
+      const timer = setInterval(() => {
+        if (streamQuietFor() >= STREAM_QUIET_CHECK_MS) void checkQuietStream();
+      }, STREAM_QUIET_CHECK_MS / 2);
+      onCleanup(() => clearInterval(timer));
     },
     { immediate: true, flush: 'sync' },
   );

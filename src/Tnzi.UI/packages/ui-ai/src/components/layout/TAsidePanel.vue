@@ -175,7 +175,7 @@ onBeforeUnmount(stopDrag)
   border-bottom: 1px solid var(--tnzi-ai-border);
 }
 .t-aside-panel__title {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 600;
   color: var(--tnzi-ai-text);
 }
@@ -183,13 +183,13 @@ onBeforeUnmount(stopDrag)
   width: var(--tnzi-ai-icon-button-size, 32px);
   height: var(--tnzi-ai-icon-button-size, 32px);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
   cursor: pointer;
 }
 .t-aside-panel__back:hover {
@@ -213,7 +213,7 @@ onBeforeUnmount(stopDrag)
 .t-aside-panel__resize-pill {
   width: 3px;
   height: 36px;
-  border-radius: 2px;
+  border-radius: var(--tnzi-ai-radius-pill);
   background: var(--tnzi-ai-border-strong);
   opacity: 0;
   transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);

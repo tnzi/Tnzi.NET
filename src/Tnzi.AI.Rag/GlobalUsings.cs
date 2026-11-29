@@ -21,7 +21,7 @@ global using System.Threading;
 global using System.Threading.Tasks;
 global using Tnzi.AI.Dtos;
 global using Tnzi.AI.Engine;
-global using Tnzi.AI.Infrastructure.ChatHistory;
+global using Tnzi.AI.Engine.Infrastructure.ChatHistory;
 global using Tnzi.AI.Metadata;
 // 别名：消歧 Tnzi.AI.Metadata.ErrorCodes 与 Tnzi.Exceptions.ErrorCodes
 global using Tnzi.AI.Infrastructure.Providers;

@@ -123,7 +123,7 @@ const hasDetails = computed(() => inputFields.value.length > 0 || hasResult.valu
   min-width: 0;
 }
 .t-tool-card__label {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary);
 }

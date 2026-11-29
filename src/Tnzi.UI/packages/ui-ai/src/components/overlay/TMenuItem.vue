@@ -85,7 +85,7 @@ defineSlots<{
   justify-content: center;
   /* The size of an entry's `icon` (the panel sets icons to 15px), so labels
      line up whichever the entry has. */
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   width: 1em;
   height: 1em;
   flex-shrink: 0;
@@ -99,7 +99,7 @@ defineSlots<{
 .t-menu-item__shortcut {
   flex-shrink: 0;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
   letter-spacing: 0.02em;
 }

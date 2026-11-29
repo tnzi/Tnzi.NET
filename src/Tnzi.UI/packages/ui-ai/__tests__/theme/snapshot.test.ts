@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { currentAiThemeCss } from '../../src/theme/apply';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { createThemeContext } from '@tnzi/ui/headless';
 import { mergeThemeSettings } from '@tnzi/ui/theme';
@@ -65,8 +66,31 @@ describe('applyAiThemeSnapshot', () => {
       target,
     );
     expect(target.style.getPropertyValue('--tnzi-primary')).toBe('#7c3aed');
-    expect(target.style.getPropertyValue('--tnzi-ai-bg')).toBe('#101014');
-    expect(target.style.getPropertyValue('--tnzi-ai-modal-radius')).toBe('4px');
+    expect(currentAiThemeCss()).toContain('--tnzi-ai-bg: #101014;');
+    // A flat key whose token was replaced reaches its successor.
+    expect(currentAiThemeCss()).toContain('--tnzi-ai-radius-modal: 4px;');
+  });
+
+  it('applies the theme object, dark layer included, over the flat keys', () => {
+    applyAiThemeSnapshot(
+      buildAiThemeSnapshot({
+        ai: { bg: '#111111' },
+        theme: { common: { bg: '#222222' }, dark: { common: { bg: '#000000' } } },
+      }),
+      target,
+    );
+    const css = currentAiThemeCss();
+    expect(css).toContain(':root {\n  --tnzi-ai-bg: #222222;');
+    expect(css).toContain(".dark, [data-theme='dark'] {\n  --tnzi-ai-bg: #000000;");
+    expect(css).not.toContain('#111111');
+  });
+
+  it('applies nothing of a snapshot whose value is not a CSS value', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    applyAiThemeSnapshot(buildAiThemeSnapshot({ ai: { bg: '#101014', text: 'red; x: y' } }), target);
+    expect(currentAiThemeCss()).not.toContain('#101014');
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 
   /**
@@ -78,8 +102,8 @@ describe('applyAiThemeSnapshot', () => {
     applyAiThemeSnapshot(buildAiThemeSnapshot({ ai: { bg: '#101014', text: '#fff' } }), target);
     applyAiThemeSnapshot(buildAiThemeSnapshot({ ai: { bg: '#101014' } }), target);
 
-    expect(target.style.getPropertyValue('--tnzi-ai-bg')).toBe('#101014');
-    expect(target.style.getPropertyValue('--tnzi-ai-text')).toBe('');
+    expect(currentAiThemeCss()).toContain('--tnzi-ai-bg: #101014;');
+    expect(currentAiThemeCss()).not.toContain('--tnzi-ai-text:');
   });
 
   it('clears everything, brand included, when given null', () => {
@@ -87,7 +111,7 @@ describe('applyAiThemeSnapshot', () => {
     applyAiThemeSnapshot(null, target);
 
     expect(target.style.getPropertyValue('--tnzi-primary')).toBe('');
-    expect(target.style.getPropertyValue('--tnzi-ai-bg')).toBe('');
+    expect(currentAiThemeCss()).not.toContain('--tnzi-ai-bg');
   });
 
   it('is a no-op without a target', () => {

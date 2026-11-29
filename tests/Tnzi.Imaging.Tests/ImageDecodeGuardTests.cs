@@ -1,5 +1,3 @@
-using SixLabors.ImageSharp.Formats.Png;
-
 namespace Tnzi.Imaging.Tests;
 
 /// <summary>
@@ -7,9 +5,9 @@ namespace Tnzi.Imaging.Tests;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>被保护的缺陷</b>：五个解码入口（含 <c>Tnzi.Storage</c> 的缩略图生成）都直接
-/// <c>Image.Load</c>，没有任何像素上限。<b>压缩字节数与解码后的内存没有关系</b>：
-/// 下面这张 PNG 只有几十字节，却声称 50000×50000 —— 真去解它要 10 TB。
+/// <b>被保护的缺陷</b>：解码入口（含 <c>Tnzi.Storage</c> 的缩略图生成）若没有像素上限，
+/// <b>压缩字节数与解码后的内存没有关系</b>：
+/// 下面这张 PNG 只有几十字节，却声称 50000×50000，真去解它要 10 TB。
 /// 上传大小限制对这种输入毫无作用，一个上传口就能放倒一个进程。
 /// </para>
 /// <para>
@@ -52,7 +50,7 @@ public class ImageDecodeGuardTests
     [Fact]
     public void AnOrdinaryImage_LoadsNormally()
     {
-        using var image = ImageDecodeGuard.Load(SmallPng(40, 30));
+        var image = ImageDecodeGuard.Load(SmallPng(40, 30));
 
         image.Width.ShouldBe(40);
         image.Height.ShouldBe(30);
@@ -63,7 +61,7 @@ public class ImageDecodeGuardTests
     {
         using var stream = new NonSeekableStream(SmallPng(21, 12));
 
-        using var image = await ImageDecodeGuard.LoadAsync(stream);
+        var image = await ImageDecodeGuard.LoadAsync(stream);
 
         image.Width.ShouldBe(21);
         image.Height.ShouldBe(12);
@@ -76,8 +74,8 @@ public class ImageDecodeGuardTests
     public void WithTheLimitDisabled_TheHeaderCheckDoesNotReject()
     {
         // 只验证"闸门放行"，因此仍用一张真的小图：如果这里放一颗炸弹，
-        // 通过测试的代价就是真的去解一张 50000×50000
-        using var image = ImageDecodeGuard.Load(SmallPng(8, 8), maxPixels: 0);
+        // 通过测试的代价就是真的去解一张 50000×50000。
+        var image = ImageDecodeGuard.Load(SmallPng(8, 8), maxPixels: 0);
 
         image.Width.ShouldBe(8);
     }
@@ -87,21 +85,15 @@ public class ImageDecodeGuardTests
     {
         var bytes = SmallPng(10, 10);
 
-        Should.NotThrow(() => ImageDecodeGuard.Load(bytes, maxPixels: 100).Dispose());
+        Should.NotThrow(() => ImageDecodeGuard.Load(bytes, maxPixels: 100));
         Should.Throw<ImageDecodeLimitExceededException>(() => ImageDecodeGuard.Load(bytes, maxPixels: 99));
     }
 
-    private static byte[] SmallPng(int width, int height)
-    {
-        using var image = new Image<Rgba32>(width, height);
-        using var ms = new MemoryStream();
-        image.Save(ms, new PngEncoder());
-        return ms.ToArray();
-    }
+    private static byte[] SmallPng(int width, int height) => ImageCodec.EncodePng(new RasterImage(width, height));
 
     /// <summary>
-    /// 一张只有签名 + IHDR 的 PNG：足够 <c>Image.Identify</c> 读出尺寸，
-    /// 后面没有像素数据 —— 真去解码只会失败，所以它同时证明了"闸门在解码之前生效"。
+    /// 一张只有签名 + IHDR 的 PNG：足够读出尺寸，后面没有像素数据。
+    /// 真去解码只会失败，所以它同时证明了"闸门在解码之前生效"。
     /// </summary>
     private static byte[] PngHeaderOnly(int width, int height)
     {

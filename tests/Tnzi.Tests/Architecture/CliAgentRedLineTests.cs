@@ -44,7 +44,7 @@ public class CliAgentRedLineTests
     {
         var repoRoot = RepoRoot.Locate();
 
-        var middlewareDirectory = Path.Combine(repoRoot, "src", "Tnzi.AI", "Middleware");
+        var middlewareDirectory = Path.Combine(repoRoot, "src", "Tnzi.AI.Engine", "Middleware");
         Assert.True(Directory.Exists(middlewareDirectory), $"expected {middlewareDirectory} to exist");
 
         var offenders = Directory.EnumerateFiles(middlewareDirectory, "*.cs", SearchOption.AllDirectories)
@@ -79,7 +79,9 @@ public class CliAgentRedLineTests
             Path.Combine("src", "Tnzi.AI", "Services", "Interfaces", "ICliAgentDispatcher.cs"),
             // 组合根必然同时提到两者（各注册一次）。它做的是**装配**不是**判断**：
             // 这里没有任何 if，两条路径都被无条件注册进容器。
-            Path.Combine("src", "Tnzi.AI", "AIModule.Registration.cs")
+            Path.Combine("src", "Tnzi.AI", "AIModule.Registration.cs"),
+            // 模块类上的依赖审计豁免：两者各有一条，说明它们的回退由本模块注册（同样是装配的一部分，没有判断）。
+            Path.Combine("src", "Tnzi.AI", "AIModule.cs")
         };
 
         var offenders = RepoScan.EnumerateFiles("src", "*.cs")

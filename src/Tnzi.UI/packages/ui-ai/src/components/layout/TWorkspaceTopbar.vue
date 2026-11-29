@@ -76,9 +76,9 @@ defineEmits<{
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text, #1a1a1a);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   cursor: pointer;
 }
@@ -86,7 +86,7 @@ defineEmits<{
   background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
 }
 .t-workspace-topbar__switcher .iconify {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 .t-workspace-topbar__spacer {

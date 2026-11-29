@@ -130,7 +130,7 @@ public class WidgetRunnerEndpointTests
     }
 }
 
-[DependsOn(typeof(AIModule))]
+[DependsOn(typeof(AIEngineModule))]
 internal sealed class WidgetRunnerStartupModule : TnziApplicationModule
 {
 }

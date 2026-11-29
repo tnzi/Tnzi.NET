@@ -101,7 +101,7 @@ describe('TThreadComposer queueWhileRunning', () => {
     el.querySelector('textarea')!.dispatchEvent(enter());
     await settle();
     expect(queue).not.toHaveBeenCalled();
-    expect(el.querySelectorAll('.t-thread-composer__chip')).toHaveLength(1);
+    expect(el.querySelectorAll('.t-composer-chip')).toHaveLength(1);
   });
 
   it('hands the attachments over and clears them, files only included', async () => {
@@ -120,7 +120,7 @@ describe('TThreadComposer queueWhileRunning', () => {
     primary(el).click();
     await settle();
     expect(queue).toHaveBeenCalledWith('', [file]);
-    expect(el.querySelectorAll('.t-thread-composer__chip')).toHaveLength(0);
+    expect(el.querySelectorAll('.t-composer-chip')).toHaveLength(0);
     expect(primary(el).dataset.action).toBe('stop');
     expect(sideStop(el)).toBeNull();
   });
@@ -223,7 +223,7 @@ describe('TChatApp queueWhileRunning', () => {
     expect(queue).toHaveBeenCalledWith('and book the hotel', [file]);
     expect(send).not.toHaveBeenCalled();
     expect(text.value).toBe('');
-    expect(el.querySelectorAll('.t-thread-composer__chip')).toHaveLength(0);
+    expect(el.querySelectorAll('.t-composer-chip')).toHaveLength(0);
     expect(primary(el).dataset.action).toBe('stop');
   });
 

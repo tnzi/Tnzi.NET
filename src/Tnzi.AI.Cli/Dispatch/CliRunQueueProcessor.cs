@@ -61,6 +61,7 @@ public class CliRunQueueProcessor : BackgroundService
     {
         SemaphoreSlim? slots = null;
         bool? wasEnabled = null;
+        var wasHeld = false;
 
         try
         {
@@ -87,9 +88,20 @@ public class CliRunQueueProcessor : BackgroundService
 
                     await ReclaimExpiredLeasesAsync(stoppingToken);
                     await RefreshCoverageAsync(stoppingToken);
-                    await ActivateWaitingTargetsAsync(stoppingToken);
 
-                    if (!await TryStartNextAsync(slots, stoppingToken))
+                    // 读不出来（数据库不可用）时这一轮整体失败、等一个间隔再来，而不是当成「没暂停」去认领
+                    var held = await IsHeldAsync(stoppingToken);
+                    if (held != wasHeld)
+                    {
+                        _logger.LogInformation(held
+                            ? "CLI run queue is on hold; not claiming new runs (runs already executing continue)"
+                            : "CLI run queue hold released; claiming runs again");
+                        wasHeld = held;
+                    }
+
+                    await ActivateWaitingTargetsAsync(includeQueuedRuns: !held, stoppingToken);
+
+                    if (!await TryStartNextAsync(slots, held, stoppingToken))
                     {
                         await WaitForNextPollAsync(options.PollInterval, stoppingToken);
                     }
@@ -155,6 +167,22 @@ public class CliRunQueueProcessor : BackgroundService
             TaskScheduler.Default);
     }
 
+    /// <summary>
+    /// 此刻是否暂停认领（<see cref="ICliRunQueueControl"/>：数据库里的暂停或 <c>AI:Cli:HoldClaims</c>）。
+    /// 没有注册它（直接构造的测试）时只看配置。
+    /// </summary>
+    private async Task<bool> IsHeldAsync(CancellationToken cancellationToken)
+    {
+        if (_options.CurrentValue.HoldClaims)
+        {
+            return true;
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        return scope.ServiceProvider.GetService<ICliRunQueueControl>() is { } control
+               && await control.IsHeldAsync(cancellationToken);
+    }
+
     /// <summary>等一个轮询间隔，或者被提前叫醒（远程执行目标刚上线、刚入队了一条要唤起目标的运行）。</summary>
     private Task WaitForNextPollAsync(TimeSpan interval, CancellationToken stoppingToken)
         => _queueSignal is { } signal ? signal.WaitAsync(interval, stoppingToken) : Task.Delay(interval, stoppingToken);
@@ -187,11 +215,15 @@ public class CliRunQueueProcessor : BackgroundService
     /// 循环永久阻塞在等槽上，连同排在它前面的租约回收一起停摆；入队接口照样答 200，运行永远停在 Queued，
     /// 而此后一条日志都没有。
     /// </para>
+    /// <para>
+    /// 暂停认领时（<paramref name="claimsHeld"/>，文档 §6.5「暂停认领」）只接回留在执行宿主上的进程：它们是已经在执行的运行。
+    /// 排队中的运行一条都不开始，包括接过等后台任务的进程的那一条（它是同线程的下一轮，开始它就是开始一条新运行）。
+    /// </para>
     /// </remarks>
-    internal async Task<bool> TryStartNextAsync(SemaphoreSlim slots, CancellationToken stoppingToken)
+    internal async Task<bool> TryStartNextAsync(SemaphoreSlim slots, bool claimsHeld, CancellationToken stoppingToken)
     {
         // 接着一个等后台任务的进程跑的运行不另占槽：进程只有一个，槽由等着的那条交给它（见 CliRunHandoffs）
-        if (await TryClaimContinuationAsync(stoppingToken) is { } continued)
+        if (!claimsHeld && await TryClaimContinuationAsync(stoppingToken) is { } continued)
         {
             Track(ExecuteClaimedAsync(continued, null, stoppingToken));
             return true;
@@ -207,7 +239,8 @@ public class CliRunQueueProcessor : BackgroundService
         try
         {
             // 留在执行宿主上接着跑的进程先接：它们一直在花钱，而且占着线程，同线程的下一轮在等它们结束
-            var runId = await TryClaimReattachAsync(stoppingToken) ?? await TryClaimAsync(stoppingToken);
+            var runId = await TryClaimReattachAsync(stoppingToken)
+                        ?? (claimsHeld ? null : await TryClaimAsync(stoppingToken));
             if (runId is null)
             {
                 return false;
@@ -225,6 +258,10 @@ public class CliRunQueueProcessor : BackgroundService
             }
         }
     }
+
+    /// <summary>没有暂停认领时的 <see cref="TryStartNextAsync(SemaphoreSlim, bool, CancellationToken)"/>。</summary>
+    internal Task<bool> TryStartNextAsync(SemaphoreSlim slots, CancellationToken stoppingToken)
+        => TryStartNextAsync(slots, claimsHeld: false, stoppingToken);
 
     /// <param name="runId">已认领的运行。</param>
     /// <param name="slots">它占的并发槽所在的信号量；null = 没占槽（接着别的运行的进程跑，槽随进程交过来）。</param>
@@ -572,7 +609,13 @@ public class CliRunQueueProcessor : BackgroundService
     /// 远程运行时被停用时，排在它上面的运行在这里结束：本机运行时的这件事由执行器在认领之后做，而一个没人服务的远程目标上的运行永远不会被认领。
     /// </para>
     /// </remarks>
-    internal async Task ActivateWaitingTargetsAsync(CancellationToken cancellationToken)
+    /// <param name="includeQueuedRuns">
+    /// 排队中的运行算不算在等。暂停认领时为 false：唤起一个目标去跑一条不会被认领的运行没有意义，
+    /// 等待的时限也会在暂停期间走完、把那些运行判成 <see cref="CliRunFailureReason.TargetUnavailable"/>。
+    /// 等着接回进程的运行照常唤起它们的目标。
+    /// </param>
+    /// <param name="cancellationToken">取消令牌。</param>
+    internal async Task ActivateWaitingTargetsAsync(bool includeQueuedRuns, CancellationToken cancellationToken)
     {
         using var scope = _scopeFactory.CreateScope();
         var services = scope.ServiceProvider;
@@ -592,7 +635,7 @@ public class CliRunQueueProcessor : BackgroundService
             .Where(rt => rt.Mode == CliRuntimeMode.RemoteDaemon
                          && !(rt.Status == CliRuntimeStatus.Online && rt.LastSeenAt != null && rt.LastSeenAt >= staleBefore)
                          && runs.Any(r => r.CliRuntimeId == rt.Id
-                                          && ((r.Status == CliRunStatus.Queued && !r.CancelRequested)
+                                          && ((includeQueuedRuns && r.Status == CliRunStatus.Queued && !r.CancelRequested)
                                               || (r.Status == CliRunStatus.Running && r.ReattachHandle != null
                                                   && r.LeaseExpiresAt != null && r.LeaseExpiresAt < now))))
             .OrderBy(rt => rt.ActivationRequestedAt)
@@ -609,11 +652,16 @@ public class CliRunQueueProcessor : BackgroundService
                 continue;
             }
 
+            // 暂停认领时这里只为等着接回进程的运行唤起目标：目标起不来时排着的运行不跟着结束，它们本来就没在等它
             if (runtime.ActivationStartedAt is { } startedAt && now - startedAt >= options.Activation.Timeout)
             {
-                await FailQueuedRunsAsync(runRepository, runtime.Id, CliRunFailureReason.TargetUnavailable,
-                    $"The execution target '{runtime.HostId}' did not come online within {CliRunExecutor.FormatDuration(options.Activation.Timeout)}.",
-                    services);
+                if (includeQueuedRuns)
+                {
+                    await FailQueuedRunsAsync(runRepository, runtime.Id, CliRunFailureReason.TargetUnavailable,
+                        $"The execution target '{runtime.HostId}' did not come online within {CliRunExecutor.FormatDuration(options.Activation.Timeout)}.",
+                        services);
+                }
+
                 await ResetActivationAsync(runtimeRepository, runtime.Id);
                 continue;
             }
@@ -660,7 +708,11 @@ public class CliRunQueueProcessor : BackgroundService
             if (result.RefusalReason is { } reason)
             {
                 _logger.LogInformation("Execution target {TargetId} will not be started: {Reason}", runtime.HostId, reason);
-                await FailQueuedRunsAsync(runRepository, runtime.Id, CliRunFailureReason.TargetUnavailable, reason, services);
+                if (includeQueuedRuns)
+                {
+                    await FailQueuedRunsAsync(runRepository, runtime.Id, CliRunFailureReason.TargetUnavailable, reason, services);
+                }
+
                 await ResetActivationAsync(runtimeRepository, runtime.Id);
                 continue;
             }
@@ -668,6 +720,10 @@ public class CliRunQueueProcessor : BackgroundService
             _logger.LogInformation("Asked for execution target {TargetId} to be started for CLI run {RunId}", runtime.HostId, first?.Id);
         }
     }
+
+    /// <summary>排队中的运行也算在等时的 <see cref="ActivateWaitingTargetsAsync(bool, CancellationToken)"/>。</summary>
+    internal Task ActivateWaitingTargetsAsync(CancellationToken cancellationToken)
+        => ActivateWaitingTargetsAsync(includeQueuedRuns: true, cancellationToken);
 
     /// <summary>
     /// 把一个运行时上排队中的运行结束掉（执行目标起不来、运行时被停用）。逐条经 <see cref="CliRunFinalizer"/>：

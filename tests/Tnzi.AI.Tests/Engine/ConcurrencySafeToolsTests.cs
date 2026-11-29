@@ -1,7 +1,7 @@
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore.Diagnostics;
-using Tnzi.AI.Infrastructure.Memory;
+using Tnzi.AI.Engine.Infrastructure.Memory;
 
 namespace Tnzi.AI.Tests.Engine;
 

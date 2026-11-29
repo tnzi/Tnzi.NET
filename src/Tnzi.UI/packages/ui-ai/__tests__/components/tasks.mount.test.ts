@@ -21,7 +21,8 @@ vi.mock('@iconify/vue', async (importOriginal) => {
 });
 
 const { default: TThreadMessage } = await import('../../src/components/chat/TThreadMessage.vue');
-const { default: TSubAgentPanel } = await import('../../src/components/reasoning/TSubAgentPanel.vue');
+const { default: TTaskPanel } = await import('../../src/components/reasoning/TTaskPanel.vue');
+const { default: TTaskIndicator } = await import('../../src/components/reasoning/TTaskIndicator.vue');
 const { default: TBackgroundTasks } = await import('../../src/components/reasoning/TBackgroundTasks.vue');
 const { default: TChatApp } = await import('../../src/components/chat/TChatApp.vue');
 const { createSubAgentView, provideSubAgentView } = await import('../../src/components/reasoning/sub-agent-view');
@@ -140,9 +141,10 @@ describe('tasks in a run', () => {
     await settle();
 
     expect(row.getAttribute('aria-expanded')).toBe('true');
-    const inline = el.querySelector('.t-sub-agent-panel.is-embedded')!;
+    const inline = el.querySelector('.t-task-panel.is-embedded')!;
     expect(inline.textContent).toContain('Looking around.');
-    expect(inline.querySelector('.t-sub-agent-panel__header')).toBeNull();
+    expect(inline.querySelector('.t-task-panel__header')).toBeNull();
+    expect(inline.querySelector('.t-task-panel__meta')).toBeNull();
   });
 
   it('open a sub-agent in the panel the view places', async () => {
@@ -155,50 +157,83 @@ describe('tasks in a run', () => {
     await settle();
 
     expect(view.current.value).toBe('a1');
-    expect(el.querySelector('.t-sub-agent-panel')).toBeNull();
+    expect(el.querySelector('.t-task-panel')).toBeNull();
     expect(el.querySelector('[data-sub-agent-step]')?.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('open a background command in the panel the view places, else in place with its command line', async () => {
+    const view = createSubAgentView({ panel: () => true });
+    const el = await mount(TThreadMessage, () => ({ message: answer([bg('b3', 'running', 'Watch')]) }), { view });
+    runLine(el).click();
+    await settle();
+    el.querySelector<HTMLButtonElement>('.t-background-command__row')!.click();
+    await settle();
+    expect(view.current.value).toBe('b3');
+    expect(el.querySelector('.t-background-command')?.classList.contains('is-current')).toBe(true);
+
+    app?.unmount();
+    const inPlace = await mount(TThreadMessage, () => ({ message: answer([bg('b1', 'completed', 'Unit tests', { result: 'Background command "Unit tests" completed (exit code 0)' })]) }));
+    runLine(inPlace).click();
+    await settle();
+    inPlace.querySelector<HTMLButtonElement>('.t-background-command__row')!.click();
+    await settle();
+    await vi.dynamicImportSettled();
+    await settle();
+    expect(inPlace.querySelector('.t-task-panel.is-embedded .t-task-panel__command')?.textContent).toBe('pnpm b1');
+    expect(inPlace.querySelector('.t-task-panel__exit')?.textContent).toBe('Exit code 0');
   });
 });
 
-describe('a sub-agent’s own panel', () => {
+describe('a task’s own panel', () => {
   const messages = [answer([outer, read('r1', 'a1'), nested])];
 
-  it('shows its task, state, model, folded prompt, steps and report', async () => {
+  it('puts what the sub-agent does now first, then its report, its steps and its folded instructions', async () => {
     const view = createSubAgentView({ stopTask: () => async () => true });
     view.open('a1');
-    const el = await mount(TSubAgentPanel, () => ({ messages }), { view });
+    const el = await mount(TTaskPanel, () => ({ messages }), { view });
 
-    expect(el.querySelector('.t-sub-agent-panel__title')?.textContent).toBe('Agent a1');
-    expect(el.querySelector('.t-sub-agent-panel__status')?.textContent).toContain(en.tasks.running);
-    expect(el.querySelector('.t-sub-agent-panel__chip')?.textContent).toBe('Explore');
-    expect(el.querySelector('.t-sub-agent-panel__model')?.textContent).toBe('claude-haiku-5-5');
-    expect(el.querySelector('.t-sub-agent-panel__activity')?.textContent?.trim()).toBe('Reading the adapter');
+    expect(el.querySelector('.t-task-panel__title')?.textContent).toBe('Agent a1');
+    expect(el.querySelector('.t-task-panel__pill')?.textContent).toContain(en.tasks.running);
+    expect(el.querySelector('.t-task-panel__now')?.textContent?.trim()).toBe('Reading the adapter');
+    const meta = el.querySelector('.t-task-panel__meta')?.textContent ?? '';
+    expect(meta).toContain(`${en.tasks.agent} · Explore · claude-haiku-5-5 · 2 tool calls`);
 
-    const prompt = el.querySelector('.t-sub-agent-panel__prompt-text')!;
+    // The order of the sections: report, steps, instructions
+    const headings = Array.from(el.querySelectorAll('.t-task-panel__heading')).map((h) => h.textContent);
+    expect(headings).toEqual([en.tasks.result, en.tasks.steps, en.tasks.prompt]);
+    expect(el.querySelector('.t-task-panel__report strong')?.textContent).toBe('two');
+
+    const steps = el.querySelector('.t-task-panel__steps')!;
+    expect(steps.querySelector('.t-task-panel__text-step')?.textContent).toBe('Looking around.');
+    expect(steps.querySelectorAll('.t-tool-step')).toHaveLength(1);
+    expect(steps.querySelector('.t-tool-run')).toBeNull();
+    expect(steps.querySelector('[data-sub-agent-step]')?.textContent).toContain('Nested survey');
+
+    const prompt = el.querySelector('.t-task-panel__prompt-text')!;
     expect(prompt.classList.contains('is-folded')).toBe(true);
-    const more = el.querySelector<HTMLButtonElement>('.t-sub-agent-panel__more')!;
-    expect(more.textContent?.trim()).toBe(en.tasks.showMore);
+    const more = Array.from(el.querySelectorAll<HTMLButtonElement>('.t-task-panel__more')).find((b) => b.textContent?.trim() === en.tasks.showMore)!;
     more.click();
     await settle();
     expect(prompt.classList.contains('is-folded')).toBe(false);
     expect(more.getAttribute('aria-expanded')).toBe('true');
 
-    const steps = el.querySelector('.t-sub-agent-panel__steps')!;
-    expect(steps.textContent).toContain('Looking around.');
-    expect(steps.querySelectorAll('.t-tool-run')).toHaveLength(1);
-    expect(steps.querySelector('[data-sub-agent-step]')?.textContent).toContain('Nested survey');
-    expect(el.querySelector('.t-sub-agent-panel__result strong')?.textContent).toBe('two');
+    // The steps fold away
+    const toggle = el.querySelector<HTMLButtonElement>('.t-task-panel__toggle')!;
+    toggle.click();
+    await settle();
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect((el.querySelector('.t-task-panel__steps') as HTMLElement).style.display).toBe('none');
   });
 
-  it('stops the sub-agent, says it is stopping, and closes', async () => {
+  it('stops the task, says it is stopping, and closes', async () => {
     let resolveStop: (ok: boolean) => void = () => {};
     const stopTask = vi.fn(() => new Promise<boolean>((r) => (resolveStop = r)));
     const view = createSubAgentView({ stopTask: () => stopTask });
     view.open('a1');
     const onClose = vi.fn();
-    const el = await mount(TSubAgentPanel, () => ({ messages, onClose }), { view });
+    const el = await mount(TTaskPanel, () => ({ messages, onClose }), { view });
 
-    const stop = el.querySelector<HTMLButtonElement>('.t-sub-agent-panel__stop')!;
+    const stop = el.querySelector<HTMLButtonElement>('.t-task-panel__stop')!;
     expect(stop.getAttribute('aria-label')).toBe('Stop Agent a1');
     stop.click();
     await settle();
@@ -208,61 +243,88 @@ describe('a sub-agent’s own panel', () => {
     resolveStop(true);
     await settle();
 
-    el.querySelector<HTMLButtonElement>(`.t-sub-agent-panel__header button[aria-label="${en.tasks.close}"]`)!.click();
+    el.querySelector<HTMLButtonElement>(`.t-task-panel__header button[aria-label="${en.tasks.close}"]`)!.click();
     await settle();
     expect(view.current.value).toBeNull();
     expect(onClose).toHaveBeenCalledOnce();
   });
 
-  it('shows each step by its own outcome while the sub-agent works on, and only a step still going as going', async () => {
+  it('shows each step on a line of its own, by its own outcome', async () => {
     const working = agent('a3', { steps: [{ type: 'tool', toolCallId: 'r3' }, { type: 'tool', toolCallId: 'r4' }] });
     const failedRead: ToolCallInfo = { ...read('r4', 'a3'), status: 'failed', error: 'No such file' };
     const view = createSubAgentView({ panel: () => true });
     view.open('a3');
     const state = reactive({ calls: [working, read('r3', 'a3'), failedRead] as ToolCallInfo[] });
-    const el = await mount(TSubAgentPanel, () => ({ messages: [answer(state.calls)] }), { view });
+    const el = await mount(TTaskPanel, () => ({ messages: [answer(state.calls)] }), { view });
 
-    const run = el.querySelector('.t-sub-agent-panel__steps .t-tool-run')!;
-    expect(el.querySelector('.t-sub-agent-panel__status')?.textContent).toContain(en.tasks.running);
-    expect(run.classList.contains('is-active')).toBe(false);
-    expect(run.querySelector('.t-tool-run__label.is-live')).toBeNull();
-    expect(lineText(el)).toContain(en.tools.readFile);
-    expect(run.querySelector('.t-tool-run__mark--failed')).not.toBeNull();
+    const stateOf = (step: Element) => ['running', 'completed', 'failed', 'pending'].find((name) => step.classList.contains(`t-tool-step--${name}`));
+    const lines = () => Array.from(el.querySelectorAll('.t-task-panel__steps .t-tool-step'));
+    expect(lines().map(stateOf)).toEqual(['completed', 'failed']);
+    expect(el.querySelector('.t-task-panel__now')?.textContent?.trim()).toBe(en.tasks.working);
+    expect(el.querySelector('.t-task-panel__note')?.textContent).toBe(en.tasks.reportPending);
 
-    runLine(el).click();
-    await settle();
-    const rows = Array.from(run.querySelectorAll('.t-tool-run__row'));
-    expect(rows).toHaveLength(2);
-    const stateOf = (row: Element) => ['running', 'completed', 'failed', 'pending'].find((state) => row.querySelector(`.t-tool-step--${state}`));
-    expect(rows.map(stateOf)).toEqual(['completed', 'failed']);
-    expect(run.querySelector('.t-tool-step--running')).toBeNull();
-
-    // A step that has not returned yet is the one going
     state.calls = [
       { ...working, task: { ...working.task!, steps: [...working.task!.steps!, { type: 'tool', toolCallId: 'r5' }] } },
       read('r3', 'a3'), failedRead, { ...read('r5', 'a3'), status: 'running', result: undefined },
     ];
     await settle();
-    const live = el.querySelector('.t-sub-agent-panel__steps .t-tool-run')!;
-    expect(live.classList.contains('is-active')).toBe(true);
-    expect(live.querySelector('.t-tool-run__label.is-live')?.textContent).toBe(en.tools.readingFile);
+    expect(lines().map(stateOf)).toEqual(['completed', 'failed', 'running']);
+  });
+
+  it('folds a long timeline to its latest steps', async () => {
+    const ids = Array.from({ length: 11 }, (_, i) => `s${i}`);
+    const busy = agent('a4', { steps: ids.map((id) => ({ type: 'tool', toolCallId: id })) });
+    const view = createSubAgentView();
+    view.open('a4');
+    const el = await mount(TTaskPanel, () => ({ messages: [answer([busy, ...ids.map((id) => read(id, 'a4'))])] }), { view });
+
+    expect(el.querySelectorAll('.t-task-panel__steps .t-tool-step')).toHaveLength(8);
+    const earlier = el.querySelector<HTMLButtonElement>('.t-task-panel__steps .t-task-panel__more')!;
+    expect(earlier.textContent?.trim()).toBe('Show 3 earlier steps');
+    expect(el.querySelector('.t-task-panel__count')?.textContent).toBe('11');
+    earlier.click();
+    await settle();
+    expect(el.querySelectorAll('.t-task-panel__steps .t-tool-step')).toHaveLength(11);
   });
 
   it('opens a nested sub-agent with a way back, and says its steps are not streamed', async () => {
     const view = createSubAgentView({ panel: () => true });
     view.open('a1');
-    const el = await mount(TSubAgentPanel, () => ({ messages }), { view });
+    const el = await mount(TTaskPanel, () => ({ messages }), { view });
 
-    el.querySelector<HTMLButtonElement>('.t-sub-agent-panel__steps [data-sub-agent-step]')!.click();
+    el.querySelector<HTMLButtonElement>('.t-task-panel__steps [data-sub-agent-step]')!.click();
     await settle();
     expect(view.current.value).toBe('a2');
-    expect(el.querySelector('.t-sub-agent-panel__title')?.textContent).toBe('Nested survey');
-    expect(el.querySelector('.t-sub-agent-panel__note')?.textContent).toBe(en.tasks.nestedSteps);
-    expect(el.querySelector('.t-sub-agent-panel__stop')).toBeNull();
+    expect(el.querySelector('.t-task-panel__title')?.textContent).toBe('Nested survey');
+    expect(el.querySelector('.t-task-panel__note')?.textContent).toBe(en.tasks.nestedSteps);
+    expect(el.querySelector('.t-task-panel__stop')).toBeNull();
 
     el.querySelector<HTMLButtonElement>(`button[aria-label="${en.tasks.back}"]`)!.click();
     await settle();
     expect(view.current.value).toBe('a1');
+  });
+
+  it('shows a background command: its command line, then its exit code and how it ended', async () => {
+    const view = createSubAgentView({ stopTask: () => async () => true });
+    const state = reactive({ calls: [bg('b9', 'running', 'Build dependents', { startedAt: '2026-11-09T15:00:00Z' })] as ToolCallInfo[] });
+    view.open('b9');
+    const el = await mount(TTaskPanel, () => ({ messages: [answer(state.calls)] }), { view });
+
+    expect(el.querySelector('.t-task-panel__title')?.textContent).toBe('Build dependents');
+    expect(el.querySelector('.t-task-panel__now')?.textContent?.trim()).toBe(en.tasks.runningInBackground);
+    expect(el.querySelector('.t-task-panel__meta')?.textContent).toMatch(new RegExp(`^${en.tasks.command}`));
+    expect(el.querySelector('.t-task-panel__command')?.textContent).toBe('pnpm b9');
+    expect(el.querySelector('.t-task-panel__stop')).not.toBeNull();
+    expect(el.querySelector('.t-task-panel__toggle')).toBeNull();
+
+    state.calls = [bg('b9', 'failed', 'Build dependents', { durationMs: 61_000, result: 'Background command "Build dependents" failed (exit code 1)' })];
+    await settle();
+    expect(el.querySelector('.t-task-panel__now')).toBeNull();
+    expect(el.querySelector('.t-task-panel__pill')?.textContent).toContain(en.tasks.failed);
+    const exit = el.querySelector('.t-task-panel__exit')!;
+    expect(exit.textContent).toBe('Exit code 1');
+    expect(exit.classList.contains('is-bad')).toBe(true);
+    expect(el.querySelector('.t-task-panel__outcome-text')?.textContent).toContain('failed (exit code 1)');
   });
 });
 
@@ -276,7 +338,7 @@ describe('the side panel’s list of background tasks', () => {
     ]),
   ];
 
-  it('lists what runs with its time and a Stop square, and folds the finished ones', async () => {
+  it('lists what runs in two lines, with its time and a Stop square, and folds the finished ones', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     vi.setSystemTime(new Date('2026-11-09T15:06:18Z'));
     const stopTask = vi.fn(async () => true);
@@ -284,9 +346,13 @@ describe('the side panel’s list of background tasks', () => {
     const el = await mount(TBackgroundTasks, () => ({ messages: conversation() }), { view });
 
     expect(el.querySelector('.t-background-tasks__title')?.textContent).toBe(en.tasks.listTitle);
-    const rows = Array.from(el.querySelectorAll('.t-background-tasks__row.is-running'));
-    expect(rows.map((r) => r.querySelector('.t-background-tasks__name')?.textContent)).toEqual(['Agent a1', 'Watch']);
-    expect(rows.map((r) => r.querySelector('.t-background-tasks__time')?.textContent)).toEqual(['6m', '2m']);
+    const rows = Array.from(el.querySelectorAll('.t-task-row.is-running'));
+    expect(rows.map((r) => r.querySelector('.t-task-row__title')?.textContent)).toEqual(['Agent a1', 'Watch']);
+    expect(rows.map((r) => r.querySelector('.t-task-row__time')?.textContent)).toEqual(['6m', '2m']);
+    expect(rows.map((r) => r.querySelector('.t-task-row__detail')?.textContent)).toEqual([
+      `${en.tasks.agent} · Explore · Reading the adapter`,
+      `${en.tasks.command} · pnpm b3`,
+    ]);
     expect(rows[0]!.querySelector('[data-icon="lucide:bot"]')).not.toBeNull();
     expect(rows[1]!.querySelector('[data-icon="lucide:terminal"]')).not.toBeNull();
 
@@ -296,24 +362,150 @@ describe('the side panel’s list of background tasks', () => {
     toggle.click();
     await settle();
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(Array.from(el.querySelectorAll('.t-background-tasks__row:not(.is-running) .t-background-tasks__time')).map((t) => t.textContent))
-      .toEqual(['52s', '9s']);
+    const done = Array.from(el.querySelectorAll('.t-task-row:not(.is-running)'));
+    expect(done.map((r) => r.querySelector('.t-task-row__time')?.textContent)).toEqual(['52s', '9s']);
+    expect(done.map((r) => r.querySelector('.t-task-row__detail')?.textContent)).toEqual([
+      `${en.tasks.completed} · ${en.tasks.command}`,
+      `${en.tasks.failed} · ${en.tasks.command}`,
+    ]);
+    expect(done[1]!.querySelector('[data-icon="lucide:x"]')).not.toBeNull();
 
-    el.querySelectorAll<HTMLButtonElement>('.t-background-tasks__stop')[1]!.click();
+    el.querySelectorAll<HTMLButtonElement>('.t-task-row__stop')[1]!.click();
     await settle();
     expect(stopTask).toHaveBeenCalledWith('t-b3');
 
-    rows[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    rows[0]!.querySelector<HTMLButtonElement>('[data-task-row]')!.click();
     await settle();
     expect(view.current.value).toBe('a1');
+  });
+
+  it('opens a background command’s view too', async () => {
+    const view = createSubAgentView();
+    const onSelect = vi.fn();
+    const el = await mount(TBackgroundTasks, () => ({ messages: conversation(), onSelect }), { view });
+
+    const watch = Array.from(el.querySelectorAll('.t-task-row')).find((r) => r.querySelector('.t-task-row__title')?.textContent === 'Watch')!;
+    watch.querySelector<HTMLButtonElement>('[data-task-row]')!.click();
+    await settle();
+    expect(view.current.value).toBe('b3');
+    expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'b3', kind: 'command' }));
   });
 
   it('speaks the interface language, and offers no Stop without a way to stop', async () => {
     const el = await mount(TBackgroundTasks, () => ({ messages: conversation() }), { locale: zhCn });
 
-    expect(el.querySelector('.t-background-tasks__title')?.textContent).toBe('后台任务');
+    expect(el.querySelector('.t-background-tasks__title')?.textContent).toBe('任务');
     expect(el.querySelector('.t-background-tasks__toggle')?.textContent?.trim()).toBe('2 个已结束');
-    expect(el.querySelector('.t-background-tasks__stop')).toBeNull();
+    expect(el.querySelector('.t-task-row__stop')).toBeNull();
+  });
+});
+
+describe('the composer’s task indicator', () => {
+  const conversation = (): ChatMessage[] => [
+    answer([
+      bg('b1', 'completed', 'Unit tests', { durationMs: 52_000 }),
+      agent('a1', { activity: 'Reading the adapter', startedAt: '2026-11-09T15:00:00Z' }),
+      bg('b3', 'running', 'Watch', { startedAt: '2026-11-09T15:04:00Z' }),
+    ]),
+  ];
+
+  it('draws nothing while the conversation has no task', async () => {
+    const el = await mount(TTaskIndicator, () => ({ messages: [answer([read('r1')])] }));
+    expect(el.querySelector('[data-task-indicator]')).toBeNull();
+  });
+
+  it('counts what runs, opens a panel of it, and opens a task’s view from its row', async () => {
+    const view = createSubAgentView({ stopTask: () => async () => true });
+    const onViewAll = vi.fn();
+    const el = await mount(TTaskIndicator, () => ({ messages: conversation(), viewAll: true, onViewAll }), { view });
+
+    const trigger = el.querySelector<HTMLButtonElement>('[data-task-indicator]')!;
+    expect(trigger.querySelector('.t-task-indicator__badge')?.textContent).toBe('2');
+    expect(trigger.getAttribute('aria-label')).toBe('2 tasks running');
+    trigger.click();
+    await settle();
+
+    const panel = el.querySelector('.t-task-indicator__panel')!;
+    expect(Array.from(panel.querySelectorAll('.t-task-row')).map((r) => r.querySelector('.t-task-row__title')?.textContent)).toEqual(['Agent a1', 'Watch']);
+    expect(panel.querySelectorAll('.t-task-row__stop')).toHaveLength(2);
+    expect(panel.querySelector('.t-task-indicator__toggle')?.textContent?.trim()).toBe('1 finished');
+
+    panel.querySelectorAll<HTMLButtonElement>('[data-task-row]')[1]!.click();
+    await settle();
+    expect(view.current.value).toBe('b3');
+    expect(el.querySelector('.t-task-indicator__panel')).toBeNull();
+
+    trigger.click();
+    await settle();
+    el.querySelector<HTMLButtonElement>('.t-task-indicator__all')!.click();
+    await settle();
+    expect(onViewAll).toHaveBeenCalledOnce();
+  });
+
+  it('opens on a mouse resting on it without taking focus, stays while the pointer moves into it, and a touch does not', async () => {
+    vi.useFakeTimers();
+    try {
+      const view = createSubAgentView({ stopTask: () => async () => true });
+      const el = await mount(TTaskIndicator, () => ({ messages: conversation() }), { view });
+      const root = el.querySelector<HTMLElement>('.t-popover-root')!;
+      const panel = () => el.querySelector('.t-task-indicator__panel');
+      const composer = document.createElement('textarea');
+      document.body.appendChild(composer);
+      composer.focus();
+
+      root.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'touch' }));
+      vi.advanceTimersByTime(1000);
+      await settle();
+      expect(panel()).toBeNull();
+
+      root.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      await settle();
+      expect(panel()).toBeNull();
+      vi.advanceTimersByTime(200);
+      await settle();
+      vi.advanceTimersByTime(50);
+      expect(panel()).not.toBeNull();
+      expect(document.activeElement).toBe(composer);
+
+      /* Across the gap into the panel: left, then back within the grace period. */
+      root.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+      vi.advanceTimersByTime(100);
+      root.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      vi.advanceTimersByTime(1000);
+      await settle();
+      expect(panel()).not.toBeNull();
+
+      panel()!.querySelectorAll<HTMLButtonElement>('[data-task-row]')[0]!.click();
+      await settle();
+      expect(view.current.value).toBe('a1');
+      expect(panel()).toBeNull();
+
+      /* Leaving both closes it after the grace period. */
+      root.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+      vi.advanceTimersByTime(200);
+      await settle();
+      expect(panel()).not.toBeNull();
+      root.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+      vi.advanceTimersByTime(400);
+      await settle();
+      expect(panel()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says nothing runs once all have finished, and lists the finished ones on demand', async () => {
+    const el = await mount(TTaskIndicator, () => ({ messages: [answer([bg('b1', 'completed', 'Unit tests', { durationMs: 52_000 })])] }), { locale: zhCn });
+    const trigger = el.querySelector<HTMLButtonElement>('[data-task-indicator]')!;
+    expect(trigger.querySelector('.t-task-indicator__badge')).toBeNull();
+    expect(trigger.getAttribute('aria-label')).toBe('任务');
+    trigger.click();
+    await settle();
+    expect(el.querySelector('.t-task-indicator__summary')?.textContent).toBe('没有在运行的任务');
+    expect(el.querySelector('.t-task-indicator__all')).toBeNull();
+    el.querySelector<HTMLButtonElement>('.t-task-indicator__toggle')!.click();
+    await settle();
+    expect(el.querySelector('.t-task-indicator__panel .t-task-row__title')?.textContent).toBe('Unit tests');
   });
 });
 
@@ -412,24 +604,68 @@ describe('TChatApp and a sub-agent', () => {
       slots: {
         aside: ((scope: { tab: string }) => {
           state.tab = scope.tab;
-          return scope.tab === 'sub-agent' ? h(TSubAgentPanel, { messages: [answer([outer, read('r1', 'a1')])] }) : h('div', { class: 'tasks-tab' });
+          return scope.tab === 'sub-agent' ? h(TTaskPanel, { messages: [answer([outer, read('r1', 'a1')])] }) : h('div', { class: 'tasks-tab' });
         }) as never,
       },
     });
 
-    expect(el.querySelector('.t-sub-agent-panel')).toBeNull();
+    expect(el.querySelector('.t-task-panel')).toBeNull();
     runLine(el).click();
     await settle();
     el.querySelector<HTMLButtonElement>('[data-sub-agent-step]')!.click();
     await settle();
 
     expect(state.tab).toBe('sub-agent');
-    expect(el.querySelector('.t-sub-agent-panel__title')?.textContent).toBe('Agent a1');
-    expect(el.querySelector('.t-sub-agent-panel__stop')).toBeNull();
+    expect(el.querySelector('.t-task-panel__title')?.textContent).toBe('Agent a1');
+    expect(el.querySelector('.t-task-panel__stop')).toBeNull();
 
-    el.querySelector<HTMLButtonElement>(`.t-sub-agent-panel__header button[aria-label="${en.tasks.close}"]`)!.click();
+    el.querySelector<HTMLButtonElement>(`.t-task-panel__header button[aria-label="${en.tasks.close}"]`)!.click();
     await settle();
-    expect(el.querySelector('.t-sub-agent-panel')).toBeNull();
+    expect(el.querySelector('.t-task-panel')).toBeNull();
     expect(el.querySelector('.t-chat-app__aside, .t-aside-panel')).toBeNull();
+  });
+
+  it('shows the task indicator in the thread composer, whose View all opens the tasks tab', async () => {
+    const state = reactive({ tab: '' });
+    const onViewAllTasks = vi.fn();
+    const el = await mount(TChatApp, () => ({
+      sidebarStorageKey: null,
+      asideStorageKey: null,
+      autoApplyTheme: false,
+      activeThreadId: 't1',
+      messages: [{ id: 'u1', role: 'user', content: 'go', createdAt: '2026-11-09T15:00:00Z' }, answer([outer, read('r1', 'a1')])],
+      subAgentAside: 'sub-agent',
+      tasksAside: 'tasks',
+      stopTask: null,
+      onViewAllTasks,
+    }), {
+      slots: {
+        aside: ((scope: { tab: string }) => {
+          state.tab = scope.tab;
+          return h('div', { class: 'tab-content' });
+        }) as never,
+      },
+    });
+
+    const trigger = el.querySelector<HTMLButtonElement>('.t-thread-composer [data-task-indicator]')!;
+    expect(trigger.querySelector('.t-task-indicator__badge')?.textContent).toBe('1');
+    trigger.click();
+    await settle();
+    el.querySelector<HTMLButtonElement>('.t-task-indicator__all')!.click();
+    await settle();
+    expect(state.tab).toBe('tasks');
+    expect(onViewAllTasks).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the indicator out with taskIndicator off', async () => {
+    const el = await mount(TChatApp, () => ({
+      sidebarStorageKey: null,
+      asideStorageKey: null,
+      autoApplyTheme: false,
+      activeThreadId: 't1',
+      messages: [{ id: 'u1', role: 'user', content: 'go', createdAt: '2026-11-09T15:00:00Z' }, answer([outer, read('r1', 'a1')])],
+      taskIndicator: false,
+    }));
+    expect(el.querySelector('[data-task-indicator]')).toBeNull();
   });
 });

@@ -69,24 +69,18 @@ public sealed class AnthropicThinkingChatClient : DelegatingChatClient
     }
 
     /// <summary>
-    /// 本次调用发出去的选项：先注入 thinking，再按型号去掉它不收的采样参数。
+    /// 本次调用发出去的选项：先注入 thinking，再去掉全部采样参数。
     /// </summary>
     /// <remarks>
-    /// 两条规则都会去掉采样参数：①型号本身不收（新一代 Claude 对带 <c>temperature</c> 的请求答 400）；
-    /// ②开了 thinking（Anthropic 要求此时 <c>temperature</c> 不设、不发 <c>top_k</c>、<c>top_p</c> 有下限，
-    /// 一个 Agent 自己配了温度又开了推理，过去就是一次 400）。
+    /// SDK 13 起请求走 API 版本 <c>2026-10-21</c>，那一版删掉了 <c>temperature</c> / <c>top_p</c> / <c>top_k</c>：
+    /// 任何型号收到任何一个都答 400，适配器也不再读 <see cref="ChatOptions.Temperature"/> 等三项。
+    /// 这里照样显式去掉，让「Anthropic 不收采样参数」不依赖适配器的实现细节，调用方配的温度在这条路上一律不生效。
     /// </remarks>
     private ChatOptions? PrepareOptions(ChatOptions? options)
-    {
-        var prepared = InjectThinkingIfNeeded(options, out var thinkingInjected);
-        return thinkingInjected
-            ? SamplingParameterGuard.Without(prepared)
-            : SamplingParameterGuard.Apply(prepared, InnerClient.GetService<ChatClientMetadata>()?.DefaultModelId);
-    }
+        => SamplingParameterGuard.Without(InjectThinkingIfNeeded(options));
 
-    private ChatOptions? InjectThinkingIfNeeded(ChatOptions? options, out bool injected)
+    private ChatOptions? InjectThinkingIfNeeded(ChatOptions? options)
     {
-        injected = false;
         var context = ThinkingRequestPolicy.RequestContext.Value;
         if (context?.Thinking is not { Effort: not ReasoningEffort.None } thinking)
             return options;
@@ -105,7 +99,7 @@ public sealed class AnthropicThinkingChatClient : DelegatingChatClient
 
         if (thinking.BudgetTokens is { } explicitBudget && !_adaptiveThinking)
         {
-            injected = ApplyExplicitBudget(newOptions, explicitBudget);
+            ApplyExplicitBudget(newOptions, explicitBudget);
             return newOptions;
         }
 
@@ -116,7 +110,6 @@ public sealed class AnthropicThinkingChatClient : DelegatingChatClient
             // extended 形态下这一项与不设相同（照常返回推理文本）
             Output = ReasoningOutput.Summary
         };
-        injected = true;
         return newOptions;
     }
 
@@ -124,7 +117,7 @@ public sealed class AnthropicThinkingChatClient : DelegatingChatClient
     /// 显式预算走 RawRepresentationFactory。适配器在这条路上不再从 ChatOptions 补 Model / MaxTokens，
     /// 也不再按预算抬高 max_tokens，两者都要在这里定下来。
     /// </summary>
-    private static bool ApplyExplicitBudget(ChatOptions options, int budgetTokens)
+    private static void ApplyExplicitBudget(ChatOptions options, int budgetTokens)
     {
         var budget = Math.Max(budgetTokens, MinBudgetTokens);
         var maxTokens = options.MaxOutputTokens;
@@ -136,7 +129,7 @@ public sealed class AnthropicThinkingChatClient : DelegatingChatClient
         if (budget < MinBudgetTokens)
         {
             // 上限太小装不下最小预算：不发 thinking（与适配器自身的处理一致），保留其余选项
-            return false;
+            return;
         }
 
         var effectiveMaxTokens = maxTokens ?? budget + DefaultMaxOutputTokens;
@@ -155,7 +148,6 @@ public sealed class AnthropicThinkingChatClient : DelegatingChatClient
                 Thinking = new ThinkingConfigParam(new ThinkingConfigEnabled(capturedBudget))
             };
         };
-        return true;
     }
 
     /// <summary>

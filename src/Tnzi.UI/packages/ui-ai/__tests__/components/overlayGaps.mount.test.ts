@@ -341,6 +341,105 @@ describe('TPopover', () => {
   })
 })
 
+describe('TPopover with openOnHover', () => {
+  function mountHover() {
+    const root = mount(() => [
+      h(TPopover, { label: 'Tasks', openOnHover: true }, {
+        trigger: ({ toggle, attrs }: { toggle: () => void; attrs: Record<string, unknown> }) =>
+          h('button', { type: 'button', class: 'trigger', ...attrs, onClick: toggle }, 'Tasks'),
+        default: () => [h('button', { type: 'button', class: 'inside' }, 'Stop')],
+      }),
+      h('button', { type: 'button', class: 'after' }, 'Next'),
+    ])
+    const wrapper = root.querySelector<HTMLElement>('.t-popover-root')!
+    const trigger = root.querySelector<HTMLButtonElement>('.trigger')!
+    const panel = () => document.querySelector<HTMLElement>('[data-popover]')
+    const enter = (pointerType = 'mouse') => wrapper.dispatchEvent(new PointerEvent('pointerenter', { pointerType }))
+    const leave = () => wrapper.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }))
+    return { root, trigger, panel, enter, leave }
+  }
+
+  it('opens after a rest, keeps focus where it was, and closes a moment after the pointer left', async () => {
+    vi.useFakeTimers()
+    const { root, trigger, panel, enter, leave } = mountHover()
+    const after = root.querySelector<HTMLButtonElement>('.after')!
+    after.focus()
+    enter()
+    vi.advanceTimersByTime(100)
+    await flush()
+    expect(panel()).toBeNull()
+    vi.advanceTimersByTime(100)
+    await flush()
+    expect(panel()).not.toBeNull()
+    expect(trigger.getAttribute('aria-expanded')).toBe('true')
+    vi.advanceTimersByTime(50)
+    expect(document.activeElement).toBe(after)
+    leave()
+    vi.advanceTimersByTime(200)
+    enter()
+    vi.advanceTimersByTime(1000)
+    await flush()
+    expect(panel()).not.toBeNull()
+    leave()
+    vi.advanceTimersByTime(350)
+    await flush()
+    expect(panel()).toBeNull()
+  })
+
+  it('a touch does not open it, a tap does', async () => {
+    vi.useFakeTimers()
+    const { trigger, panel, enter } = mountHover()
+    enter('touch')
+    vi.advanceTimersByTime(1000)
+    await flush()
+    expect(panel()).toBeNull()
+    trigger.click()
+    await flush()
+    expect(panel()).not.toBeNull()
+  })
+
+  it('a click on the trigger or a press inside pins one a hover opened', async () => {
+    vi.useFakeTimers()
+    const { trigger, panel, enter, leave } = mountHover()
+    enter()
+    vi.advanceTimersByTime(200)
+    await flush()
+    trigger.click()
+    await flush()
+    leave()
+    vi.advanceTimersByTime(1000)
+    await flush()
+    expect(panel()).not.toBeNull()
+    trigger.click()
+    await flush()
+    expect(panel()).toBeNull()
+
+    enter()
+    vi.advanceTimersByTime(200)
+    await flush()
+    panel()!.querySelector('.inside')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    leave()
+    vi.advanceTimersByTime(1000)
+    await flush()
+    expect(panel()).not.toBeNull()
+  })
+
+  it('without openOnHover a hover does nothing', async () => {
+    vi.useFakeTimers()
+    const root = mount(() =>
+      h(TPopover, { label: 'Plain' }, {
+        trigger: ({ toggle, attrs }: { toggle: () => void; attrs: Record<string, unknown> }) =>
+          h('button', { type: 'button', ...attrs, onClick: toggle }, 'Open'),
+        default: () => h('p', 'Body'),
+      }),
+    )
+    root.querySelector('.t-popover-root')!.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }))
+    vi.advanceTimersByTime(1000)
+    await flush()
+    expect(document.querySelector('[data-popover]')).toBeNull()
+  })
+})
+
 describe('TDockedDialog', () => {
   function mountDocked(props: Record<string, unknown> = {}) {
     const open = ref(false)

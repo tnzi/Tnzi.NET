@@ -64,15 +64,7 @@ export default defineConfig({
         "services/localization/index": "src/services/localization/index.ts",
     },
     format: ["cjs", "esm"],
-    // tsup 8.5.1 hard-injects `baseUrl: "."` into the DTS program's compilerOptions
-    // (rollup.js: `baseUrl: compilerOptions.baseUrl || "."`). Under TypeScript 6 a set
-    // `baseUrl` raises TS5101 (deprecated, removed in TS 7) and aborts the DTS build.
-    // tsup reads these options only from `dts.compilerOptions`, so silence it here.
-    dts: {
-        compilerOptions: {
-            ignoreDeprecations: "6.0",
-        },
-    },
+    dts: true,
     // ★ 保持 `false`。2026-08-15 实测过开启，结论是**净损失**，别再"顺手优化"回去。
     //
     // 每个 entry 自包含时，消费方从子路径导入摇得很干净；开启 splitting 后

@@ -13,8 +13,8 @@
 
   <ItemGroup>
     <!-- 只引用服务端与 EF 存储：OpenIddict.AspNetCore 元包还会带进 Client / WebIntegration 一整套客户端栈。 -->
-    <PackageReference Include="OpenIddict.Server.AspNetCore" Version="7.7.2" />
-    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.7.2" />
+    <PackageReference Include="OpenIddict.Server.AspNetCore" Version="7.9.0" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.9.0" />
   </ItemGroup>
 
   <ItemGroup>

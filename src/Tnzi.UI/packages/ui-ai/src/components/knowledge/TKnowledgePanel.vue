@@ -71,12 +71,12 @@ const emit = defineEmits<{
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   color: var(--tnzi-ai-text);
 }
 .t-knowledge-panel__title-icon {
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-accent-text);
 }
 .t-knowledge-panel__scroll {
@@ -87,7 +87,7 @@ const emit = defineEmits<{
 .t-knowledge-panel__empty {
   padding: 24px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-knowledge-panel__list {
@@ -102,9 +102,9 @@ const emit = defineEmits<{
   width: 100%;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 12px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
   font-family: inherit;
   text-align: left;
@@ -125,7 +125,7 @@ const emit = defineEmits<{
 }
 .t-knowledge-panel__icon {
   flex-shrink: 0;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-control-icon-size-lg);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-knowledge-panel__text {
@@ -141,16 +141,16 @@ const emit = defineEmits<{
   white-space: nowrap;
 }
 .t-knowledge-panel__name {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
 }
 .t-knowledge-panel__desc {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-knowledge-panel__count {
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-variant-numeric: tabular-nums;
   color: var(--tnzi-ai-text-secondary);
 }

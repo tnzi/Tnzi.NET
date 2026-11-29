@@ -1,0 +1,230 @@
+/**
+ * The main view and the page sheets over it, as one place the person is.
+ *
+ * Routes flagged `sheet: '<group>'` are presented in a page sheet with a
+ * navigation stack of its own (see `MobileRoute.sheet`). This module decides
+ * which stack an address goes to; the shell components only draw:
+ *
+ * - an address of a sheet group, no sheet of that group open: the sheet opens
+ *   with that page as its root;
+ * - an address of the open sheet's group: it is pushed inside the sheet (or
+ *   the sheet goes back to it when it is the page under);
+ * - any other address while a sheet is open: the sheet closes and the main
+ *   view navigates (nothing to do when it already shows the address);
+ * - the sheet closed by itself (swipe down, the close button): the place is
+ *   the main view's page again.
+ *
+ * For the address sync the pair is one view (`view`), and every change of
+ * the place is announced to `subscribe` listeners, so vue-router follows the
+ * sheet exactly as it follows the main view.
+ */
+import { mobileParentChain, sheetGroupOf, type MobileRoute } from './mobile-routes';
+import { sameMobileUrl, type RouterSyncView } from './router-sync';
+
+/** One navigation stack (the main view's, or a sheet's). */
+export interface MobileStack {
+  currentUrl(): string | undefined;
+  /** Bottom first. */
+  history(): string[];
+  navigate(url: string, options?: Record<string, unknown>): void;
+  back(): void;
+}
+
+/** What draws the sheets. */
+export interface MobileSheetPresenter {
+  /** Show the sheet of `group` with `url` on top of the pages `under` it (bottom first). */
+  open(group: string, url: string, under: string[]): void;
+  /** Start closing the open sheet; call `sheetClosed()` once it is gone. */
+  close(): void;
+}
+
+export interface MobileStacks {
+  /** The pair as the address sync sees it. */
+  readonly view: RouterSyncView;
+  /** Listen to the place changing; returns the unsubscribe. */
+  subscribe(listener: (url: string) => void): () => void;
+  /** Go to `url` in whichever stack it belongs. */
+  route(url: string, options?: Record<string, unknown>): void;
+  /** Back one page in the stack on top (closes a sheet on its root page). */
+  back(): void;
+  /** Close the open sheet. */
+  closeSheet(): void;
+  /** The group of the sheet on screen (null: none, or it is closing). */
+  readonly sheetGroup: string | null;
+
+  /** Main view navigation hook: true when the address went elsewhere. */
+  redirectFromMain(url: string, options: Record<string, unknown>): boolean;
+  /** Main view back hook: true when a sheet took it. */
+  backFromMain(): boolean;
+  /** Sheet navigation hook: true when the address left the sheet's group. */
+  redirectFromSheet(url: string, options: Record<string, unknown>): boolean;
+  /** Sheet back hook: true on the sheet's root (the sheet closes). */
+  backFromSheet(): boolean;
+
+  /** The main view moved to `url` (its route changed). */
+  mainChanged(url: string): void;
+  /** The sheet's view exists. */
+  sheetReady(stack: MobileStack): void;
+  /** The sheet's view moved to `url`. */
+  sheetChanged(url: string): void;
+  /** The sheet is gone (closed by navigation, a swipe down or its button). */
+  sheetClosed(): void;
+  /** Opening the app on `url` of a sheet group: build its stack inside the sheet. */
+  openDeep(url: string): void;
+}
+
+export interface MobileStacksOptions {
+  routes: readonly MobileRoute[];
+  main: MobileStack;
+  presenter: MobileSheetPresenter;
+}
+
+interface SheetState {
+  group: string;
+  closing: boolean;
+  stack: MobileStack | null;
+  /** Address on screen before the sheet's view reports its own. */
+  url: string;
+}
+
+export function createMobileStacks({ routes, main, presenter }: MobileStacksOptions): MobileStacks {
+  const listeners = new Set<(url: string) => void>();
+  let sheet: SheetState | null = null;
+
+  const groupOf = (url: string) => sheetGroupOf(routes, url);
+  const shown = (): SheetState | null => (sheet && !sheet.closing ? sheet : null);
+  const sheetUrl = (s: SheetState) => s.stack?.currentUrl() ?? s.url;
+
+  function announce(url: string | undefined): void {
+    if (url === undefined) return;
+    listeners.forEach(l => l(url));
+  }
+
+  function open(group: string, url: string, under: string[]): void {
+    sheet = { group, closing: false, stack: null, url };
+    presenter.open(group, url, under);
+    announce(url);
+  }
+
+  /** `announceMain`: the place becomes the main view's page (false when a navigation of the main view follows). */
+  function closeSheet(announceMain = true): void {
+    if (!sheet || sheet.closing) return;
+    sheet = { ...sheet, closing: true };
+    presenter.close();
+    if (announceMain) announce(main.currentUrl());
+  }
+
+  function route(url: string, options: Record<string, unknown> = {}): void {
+    const group = groupOf(url);
+    const s = shown();
+    if (group !== undefined) {
+      if (s && s.group === group) {
+        if (!s.stack) return;
+        const history = s.stack.history();
+        if (history.length > 1 && sameMobileUrl(history[history.length - 2], url)) s.stack.back();
+        else s.stack.navigate(url, options);
+        return;
+      }
+      if (s) {
+        // Another group's sheet: it gives way at once.
+        sheet = null;
+        presenter.close();
+      }
+      open(group, url, []);
+      return;
+    }
+    if (!s) {
+      main.navigate(url, options);
+      return;
+    }
+    closeSheet(false);
+    // The main view may already show it (the page the sheet was opened from).
+    if (sameMobileUrl(main.currentUrl(), url) && !options.reloadAll) announce(main.currentUrl());
+    else main.navigate(url, options);
+  }
+
+  const view: RouterSyncView = {
+    currentUrl: () => {
+      const s = shown();
+      return s ? sheetUrl(s) : main.currentUrl();
+    },
+    previousUrl: () => {
+      const s = shown();
+      if (!s) {
+        const h = main.history();
+        return h.length > 1 ? h[h.length - 2] : undefined;
+      }
+      const h = s.stack?.history() ?? [];
+      return h.length > 1 ? h[h.length - 2] : main.currentUrl();
+    },
+    navigate: (url, mode) => route(url, mode === 'root' ? { reloadAll: true, animate: false } : {}),
+    back: () => stacks.back(),
+  };
+
+  const stacks: MobileStacks = {
+    view,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    route,
+    back() {
+      const s = shown();
+      if (!s) {
+        main.back();
+        return;
+      }
+      if ((s.stack?.history().length ?? 0) > 1) s.stack!.back();
+      else closeSheet();
+    },
+    closeSheet: () => closeSheet(),
+    get sheetGroup() {
+      return shown()?.group ?? null;
+    },
+
+    redirectFromMain(url, options) {
+      if (groupOf(url) === undefined && !shown()) return false;
+      route(url, options);
+      return true;
+    },
+    backFromMain() {
+      if (!shown()) return false;
+      stacks.back();
+      return true;
+    },
+    redirectFromSheet(url, options) {
+      const s = shown();
+      if (s && groupOf(url) === s.group) return false;
+      route(url, options);
+      return true;
+    },
+    backFromSheet() {
+      const s = shown();
+      if (s && (s.stack?.history().length ?? 0) > 1) return false;
+      closeSheet();
+      return true;
+    },
+
+    mainChanged(url) {
+      if (!shown()) announce(url);
+    },
+    sheetReady(stack) {
+      if (sheet) sheet = { ...sheet, stack };
+    },
+    sheetChanged(url) {
+      if (shown()) announce(url);
+    },
+    sheetClosed() {
+      const wasShown = shown() !== null;
+      sheet = null;
+      if (wasShown) announce(main.currentUrl());
+    },
+    openDeep(url) {
+      const group = groupOf(url);
+      if (group === undefined) return;
+      const under = mobileParentChain(routes, url, { isRoot: () => false, within: u => groupOf(u) === group });
+      open(group, url, under);
+    },
+  };
+  return stacks;
+}

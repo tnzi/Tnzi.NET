@@ -143,7 +143,7 @@ function keepEffortKeys(event: KeyboardEvent): void {
       v-model="open"
       placement="top"
       align="right"
-      :min-width="menuMinWidth"
+      :width="menuMinWidth"
       :max-width="menuMaxWidth"
       :label="models.length > 1 ? t.composer.model : undefined"
     >
@@ -200,11 +200,11 @@ function keepEffortKeys(event: KeyboardEvent): void {
   max-width: 220px;
   padding: 0 8px 0 10px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
 }
 .t-composer-model-picker__trigger:hover:not(:disabled) {
@@ -222,7 +222,7 @@ function keepEffortKeys(event: KeyboardEvent): void {
 }
 .t-composer-model-picker__chevron {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
 }
 /* A two-line row (name + description) needs more than the menu's 34px row
    (qualified so it outranks the menu's own item rule). */
@@ -243,7 +243,7 @@ function keepEffortKeys(event: KeyboardEvent): void {
   text-overflow: ellipsis;
 }
 .t-composer-model-picker__item-desc {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 /* The effort row: a title, the segmented choice across the menu, one line of
@@ -260,21 +260,22 @@ function keepEffortKeys(event: KeyboardEvent): void {
   border-top: 1px solid var(--tnzi-ai-border);
 }
 .t-composer-model-picker__effort-title {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-composer-model-picker__effort-hint {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 1.4;
   color: var(--tnzi-ai-text-secondary);
 }
-/* On a phone the options are touch targets: the segmented control takes its
-   height from the toolbar control size, so 48px here gives 44px options. */
+/* On a phone the options are touch targets: the tier heights are overridden
+   for this scope, so the segmented control is 48px and its options 44px. */
 @media (max-width: 767px) {
   .t-composer-model-picker__effort {
-    --tnzi-ai-toolbar-control-size: 48px;
+    --tnzi-ai-height-sm: 48px;
+    --tnzi-ai-height-md: 48px;
   }
 }
 </style>

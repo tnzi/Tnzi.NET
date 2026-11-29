@@ -259,7 +259,7 @@ onBeforeUnmount(() => {
   height: 100%;
   padding: 12px;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   text-align: center;
 }
 .t-widget-frame__confirm {
@@ -269,12 +269,12 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 6px;
   padding: 10px 12px;
-  border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: 10px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-control-radius-lg);
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
-  font-size: 13px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  font-size: var(--tnzi-ai-font-size-sm);
+  box-shadow: var(--tnzi-ai-shadow-md);
 }
 .t-widget-frame__confirm-label {
   color: var(--tnzi-ai-text-secondary);
@@ -293,19 +293,19 @@ onBeforeUnmount(() => {
 }
 .t-widget-frame__button {
   padding: 4px 12px;
-  border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: 8px;
-  background: transparent;
+  border: none;
+  border-radius: var(--tnzi-ai-radius-control);
+  background: var(--tnzi-ai-fill-secondary);
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
 .t-widget-frame__button:hover {
-  background: var(--tnzi-ai-hover);
+  background: var(--tnzi-ai-fill-secondary-hover);
 }
 .t-widget-frame__button.is-primary {
   border-color: transparent;
-  background: var(--tnzi-ai-accent);
-  color: var(--tnzi-ai-on-accent);
+  background: var(--tnzi-ai-fill-primary);
+  color: var(--tnzi-ai-on-fill-primary);
 }
 </style>

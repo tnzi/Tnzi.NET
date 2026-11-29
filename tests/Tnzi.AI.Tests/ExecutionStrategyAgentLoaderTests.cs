@@ -49,7 +49,7 @@ public class ExecutionStrategyAgentLoaderTests : IDisposable
 
         // Real grant service so GetGrantsAsync's Group/Tool split runs through EF Core.
         var grantSp = new ServiceCollection().AddLogging().BuildServiceProvider();
-        _grantService = new AgentGrantService(
+        _grantService = TestHelpers.CreateGrantService(
             grantSp,
             new EFCoreRepository<LoaderGrantDbContext, AgentToolGrant, Guid>(_context),
             new EFCoreRepository<LoaderGrantDbContext, AgentSkillGrant, Guid>(_context),

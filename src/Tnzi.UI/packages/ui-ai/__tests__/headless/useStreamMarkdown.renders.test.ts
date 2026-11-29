@@ -15,9 +15,11 @@ vi.mock('shiki', () => ({
 const { useStreamMarkdown } = await import('../../src/headless/useStreamMarkdown');
 
 describe('useStreamMarkdown render count', () => {
-  // Runs first, so the highlighter really does arrive after this message rendered.
   it('renders again once the highlighter arrives after a message was shown without it', async () => {
-    const { html, append, finish } = useStreamMarkdown();
+    // A fresh copy of the module, whose highlighter has not loaded yet, whatever ran before.
+    vi.resetModules();
+    const fresh = await import('../../src/headless/useStreamMarkdown');
+    const { html, append, finish } = fresh.useStreamMarkdown();
     append(['```typescript', 'const b = 2', '```'].join('\n'));
     finish();
     expect(html.value).not.toContain('class="shiki"');

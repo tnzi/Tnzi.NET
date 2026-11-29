@@ -99,16 +99,15 @@ public sealed class FileThumbnailGenerator : IFileThumbnailGenerator
 
         try
         {
-            using var thumbnail = FileTypeHelper.IsPdf(extension!)
+            var thumbnail = FileTypeHelper.IsPdf(extension!)
                 ? await RenderPdfFirstPageAsync(originalPath, size, cancellationToken)
                 : await RenderBitmapAsync(originalPath, cancellationToken);
 
             if (thumbnail is null)
                 return null;
 
-            using var thumbnailStream = new MemoryStream();
-            await thumbnail.SaveAsJpegAsync(thumbnailStream, new JpegEncoder { Quality = Options.ImageCompressionQuality }, cancellationToken);
-            thumbnailStream.Position = 0;
+            cancellationToken.ThrowIfCancellationRequested();
+            using var thumbnailStream = new MemoryStream(ImageCodec.EncodeJpeg(thumbnail, Options.ImageCompressionQuality), writable: false);
 
             var thumbnailKey = StorageKeyHelper.NewThumbnailKey();
             return await _storage.UploadAsync(thumbnailKey, thumbnailStream, "image/jpeg");
@@ -124,7 +123,7 @@ public sealed class FileThumbnailGenerator : IFileThumbnailGenerator
     /// <summary>
     /// 位图：解码 → 正方形。与提取前的 <c>FileStorageService.GenerateThumbnailAsync</c> 逐字相同。
     /// </summary>
-    private async Task<Image<Rgba32>?> RenderBitmapAsync(string originalPath, CancellationToken cancellationToken)
+    private async Task<RasterImage?> RenderBitmapAsync(string originalPath, CancellationToken cancellationToken)
     {
         using var originalStream = await _storage.DownloadAsync(originalPath);
 
@@ -132,8 +131,8 @@ public sealed class FileThumbnailGenerator : IFileThumbnailGenerator
         // 一个 200KB 的 PNG 可以声明 50000×50000，直接 Load 就是一次 OOM，
         // 而上传大小限制对它毫无作用。上限见 Imaging:MaxDecodePixels。
         // ★ 只解首帧：缩略图只要一张静止画面，而 GIF / 动画 WebP / 多页 TIFF 的每一帧都是一整张画布，
-        //   全部解出来时帧数就是一个由上传者决定的乘数。
-        using var image = await ImageDecodeGuard.LoadFirstFrameAsync(originalStream, cancellationToken: cancellationToken);
+        //   全部解出来时帧数就是一个由上传者决定的乘数（解码器只取第一帧）。
+        var image = await ImageDecodeGuard.LoadAsync(originalStream, cancellationToken: cancellationToken);
         var thumbnailSize = Options.ThumbnailSize;
         return image.GenerateSquareThumbnail(Math.Max(thumbnailSize.Width, thumbnailSize.Height));
     }
@@ -145,7 +144,7 @@ public sealed class FileThumbnailGenerator : IFileThumbnailGenerator
     /// 渲染器只收字节数组，故整份文件要读进内存；<c>MaxSourceBytes</c> 在读之前按记录的 <paramref name="size"/> 拦一次，
     /// 读的时候再按实际字节数拦一次（记录里的 Size 可能是 0，见 <c>ResolveStoredSizeAsync</c>）。
     /// </remarks>
-    private async Task<Image<Rgba32>?> RenderPdfFirstPageAsync(string originalPath, long size, CancellationToken cancellationToken)
+    private async Task<RasterImage?> RenderPdfFirstPageAsync(string originalPath, long size, CancellationToken cancellationToken)
     {
         var pdf = Options.PdfThumbnail;
         var limit = pdf.MaxSourceBytes > 0 ? pdf.MaxSourceBytes : long.MaxValue;
@@ -208,7 +207,7 @@ public sealed class FileThumbnailGenerator : IFileThumbnailGenerator
             return null;
         }
 
-        using var image = await ImageDecodeGuard.LoadAsync(page!.Content, cancellationToken: cancellationToken);
+        var image = await ImageDecodeGuard.LoadAsync(page!.Content, cancellationToken: cancellationToken);
         return image.ResizeToFit(pdf.MaxWidth, pdf.MaxHeight);
     }
 }

@@ -43,7 +43,7 @@ public class PasskeyServiceTests
 
         // 登录守卫拒绝（IP 不在白名单）时，passkey 这条路径必须跟着被拒。
         fixture.AuthService
-            .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()))
+            .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .ReturnsAsync(Result<TokenResult>.Failure("Invalid username or password", 400, "VALIDATION_ERROR"));
 
         var result = await fixture.Service.CompleteAssertionAsync(
@@ -99,7 +99,7 @@ public class PasskeyServiceTests
         Assert.False(result.Succeeded);
         // 没有挑战就不该去问运行时要不要放行。
         fixture.AuthService.Verify(
-            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()), Times.Never);
+            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
     }
 
     [Fact]
@@ -357,7 +357,7 @@ public class PasskeyServiceTests
         Assert.True(first.Succeeded);
         Assert.False(second.Succeeded);
         fixture.AuthService.Verify(
-            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()),
+            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()),
             Times.Once);
     }
 
@@ -412,7 +412,7 @@ public class PasskeyServiceTests
             UserManager.Setup(x => x.AddOrUpdatePasskeyAsync(It.IsAny<User>(), It.IsAny<UserPasskeyInfo>()))
                 .ReturnsAsync(IdentityResult.Success);
 
-            AuthService.Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()))
+            AuthService.Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()))
                 .ReturnsAsync(Result<TokenResult>.Success(new TokenResult { AccessToken = "issued-through-shared-exit" }));
 
             var memoryCache = new MemoryCacheService(

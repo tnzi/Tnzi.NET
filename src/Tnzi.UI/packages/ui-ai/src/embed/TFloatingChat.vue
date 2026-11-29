@@ -75,8 +75,8 @@ watch(isOpen, (v) => {
         <div class="t-floating-chat__header">
           <span class="text-sm font-medium">{{ t.embed.title }}</span>
           <div class="flex items-center gap-1">
-            <TIconButton icon="lucide:minimize-2" size="xs" :label="t.embed.minimize" @click="minimize()" />
-            <TIconButton icon="lucide:x" size="xs" :label="t.embed.close" @click="toggle()" />
+            <TIconButton icon="lucide:minimize-2" size="sm" :label="t.embed.minimize" @click="minimize()" />
+            <TIconButton icon="lucide:x" size="sm" :label="t.embed.close" @click="toggle()" />
           </div>
         </div>
 
@@ -109,7 +109,7 @@ watch(isOpen, (v) => {
         <Icon icon="lucide:message-circle" class="t-floating-chat__primary-icon" aria-hidden="true" />
         <span>{{ t.embed.title }}</span>
       </button>
-      <TIconButton icon="lucide:x" size="xs" :label="t.embed.close" @click="toggle()" />
+      <TIconButton icon="lucide:x" size="sm" :label="t.embed.close" @click="toggle()" />
     </div>
 
     <!-- Trigger button -->
@@ -144,10 +144,10 @@ watch(isOpen, (v) => {
      top inset (`--tnzi-overlay-inset-top`) or off the top: 96px is the
      launcher below it (16 + 48 + 12) plus a 20px gap at the top. */
   max-height: calc(100vh - var(--tnzi-overlay-inset-top, 0px) - 96px);
-  border-radius: 16px;
-  border: 1px solid var(--tnzi-ai-border);
-  background-color: var(--tnzi-ai-surface);
-  box-shadow: 0 25px 50px rgba(0, 0, 0, 0.25);
+  border-radius: var(--tnzi-ai-radius-surface);
+  border: none;
+  background: var(--tnzi-ai-surface-popover);
+  box-shadow: var(--tnzi-ai-shadow-md);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -165,11 +165,11 @@ watch(isOpen, (v) => {
   display: flex;
   align-items: center;
   gap: 4px;
-  border-radius: 999px;
-  border: 1px solid var(--tnzi-ai-border);
-  background-color: var(--tnzi-ai-surface);
+  border-radius: var(--tnzi-ai-radius-pill);
+  border: none;
+  background: var(--tnzi-ai-surface-popover);
   padding: 3px 4px 3px 3px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--tnzi-ai-shadow-md);
 }
 .t-floating-chat__expand {
   display: inline-flex;
@@ -178,17 +178,17 @@ watch(isOpen, (v) => {
   height: 28px;
   padding: 0 8px 0 10px;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   background: transparent;
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   cursor: pointer;
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-floating-chat__expand:hover { background: var(--tnzi-ai-hover); }
 .t-floating-chat__primary-icon {
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-accent-text);
 }
 .t-floating-chat__fab {
@@ -199,12 +199,12 @@ watch(isOpen, (v) => {
   height: 48px;
   margin-left: auto;
   border: none;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   background: var(--tnzi-ai-accent);
   color: var(--tnzi-ai-on-accent);
-  font-size: 20px;
+  font-size: var(--tnzi-ai-font-size-2xl);
   cursor: pointer;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  box-shadow: var(--tnzi-ai-shadow-md);
   transition: transform var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-floating-chat__fab:hover { transform: translateY(-1px); }

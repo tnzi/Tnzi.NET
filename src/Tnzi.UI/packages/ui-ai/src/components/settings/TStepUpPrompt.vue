@@ -111,7 +111,8 @@ function onCodeEnter(event: KeyboardEvent): void {
       <p class="t-settings-field__hint">{{ codeHint }}</p>
       <input
         v-model="code"
-        class="t-input t-input--md t-input--code t-step-up__input"
+        data-size="md"
+        class="t-input t-input--code t-step-up__input"
         type="text"
         inputmode="numeric"
         autocomplete="one-time-code"
@@ -157,18 +158,18 @@ function onCodeEnter(event: KeyboardEvent): void {
   margin-bottom: 16px;
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-accent) 40%, transparent);
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   background: var(--tnzi-ai-accent-soft);
 }
 .t-step-up__title {
   margin: 0 0 4px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 600;
   color: var(--tnzi-ai-text);
 }
 .t-step-up__intro {
   margin: 0 0 12px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
   color: var(--tnzi-ai-text-secondary);
 }

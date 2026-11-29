@@ -258,6 +258,7 @@ public sealed class AllModulesHostBootTests
     typeof(Tnzi.Finance.Recurring.FinanceRecurringModule),
     typeof(Tnzi.Finance.Tax.Ca.FinanceTaxCaModule),
     typeof(Tnzi.AI.AIModule),
+    typeof(Tnzi.AI.Engine.AIEngineModule),
     typeof(Tnzi.AI.Skills.AISkillsModule),
     typeof(Tnzi.AI.Workflow.AIWorkflowModule),
     typeof(Tnzi.AI.Mcp.AIMcpModule),

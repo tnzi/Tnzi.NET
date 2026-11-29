@@ -19,7 +19,7 @@ import { resolve } from 'node:path';
 const { default: TPageToolbar } = await import('../../src/components/layout/TPageToolbar.vue');
 const { default: TToolbarSearch } = await import('../../src/components/layout/TToolbarSearch.vue');
 const { default: TSegmented } = await import('../../src/components/layout/TSegmented.vue');
-const { default: TResourcePage } = await import('../../src/components/layout/TResourcePage.vue');
+const { default: TContentPage } = await import('../../src/components/layout/TContentPage.vue');
 const { FOLDED_ID_SEPARATOR, foldActions, foldedItemId, parseFoldedId, scrollLeftToReveal, shouldFoldActions } = await import(
   '../../src/components/layout/page-toolbar'
 );
@@ -279,10 +279,10 @@ describe('a menu opened with a finger', () => {
   });
 });
 
-describe('TResourcePage', () => {
+describe('TContentPage', () => {
   it('takes the space under its body from bodyPaddingBottom', async () => {
-    mount(() => h(TResourcePage, { bodyPaddingBottom: 96 }, { default: () => h('p', 'x') }));
+    mount(() => h(TContentPage, { bodyPaddingBottom: 96 }, { default: () => h('p', 'x') }));
     await settle();
-    expect(q('.t-resource-page')!.style.getPropertyValue('--t-resource-page-bottom')).toBe('96px');
+    expect(q('.t-content-page')!.style.getPropertyValue('--t-content-page-bottom')).toBe('96px');
   });
 });

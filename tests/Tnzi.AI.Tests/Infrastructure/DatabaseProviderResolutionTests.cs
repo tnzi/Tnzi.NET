@@ -171,7 +171,7 @@ public class DatabaseProviderResolutionTests : IDisposable
     {
         var sp = BuildStartupServices(withDatabase: true);
 
-        Should.NotThrow(() => AIModule.ValidateProviderRuntimeConfiguration(sp, NullLogger.Instance));
+        Should.NotThrow(() => AIEngineModule.ValidateProviderRuntimeConfiguration(sp, NullLogger.Instance));
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public class DatabaseProviderResolutionTests : IDisposable
     {
         var sp = BuildStartupServices(withDatabase: false);
 
-        var ex = Should.Throw<InvalidOperationException>(() => AIModule.ValidateProviderRuntimeConfiguration(sp, NullLogger.Instance));
+        var ex = Should.Throw<InvalidOperationException>(() => AIEngineModule.ValidateProviderRuntimeConfiguration(sp, NullLogger.Instance));
         ex.Message.ShouldContain("Summarize");
     }
 

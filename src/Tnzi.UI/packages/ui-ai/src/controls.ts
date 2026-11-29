@@ -32,3 +32,13 @@ export { default as TSettingRow } from './components/layout/TSettingRow.vue';
 export { applyControlsTheme, controlsAccentVars, CONTROLS_ACCENT_VARS } from './theme/controls-theme';
 export type { ControlsThemeMode, ControlsThemeOptions } from './theme/controls-theme';
 export { CONTROLS_ICON_NAMES, disableRemoteIcons } from './controls-icons';
+
+/* Size tiers and theming: the control scope, and the theme compiler (pure). */
+export {
+  CONTROL_SIZES, DEFAULT_CONTROL_SIZE, DEFAULT_COARSE_CONTROL_SIZE, isControlSize, useControlSize, useControlScope,
+  useConfigScopeAttrs, usePointerCoarse, controlVars, createAiConfig, CONTROL_SCOPE_KEY,
+} from './headless/control-config';
+export type { ControlSize, ControlScope, ConfigScopeAttrs, AiConfigOptions } from './headless/control-config';
+export { defineAiTheme, compileAiTheme, aiThemeCss, AI_COMPONENT_TOKENS } from './theme/compile';
+export type { AiTheme, AiThemeLayer, AiCommonTokens, CompiledAiTheme } from './theme/compile';
+export { applyAiTheme, resetAiTheme, registerAiTheme, createScopedAiTheme } from './theme/apply';

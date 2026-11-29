@@ -25,7 +25,7 @@ public class RagModuleTests
     }
 
     [Fact]
-    public void DependsOn_AIModule()
+    public void DependsOn_AIEngineModule()
     {
         var dependsOnAttrs = typeof(AIRagModule)
             .GetCustomAttributes(typeof(DependsOnAttribute), inherit: true)
@@ -33,7 +33,7 @@ public class RagModuleTests
             .ToList();
 
         dependsOnAttrs.ShouldNotBeEmpty();
-        dependsOnAttrs.SelectMany(a => a.DependedModuleTypes).ShouldContain(typeof(AI.AIModule));
+        dependsOnAttrs.SelectMany(a => a.DependedModuleTypes).ShouldContain(typeof(AIEngineModule));
     }
 
     #region Hybrid search keyword provider selection (C11)

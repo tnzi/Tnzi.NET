@@ -70,7 +70,7 @@ function normalize(item: string | FollowUpItem): FollowUpItem {
   gap: 0;
 }
 .t-follow-up-list__label {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
   padding: 0 2px 6px;
 }
@@ -85,7 +85,7 @@ function normalize(item: string | FollowUpItem): FollowUpItem {
   background: transparent;
   color: var(--tnzi-ai-text, #1a1a1a);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
   text-align: left;
   cursor: pointer;
@@ -99,7 +99,7 @@ function normalize(item: string | FollowUpItem): FollowUpItem {
 }
 .t-follow-up-list__icon {
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   flex-shrink: 0;
 }
 .t-follow-up-list__text {
@@ -108,7 +108,7 @@ function normalize(item: string | FollowUpItem): FollowUpItem {
 }
 .t-follow-up-list__arrow {
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   flex-shrink: 0;
 }
 </style>

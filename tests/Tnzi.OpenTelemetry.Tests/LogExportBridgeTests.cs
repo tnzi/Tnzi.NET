@@ -104,11 +104,18 @@ public class LogExportBridgeTests : IDisposable
         return services.BuildServiceProvider();
     }
 
+    /// <summary>导出时拍下的一条记录。</summary>
+    private sealed record CapturedLog(string? CategoryName, LogLevel LogLevel);
+
+    /// <summary>
+    /// 内存导出器。<see cref="LogRecord"/> 是池化对象，导出结束后就会归还并重置（OpenTelemetry 1.21 起严格如此），
+    /// 所以只能在 <see cref="Export"/> 里把要断言的字段拷出来，不能留着记录本身。
+    /// </summary>
     private sealed class CapturingLogExporter : BaseExporter<LogRecord>
     {
-        private readonly List<LogRecord> _records = [];
+        private readonly List<CapturedLog> _records = [];
 
-        public IReadOnlyList<LogRecord> Records
+        public IReadOnlyList<CapturedLog> Records
         {
             get
             {
@@ -125,7 +132,7 @@ public class LogExportBridgeTests : IDisposable
             {
                 foreach (var record in batch)
                 {
-                    _records.Add(record);
+                    _records.Add(new CapturedLog(record.CategoryName, record.LogLevel));
                 }
             }
 

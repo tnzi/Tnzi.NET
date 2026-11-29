@@ -166,8 +166,8 @@ function outputText(row: CliTimelineToolRow): string {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: 14px;
-  color: var(--tnzi-base-text);
+  font-size: var(--tnzi-ai-font-size-md);
+  color: var(--tnzi-ai-text);
 }
 .t-cli-timeline--scroll {
   overflow-y: auto;
@@ -188,16 +188,16 @@ function outputText(row: CliTimelineToolRow): string {
 .t-cli-timeline__thinking {
   margin: 0;
   line-height: 1.6;
-  font-size: 13px;
-  color: var(--tnzi-base-text-muted);
-  border-left: 2px solid var(--tnzi-border);
+  font-size: var(--tnzi-ai-font-size-sm);
+  color: var(--tnzi-ai-text-secondary);
+  border-left: 2px solid var(--tnzi-ai-border);
   padding-left: 10px;
 }
 .t-cli-timeline__tool {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   padding: 8px 10px;
   background-color: var(--tnzi-ai-tool-call-bg);
 }
@@ -208,11 +208,11 @@ function outputText(row: CliTimelineToolRow): string {
   min-width: 0;
 }
 .t-cli-timeline__tool-name {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   padding: 2px 6px;
-  border-radius: 4px;
-  background-color: var(--tnzi-container-bg);
-  border: 1px solid var(--tnzi-border);
+  border-radius: var(--tnzi-ai-radius-inner);
+  background: var(--tnzi-ai-fill-secondary);
+  border: none;
   /* The name identifies the call, so it is the one thing on this row that must stay
      whole. Without these it is the first thing the flex row squeezes, and a narrow
      viewport breaks "Read File" across two lines inside its own chip. The arguments
@@ -221,8 +221,8 @@ function outputText(row: CliTimelineToolRow): string {
   white-space: nowrap;
 }
 .t-cli-timeline__args {
-  font-size: 12px;
-  color: var(--tnzi-base-text-muted);
+  font-size: var(--tnzi-ai-font-size-xs);
+  color: var(--tnzi-ai-text-secondary);
   min-width: 0;
 }
 .t-cli-timeline__ok {
@@ -231,10 +231,10 @@ function outputText(row: CliTimelineToolRow): string {
 .t-cli-timeline__output {
   margin: 0;
   padding: 8px;
-  border-radius: 4px;
-  background-color: var(--tnzi-container-bg);
-  border: 1px solid var(--tnzi-border);
-  font-size: 12px;
+  border-radius: var(--tnzi-ai-radius-inner);
+  background: var(--tnzi-ai-fill-code);
+  border: none;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: var(--tnzi-ai-code-line-height, 1.5);
   overflow-x: auto;
   position: relative;
@@ -247,16 +247,16 @@ function outputText(row: CliTimelineToolRow): string {
   background: none;
   padding: 0;
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-accent-text);
 }
 .t-cli-timeline__notice {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   min-width: 0;
-  color: var(--tnzi-base-text-muted);
+  color: var(--tnzi-ai-text-secondary);
 }
 .t-cli-timeline__notice--error {
   color: var(--tnzi-ai-node-failed);
@@ -265,12 +265,12 @@ function outputText(row: CliTimelineToolRow): string {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  color: var(--tnzi-base-text-muted);
+  font-size: var(--tnzi-ai-font-size-xs);
+  color: var(--tnzi-ai-text-secondary);
 }
 .t-cli-timeline__empty {
   margin: 0;
-  font-size: 13px;
-  color: var(--tnzi-base-text-muted);
+  font-size: var(--tnzi-ai-font-size-sm);
+  color: var(--tnzi-ai-text-secondary);
 }
 </style>

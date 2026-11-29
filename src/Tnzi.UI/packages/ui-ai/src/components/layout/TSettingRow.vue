@@ -10,19 +10,42 @@
  * The control is the default slot, so it can be anything: a switch, a select,
  * a button, a read-only value, a cluster of buttons (8px apart). The label is
  * a flex line that wraps (6px between lines, 8px between items): the `#label`
- * slot can put an icon or a `TTag` beside the name.
+ * slot can put an icon, a `TTag` or a `TInfoTip` beside the name, and `tip`
+ * puts a `TInfoTip` after it without the slot.
+ *
+ * A label reads as a sentence: when the name wraps, a tip, tag or icon written
+ * after it stays beside its last word and never drops onto a line of its own.
+ * Elements written before the name (a link button with tags after it) are
+ * items of the flex line, as they always were.
  *
  * @example
  * ```vue
  * <TSettingRow label="Browser notifications" description="Get notified when a task completes.">
  *   <TSwitch v-model="notify" label="Browser notifications" />
  * </TSettingRow>
+ *
+ * <TSettingRow label="Hosted apps changed by an administrator" tip="Changes made on the admin page.">
+ *   <TSwitch v-model="hostingAdmin" label="Hosted apps changed by an administrator" />
+ * </TSettingRow>
+ *
+ * <TSettingRow>
+ *   <template #label>{{ t('kind.hostingAdmin') }}<TInfoTip :text="t('kind.hostingAdminTip')" /></template>
+ *   <TSwitch v-model="hostingAdmin" :label="t('kind.hostingAdmin')" />
+ * </TSettingRow>
  * ```
  */
-withDefaults(
+import { computed, h, useSlots, type FunctionalComponent, type VNode } from 'vue'
+import { useContentPageVariant } from '../../headless/content-page'
+import TInfoTip from '../controls/TInfoTip.vue'
+import { arrangeSettingRowLabel } from './setting-row-label'
+
+const props = withDefaults(
   defineProps<{
     /** Row name. Ignored when the `label` slot is used. */
     label?: string
+    /** Supplementary information behind a `TInfoTip` after the name (also
+     *  after a `label` slot's content). */
+    tip?: string
     /** Secondary line under the label. Ignored when the `description` slot is used. */
     description?: string
     /** Stack the control under the text instead of pinning it right. Use for
@@ -31,17 +54,39 @@ withDefaults(
   }>(),
   {
     label: '',
+    tip: '',
     description: '',
     stacked: false,
   },
 )
+
+/* In a dialog's content area the row packs tighter: label and control stay on
+   one line unless the pane is too narrow for both, the words a step smaller. */
+const variant = useContentPageVariant()
+const compact = computed(() => variant.value === 'dialog')
+
+/* The label's content, arranged so a trailing tip or tag keeps to the last
+   word (`setting-row-label.ts`). A plain `label` with no tip is just text.
+   Built while the row itself renders, as `<slot>` would be: the slot's reactive
+   reads belong to the row's render effect, and every re-render of the row
+   (a new slot from the parent, a forced slot update) builds it again. The
+   result is handed to `LabelNodes` as a prop that is new each time, so it is
+   patched whenever the row renders; a component without props would be
+   skipped and keep stale content. */
+const slots = useSlots()
+function labelContent(): VNode[] {
+  return arrangeSettingRowLabel(slots.label ? slots.label() : [props.label], props.tip ? h(TInfoTip, { text: props.tip }) : null)
+}
+const LabelNodes: FunctionalComponent<{ nodes: VNode[] }> = (p) => p.nodes
+LabelNodes.props = ['nodes']
 </script>
 
 <template>
-  <div class="t-setting-row" :class="{ 't-setting-row--stacked': stacked }">
+  <div class="t-setting-row" :class="{ 't-setting-row--stacked': stacked, 't-setting-row--compact': compact && !props.stacked }">
     <div class="t-setting-row__text">
       <div v-if="label || $slots.label" class="t-setting-row__label">
-        <slot name="label">{{ label }}</slot>
+        <LabelNodes v-if="$slots.label || tip" :nodes="labelContent()" />
+        <template v-else>{{ label }}</template>
       </div>
       <div v-if="description || $slots.description" class="t-setting-row__desc">
         <slot name="description">{{ description }}</slot>
@@ -79,12 +124,31 @@ withDefaults(
   flex-wrap: wrap;
   gap: 6px 8px;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   color: var(--tnzi-ai-text);
 }
+/* From the first text on, the label is one item in inline flow: the words wrap
+   one by one and an element after them flows with them, in an item span that
+   gives it the line's gap and centres it on the text. The last character and
+   the items ending the label do not wrap apart (`__label-keep`); inside an
+   item, an element's own text wraps as before. */
+.t-setting-row__label :deep(.t-setting-row__label-text) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.t-setting-row__label :deep(.t-setting-row__label-keep) {
+  white-space: nowrap;
+}
+.t-setting-row__label :deep(.t-setting-row__label-item) {
+  margin-inline-start: 8px;
+  white-space: normal;
+}
+.t-setting-row__label :deep(.t-setting-row__label-item > *) {
+  vertical-align: middle;
+}
 .t-setting-row__desc {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
   color: var(--tnzi-ai-text-secondary);
 }
@@ -96,7 +160,38 @@ withDefaults(
   align-items: center;
   gap: 8px;
 }
+/* A field in the control column takes the column's width
+   (`--tnzi-ai-setting-control-width`), so the fields of a settings page line
+   up; a switch or a button keeps its own. A field with a width of its own
+   (a style, a `w-*` class on it) keeps that. */
+.t-setting-row:not(.t-setting-row--stacked) .t-setting-row__control > :slotted(:is(.t-select-field, .t-search-select, .t-multi-select, input.t-input, select.t-select):not([style*='width'])) {
+  /* A plain width, not min(..., 100%): the column sizes to its content, so a
+     percentage of it would resolve to the field's own width. */
+  width: var(--tnzi-ai-setting-control-width);
+  max-width: 100%;
+}
 
+.t-setting-row--compact {
+  container-type: inline-size;
+  gap: var(--tnzi-ai-gap-xs) var(--tnzi-ai-gap-lg);
+  padding: 10px 0;
+}
+/* A field in a compact row takes at most half the row, so a narrow pane (a
+   phone's sheet) still has the label and the field side by side. As specific
+   as the column-width rule above, and after it, so it wins. */
+.t-setting-row.t-setting-row--compact:not(.t-setting-row--stacked) .t-setting-row__control > :slotted(:is(.t-select-field, .t-search-select, .t-multi-select, input.t-input, select.t-select):not([style*='width'])) {
+  width: min(var(--tnzi-ai-setting-control-width), 50cqw);
+}
+/* A small basis: the text gives way to the control before the row wraps. */
+.t-setting-row--compact .t-setting-row__text {
+  flex: 1 1 8rem;
+}
+.t-setting-row--compact .t-setting-row__label {
+  font-size: var(--tnzi-ai-font-size-sm);
+}
+.t-setting-row--compact .t-setting-row__desc {
+  font-size: var(--tnzi-ai-font-size-xs);
+}
 .t-setting-row--stacked {
   flex-direction: column;
   align-items: stretch;

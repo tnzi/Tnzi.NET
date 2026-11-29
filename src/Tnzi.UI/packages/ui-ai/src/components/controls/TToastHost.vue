@@ -204,19 +204,19 @@ onBeforeUnmount(() => source.value.release(self))
   max-width: 480px;
   box-sizing: border-box;
   padding: 8px 6px 8px 12px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 10px;
-  background: var(--tnzi-ai-surface);
-  box-shadow: var(--tnzi-ai-dialog-shadow);
+  border: none;
+  border-radius: var(--tnzi-ai-control-radius-lg);
+  background: var(--tnzi-ai-surface-popover);
+  box-shadow: var(--tnzi-ai-shadow-md);
   color: var(--tnzi-ai-text);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 20px;
   pointer-events: auto;
 }
 .t-toast__icon {
   flex-shrink: 0;
   margin-top: 2px;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
 }
 .t-toast--success .t-toast__icon {
   color: var(--tnzi-ai-success);
@@ -242,11 +242,11 @@ onBeforeUnmount(() => source.value.release(self))
   margin: -2px 0;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--tnzi-ai-radius-sm, 6px);
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: none;
   color: var(--tnzi-ai-accent-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
@@ -284,10 +284,10 @@ onBeforeUnmount(() => source.value.release(self))
   height: 20px;
   padding: 0;
   border: 0;
-  border-radius: var(--tnzi-ai-radius-sm, 6px);
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: none;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   cursor: pointer;
 }
 .t-toast__close:hover {

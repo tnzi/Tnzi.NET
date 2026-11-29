@@ -332,7 +332,7 @@ public class DelegatedSessionIssueTests
         _sessions.Verify(x => x.RevokeAllSessionsAsync(It.IsAny<Guid>(), It.IsAny<Guid?>()), Times.Never);
         _revocation.Verify(x => x.RevokeUserSessionsAsync(It.IsAny<Guid>(), It.IsAny<SessionRevocationReason>(), It.IsAny<Guid?>()), Times.Never);
         _revocation.Verify(x => x.RevokeSessionAsync(It.IsAny<Guid>(), It.IsAny<SessionRevocationReason>()), Times.Never);
-        _sessions.Verify(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>()), Times.Never);
+        _sessions.Verify(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
     }
 
     [Fact]
@@ -546,7 +546,7 @@ public class DelegatedSessionLoginPolicyTests
         serviceProvider.Setup(x => x.GetService(typeof(ILoggerFactory))).Returns(loggerFactory.Object);
 
         _sessions
-            .Setup(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>()))
+            .Setup(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .ReturnsAsync(_newSessionId);
 
         _coordinator = new LoginSessionCoordinator(
@@ -659,7 +659,7 @@ public class DelegatedSessionLoginPolicyTests
 
         result.Succeeded.ShouldBeFalse();
         result.Code.ShouldBe(501);
-        _sessions.Verify(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>()), Times.Never);
+        _sessions.Verify(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
     }
 }
 
@@ -719,7 +719,9 @@ public class DelegatedSessionGroupRevocationTests
         tokenTargets!.ShouldBe([first.Id, second.Id], ignoreOrder: true);
         _eventBus.Verify(x => x.PublishAsync(
             It.Is<SessionsRevokedEvent>(e => e.UserId == userId && e.GroupKey == "pass:p1:d1"
-                && e.Reason == SessionRevocationReason.DelegationRevoked && e.SessionCount == 2),
+                && e.Reason == SessionRevocationReason.DelegationRevoked && e.SessionCount == 2
+                && e.Scope == SessionRevocationScope.Group && e.SessionId == null
+                && e.SessionIds.Count == 2 && e.SessionIds.Contains(first.Id) && e.SessionIds.Contains(second.Id)),
             It.IsAny<CancellationToken>()), Times.Once);
     }
 

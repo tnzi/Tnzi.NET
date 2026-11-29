@@ -112,17 +112,17 @@ const filtered = computed(() => {
 .t-skill-gallery__cat {
   height: 24px;
   padding: 0 10px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 999px;
-  background: transparent;
+  border: none;
+  border-radius: var(--tnzi-ai-radius-pill);
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   cursor: pointer;
   transition: background-color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
               color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
-.t-skill-gallery__cat:hover { background: var(--tnzi-ai-hover); }
+.t-skill-gallery__cat:hover { background: var(--tnzi-ai-fill-secondary-hover); }
 .t-skill-gallery__cat:focus-visible {
   outline: var(--tnzi-ai-focus-outline);
   outline-offset: 2px;
@@ -152,7 +152,7 @@ const filtered = computed(() => {
 .t-skill-gallery__empty {
   padding: 32px 0;
   text-align: center;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 </style>

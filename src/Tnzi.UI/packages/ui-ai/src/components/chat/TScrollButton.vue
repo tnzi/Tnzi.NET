@@ -45,15 +45,15 @@ const t = useAiI18n();
   z-index: var(--tnzi-ai-z-sticky, 10);
   width: 36px;
   height: 36px;
-  border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: 999px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-pill);
+  background: var(--tnzi-ai-surface-popover);
   color: var(--tnzi-ai-text-secondary);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--tnzi-ai-shadow-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
   cursor: pointer;
   transition:
     background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),

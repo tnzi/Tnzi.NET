@@ -3,7 +3,6 @@ using Microsoft.Extensions.Configuration;
 using Tnzi.Caching;
 using Tnzi.Documents;
 using Tnzi.Modules;
-using Tnzi.Template.Services;
 
 namespace Tnzi.Template.Tests;
 

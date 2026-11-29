@@ -5,7 +5,7 @@ namespace Tnzi.AI.Permissions;
 /// <c>AgentResolver</c> 按请求身份检查；持有码的用户才拿得到该组工具。
 /// </summary>
 /// <remarks>
-/// 码的声明随模块走：<see cref="Task"/> 与 <see cref="A2A"/> 由 <c>AIPermissions</c> 声明，
+/// 码的声明随模块走：<see cref="Task"/> 与 <see cref="A2A"/> 由引擎的 <c>AIEnginePermissions</c> 声明，
 /// <see cref="Sandbox"/> 由 <c>Tnzi.AI.Sandbox</c> 的 provider 声明 —— 常量放在核心是因为
 /// 子模块的工具类要引用它，而没加载子模块的宿主不该被种下一个没有工具对应的码。
 /// </remarks>

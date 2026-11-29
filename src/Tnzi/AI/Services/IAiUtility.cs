@@ -1,7 +1,7 @@
 namespace Tnzi.AI.Services;
 
 /// <summary>
-/// 轻量级 AI 调用契约 —— 一次性的「系统提示词 + 用户消息 → 文本」，
+/// 轻量级 AI 调用契约 —— 一次性的「系统提示词 + 用户消息（可带图片）→ 文本」，
 /// 不涉及工具、技能、会话历史、中间件管线。
 /// </summary>
 /// <remarks>
@@ -75,8 +75,9 @@ public interface IAiUtility
     /// <returns>未配置提供商或调用失败时返回 <see langword="null"/>，与 <see cref="ExecuteAsync"/> 同一口径。</returns>
     /// <remarks>
     /// 需要分辨「被截断」「模型没按要求回答」或要按用户计量这次调用的调用方用它。
-    /// 默认实现包一层 <see cref="ExecuteAsync"/>：停止原因为 <see cref="AiUtilityFinishReason.Unknown"/>、用量为 null，
-    /// 能报出这些的实现应覆盖它。
+    /// 框架的两个实现都从提供商的响应里报出停止原因、用量、提供商与模型。
+    /// 接口的默认实现只包一层 <see cref="ExecuteAsync"/>（停止原因为 <see cref="AiUtilityFinishReason.Unknown"/>、用量为 null），
+    /// 那是给自定义实现兜底的，能报出这些的实现应覆盖它。
     /// </remarks>
     async Task<AiUtilityResponse?> ExecuteForResponseAsync(
         string systemPrompt,
@@ -87,4 +88,63 @@ public interface IAiUtility
         var text = await ExecuteAsync(systemPrompt, userMessage, options, cancellationToken);
         return string.IsNullOrEmpty(text) ? null : new AiUtilityResponse { Text = text, Model = options?.Model };
     }
+
+    /// <summary>
+    /// 这个实现能不能执行 <see cref="ExecuteWithImagesAsync"/>。
+    /// </summary>
+    /// <remarks>
+    /// 回答的是<b>实现</b>的能力，不是某个模型的：答 <see langword="true"/> 时图片一定按内容部件发出去，
+    /// 模型本身不收图片时由提供商以 4xx 拒绝（调用返回 <see langword="null"/> 并记 Warning），不会被静默丢掉。
+    /// 框架的两个实现（核心的 <c>OpenAiCompatibleAiUtility</c> 与 <c>Tnzi.AI</c> 的 <c>AiUtilityService</c>）都答 <see langword="true"/>。
+    /// <para>默认 <see langword="false"/>：没覆盖 <see cref="ExecuteWithImagesAsync"/> 的自定义实现据此被识别出来。</para>
+    /// </remarks>
+    bool SupportsImageInput => false;
+
+    /// <summary>
+    /// 同 <see cref="ExecuteForResponseAsync"/>，但用户这一轮由文本加一张或多张图片组成 —— 例如扫描件、传真按页栅格化出的 PNG。
+    /// </summary>
+    /// <param name="systemPrompt">系统提示词</param>
+    /// <param name="userMessage">用户消息的文本部分（指令），排在图片之前</param>
+    /// <param name="images">按顺序跟在文本后面的图片，至少一张</param>
+    /// <param name="options">单次调用覆盖选项，与 <see cref="ExecuteAsync"/> 同一口径（模型、输出上限、温度、自带提供商）</param>
+    /// <param name="cancellationToken">取消令牌</param>
+    /// <returns>
+    /// 与 <see cref="ExecuteForResponseAsync"/> 同一口径：未配置提供商或调用失败（含提供商因图片过大、格式不收、模型不支持视觉而拒绝）时返回 <see langword="null"/>；
+    /// 模型答了但没给文本时返回 <see cref="AiUtilityResponse.Text"/> 为空串的结果，停止原因照实报。
+    /// </returns>
+    /// <exception cref="ArgumentException">提示词为空、<paramref name="images"/> 为空或含不合法的图片（见 <see cref="AiUtilityImage.GetValidationError"/>）。</exception>
+    /// <exception cref="NotSupportedException">实现不支持图片输入（<see cref="SupportsImageInput"/> 为 <see langword="false"/>）。图片不会被丢掉后只发文本。</exception>
+    /// <remarks>
+    /// <para>
+    /// 请求形状（OpenAI 兼容端点）：用户消息的 <c>content</c> 是部件数组，先 <c>{"type":"text"}</c>，
+    /// 再每张图片一个 <c>{"type":"image_url","image_url":{"url":"data:image/png;base64,…"}}</c>。
+    /// Anthropic 的 OpenAI 兼容端点（<c>https://api.anthropic.com/v1</c>）收这一形状。
+    /// </para>
+    /// <para>
+    /// <b>上限归提供商，框架不缩放、不拆分</b>，超出就是一次失败的调用。可移植的做法：
+    /// <list type="bullet">
+    /// <item>每张图片的<b>原始字节不超过约 3.75 MB</b>（base64 后 5 MB，Amazon Bedrock 上的 Claude 的上限）；
+    /// 只用 Claude API 时上限是 base64 后 10 MB（原始约 7.5 MB）。</item>
+    /// <item>每边不超过 8000 px；一次超过 20 张时 Claude 对每张收紧尺寸上限（每边不超过 3000 px 在各平台都安全），最稳妥的是一次不超过 20 张。</item>
+    /// <item>长边超过模型原生分辨率（Claude 标准档 1568 px，4.7 及以后 2576 px）的图片会被提供商先缩小再看，
+    /// 多出的像素只增加传输量与延迟。A4/Letter 页面按 150 DPI 栅格化（约 1275×1650）对正文足够清楚。</item>
+    /// <item>整个请求体也有上限（OpenAI 约 50 MB，Claude API 128 MB 且其他平台更低）；页数多时分批调用。</item>
+    /// </list>
+    /// 图片的 token 由提供商按像素计（Claude 约为 ⌈宽/28⌉×⌈高/28⌉，并有封顶），无法从文本长度估算：
+    /// 计量与预算请读返回值里的 <see cref="AiUtilityResponse.InputTokens"/>。
+    /// 大图请求更慢，必要时调高提供商的 <c>TimeoutSeconds</c>（自带提供商为 <see cref="Options.AiUtilityInlineProvider.TimeoutSeconds"/>）。
+    /// </para>
+    /// <para>
+    /// 失败日志不含图片内容：请求体从不进日志，写进日志的提供商错误文本先经 <see cref="AiUtilityImage.RedactEncodedData"/> 抹掉数据 URL 与长 base64 串
+    /// （以及实现拿得到的 API Key，与 <see cref="ExecuteAsync"/> 同一口径）。
+    /// </para>
+    /// </remarks>
+    Task<AiUtilityResponse?> ExecuteWithImagesAsync(
+        string systemPrompt,
+        string userMessage,
+        IReadOnlyList<AiUtilityImage> images,
+        AiUtilityCallOptions? options = null,
+        CancellationToken cancellationToken = default)
+        => throw new NotSupportedException(
+            $"{GetType().Name} does not support image input (IAiUtility.SupportsImageInput is false); the images would otherwise be dropped.");
 }

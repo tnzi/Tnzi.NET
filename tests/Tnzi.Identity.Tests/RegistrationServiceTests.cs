@@ -537,7 +537,7 @@ public class RegistrationServiceTests
         });
 
         var coordinator = new Mock<ILoginSessionCoordinator>();
-        coordinator.Setup(x => x.EstablishAsync(It.IsAny<Guid>()))
+        coordinator.Setup(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .ReturnsAsync(Result<Guid>.Failure("Maximum number of concurrent sessions reached", 403));
 
         var tokenService = new Mock<ITokenService>();

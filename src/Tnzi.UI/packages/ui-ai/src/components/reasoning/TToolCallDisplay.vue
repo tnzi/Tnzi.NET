@@ -83,22 +83,22 @@ const durationLabel = computed(() => formatToolDuration(props.toolCall.durationM
   display: flex;
   align-items: center;
   gap: 8px;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   padding: 6px 10px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   background-color: var(--tnzi-ai-tool-call-bg);
 }
 .t-tool-call__icon--completed { color: var(--tnzi-ai-node-completed); }
 .t-tool-call__icon--failed { color: var(--tnzi-ai-node-failed); }
-.t-tool-call__icon--muted { color: var(--tnzi-base-text-muted); }
+.t-tool-call__icon--muted { color: var(--tnzi-ai-text-secondary); }
 .t-tool-call__name {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   padding: 2px 6px;
-  border-radius: 4px;
-  background-color: var(--tnzi-container-bg);
-  border: 1px solid var(--tnzi-border);
-  color: var(--tnzi-base-text);
+  border-radius: var(--tnzi-ai-radius-inner);
+  background: var(--tnzi-ai-fill-secondary);
+  border: none;
+  color: var(--tnzi-ai-text);
 }
-.t-tool-call__duration { color: var(--tnzi-base-text-muted); }
+.t-tool-call__duration { color: var(--tnzi-ai-text-secondary); }
 .t-tool-call__error { color: var(--tnzi-ai-node-failed); }
 </style>

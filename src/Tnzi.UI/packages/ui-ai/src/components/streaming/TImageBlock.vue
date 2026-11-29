@@ -45,7 +45,7 @@ const imageSrc = computed(() => {
 
 <style scoped>
 .t-image-block {
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   max-width: 100%;
   height: auto;
 }

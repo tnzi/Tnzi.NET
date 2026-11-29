@@ -3,10 +3,9 @@
  * @experimental
  * TMessageActions - Action button row shown below an assistant message.
  *
- * Renders a horizontal row of pill-shaped buttons matching Manus's
- * post-message action cluster (copy / Start agent / Create dropdown).
- * The first button is rendered as an icon-only square (typically copy);
- * subsequent buttons are labeled pills.
+ * Renders a row of small ghost buttons (28px, no fill until hovered, an icon
+ * before the words) for what an answer offers to do next ("Create a
+ * spreadsheet"). The first button is an icon-only square (typically copy).
  *
  * Three slots so consumers can wire any combination of buttons:
  *
@@ -113,8 +112,12 @@ function handleAction(a: MessageAction, i: number): void {
 </template>
 
 <style scoped>
+/* The actions an answer offers ("Create a spreadsheet"): small ghost buttons,
+   28px (the sm tier), 8px corners, no fill and no border until hovered, an
+   icon before the words. */
 .t-message-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   margin-top: 8px;
@@ -122,28 +125,32 @@ function handleAction(a: MessageAction, i: number): void {
 .t-message-actions__btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  background: var(--tnzi-ai-surface, #ffffff);
-  color: var(--tnzi-ai-text, #1a1a1a);
-  border-radius: 999px;
+  gap: var(--tnzi-ai-control-gap-sm);
+  height: var(--tnzi-ai-height-sm);
+  padding: 0 var(--tnzi-ai-control-padding-x-sm);
+  border: none;
+  background: transparent;
+  color: var(--tnzi-ai-text);
+  border-radius: var(--tnzi-ai-control-radius-sm);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--tnzi-ai-control-font-size-sm);
+  font-weight: var(--tnzi-ai-font-weight-control);
   cursor: pointer;
-  transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-message-actions__btn:hover {
-  background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
+  background: var(--tnzi-ai-fill-ghost-hover);
+}
+.t-message-actions__btn:focus-visible {
+  outline: var(--tnzi-ai-focus-outline);
+  outline-offset: var(--tnzi-ai-focus-outline-offset);
 }
 .t-message-actions__btn .iconify {
-  font-size: 13px;
-  color: var(--tnzi-ai-text-secondary, #6a6a6a);
+  font-size: var(--tnzi-ai-control-icon-size-sm);
+  color: var(--tnzi-ai-text-secondary);
 }
 .t-message-actions__btn--icon {
-  width: 30px;
+  width: var(--tnzi-ai-height-sm);
   padding: 0;
   justify-content: center;
 }

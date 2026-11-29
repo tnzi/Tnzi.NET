@@ -36,6 +36,7 @@ export { default as TFollowUpList } from './TFollowUpList.vue';
 export type { FollowUpItem } from './TFollowUpList.vue';
 export { default as TUpgradeBanner } from './TUpgradeBanner.vue';
 export { default as TThreadComposer } from './TThreadComposer.vue';
+export { default as TComposerChip } from './TComposerChip.vue';
 export { default as TQueuedMessages } from './TQueuedMessages.vue';
 export { default as TSlashCommandMenu } from './TSlashCommandMenu.vue';
 export type { SlashCommandsState } from './TSlashCommandMenu.vue';

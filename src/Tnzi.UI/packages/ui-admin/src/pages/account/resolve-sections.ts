@@ -1,7 +1,10 @@
-import type { Component } from 'vue'
-import type {
-  AdminUserCenterConfig,
-  UserCenterBuiltInSectionKey,
+import type { Component, MaybeRefOrGetter } from 'vue'
+import type { NavBadgeValue } from '../../utils/nav-badge'
+import {
+  passesUserCenterSectionGates,
+  userCenterSectionGroupKey,
+  type AdminUserCenterConfig,
+  type UserCenterBuiltInSectionKey,
 } from '../../plugin/user-center-config'
 
 /** A built-in section registry entry (declared in UserCenter.vue). */
@@ -34,6 +37,10 @@ export interface ResolvedUserCenterSection {
   group: string
   order: number
   component: Component | (() => Promise<unknown>)
+  /** The consumer section's badge source, untouched (read it with `toValue`
+   *  where it renders, so resolution stays independent of the live count).
+   *  Built-ins never carry one. */
+  badge?: MaybeRefOrGetter<NavBadgeValue>
 }
 
 export interface ResolveSectionsDeps {
@@ -87,10 +94,8 @@ export function resolveUserCenterSections(
   }
 
   for (const s of config.sections ?? []) {
-    if (s.permission && !deps.can(s.permission)) continue
-    if (s.roles?.length && !deps.canAnyRole(s.roles)) continue
-    if (s.module && !deps.hasModule(s.module)) continue
-    const groupKey = groupOverride[s.key] ?? s.group ?? 'App'
+    if (!passesUserCenterSectionGates(s, deps)) continue
+    const groupKey = userCenterSectionGroupKey(s, config)
     out.push({
       key: `custom:${s.key}`,
       label: s.label,
@@ -99,6 +104,7 @@ export function resolveUserCenterSections(
       group: deps.groupLabel(groupKey),
       order: orderOverride[s.key] ?? s.order ?? 100,
       component: s.component,
+      badge: s.badge,
     })
   }
 

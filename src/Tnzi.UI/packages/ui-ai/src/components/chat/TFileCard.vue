@@ -82,9 +82,9 @@ const label = computed(() => formatAiMessage(t.value.chat.openFile, { name: disp
   gap: 10px;
   max-width: 320px;
   padding: 8px 12px 8px 8px;
-  border-radius: 10px;
-  border: 1px solid var(--tnzi-ai-border);
-  background: var(--tnzi-ai-surface);
+  border-radius: var(--tnzi-ai-control-radius-lg);
+  border: none;
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
   text-decoration: none;
 }
@@ -96,10 +96,10 @@ const label = computed(() => formatAiMessage(t.value.chat.openFile, { name: disp
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-bg);
   color: var(--tnzi-ai-text-secondary);
-  font-size: 18px;
+  font-size: var(--tnzi-ai-control-icon-size-lg);
 }
 .t-file-card__text {
   display: flex;
@@ -110,11 +110,11 @@ const label = computed(() => formatAiMessage(t.value.chat.openFile, { name: disp
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
 }
 .t-file-card__meta {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-file-card__open {

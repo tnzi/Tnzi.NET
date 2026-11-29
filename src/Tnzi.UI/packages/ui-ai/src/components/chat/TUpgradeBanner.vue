@@ -67,10 +67,10 @@ const emit = defineEmits<{
   align-items: center;
   gap: 12px;
   padding: 10px 14px;
-  background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
-  border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  border-radius: 10px;
-  font-size: 13px;
+  background: var(--tnzi-ai-fill-card);
+  border: none;
+  border-radius: var(--tnzi-ai-control-radius-lg);
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 .t-upgrade-banner__text {
@@ -85,7 +85,7 @@ const emit = defineEmits<{
   color: var(--tnzi-ai-info);
   text-decoration: none;
   font-weight: 500;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   padding: 4px 2px;
 }
 .t-upgrade-banner__cta:hover {
@@ -97,12 +97,12 @@ const emit = defineEmits<{
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   flex-shrink: 0;
 }
 .t-upgrade-banner__close:hover {

@@ -26,6 +26,14 @@ export interface ControlsText {
   noMatches: string
   clear: string
   loadFailed: string
+  /** `{name}` is what the button removes. */
+  removeItem: string
+  breadcrumb: string
+  showPath: string
+  /** `{percent}` is how far along. */
+  uploading: string
+  downloading: string
+  transferFailed: string
 }
 
 const ENGLISH: ControlsText = {
@@ -41,6 +49,12 @@ const ENGLISH: ControlsText = {
   noMatches: 'No matches',
   clear: 'Clear',
   loadFailed: 'Could not load',
+  removeItem: 'Remove {name}',
+  breadcrumb: 'Breadcrumb',
+  showPath: 'Show the whole path',
+  uploading: 'Uploading {percent}%',
+  downloading: 'Downloading {percent}%',
+  transferFailed: 'Failed',
 }
 
 export function useControlsText(): ComputedRef<ControlsText> {
@@ -61,6 +75,17 @@ export function useControlsText(): ComputedRef<ControlsText> {
       noMatches: common.noMatches ?? ENGLISH.noMatches,
       clear: common.clear ?? ENGLISH.clear,
       loadFailed: common.loadFailed ?? ENGLISH.loadFailed,
+      removeItem: common.removeItem ?? ENGLISH.removeItem,
+      breadcrumb: common.breadcrumb ?? ENGLISH.breadcrumb,
+      showPath: common.showPath ?? ENGLISH.showPath,
+      uploading: common.uploading ?? ENGLISH.uploading,
+      downloading: common.downloading ?? ENGLISH.downloading,
+      transferFailed: common.transferFailed ?? ENGLISH.transferFailed,
     }
   })
+}
+
+/** `{name}`-style placeholders filled in (the controls carry no formatter of their own). */
+export function fillText(text: string, values: Record<string, string | number>): string {
+  return text.replace(/\{(\w+)\}/g, (match, key: string) => (key in values ? String(values[key]) : match))
 }

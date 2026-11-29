@@ -55,7 +55,7 @@ describe('TThreadComposer inline', () => {
     expect(box).toMatch(/flex-wrap: wrap;/)
     expect(box).toMatch(/align-items: flex-end;/)
     expect(box).toMatch(/padding: 3px 5px;/)
-    expect(box).toMatch(/border-radius: 22px;/)
+    expect(box).toMatch(/border-radius: var\(--tnzi-ai-composer-radius\);/)
     expect(cssRule(file, '.t-thread-composer-wrap.is-inline .t-thread-composer__bar')).toMatch(/display: contents;/)
     expect(cssRule(file, '.t-thread-composer-wrap.is-inline .t-thread-composer__left')).toMatch(/order: 1;/)
     const input = cssRule(file, '.t-thread-composer-wrap.is-inline .t-thread-composer__input')
@@ -70,7 +70,7 @@ describe('TThreadComposer inline', () => {
     expect(lines).toMatch(/flex: 1 1 100%;/)
     expect(lines).toMatch(/margin: 4px 6px 6px;/)
     expect(cssRule(file, '.t-thread-composer-wrap.is-inline .t-thread-composer__reject')).toMatch(/padding: 6px 6px 6px 10px;/)
-    expect(cssRule(file, '  .t-thread-composer-wrap.is-inline .t-thread-composer__input')).toMatch(/font-size: 16px;/)
+    expect(cssRule(file, '  .t-thread-composer-wrap.is-inline .t-thread-composer__input')).toMatch(/font-size: var\(--tnzi-ai-font-size-lg\);/)
   })
 
   it('comes after the compact rules, so a phone keeps the row', () => {

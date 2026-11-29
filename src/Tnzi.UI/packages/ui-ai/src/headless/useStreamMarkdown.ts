@@ -58,6 +58,75 @@ function ensureHighlighter(): Promise<Highlighter> {
 }
 
 // ---------------------------------------------------------------------------
+// Highlighted code cache
+//
+// A streamed answer is parsed again from the top every frame, and the fence
+// rule used to run shiki on every code block each time: the cost of a frame
+// grew with the number of blocks already finished (some 18 ms per 32-line
+// TypeScript block), until a long answer kept the main thread busy for most of
+// every frame. A finished block's text no longer changes, so its highlighted
+// HTML is kept here, keyed by language and code, and shared by every message
+// (the highlighter and its themes are shared too).
+//
+// Bounded by the total length of the kept HTML, oldest-used first out. A block
+// whose closing fence has not arrived yet is not kept: its text is different in
+// every frame, and keeping each version would push the finished blocks out.
+// ---------------------------------------------------------------------------
+
+/** The most highlighted HTML kept, in UTF-16 code units (about 8 MB). */
+const HIGHLIGHT_CACHE_MAX_CHARS = 4_000_000;
+
+const highlightCache = new Map<string, string>();
+let highlightCacheChars = 0;
+
+function highlightCacheKey(lang: string, code: string): string {
+  return `${lang}\u0000${code}`;
+}
+
+function readHighlightCache(key: string): string | undefined {
+  const hit = highlightCache.get(key);
+  if (hit === undefined) return undefined;
+  // Map keeps insertion order: moving the entry to the end marks it most recently used.
+  highlightCache.delete(key);
+  highlightCache.set(key, hit);
+  return hit;
+}
+
+function writeHighlightCache(key: string, html: string): void {
+  if (html.length > HIGHLIGHT_CACHE_MAX_CHARS) return;
+  highlightCache.set(key, html);
+  highlightCacheChars += html.length;
+  for (const [oldKey, oldHtml] of highlightCache) {
+    if (highlightCacheChars <= HIGHLIGHT_CACHE_MAX_CHARS) break;
+    highlightCache.delete(oldKey);
+    highlightCacheChars -= oldHtml.length;
+  }
+}
+
+/**
+ * Whether a fence token had its closing fence. markdown-it does not record it,
+ * but its line map does: a closed fence spans its content lines plus the
+ * opening and closing fence lines, an unclosed one only the opening line more.
+ */
+function isClosedFence(map: [number, number] | null, content: string): boolean {
+  if (!map) return false;
+  const contentLines = content === '' ? 0 : content.split('\n').length - (content.endsWith('\n') ? 1 : 0);
+  return map[1] - map[0] === contentLines + 2;
+}
+
+function highlightCode(active: Highlighter, lang: string, code: string, closed: boolean): string {
+  const key = closed ? highlightCacheKey(lang, code) : null;
+  const cached = key === null ? undefined : readHighlightCache(key);
+  if (cached !== undefined) return cached;
+  const out = active.codeToHtml(code, {
+    lang,
+    themes: { light: 'github-light', dark: 'github-dark' },
+  });
+  if (key !== null) writeHighlightCache(key, out);
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
@@ -284,10 +353,7 @@ function createMarkdownIt(allowHtml = false): MarkdownItInstance {
     let bodyHtml: string;
     if (highlighter && lang && langSet.has(lang)) {
       try {
-        bodyHtml = highlighter.codeToHtml(code, {
-          lang,
-          themes: { light: 'github-light', dark: 'github-dark' },
-        });
+        bodyHtml = highlightCode(highlighter, lang, code, isClosedFence(token?.map ?? null, code));
       } catch {
         bodyHtml = fallback();
       }
@@ -329,6 +395,29 @@ function getSharedMarkdownIt(): MarkdownItInstance {
 }
 
 // ---------------------------------------------------------------------------
+// Pacing
+//
+// While a stream renders once per frame, a render that costs more than a small
+// slice of a frame (a long code block still open, highlighted again each time,
+// or a very long answer) would take the whole main thread: typing and scrolling
+// stop. Such a render is followed by a pause proportional to what it cost, so
+// rendering keeps to about a third of the time. `flush` and `finish` render at
+// once, whatever the last render cost.
+// ---------------------------------------------------------------------------
+
+/** A render up to this long is followed by the next frame, as before. */
+const RENDER_BUDGET_MS = 8;
+/** The longest pause between two renders of a stream. */
+const MAX_RENDER_PAUSE_MS = 250;
+
+function renderPause(lastRenderMs: number): number {
+  if (lastRenderMs <= RENDER_BUDGET_MS) return 0;
+  return Math.min(lastRenderMs * 2, MAX_RENDER_PAUSE_MS);
+}
+
+const now = (): number => (typeof performance !== 'undefined' ? performance.now() : Date.now());
+
+// ---------------------------------------------------------------------------
 // Composable
 // ---------------------------------------------------------------------------
 
@@ -342,6 +431,10 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
   const isStreaming = ref(false);
 
   let renderPending = false;
+  /* Which request the scheduled render belongs to. `flush` / `finish` / `reset`
+     render (or drop) at once and the next `append` asks again; the callback of
+     the earlier request must not then render the new text ahead of its pause. */
+  let renderRequest = 0;
   /* What `html` was last rendered from: the source, and whether the highlighter
      was there. Every render request goes through `renderIfStale`, so a source
      that is already on screen is never parsed again. Without it each message of
@@ -351,6 +444,8 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
   let renderedSource: string | null = null;
   let renderedWithHighlighter = false;
   let renderedLabels: StreamMarkdownLabels | null = null;
+  /** How long the last render took, in ms; sets the pause before the next frame's. */
+  let lastRenderMs = 0;
 
   const currentLabels = (): StreamMarkdownLabels => (labels === undefined ? DEFAULT_LABELS : toValue(labels));
   const sameLabels = (a: StreamMarkdownLabels | null, b: StreamMarkdownLabels): boolean =>
@@ -361,7 +456,9 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
     renderedSource = rawText.value;
     renderedWithHighlighter = highlighter != null;
     renderedLabels = words;
+    const started = now();
     html.value = md.render(rawText.value, { [LABELS_ENV_KEY]: words });
+    lastRenderMs = now() - started;
   }
 
   function renderIfStale(): void {
@@ -399,12 +496,17 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
     rawText.value = rawText.value + chunk;
     if (!renderPending) {
       renderPending = true;
-      scheduleFrame(() => {
+      renderRequest += 1;
+      const request = renderRequest;
+      const renderInFrame = (): void => {
         // Already rendered by `flush` / `finish` since this frame was asked for.
-        if (!renderPending) return;
+        if (!renderPending || request !== renderRequest) return;
         renderPending = false;
         renderIfStale();
-      });
+      };
+      const pause = renderPause(lastRenderMs);
+      if (pause > 0) setTimeout(() => scheduleFrame(renderInFrame), pause);
+      else scheduleFrame(renderInFrame);
     }
   }
 
@@ -427,6 +529,7 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
     renderedSource = null;
     renderedWithHighlighter = false;
     renderedLabels = null;
+    lastRenderMs = 0;
   }
 
   return {

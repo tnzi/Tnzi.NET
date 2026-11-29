@@ -231,12 +231,10 @@ describe('TThreadMessage still-writing mark without a byline', () => {
     const source = readFileSync(resolve(import.meta.dirname, '../../src/components/chat/TThreadMessage.vue'), 'utf8');
     const style = source.slice(source.indexOf('<style')).replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = (selector: string) => style.slice(style.indexOf(`${selector} {`), style.indexOf('}', style.indexOf(`${selector} {`)));
-    const body = rule('.t-thread-message__body');
-    const fontSize = Number(/font-size:\s*([\d.]+)px/.exec(body)?.[1]);
-    const lineHeight = Number(/line-height:\s*([\d.]+)\s*;/.exec(body)?.[1]);
-    const height = Number(/height:\s*([\d.]+)px/.exec(rule('.t-thread-message__pending-mark'))?.[1]);
-    expect(fontSize * lineHeight).toBeGreaterThan(0);
-    expect(height).toBe(fontSize * lineHeight);
+    const lineHeight = /line-height:\s*([^;]+);/.exec(rule('.t-thread-message__body'))?.[1]?.trim();
+    const height = /\bheight:\s*([^;]+);/.exec(rule('.t-thread-message__pending-mark'))?.[1]?.trim();
+    expect(lineHeight).toBe('var(--tnzi-ai-type-prose-line-height)');
+    expect(height).toBe(lineHeight);
   });
 });
 

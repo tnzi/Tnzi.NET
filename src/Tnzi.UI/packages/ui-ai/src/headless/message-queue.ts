@@ -18,6 +18,14 @@
  * Right after a turn ends the queue is read a few times in quick succession, so what the server did
  * with the waiting messages (sent them, or held them because the turn was stopped) shows at once.
  *
+ * The same conversation can be open in another page, which can send, edit or remove what this one
+ * lists. So the list is read again on an interval for as long as it shows anything: every
+ * `intervalMs` while something in it waits to go, every `heldIntervalMs` while it only shows held
+ * messages (which go only when someone acts on them, here or elsewhere). An empty list is not read
+ * on an interval. It is also read at once when a turn of the conversation starts on this page, and
+ * when the page is shown again or gains focus. Removing a message another page already sent or
+ * removed (`AI_QUEUED_MESSAGE_NOT_FOUND`) takes it off the list without a failure.
+ *
  * Only a turn with a server run can be queued behind (`available`): a built-in agent's turn lives
  * in the request that started it, and the server cannot see it running.
  */
@@ -40,6 +48,12 @@ export type MessageQueueOperation = Extract<
 /** How often the queue is read while something in it waits to go: the turn's end is the server's to hear. */
 export const QUEUE_POLL_MS = 2000;
 
+/**
+ * How often the queue is read while it lists only held messages: they go only when someone acts on
+ * them, and that may be another page showing the same conversation.
+ */
+export const QUEUE_HELD_POLL_MS = 10_000;
+
 /** How soon the queue is read again right after a turn ends, and how many times, before the usual interval. */
 export const QUEUE_AFTER_TURN_MS = 400;
 const QUEUE_AFTER_TURN_READS = 3;
@@ -48,6 +62,10 @@ export interface MessageQueueOptions {
   api: MessageQueueApi;
   /** How often the queue is read while a message in it waits to go. Default `QUEUE_POLL_MS`; 0 reads only when following. */
   intervalMs?: number;
+  /** How often the queue is read while it lists only held messages. Default `QUEUE_HELD_POLL_MS`; 0 reads them only on events. */
+  heldIntervalMs?: number;
+  /** Read the queue when the page is shown again or gains focus. Default true (in a browser). */
+  readOnPageReturn?: boolean;
   /**
    * A listed message went out as a turn this page did not start (and no turn streams here): follow
    * the conversation to show it.
@@ -92,9 +110,11 @@ export interface MessageQueue {
 }
 
 /**
- * The messages that went out as a turn: listed before (waiting or going), gone now, and not taken
- * away by this page. A held one does not go by itself, so its going is the page's own doing; one the
- * agent took in is already in the conversation, and its row goes when that turn ends, not as a turn.
+ * The messages that may have gone out as a turn: listed before, gone now, and not taken away by this
+ * page. A held one goes only when someone acts on it, so when this page did not, another page showing
+ * the same conversation did: sent it (a turn this page did not start) or removed it (following the
+ * conversation again then costs one read). One the agent took in is already in the conversation, and
+ * its row goes when that turn ends, not as a turn.
  */
 export function wentOut(
   before: readonly QueuedMessageDto[],
@@ -103,7 +123,7 @@ export function wentOut(
 ): string[] {
   const still = new Set(after.map((m) => m.id));
   return before
-    .filter((m) => m.state !== 'Held' && !takenIn(m) && !still.has(m.id) && !removedHere.has(m.id))
+    .filter((m) => !takenIn(m) && !still.has(m.id) && !removedHere.has(m.id))
     .map((m) => m.id);
 }
 
@@ -117,7 +137,7 @@ export function isChangeable(item: QueuedMessageDto): boolean {
   return item.state === 'Queued' || item.state === 'Held';
 }
 
-/** Whether something waits to go by itself, so the queue keeps being read to see it go (held and taken-in ones do not). */
+/** Whether something waits to go by itself, so the queue is read often to see it go (held and taken-in ones do not). */
 export function waitsToGo(items: readonly QueuedMessageDto[]): boolean {
   return items.some((m) => m.state !== 'Held' && !takenIn(m));
 }
@@ -152,6 +172,11 @@ export function queuedText(text: string): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
+/** The queue refused a change because the message is no longer there (sent, or removed, by another page). */
+function isNotFound(result: { code?: number; errorCode?: string | null }): boolean {
+  return result.errorCode === AiChatErrorCodes.QueuedMessageNotFound || result.code === 404;
+}
+
 /** The order the server sends them in: the one to send now first, then as written. */
 function inSendingOrder(items: readonly QueuedMessageDto[]): QueuedMessageDto[] {
   return [...items].sort((a, b) => Number(b.sendNow) - Number(a.sendNow));
@@ -159,6 +184,7 @@ function inSendingOrder(items: readonly QueuedMessageDto[]): QueuedMessageDto[] 
 
 export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
   const intervalMs = options.intervalMs ?? QUEUE_POLL_MS;
+  const heldIntervalMs = options.heldIntervalMs ?? QUEUE_HELD_POLL_MS;
   /** The rows as the server has them, taken-in ones too: their going must not read as a turn that went out. */
   const rows = shallowRef<readonly QueuedMessageDto[]>([]);
   const busy = ref<ReadonlySet<string>>(new Set());
@@ -183,8 +209,13 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
 
   function schedule(): void {
     stopReading();
-    if (disposed || intervalMs <= 0 || !threadId.value || !waitsToGo(rows.value)) return;
-    const delay = quickReads > 0 ? Math.min(intervalMs, QUEUE_AFTER_TURN_MS) : intervalMs;
+    if (disposed || !threadId.value) return;
+    const waiting = waitsToGo(rows.value);
+    // Nothing listed (taken-in rows are not): nothing another page could change under the user's eyes.
+    if (!waiting && !rows.value.some((m) => !takenIn(m))) return;
+    const every = waiting ? intervalMs : heldIntervalMs;
+    if (every <= 0) return;
+    const delay = quickReads > 0 && waiting ? Math.min(every, QUEUE_AFTER_TURN_MS) : every;
     if (quickReads > 0) quickReads--;
     timer = setTimeout(() => {
       timer = null;
@@ -305,6 +336,11 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     markBusy(messageId, true);
     try {
       const result = await options.api.removeQueuedMessage(id, messageId);
+      if (!result.succeeded && isNotFound(result)) {
+        // Already gone on the server (another page sent or removed it): what the user wanted is so.
+        if (id === threadId.value) place(messageId, null);
+        return true;
+      }
       if (!result.succeeded) {
         removedHere = new Set([...removedHere].filter((m) => m !== messageId));
         options.onError?.('remove-queued', result);
@@ -314,6 +350,10 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
       if (id === threadId.value) place(messageId, null);
       return true;
     } catch (error) {
+      if (isNotFound({ code: (error as { status?: number } | null)?.status })) {
+        if (id === threadId.value) place(messageId, null);
+        return true;
+      }
       removedHere = new Set([...removedHere].filter((m) => m !== messageId));
       options.onError?.('remove-queued', error);
       void refresh();
@@ -371,6 +411,11 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
       void refresh();
       return;
     }
+    // A turn starts here: what was waiting may have gone with it, or been changed meanwhile elsewhere.
+    if (!wasRunning && isRunning.value) {
+      void refresh();
+      return;
+    }
     if (!wasRunning || isRunning.value) return;
     // The turn on screen ended: what waited for it goes now, on the server. A message seen gone
     // while it ran started a turn of its own, which the page follows now.
@@ -379,10 +424,19 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     void refresh();
   }
 
+  /** The page was shown again or gained focus: another page may have changed the queue meanwhile. */
+  function onPageReturn(): void {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    if (threadId.value) void refresh();
+  }
+
+  const stopListening = listenForPageReturn(options.readOnPageReturn ?? true, onPageReturn);
+
   function dispose(): void {
     disposed = true;
     ticket++;
     stopReading();
+    stopListening();
   }
 
   return {
@@ -397,5 +451,19 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     sendNow,
     refresh,
     dispose,
+  };
+}
+
+/** Calls `onReturn` when the page is shown again or gains focus; returns the function that stops listening. */
+function listenForPageReturn(enabled: boolean, onReturn: () => void): () => void {
+  if (!enabled || typeof document === 'undefined' || typeof window === 'undefined') return () => {};
+  const onVisibilityChange = () => {
+    if (document.visibilityState === 'visible') onReturn();
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  window.addEventListener('focus', onReturn);
+  return () => {
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    window.removeEventListener('focus', onReturn);
   };
 }

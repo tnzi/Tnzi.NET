@@ -1,16 +1,47 @@
 /**
  * `@tnzi/ui-ai/theme`
  *
- * The default light and dark palettes ship as CSS in `@tnzi/ui-ai/style.css`;
- * dark mode activates from a `.dark` (or `[data-theme="dark"]`) class on the
- * document element. This module only covers runtime *overrides* on top of it.
+ * The defaults ship as CSS in `@tnzi/ui-ai/style.css` (light on `:root`, dark
+ * under `.dark` / `[data-theme="dark"]`). A theme object changes them:
+ *
+ *   defineAiTheme   a typed theme (common tokens, component blocks, dark, contrast)
+ *   applyAiTheme    for the whole page (returns its remover)
+ *   registerAiTheme as `data-tnzi-ai-theme="<name>"`, for any subtree
+ *   TConfigProvider (controls) for one subtree, with its size
+ *
+ * docs/design/ui-ai-design-system.md describes the tokens.
  */
 export {
-  type AiThemeTokens,
+  defineAiTheme,
+  compileAiTheme,
+  aiThemeCss,
+  radiiFromBase,
+  DEFAULT_METRICS,
+  AI_COMPONENT_TOKENS,
+  commonTokenVar,
+  type AiTheme,
+  type AiThemeLayer,
+  type AiCommonTokens,
+  type AiTokenName,
+  type AiComponentName,
+  type CompiledAiTheme,
+  type CompileAiThemeOptions,
+  type CompileResult,
+  type CssVarMap,
+} from './compile';
+
+export { AI_TOKEN_NAMES } from './token-names';
+
+export {
   applyAiTheme,
-  applyThemeVars,
   resetAiTheme,
-} from './tokens';
+  registerAiTheme,
+  createScopedAiTheme,
+  type ApplyAiThemeOptions,
+  type ScopedAiTheme,
+} from './apply';
+
+export type { AiThemeTokens } from './tokens';
 
 export {
   AI_THEME_SNAPSHOT_VERSION,
@@ -21,18 +52,3 @@ export {
   type AiThemeSnapshotV1,
   type BuildAiThemeSnapshotInput,
 } from './snapshot';
-
-import { applyThemeVars, resetAiTheme } from './tokens';
-
-/**
- * @deprecated Renamed to `applyThemeVars`. Kept as an alias so existing
- * imports keep working; it now writes the `--tnzi-ai-*` variables the package
- * actually reads instead of the never-consumed `--ai-*` ones.
- */
-export const applyTheme = applyThemeVars;
-
-/**
- * @deprecated Renamed to `resetAiTheme`. Kept as an alias so existing imports
- * keep working; it now clears `--tnzi-ai-*` instead of `--ai-*`.
- */
-export const resetTheme = resetAiTheme;

@@ -11,8 +11,8 @@
  * (only sideways, inside the scroller: the page itself does not move).
  *
  * One size whatever it holds: the group is as tall as the toolbar's controls
- * (`--tnzi-ai-toolbar-control-size`, 30px), with 2px around options 4px
- * shorter (26px), so it lines up with the search and icon buttons beside it.
+ * (a size tier, `sm` 28px by default), with 2px around options 4px
+ * shorter (24px), so it lines up with the search and icon buttons beside it.
  *
  * The icons are 16px, or `--tnzi-ai-segmented-icon-size` set on the group or
  * on an element around it. The options follow a larger icon: at least 4px
@@ -64,6 +64,7 @@ import { Icon } from '@iconify/vue'
 import { useControlsText } from '../controls/controls-text'
 import { vTooltip } from '../../headless/tooltip'
 import { scrollLeftToReveal, type SegmentedOption } from './page-toolbar'
+import { useControlSize, type ControlSize } from '../../headless/control-config'
 
 const props = defineProps<{
   modelValue: T
@@ -77,7 +78,11 @@ const props = defineProps<{
   block?: boolean
   /** Fill the container's width, each option growing from its own width. */
   grow?: boolean
+  /** The group's height tier (its scope's when unset); options are 4px shorter inside it. */
+  size?: ControlSize
 }>()
+
+const resolvedSize = useControlSize(() => props.size)
 
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 
@@ -221,7 +226,8 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
   <div
     ref="root"
-    class="t-segmented"
+    class="t-segmented t-sized"
+    :data-size="resolvedSize"
     :class="{ 't-segmented--icon-only': iconOnly, 't-segmented--block': block, 't-segmented--grow': grow }"
     role="radiogroup"
     :aria-label="label"
@@ -284,9 +290,9 @@ function onKeydown(event: KeyboardEvent): void {
 </template>
 
 <style scoped>
-/* Total height = the toolbar's control size: 2px padding around options 4px
-   shorter than it (30 -> 26px), unless the icon needs more (4px above and below
-   it). Radii nest: 9px outside, 7px inside (9 - 2). */
+/* Total height = the tier's height: 2px padding around options 4px shorter
+   than it (28 -> 24px), unless the icon needs more (4px above and below it).
+   Corners nest: the tier's control corner outside, 2px less inside. */
 .t-segmented {
   --t-segmented-pad: 2px;
   --t-segmented-icon: var(--tnzi-ai-segmented-icon-size, 16px);
@@ -295,8 +301,8 @@ function onKeydown(event: KeyboardEvent): void {
   flex: none;
   gap: 2px;
   padding: var(--t-segmented-pad);
-  border-radius: 9px;
-  background: var(--tnzi-ai-hover);
+  border-radius: var(--tnzi-ai-segmented-radius, var(--_radius));
+  background: var(--tnzi-ai-fill-secondary);
 }
 /* The chosen option's fill: placed under it by the script (place and size),
    sliding only while `data-sliding` is on. */
@@ -305,9 +311,9 @@ function onKeydown(event: KeyboardEvent): void {
   top: 0;
   left: 0;
   box-sizing: border-box;
-  border-radius: 7px;
+  border-radius: calc(var(--tnzi-ai-segmented-radius, var(--_radius)) - var(--t-segmented-pad));
   background: var(--tnzi-ai-surface);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--tnzi-ai-shadow-sm);
   pointer-events: none;
 }
 .t-segmented__thumb[data-sliding] {
@@ -325,18 +331,18 @@ function onKeydown(event: KeyboardEvent): void {
   flex: none;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--_gap);
   height: max(
-    calc(var(--tnzi-ai-toolbar-control-size, 30px) - 2 * var(--t-segmented-pad)),
+    calc(var(--_h) - 2 * var(--t-segmented-pad)),
     calc(var(--t-segmented-icon) + 8px)
   );
-  padding: 0 10px;
+  padding: 0 var(--_px);
   border: none;
-  border-radius: 7px;
+  border-radius: calc(var(--tnzi-ai-segmented-radius, var(--_radius)) - var(--t-segmented-pad));
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--_fs);
   /* Its own, not the page's: a button's line height is whatever the page's
      reset says (1.15 in most, `inherit` under a utility preflight), and the
      label would sit a pixel higher or lower from one page to the next. */
@@ -345,9 +351,9 @@ function onKeydown(event: KeyboardEvent): void {
   cursor: pointer;
   transition: color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
-/* 32px, or 7px either side of a larger icon (34px at 20px). */
+/* 4px wider than tall, or 7px either side of a larger icon. */
 .t-segmented__option.is-icon {
-  width: max(32px, calc(var(--t-segmented-icon) + 14px));
+  width: max(calc(var(--_h) - 2 * var(--t-segmented-pad) + 4px), calc(var(--t-segmented-icon) + 14px));
   padding: 0;
 }
 /* A long label is cut (its tooltip shows it whole). */
@@ -399,10 +405,10 @@ function onKeydown(event: KeyboardEvent): void {
   height: 16px;
   padding: 0 4px;
   box-sizing: border-box;
-  border-radius: var(--tnzi-ai-radius-md, 8px);
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-warning);
   color: var(--tnzi-ai-on-status);
-  font-size: 10.5px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -431,7 +437,7 @@ function onKeydown(event: KeyboardEvent): void {
   position: absolute;
   top: calc(50% - var(--t-segmented-icon) / 2);
   right: calc(50% - var(--t-segmented-icon) / 2 - 1px);
-  box-shadow: 0 0 0 1.5px var(--tnzi-ai-hover);
+  box-shadow: 0 0 0 1.5px var(--tnzi-ai-fill-secondary);
 }
 .t-segmented__option.is-icon.is-selected .t-segmented__dot {
   box-shadow: 0 0 0 1.5px var(--tnzi-ai-surface);

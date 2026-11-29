@@ -28,14 +28,27 @@ afterEach(() => {
 })
 
 describe('TButton', () => {
-  it('is a 30px secondary button by default, a 36px one at md', () => {
+  it('is a secondary button of its scope tier (sm) by default, md when asked', () => {
     const root = mount(() => [h(TButton, null, () => 'Save'), h(TButton, { size: 'md', variant: 'primary' }, () => 'Go')])
     const [plain, large] = root.querySelectorAll('button')
     expect(plain!.className).toContain('t-button--secondary')
-    expect(plain!.className).toContain('t-button--sm')
+    expect(plain!.className).toContain('t-sized')
+    expect(plain!.dataset.size).toBe('sm')
     expect(plain!.getAttribute('type')).toBe('button')
     expect(large!.className).toContain('t-button--primary')
-    expect(large!.className).toContain('t-button--md')
+    expect(large!.dataset.size).toBe('md')
+  })
+
+  it('takes tone="danger" on any variant', () => {
+    const root = mount(() => [
+      h(TButton, { variant: 'primary', tone: 'danger' }, () => 'Delete'),
+      h(TButton, { variant: 'ghost', tone: 'danger' }, () => 'Remove'),
+    ])
+    const [filled, quiet] = root.querySelectorAll('button')
+    expect(filled!.className).toContain('t-button--primary')
+    expect(filled!.className).toContain('t-button--danger')
+    expect(quiet!.className).toContain('t-button--ghost')
+    expect(quiet!.className).toContain('t-button--danger')
   })
 
   it('refuses clicks and says it is busy while loading', async () => {

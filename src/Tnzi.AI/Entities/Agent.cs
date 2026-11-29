@@ -95,7 +95,7 @@ public class Agent : MultiTenantAuditedEntity<Guid>
 
     /// <summary>
     /// 人格内容（Markdown 格式的 Soul 描述，可选）。内联在 Agent 上——
-    /// <see cref="Middleware.ContextInjectionMiddleware"/> 直接注入 &lt;soul&gt; 块。
+    /// 内建引擎的 <c>ContextInjectionMiddleware</c> 直接注入 &lt;soul&gt; 块。
     /// 与 <see cref="Instructions"/> 对称（同为 Agent 自有的提示词文本），
     /// 不再是指向共享人格池的外键。需要跨 Agent 复用人格库的消费应用自行实现。
     /// </summary>

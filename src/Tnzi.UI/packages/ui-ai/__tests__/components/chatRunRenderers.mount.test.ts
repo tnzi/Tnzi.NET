@@ -202,7 +202,7 @@ describe('editing a user message', () => {
       enableEdit: true,
       onEdit,
     }));
-    (el.querySelector('.t-thread-message__user-actions button') as HTMLButtonElement).click();
+    (el.querySelector('[data-message-edit]') as HTMLButtonElement).click();
     await nextTick();
     const editor = el.querySelector('textarea') as HTMLTextAreaElement;
     expect(editor.value).toBe('first');

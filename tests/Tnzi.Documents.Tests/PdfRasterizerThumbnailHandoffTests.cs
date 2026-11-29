@@ -22,8 +22,8 @@ public class PdfRasterizerThumbnailHandoffTests
         var pdf = TestPdfs.Blank(1);
 
         var page = await Create().RenderPageAsync(pdf, 0, new PdfRasterRequest { Dpi = 100, Grayscale = false });
-        using var decoded = await ImageDecodeGuard.LoadAsync(page.Content);
-        using var thumbnail = decoded.ResizeToFit(600, 800);
+        var decoded = await ImageDecodeGuard.LoadAsync(page.Content);
+        var thumbnail = decoded.ResizeToFit(600, 800);
 
         // US Letter @ 100 dpi 是 850×1100（PDFium 可能少一个像素），缩进 600×800 受宽度约束
         decoded.Width.ShouldBeInRange(849, 850);
@@ -32,9 +32,8 @@ public class PdfRasterizerThumbnailHandoffTests
         thumbnail.Height.ShouldBeInRange(774, 777);
 
         // 编成 JPEG 得是一张真 JPEG：/thumbnail 端点恒以 image/jpeg 发出
-        using var jpeg = new MemoryStream();
-        await thumbnail.SaveAsJpegAsync(jpeg);
-        jpeg.ToArray().Take(3).ShouldBe(new byte[] { 0xFF, 0xD8, 0xFF });
+        var jpeg = ImageCodec.EncodeJpeg(thumbnail);
+        jpeg.Take(3).ShouldBe(new byte[] { 0xFF, 0xD8, 0xFF });
     }
 
     [Fact]
@@ -48,8 +47,8 @@ public class PdfRasterizerThumbnailHandoffTests
         });
 
         var page = await Create().RenderPageAsync(cheque, 0, new PdfRasterRequest { Dpi = 100, Grayscale = false });
-        using var decoded = await ImageDecodeGuard.LoadAsync(page.Content);
-        using var thumbnail = decoded.ResizeToFit(600, 800);
+        var decoded = await ImageDecodeGuard.LoadAsync(page.Content);
+        var thumbnail = decoded.ResizeToFit(600, 800);
 
         decoded.Width.ShouldBeInRange(849, 850);
         decoded.Height.ShouldBeInRange(349, 350);

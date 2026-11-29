@@ -59,6 +59,7 @@ import { BUILTIN_APPEARANCE_PRESETS } from '../theme/appearance-presets'
 import { useAdminClient } from '../plugin/client'
 import { usePermissionGuard } from '../headless/usePermissionGuard'
 import { useModuleAvailability } from '../headless/useModuleAvailability'
+import { useUserCenterBadge } from '../headless/useUserCenterBadge'
 import { useRealtimeHub } from '../headless/useRealtimeHub'
 import { useGlobalTheme } from '../headless/useGlobalTheme'
 import { useSettingsRealtime } from '../headless/useSettingsRealtime'
@@ -273,6 +274,8 @@ const themeDrawerOpen = ref(false)
 // the admin controls via the drawer's General → Global section.
 const themeConfig = useAdminThemeConfig()
 const { can } = usePermissionGuard()
+// Lights the avatar menu while a visible User Center section carries a badge.
+const userCenterBadge = useUserCenterBadge()
 const canEditGlobalTheme = computed(() => can('system.appearance.update'))
 const globalTheme = useGlobalTheme({
   client: storageClient,
@@ -515,6 +518,7 @@ function defaultTranslate(key: string, fallback?: string): string {
         :presence="presenceEnabled ? chatStore.myStatus : null"
         :on-set-presence="onSetPresence"
         :allow-invisible="chatStore.config.allowInvisible"
+        :user-center-badge="userCenterBadge"
         :translate="loginConfig.translate ?? defaultTranslate"
       />
     </template>
@@ -559,6 +563,7 @@ function defaultTranslate(key: string, fallback?: string): string {
           :presence="presenceEnabled ? chatStore.myStatus : null"
           :on-set-presence="onSetPresence"
           :allow-invisible="chatStore.config.allowInvisible"
+          :user-center-badge="userCenterBadge"
           :translate="loginConfig.translate ?? defaultTranslate"
         />
       </template>

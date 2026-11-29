@@ -174,7 +174,7 @@ function toggle(): void {
   align-items: flex-start;
   min-width: 0;
   max-width: 100%;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 20px;
 }
 /* The line: muted text, no box, the chevron right after the words. */
@@ -188,7 +188,7 @@ function toggle(): void {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
@@ -216,7 +216,7 @@ function toggle(): void {
   display: inline-flex;
   gap: 4px;
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-variant-numeric: tabular-nums;
 }
 .t-tool-run__added { color: var(--tnzi-ai-success); }
@@ -232,7 +232,7 @@ function toggle(): void {
   justify-content: center;
   min-width: 16px;
   height: 20px;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   line-height: 1;
   color: var(--tnzi-ai-text-tertiary);
 }
@@ -246,7 +246,7 @@ function toggle(): void {
 .t-tool-run__part--failed { color: var(--tnzi-ai-danger); }
 .t-tool-run__chevron {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-tertiary);
   transition: transform var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
 }
@@ -263,8 +263,9 @@ function toggle(): void {
   align-self: stretch;
   min-width: 0;
   margin: 2px 0 6px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 10px;
+  border: none;
+  background: var(--tnzi-ai-fill-card);
+  border-radius: var(--tnzi-ai-control-radius-lg);
   overflow: hidden;
 }
 .t-tool-run__row + .t-tool-run__row { border-top: 1px solid var(--tnzi-ai-border); }

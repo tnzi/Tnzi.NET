@@ -306,15 +306,15 @@ defineExpose({ close, place, open: isOpen })
   padding: 6px;
   background: var(--tnzi-ai-surface, #ffffff);
   border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+  border-radius: var(--tnzi-ai-radius-surface);
+  box-shadow: var(--tnzi-ai-shadow-md);
   color: var(--tnzi-ai-text, inherit);
   font-family: var(--tnzi-ai-font-body, inherit);
   text-align: left;
 }
 .t-rail-flyout__heading {
   padding: 6px 10px 4px;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
   letter-spacing: 0.02em;

@@ -31,6 +31,8 @@
  * + this menu in a positioned parent and toggle `open` from the trigger's
  * click handler.
  */
+import { useConfigScopeAttrs } from '../../headless/control-config'
+import { menuWidthCss, type MenuWidth } from './menu-width'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import TMenuPanel from './TMenuPanel.vue'
 import { useBackLayer } from '../../headless/back-layers'
@@ -43,8 +45,8 @@ const props = withDefaults(
     modelValue: boolean
     /** Optional header label shown at the top of the menu. */
     label?: string
-    /** Min-width of the menu. Default 200px. */
-    minWidth?: number
+    /** The menu's least width: a named width (`md`, 200px, by default) or px. */
+    width?: MenuWidth
     /** Max-width - wider for menus with longer item text. Default 320px. */
     maxWidth?: number
     /**
@@ -61,7 +63,7 @@ const props = withDefaults(
      */
     placement?: 'top' | 'bottom'
     /**
-     * Span the anchor's full width instead of sizing to `minWidth` /
+     * Span the anchor's full width instead of sizing to `width` /
      * `maxWidth`, which then do not apply. This is what a menu anchored to a
      * full-width row wants: sized to its trigger it reads as part of that
      * column, whereas a fixed width anchored to one edge reads as pinned to
@@ -91,7 +93,7 @@ const props = withDefaults(
   }>(),
   {
     label: '',
-    minWidth: 200,
+    width: 'md',
     maxWidth: 320,
     align: 'right',
     placement: 'bottom',
@@ -234,6 +236,9 @@ useBackLayer(() => props.modelValue, () => emit('update:modelValue', false), { e
 onBeforeUnmount(unlisten)
 
 defineExpose({ place })
+
+/* Teleported out of its TConfigProvider: carry its theme and size along. */
+const scopeAttrs = useConfigScopeAttrs()
 </script>
 
 <template>
@@ -244,12 +249,12 @@ defineExpose({ place })
         ref="panel"
         v-bind="$attrs"
         class="t-popover-menu t-ai-scroll"
-        :class="{ 't-popover-menu--placing': !placed }"
-        :style="fullWidth ? undefined : { minWidth: `${minWidth}px`, maxWidth: `${maxWidth}px` }"
+        :class="[{ 't-popover-menu--placing': !placed }, scopeAttrs.class]"
+        :style="[fullWidth ? undefined : { minWidth: menuWidthCss(width), maxWidth: `${maxWidth}px` }, scopeAttrs.style]"
         :label="label"
         :keyboard="false"
         @click.stop
-      >
+       :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
         <slot />
       </TMenuPanel>
     </Teleport>
@@ -280,7 +285,6 @@ defineExpose({ place })
   max-height: calc(100vh - 16px);
   overflow-y: auto;
   pointer-events: auto;
-  box-shadow: var(--tnzi-ai-popover-shadow);
 }
 .t-popover-menu--placing {
   visibility: hidden;

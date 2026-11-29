@@ -31,6 +31,8 @@ export { default as TSettingsDialog } from './TSettingsDialog.vue';
 /* The general dialog. Its chrome (backdrop, panel, header, close button, body,
    footer) is the global `dialog.css`, which the two dialogs above share. */
 export { default as TDialog } from './TDialog.vue';
+/* The footer's answers (Cancel, then the primary action), the same in every dialog. */
+export { default as TDialogActions } from './TDialogActions.vue';
 export { default as TImageViewer } from './TImageViewer.vue';
 /* A non-modal window docked in a corner (a mail being written). */
 export { default as TDockedDialog } from './TDockedDialog.vue';

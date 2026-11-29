@@ -61,10 +61,10 @@ withDefaults(
 
 <style scoped>
 .t-reasoning-stage {
-  border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  border-radius: 12px;
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
   padding: 10px 12px;
-  background: var(--tnzi-ai-surface, #ffffff);
+  background: var(--tnzi-ai-fill-card);
 }
 .t-reasoning-stage__head {
   display: flex;
@@ -81,8 +81,8 @@ withDefaults(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
-  font-size: 14px;
+  border-radius: var(--tnzi-ai-radius-pill);
+  font-size: var(--tnzi-ai-font-size-md);
   flex-shrink: 0;
 }
 .t-reasoning-stage__status--running {
@@ -94,21 +94,21 @@ withDefaults(
 .t-reasoning-stage__status--done {
   background: var(--tnzi-ai-text, #1a1a1a);
   color: var(--tnzi-ai-bg, #ffffff);
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
 }
 .t-reasoning-stage__status--error {
   background: var(--tnzi-ai-danger);
   color: var(--tnzi-ai-on-status);
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
 }
 .t-reasoning-stage__title {
   flex: 1;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
 }
 .t-reasoning-stage__caret {
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
   transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -119,7 +119,7 @@ withDefaults(
   margin-top: 10px;
   padding: 2px 0 2px 28px;
   margin-left: 8px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.6;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
   border-left: 2px solid var(--tnzi-ai-border, #e5e5e5);

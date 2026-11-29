@@ -1,9 +1,8 @@
 // @vitest-environment node
 /**
- * `.t-input--code` (`controls.css`): a one-time code is 16px monospace with
- * tabular digits, and it comes after `input.t-input--md` at the same
- * specificity, so `t-input t-input--md t-input--code` is 36px tall with the
- * code's 16px digits rather than the larger field's 14px text.
+ * `.t-input--code` (`controls.css`): a one-time code is 16px (the `lg` type
+ * step) monospace with tabular digits, whatever tier the field is
+ * (`data-size="md"` makes it 34px tall).
  */
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
@@ -16,12 +15,13 @@ describe('.t-input--code', () => {
   it('is 16px monospace with tabular digits', () => {
     const body = /input\.t-input--code\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
     expect(body).toMatch(/font-family:\s*var\(--tnzi-ai-font-mono\)/)
-    expect(body).toMatch(/font-size:\s*16px/)
+    expect(body).toMatch(/font-size:\s*var\(--tnzi-ai-font-size-lg\)/)
     expect(body).toMatch(/font-variant-numeric:\s*tabular-nums/)
   })
 
-  it('comes after the 36px field rule, so its text size wins', () => {
-    expect(css.indexOf('input.t-input--code')).toBeGreaterThan(css.indexOf('input.t-input--md'))
+  it('outranks the tier rules that set the field text size (an element-qualified class)', () => {
+    expect(css).toMatch(/input\.t-input--code\s*\{/)
+    expect(css.indexOf('input.t-input--code')).toBeGreaterThan(css.indexOf("[data-size='lg']"))
   })
 })
 

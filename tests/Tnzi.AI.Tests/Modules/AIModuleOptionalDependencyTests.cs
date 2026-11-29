@@ -1,4 +1,5 @@
 using System.Reflection;
+using Tnzi.Capabilities;
 
 namespace Tnzi.AI.Tests.Modules;
 
@@ -61,7 +62,6 @@ public class AIModuleOptionalDependencyTests
     [InlineData(typeof(IWorkflowExecutionControlService))]
     [InlineData(typeof(IWorkflowExecutionQueryService))]
     [InlineData(typeof(IWorkflowExecutionMailbox))]
-    [InlineData(typeof(IAgentStreamForwarder))]
     [InlineData(typeof(IVectorStore))]
     [InlineData(typeof(ISkillLoadTracker))]
     [InlineData(typeof(ISkillService))]
@@ -100,7 +100,7 @@ public class AIModuleOptionalDependencyTests
         {
             typeof(IWorkflowService), typeof(IWorkflowExecutionControlService),
             typeof(IWorkflowExecutionQueryService), typeof(IWorkflowExecutionMailbox),
-            typeof(IAgentStreamForwarder), typeof(IVectorStore),
+            typeof(IVectorStore),
             typeof(ISkillLoadTracker), typeof(ISkillService), typeof(ISkillStore),
             typeof(ISkillTemplateEngine), typeof(ISkillConstraintEnforcer),
             typeof(ISkillSearchService), typeof(ISkillRequirementsValidator),
@@ -166,13 +166,68 @@ public class AIModuleOptionalDependencyTests
         ex.InnerException.ShouldBeOfType<InvalidOperationException>();
     }
 
+    /// <summary>The core's fallback probes, then the engine's context-provider wiring check (which holds the hard error).</summary>
     private static void InvokeValidateRuntimeConfiguration(IServiceProvider provider, ILogger logger)
     {
-        var method = typeof(AIModule).GetMethod(
-            "ValidateNoOpFallbacks",
-            BindingFlags.NonPublic | BindingFlags.Static);
+        foreach (var (module, name) in new[] { (typeof(AIModule), "ValidateNoOpFallbacks"), (typeof(AIEngineModule), "ValidateContextProviderWiring") })
+        {
+            var method = module.GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static);
+            method.ShouldNotBeNull();
+            method.Invoke(null, [provider, logger]);
+        }
+    }
+
+    /// <summary>
+    /// 核心只加载、引擎没有加载时，启动日志说出来：这是升级后最容易漏掉的一条依赖，其余症状要等到运行 Agent（501）
+    /// 或生成迁移（DropTable）时才出现。判据是引擎声明的服务器能力，不为一条日志构造运行时。
+    /// </summary>
+    [Fact]
+    public void ReportEngineAbsence_EngineNotLoaded_LogsOnce()
+    {
+        var services = new ServiceCollection();
+        services.AddTnziCapabilities();
+        using var provider = services.BuildServiceProvider();
+        var logger = new InfoCapturingLogger();
+
+        InvokeReportEngineAbsence(provider, logger);
+
+        logger.Messages.Count.ShouldBe(1);
+        logger.Messages[0].ShouldContain("AIEngineModule");
+        logger.Messages[0].ShouldContain("AI_ENGINE_NOT_LOADED");
+    }
+
+    [Fact]
+    public void ReportEngineAbsence_EngineLoaded_StaysQuiet()
+    {
+        var services = CreateServiceCollection();
+        using var provider = services.BuildServiceProvider();
+        var logger = new InfoCapturingLogger();
+
+        InvokeReportEngineAbsence(provider, logger);
+
+        logger.Messages.ShouldBeEmpty();
+    }
+
+    private static void InvokeReportEngineAbsence(IServiceProvider provider, ILogger logger)
+    {
+        var method = typeof(AIModule).GetMethod("ReportEngineAbsence", BindingFlags.NonPublic | BindingFlags.Static);
         method.ShouldNotBeNull();
         method.Invoke(null, [provider, logger]);
+    }
+
+    private sealed class InfoCapturingLogger : ILogger
+    {
+        public List<string> Messages { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel >= LogLevel.Information)
+                Messages.Add(formatter(state, exception));
+        }
     }
 
     [Fact]
@@ -230,11 +285,11 @@ public class AIModuleOptionalDependencyTests
         services.AddOptions<TodoOptions>().Bind(configuration.GetSection("AI:Todo"));
         services.AddOptions<PortAllocatorOptions>().Bind(configuration.GetSection("AI:PortAllocator"));
 
-        // AIModule registers the engine impls in Configure and the NoOp fallbacks in PostConfigure.
+        // The engine registers its implementations in Configure and the core its NoOp fallbacks in PostConfigure.
         // Bootstrap through the real phase semantics so the engine is resolvable while the OPTIONAL
         // sub-modules (Workflow/Skills/Rag) remain at their NoOp fallbacks - exactly the
-        // "core loaded, sub-modules absent" scenario these tests assert.
-        TestHelpers.ConfigureModules(services, configuration, new AIModule());
+        // "core and engine loaded, sub-modules absent" scenario these tests assert.
+        TestHelpers.ConfigureModules(services, configuration, new AIModule(), new AIEngineModule());
         return services;
     }
 }

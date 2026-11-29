@@ -79,6 +79,26 @@ public class SessionsRevokedEvent : EventBase
     /// <summary>被撤销会话所属用户</summary>
     public Guid UserId { get; set; }
 
+    /// <summary>
+    /// 撤销范围：单条会话、该用户全部会话或一组委派会话。
+    /// ★ 只在 <see cref="Services.SessionRevocationScope.User"/> 时做账号级清理；单条撤销（移除一个会话、一台设备）
+    /// 同样发这条事件，从 <see cref="SessionCount"/> 与 <see cref="Reason"/> 上分不出来。
+    /// 默认 <see cref="Services.SessionRevocationScope.Unspecified"/>（不是由撤销出口发布的事件）。
+    /// </summary>
+    public SessionRevocationScope Scope { get; set; }
+
+    /// <summary>
+    /// 单条撤销时被撤销的会话（<see cref="Services.SessionRevocationScope.Session"/>），其余范围为 null。
+    /// </summary>
+    public Guid? SessionId { get; set; }
+
+    /// <summary>
+    /// 本次涉及的会话：单条撤销时是那一条，分组撤销时是该组的全部会话（含此前已撤销、本次只清掉残留刷新令牌的）。
+    /// 撤销全部会话（<see cref="Services.SessionRevocationScope.User"/>）时为空：那一次撤掉的是撤销那一刻该用户名下的所有会话
+    /// （<see cref="ExcludedSessionId"/> 除外），事先列出的清单会漏掉列举之后才建出来的那一条。
+    /// </summary>
+    public List<Guid> SessionIds { get; set; } = new();
+
     /// <summary>被撤销的会话数</summary>
     public int SessionCount { get; set; }
 
@@ -88,7 +108,7 @@ public class SessionsRevokedEvent : EventBase
     /// <summary>撤销原因</summary>
     public SessionRevocationReason Reason { get; set; }
 
-    /// <summary>被保留的会话（一般是发起本次操作的当前会话）</summary>
+    /// <summary>撤销全部会话时被保留的会话（一般是发起本次操作的当前会话），其余为 null</summary>
     public Guid? ExcludedSessionId { get; set; }
 
     /// <summary>

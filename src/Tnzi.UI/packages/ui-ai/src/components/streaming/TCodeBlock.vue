@@ -65,7 +65,7 @@ onBeforeUnmount(() => {
         <slot name="actions" />
         <TIconButton
           :icon="isCopied ? 'lucide:check' : 'lucide:copy'"
-          size="xs"
+          size="sm"
           class="t-code-block__copy"
           :class="{ 't-code-block__copy--done': isCopied }"
           :label="isCopied ? t.chat.copied : t.chat.copyCode"
@@ -93,7 +93,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .t-code-block {
   position: relative;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background-color: var(--tnzi-ai-code-bg);
   overflow: hidden;
 }
@@ -102,7 +102,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   padding: 2px 4px 2px 12px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
   border-bottom: 1px solid color-mix(in srgb, var(--tnzi-ai-border) 50%, transparent);
 }
@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
   overflow-x: auto;
   position: relative;
   padding: 12px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: var(--tnzi-ai-code-line-height, 1.5);
 }
 .t-code-block__highlighted :deep(pre) {
@@ -124,7 +124,7 @@ onBeforeUnmount(() => {
   overflow-x: auto;
   position: relative;
   padding: 12px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: var(--tnzi-ai-code-line-height, 1.5);
   margin: 0;
 }

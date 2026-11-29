@@ -199,7 +199,7 @@ public class IconManifestTests
     /// <remarks>
     /// 上面两条都从 <see cref="ManifestPackages"/> 这张写死的名单出发，所以一个**新增**的包
     /// 会同时逃过它们 —— 而症状仍旧是那个不声不响的空白方块。这条反过来从 <c>packages/</c>
-    /// 的实际内容出发：要么没有一个图标引用（<c>@tnzi/mobile</c> 走 Vant，就是这种），
+    /// 的实际内容出发：要么没有一个图标引用（<c>@tnzi/mobile</c> 用外壳引擎自带的图标，就是这种），
     /// 要么名单里必须有它。
     /// </remarks>
     [Fact]

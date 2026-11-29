@@ -85,7 +85,7 @@ function onDrop(event: DragEvent): void {
   padding: 0;
   overflow: hidden;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   background: none;
   cursor: pointer;
 }
@@ -109,7 +109,7 @@ function onDrop(event: DragEvent): void {
   place-items: center;
   background: var(--tnzi-ai-image-veil);
   color: var(--tnzi-ai-on-image);
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
   opacity: 0;
   transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
@@ -142,11 +142,11 @@ function onDrop(event: DragEvent): void {
   width: 20px;
   height: 20px;
   padding: 0;
-  border: 1px solid var(--tnzi-ai-border);
+  border: none;
   border-radius: 50%;
-  background: var(--tnzi-ai-surface);
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text-secondary);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   cursor: pointer;
   opacity: 0;
   transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);

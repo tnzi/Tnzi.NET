@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
 using Tnzi.AI.Controllers.Admin;
+using Tnzi.AI.Engine.Controllers.Admin;
 using Tnzi.AspNetCore.Models;
 
 namespace Tnzi.AI.Tests.Controllers;

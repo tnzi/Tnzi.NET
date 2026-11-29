@@ -49,3 +49,6 @@ export type { SlashMenuItem } from './headless/slash-menu';
 export type { SlashCommandsState } from './components/chat/TSlashCommandMenu.vue';
 export type { ApprovalQueue, ApprovalSource, PendingInteraction } from './headless/approval-queue';
 export type { ApprovalCardModel } from './headless/approval-card';
+/* A chip for the composer's attachment strip (`#composer-attachments`): the one the
+   composer draws its own files with, so a host's items look and behave the same. */
+export { default as TComposerChip } from './components/chat/TComposerChip.vue';

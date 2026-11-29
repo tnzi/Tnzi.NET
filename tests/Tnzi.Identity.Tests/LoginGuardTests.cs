@@ -134,7 +134,7 @@ public class LoginGuardTests
         fixture.TokenService.Verify(
             x => x.GenerateToken(It.IsAny<User>(), It.IsAny<IList<string>>(), It.IsAny<IEnumerable<Claim>>(), It.IsAny<Guid?>()),
             Times.Never);
-        fixture.SessionCoordinator.Verify(x => x.EstablishAsync(It.IsAny<Guid>()), Times.Never);
+        fixture.SessionCoordinator.Verify(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
     }
 
     [Fact]
@@ -299,7 +299,7 @@ public class LoginGuardTests
             loginSecurity.Setup(x => x.DetectAbnormalLoginAsync(_user.Id, It.IsAny<string>(), It.IsAny<string>()))
                 .ReturnsAsync(AbnormalLoginResult.Normal());
 
-            SessionCoordinator.Setup(x => x.EstablishAsync(It.IsAny<Guid>()))
+            SessionCoordinator.Setup(x => x.EstablishAsync(It.IsAny<Guid>(), It.IsAny<SessionAbsoluteLifetime?>()))
                 .ReturnsAsync(Result<Guid>.Success(Guid.NewGuid()));
 
             TokenService.Setup(x => x.GenerateToken(

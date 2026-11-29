@@ -173,6 +173,62 @@ describe('UserCenter (section-registry shell)', () => {
     expect(wrapper.text()).toContain('Billing')
   })
 
+  describe('custom section badge', () => {
+    const navChips = (w: ReturnType<typeof mountUserCenter>) =>
+      w.findAll('.t-nav-badge').map((c) => c.text())
+
+    it('paints a live badge and re-renders it after mount without remounting the section', async () => {
+      const count = ref<number | null>(3)
+      let setups = 0
+      const Email = defineComponent({
+        name: 'EmailSection',
+        setup() {
+          setups++
+          return () => h('div', 'EMAIL BODY')
+        },
+      })
+      const wrapper = mountUserCenter({
+        sections: [{ key: 'email', label: 'My Email', group: 'Extras', order: 1, component: Email, badge: count }],
+      })
+      await flushPromises()
+      expect(wrapper.text()).toContain('EMAIL BODY')
+      expect(navChips(wrapper)).toEqual(['3'])
+
+      count.value = 150
+      await flushPromises()
+      expect(navChips(wrapper)).toEqual(['99+'])
+
+      count.value = 0
+      await flushPromises()
+      expect(navChips(wrapper)).toEqual([])
+      expect(setups, 'the section body was not remounted').toBe(1)
+    })
+
+    it('accepts a getter, and blank / nullish render nothing', async () => {
+      const label = ref('  ')
+      const wrapper = mountUserCenter({
+        sections: [
+          { key: 'a', label: 'A', component: { render: () => null }, badge: () => label.value },
+          { key: 'b', label: 'B', component: { render: () => null }, badge: null },
+        ],
+      })
+      await flushPromises()
+      expect(navChips(wrapper)).toEqual([])
+      label.value = 'NEW'
+      await flushPromises()
+      expect(navChips(wrapper)).toEqual(['NEW'])
+    })
+
+    it('built-in sections and badge-less custom sections carry no chip', async () => {
+      const wrapper = mountUserCenter({
+        sections: [{ key: 'billing', label: 'Billing', component: { render: () => null } }],
+      })
+      await flushPromises()
+      expect(wrapper.text()).toContain('Billing')
+      expect(navChips(wrapper)).toEqual([])
+    })
+  })
+
   it('renders userCenter.profile.extra inside the built-in Profile section, after the save bar', async () => {
     const Extra = { name: 'ProfileExtra', template: '<div class="probe-extra">CONTACT BLOCK</div>' }
     const wrapper = mountUserCenter({ profile: { extra: Extra } })

@@ -181,7 +181,7 @@ Tnzi.AspNetCore.Middleware.RequestPipelineStage.AfterAuthentication = 0 -> Tnzi.
 static Tnzi.AspNetCore.Mvc.MvcExtensions.ValidationMessage(this Microsoft.AspNetCore.Mvc.ModelBinding.ModelStateDictionary! modelState) -> string!
 const Tnzi.AspNetCore.Mvc.Filters.RequireCaptchaAttribute.TokenHeaderName = "X-Captcha-Token" -> string!
 const Tnzi.AspNetCore.Security.AltchaCaptchaProvider.ChallengePath = "captcha/altcha/challenge?purpose={purpose}" -> string!
-const Tnzi.AspNetCore.Security.AltchaCaptchaProvider.DefaultScriptUrl = "https://cdn.jsdelivr.net/npm/altcha@3.2.2/dist/main/altcha.min.js" -> string!
+const Tnzi.AspNetCore.Security.AltchaCaptchaProvider.DefaultScriptUrl = "https://cdn.jsdelivr.net/npm/altcha@3.7.0/dist/main/altcha.min.js" -> string!
 const Tnzi.AspNetCore.Security.AltchaCaptchaProvider.ProviderName = "altcha" -> string!
 const Tnzi.AspNetCore.Security.CaptchaPurpose.Login = "login" -> string!
 const Tnzi.AspNetCore.Security.CaptchaPurpose.PasswordRecovery = "password-recovery" -> string!

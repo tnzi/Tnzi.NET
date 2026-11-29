@@ -138,21 +138,20 @@ describe('TThreadMessage action row', () => {
     expect(body).not.toMatch(/display:\s*none/);
   });
 
-  it('is revealed by hovering the turn and by keyboard focus inside it', () => {
-    expect(ruleBody('.t-thread-message:hover .t-thread-message__actions')).toMatch(/opacity:\s*1/);
-    expect(ruleBody('.t-thread-message:has(:focus-visible) .t-thread-message__actions')).toMatch(/opacity:\s*1/);
+  it('is revealed by hovering the turn and by keyboard focus inside it, and stays under the last answer', () => {
+    expect(style).toMatch(/\.t-thread-message:hover \.t-thread-message__actions,\s*\.t-thread-message:has\(:focus-visible\) \.t-thread-message__actions,\s*\.t-thread-message\.is-last \.t-thread-message__actions,\s*\.t-thread-message\.is-revealed \.t-thread-message__actions \{\s*opacity: 1;/);
   });
 
-  it('is always shown on a device without hover', () => {
+  it('on a device without hover shows only the last answer row and a tapped message row', () => {
     const media = style.slice(style.indexOf('@media (hover: none)'));
-    expect(media).toMatch(/^@media \(hover: none\) \{\s*\.t-thread-message__actions \{ opacity: 1; \}/);
+    expect(media).toMatch(/^@media \(hover: none\) \{\s*\.t-thread-message:hover \.t-thread-message__actions \{ opacity: 0; \}\s*\.t-thread-message\.is-last \.t-thread-message__actions,\s*\.t-thread-message\.is-revealed \.t-thread-message__actions \{ opacity: 1; \}/);
   });
 
   it('renders the actions as buttons a keyboard can reach', async () => {
     const el = mount(TThreadMessage, () => ({ message: answer() }));
     await settle();
     const buttons = [...el.querySelectorAll('.t-thread-message__actions button')] as HTMLButtonElement[];
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([en.chat.copy, en.chat.regenerate, en.chat.like, en.chat.dislike]);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([en.chat.copy, en.chat.like, en.chat.dislike, en.chat.regenerate]);
     expect(buttons.every((b) => b.tabIndex >= 0)).toBe(true);
   });
 });

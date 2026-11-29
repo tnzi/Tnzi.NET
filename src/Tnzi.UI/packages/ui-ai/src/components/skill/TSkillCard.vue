@@ -71,16 +71,16 @@ defineEmits<{
 </template>
 
 <style scoped>
-/* The package's card: surface, one hairline, the radius of TResourceCard. */
+/* The package's card: surface, one hairline, the radius of TCard. */
 .t-skill-card {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
   padding: 12px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 14px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
   cursor: pointer;
   transition: border-color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
@@ -88,7 +88,7 @@ defineEmits<{
 }
 .t-skill-card:hover {
   border-color: var(--tnzi-ai-border-strong);
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  box-shadow: var(--tnzi-ai-shadow-sm);
 }
 .t-skill-card:focus-visible {
   outline: var(--tnzi-ai-focus-outline);
@@ -109,14 +109,14 @@ defineEmits<{
 .t-skill-card__name {
   flex: 1;
   min-width: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .t-skill-card__desc {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 1.5;
   color: var(--tnzi-ai-text-secondary);
   display: -webkit-box;
@@ -134,9 +134,9 @@ defineEmits<{
 .t-skill-card__badge-builtin,
 .t-skill-card__badge-category {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   white-space: nowrap;
   color: var(--tnzi-ai-text-secondary);
 }
@@ -145,7 +145,8 @@ defineEmits<{
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  border: 1px solid var(--tnzi-ai-border);
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
 }
 .t-skill-card__action { flex-shrink: 0; }
 </style>

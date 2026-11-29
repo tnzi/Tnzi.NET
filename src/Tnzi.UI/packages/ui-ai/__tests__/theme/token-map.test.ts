@@ -8,7 +8,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TOKEN_TO_VAR } from '../../src/theme/tokens';
+import { TOKEN_TO_VAR, legacyTokensToCommon } from '../../src/theme/tokens';
 
 const stylesheet = readFileSync(
   fileURLToPath(new URL('../../src/styles/tokens.css', import.meta.url)),
@@ -40,9 +40,18 @@ describe('TOKEN_TO_VAR', () => {
     expect(declaredVars.size).toBeGreaterThan(50);
   });
 
-  it('maps every key to a variable the stylesheet declares', () => {
+  // The map is the format of appearance snapshots saved before the theme
+  // object: read, never written. A key whose token was replaced by the
+  // design-system tokens maps to its successor in `legacyTokensToCommon`, so
+  // its variable may be gone from the stylesheet; the successor may not.
+  it('maps every key to a variable the stylesheet declares, or one replaced by a declared successor', () => {
     const orphans = Object.entries(TOKEN_TO_VAR)
-      .filter(([, cssVar]) => !declaredVars.has(cssVar))
+      .filter(([key, cssVar]) => {
+        if (declaredVars.has(cssVar)) return false;
+        const common = legacyTokensToCommon({ [key]: '1px' } as never);
+        const name = Object.keys(common)[0];
+        return !name || !declaredVars.has(`--tnzi-ai-${name.replace(/([A-Z])/g, '-$1').replace(/([a-z])(\d)/g, '$1-$2').toLowerCase()}`);
+      })
       .map(([key, cssVar]) => `${key} -> ${cssVar}`);
 
     expect(orphans).toEqual([]);

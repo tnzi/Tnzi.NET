@@ -17,7 +17,7 @@ namespace Tnzi.AI.Rag;
 /// PostConfigure 阶段，本模块 Configure 期注册的真实搜索实现自动胜出。
 /// </para>
 /// </remarks>
-[DependsOn(typeof(AIModule))]
+[DependsOn(typeof(AIEngineModule))]
 public class AIRagModule : TnziApplicationModule
 {
     /// <summary>

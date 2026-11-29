@@ -1,0 +1,66 @@
+/*
+ * The shell root.
+ *
+ * The engine's own stylesheet styles `html` and `body` for a page it owns
+ * entirely; those rules are dropped at build time (tools/scope-engine-css.mjs)
+ * and what the shell needs from them is declared here, on its root only.
+ *
+ * The root is pinned over the visual viewport (usePinnedViewport writes the
+ * two variables): with the on-screen keyboard open, iOS keeps the layout
+ * viewport at full height and scrolls the page to reveal the focused field,
+ * which pushes a normally positioned shell, navbar first, off the top of the
+ * screen. Without visualViewport the fallbacks fill the window.
+ */
+.tnzi-mobile-app {
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: var(--tnzi-mobile-viewport-top, 0px);
+  height: var(--tnzi-mobile-viewport-height, 100%);
+  width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+  margin: 0;
+  -webkit-text-size-adjust: 100%;
+  -webkit-font-smoothing: antialiased;
+  font-family: var(--f7-font-family);
+  font-size: var(--f7-font-size);
+  line-height: var(--f7-line-height);
+  color: var(--f7-text-color);
+  background: var(--f7-page-bg-color);
+}
+
+/* Inactive (signed out): the root stays in the document, so the engine keeps
+   its one app instance, but takes no room and no input. */
+.tnzi-mobile-app.tnzi-mobile-app--inactive {
+  display: none;
+}
+
+/* With the keyboard open the bottom edge of the visible area is the top of the
+   keyboard, not the home indicator: no safe-area gap above the keyboard. */
+.tnzi-mobile-app.tnzi-mobile-app--keyboard {
+  --f7-safe-area-bottom: 0px;
+}
+
+/* Whatever renders outside the shell (a sign-in page) is a normal web page:
+   the engine's resets do not reach it. */
+.tnzi-mobile-outside {
+  min-height: 100%;
+}
+
+/* Toast shown before the shell exists (adapters/message.ts). */
+.tnzi-mobile-toast {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 13500;
+  max-width: 80vw;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font: 15px/1.4 -apple-system, system-ui, sans-serif;
+  color: #fff;
+  background: rgba(30, 30, 30, 0.88);
+  text-align: center;
+  pointer-events: none;
+}

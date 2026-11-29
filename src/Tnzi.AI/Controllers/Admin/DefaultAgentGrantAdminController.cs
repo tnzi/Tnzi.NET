@@ -2,12 +2,13 @@ namespace Tnzi.AI.Controllers.Admin;
 
 /// <summary>
 /// Agent 授权治理控制器 - 在 <see cref="IAgentGrantService"/> 之上提供 additive 治理面：
-/// 反向查询（"哪些 Agent 使用资源 X"）+ 按 Agent 列出全部授权（含已禁用）+ 单条授权的启用/优先级/删除。
+/// 按 Agent 列出全部授权（含已禁用）+ 单条授权的启用/优先级/删除，覆盖已加载的每一类授权。
+/// 反向查询（"哪些 Agent 使用资源 X"）随拥有那一类授权的模块走：工具与知识库在内建引擎，技能在 Tnzi.AI.Skills（同一路由前缀）。
 /// 与 AgentDto 的工具组/技能/知识库 wire 契约正交：那条契约仍由 AgentService 投影/reconcile，
 /// 这里只暴露 per-binding 治理操作。
 /// Agent grant governance controller - additive surface over <see cref="IAgentGrantService"/>:
-/// reverse query ("which agents use resource X"), the full grant list of an agent (disabled grants included),
-/// and per-grant enable / priority / delete.
+/// the full grant list of an agent (disabled grants included) and per-grant enable / priority / delete, for every
+/// loaded kind of grant. The reverse queries live with the modules that own the kinds.
 /// </summary>
 [DefaultController]
 [Route("admin/agents/grants")]
@@ -19,45 +20,6 @@ public class DefaultAgentGrantAdminController : ApiAdminControllerBase
     public DefaultAgentGrantAdminController(IAgentGrantService grantService)
     {
         GrantService = Check.NotNull(grantService);
-    }
-
-    /// <summary>
-    /// 反向查询：持有指定工具组/工具键已启用授权的（未删除）Agent，按名称排序。
-    /// Non-deleted agents holding an enabled grant for the given tool group/tool key, ordered by name.
-    /// </summary>
-    [HttpGet("reverse/tool")]
-    public virtual async Task<ApiResult<IReadOnlyList<AgentGrantUsageDto>>> ReverseByTool([FromQuery] string key, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(key))
-            return ApiResult<IReadOnlyList<AgentGrantUsageDto>>.Error("Query parameter 'key' is required.", 400);
-
-        var agents = await GrantService.GetAgentsUsingToolAsync(key, ct);
-        return ApiResult<IReadOnlyList<AgentGrantUsageDto>>.Ok(agents);
-    }
-
-    /// <summary>
-    /// 反向查询：持有指定技能 slug 已启用授权的（未删除）Agent，按名称排序。
-    /// Non-deleted agents holding an enabled grant for the given skill slug, ordered by name.
-    /// </summary>
-    [HttpGet("reverse/skill")]
-    public virtual async Task<ApiResult<IReadOnlyList<AgentGrantUsageDto>>> ReverseBySkill([FromQuery] string slug, CancellationToken ct = default)
-    {
-        if (string.IsNullOrWhiteSpace(slug))
-            return ApiResult<IReadOnlyList<AgentGrantUsageDto>>.Error("Query parameter 'slug' is required.", 400);
-
-        var agents = await GrantService.GetAgentsUsingSkillAsync(slug, ct);
-        return ApiResult<IReadOnlyList<AgentGrantUsageDto>>.Ok(agents);
-    }
-
-    /// <summary>
-    /// 反向查询：持有指定知识库已启用授权的（未删除）Agent，按名称排序。
-    /// Non-deleted agents holding an enabled grant for the given knowledge base, ordered by name.
-    /// </summary>
-    [HttpGet("reverse/knowledge")]
-    public virtual async Task<ApiResult<IReadOnlyList<AgentGrantUsageDto>>> ReverseByKnowledge([FromQuery] Guid knowledgeBaseId, CancellationToken ct = default)
-    {
-        var agents = await GrantService.GetAgentsUsingKnowledgeAsync(knowledgeBaseId, ct);
-        return ApiResult<IReadOnlyList<AgentGrantUsageDto>>.Ok(agents);
     }
 
     /// <summary>

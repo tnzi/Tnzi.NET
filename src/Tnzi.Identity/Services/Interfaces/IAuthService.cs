@@ -88,6 +88,13 @@ public interface IAuthService
     /// 例：邮箱验证码登录传 <see cref="TwoFactorType.Email"/> —— 用户刚刚证明了自己能收这个邮箱，
     /// 再问一次邮箱验证码问的是同一件事。传 null 表示本次登录不满足任何 2FA 因子（密码登录即如此）。
     /// </param>
+    /// <param name="absoluteLifetime">
+    /// 为这次建立的会话单独指定绝对上限，取代 <c>Identity:Session:AbsoluteLifetimeHours</c>：
+    /// <see cref="SessionAbsoluteLifetime.Unbounded"/> 不设上限，<see cref="SessionAbsoluteLifetime.Of"/> 一个具体时长。
+    /// 传 null（默认）照全局配置，行为不变。用于长期设备凭据（配对后由后台服务定时刷新的电脑），
+    /// <b>不设上限的会话必须有撤销入口</b>（见 <see cref="SessionAbsoluteLifetime"/>）。
+    /// 只作用于本次直接建立的会话：答的是二次验证或待办挑战时，办完挑战建立的会话按全局配置。
+    /// </param>
     /// <remarks>
     /// <para>
     /// ★★ <strong>给"凭据校验不在 AuthService 里"的登录方式用的唯一出口。</strong>
@@ -114,9 +121,64 @@ public interface IAuthService
     /// 邮箱验证码登录的账号若把邮箱设为 2FA 方式，扣除之后集合为空即直接放行（不冗余）；
     /// 若还开着 TOTP，扣除邮箱后 TOTP 仍在集合里，照样挑战（不绕过）。
     /// 一次登录只能满足它<strong>实际证明过</strong>的那个因子，绝不能拿来整体跳过 2FA。
+    /// 整套二次验证已由另一条已登录会话完成的交接签发走 <see cref="IssueHandoffTokenAsync"/>。
+    /// </para>
+    /// <para><paramref name="method"/> 不接受 <see cref="LoginMethod.Handoff"/>（抛 <see cref="ArgumentException"/>）。</para>
+    /// </remarks>
+    Task<Result<TokenResult>> IssueTokenAsync(
+        User user, LoginMethod method, TwoFactorType? satisfiedFactor = null, SessionAbsoluteLifetime? absoluteLifetime = null);
+
+    /// <summary>
+    /// <b>交接签发</b>：用户在一条已登录（已过二次验证）的会话里生成一枚一次性凭据，另一个客户端拿它换一条以该用户身份行事的<b>普通会话</b>。
+    /// 与 <see cref="IssueTokenAsync"/> 只差一处：<b>不发二次验证挑战</b>。
+    /// </summary>
+    /// <param name="user">凭据所属的用户：消费方已经校验过凭据、据它查出的用户。</param>
+    /// <param name="absoluteLifetime">
+    /// 与 <see cref="IssueTokenAsync"/> 的同名参数相同：为这条会话单独指定绝对上限，
+    /// 例如长期配对的电脑传 <see cref="SessionAbsoluteLifetime.Unbounded"/>（撤销入口由消费方提供）；null 照全局配置。
+    /// </param>
+    /// <returns>
+    /// 令牌对；守卫拒绝按守卫的回答；账号欠着义务时 403 <c>IDENTITY_PENDING_ACTIONS_REQUIRED</c>（带临时令牌）；
+    /// 多登录策略拒绝按策略的回答；自行实现本接口而没有覆盖本方法时 501。
+    /// </returns>
+    /// <remarks>
+    /// <para>
+    /// 用于「交接」：用户在已登录的会话里生成一枚配对码，没有界面、答不了任何挑战的客户端（一台电脑上的后台服务）随后用它换会话。
+    /// 不挑战的理由：<b>整套二次验证已经在生成凭据的那条会话上完成</b>，凭据本身就是那次验证的延续；
+    /// 兑换方也没有地方完成挑战。<see cref="IssueTokenAsync"/> 的 <c>satisfiedFactor</c> 只能扣掉一个因子，表达不了这件事。
+    /// </para>
+    /// <para>
+    /// ★★★ <b>只能用于在已登录会话里生成的一次性凭据</b>，并且凭据应当一次性、几分钟内过期、哈希存储、兑换有限流。
+    /// 调用它就等于声明「二次验证已经由生成这枚凭据的会话完成」，本方法既不校验凭据也不核对这件事。
+    /// <b>别拿它绕开两步验证</b>：用户名密码、验证码、OAuth、passkey 之类的登录不是交接，
+    /// 它们走 <see cref="IssueTokenAsync"/>，开着二次验证的账号照样挑战。框架自己的登录路径没有一条会调用本方法。
+    /// </para>
+    /// <para>与 <see cref="IssueTokenAsync"/> 相同的部分（这是一条普通会话）：</para>
+    /// <list type="bullet">
+    /// <item>登录守卫照常跑（<see cref="LoginMethod.Handoff"/>）：停用、锁定、IP 允许列表都会拒绝签发。</item>
+    /// <item>受部署的多登录策略管辖：占并发名额，单设备 / 限并发策略照常挤掉或拒绝，与普通登录一样。</item>
+    /// <item>会话按请求的 User-Agent 绑定、记录来源地址；access token 带 <c>session_id</c>，刷新令牌按部署配置签发；
+    /// 登录成功事件（登录方式 <c>Handoff</c>）、登录日志、失败计数清零与异常登录检测照常。</item>
+    /// <item><paramref name="absoluteLifetime"/> 落在这次建立的会话上。撤销用 <see cref="ISessionRevocationService.RevokeSessionAsync"/>。</item>
+    /// </list>
+    /// <para>
+    /// ★ <b>账号欠着义务（改密码、绑定验证器、确认邮箱）时与 <see cref="IssueTokenAsync"/> 一致</b>：不建会话，
+    /// 答 403 <c>IDENTITY_PENDING_ACTIONS_REQUIRED</c>，<c>ErrorDetails</c> 里带待办的临时令牌与欠的事。
+    /// 没有界面的兑换方办不了这些事，应当把它当作失败告诉用户「先登录办完」；
+    /// 这枚临时令牌办完义务之后的签发走普通登录的规则（开着二次验证会挑战，会话按全局上限），
+    /// <paramref name="absoluteLifetime"/> 不会带过去。用户登录办完之后重新生成一枚凭据再兑换即可。
+    /// </para>
+    /// <para>
+    /// 与 <see cref="IssueDelegatedSessionAsync"/> 的区别：委派会话带应用自己的声明、有必填的绝对到期时间、
+    /// 不受多登录策略管辖，用来给应用限定权限的客户端；交接签发出来的是一条与本人登录无异的会话。
+    /// </para>
+    /// <para>
+    /// 默认实现答 501：自行实现 <see cref="IAuthService"/> 的消费方不受影响，也不会意外签出一条跳过二次验证的会话。
     /// </para>
     /// </remarks>
-    Task<Result<TokenResult>> IssueTokenAsync(User user, LoginMethod method, TwoFactorType? satisfiedFactor = null);
+    Task<Result<TokenResult>> IssueHandoffTokenAsync(User user, SessionAbsoluteLifetime? absoluteLifetime = null)
+        => Task.FromResult(Result<TokenResult>.Failure(
+            $"{GetType().Name} cannot issue handoff tokens.", 501, ErrorCodes.CONFIGURATION_ERROR));
 
     /// <summary>
     /// 为一个<strong>身份已经确认</strong>的用户签发一条<b>委派会话</b>：以该用户身份行事，

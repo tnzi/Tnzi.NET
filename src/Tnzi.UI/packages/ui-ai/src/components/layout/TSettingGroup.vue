@@ -61,7 +61,7 @@ withDefaults(
 }
 .t-setting-group__title {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 600;
   letter-spacing: -0.01em;
   color: var(--tnzi-ai-text);

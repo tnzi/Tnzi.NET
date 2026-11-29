@@ -6,8 +6,8 @@ namespace Tnzi.AI.Tools;
 /// </summary>
 /// <remarks>
 /// <para>
-/// Two ways of wiring an agent reach the same front end: the framework's own engine offers the
-/// tool through <see cref="WidgetTools"/> (tool group <see cref="GroupName"/>), and an external CLI
+/// Two ways of wiring an agent reach the same front end: the built-in agent engine (<c>Tnzi.AI.Engine</c>)
+/// offers the tool through its <c>WidgetTools</c> group (tool group <see cref="GroupName"/>), and an external CLI
 /// agent reaches it through whatever MCP server the application runs for it. Both declare the tool
 /// from these constants (name, description, input schema) and check a call with
 /// <see cref="Validate(JsonElement)"/>, so the two paths cannot drift apart. The front end
@@ -25,7 +25,7 @@ public static class WidgetToolDefinition
     /// <summary>The tool's name.</summary>
     public const string Name = "show_widget";
 
-    /// <summary>The tool group <see cref="WidgetTools"/> registers it under (grant this group to an agent to offer the tool).</summary>
+    /// <summary>The tool group the engine's <c>WidgetTools</c> registers it under (grant this group to an agent to offer the tool).</summary>
     public const string GroupName = "widget";
 
     /// <summary>The argument holding the widget's title.</summary>

@@ -9,7 +9,13 @@
  * `narrowBreakpoint`), so it shares the dialog's chrome, focus trap, Escape,
  * stacking, page scroll lock, phone back gesture and `beforeClose` with every
  * other dialog of the package. The dialog's title is its accessible name and
- * its header; the open section's name is a heading over the pane.
+ * its header. The pane has no heading of its own: the open section is already
+ * marked in the list beside it; the pane is a region named after the section.
+ * The pane is a dialog content page (`TContentPage variant="dialog"` inside it
+ * takes its full width; what renders in it packs tighter).
+ * Under the head the rail and the pane start one gap down (`--t-settings-top`,
+ * 8px), so the first section and the pane's first row, or a content page's
+ * toolbar controls, line up; a pane brings no top padding of its own.
  *
  * The consumer provides the section list and either a slot named after each
  * section id (each pane is mounted while its section is open and released when
@@ -19,14 +25,15 @@
  * mounting. With a default slot the named ones are not rendered. The component
  * keeps no settings of its own. A section may carry a badge:
  * how many things in it wait on the person, shown only when there are any
- * (`badge`, with `badgeLabel` for a screen reader). The page may name the open
- * section itself (`heading`) and put something above that name (`#lead`).
+ * (`badge`, with `badgeLabel` for a screen reader). `#lead` goes above the
+ * pane's content.
  *
  * Two optional blocks sit above the list, for a settings surface that has grown:
  * the account (`showAccount`, with a switcher button when `switchable`) and a
  * filter box (`searchable`). `#rail-header` replaces both; `#rail-footer` goes
  * under the list.
  */
+import { provideContentPageVariant } from '../../headless/content-page'
 import { computed, ref, toRef, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { TAvatar } from '@tnzi/ui/components'
@@ -43,8 +50,6 @@ const props = withDefaults(
     activeSection?: string
     /** The dialog's title and accessible name. Defaults to the current locale's. */
     title?: string
-    /** The name over the open section; the section's own label when left out. */
-    heading?: string
     /** Asked before the dialog closes (Escape, backdrop, close button, back); `false` keeps it open. */
     beforeClose?: (reason: DialogCloseReason) => boolean | void | Promise<boolean | void>
     /** Show the filter box above the section list. Worth turning on past roughly half a dozen sections. */
@@ -69,7 +74,7 @@ const props = withDefaults(
      * The pane's content fills the height under the section name with no
      * padding, and the pane does not scroll as a whole: for panels that scroll
      * their own body and keep an action bar on the dialog's bottom edge (its
-     * divider full width). `#lead` and the section name stay at the top.
+     * divider full width). `#lead` stays at the top.
      * The same word as `TDialog`'s `flush`.
      */
     flush?: boolean
@@ -77,7 +82,6 @@ const props = withDefaults(
   {
     activeSection: undefined,
     title: undefined,
-    heading: undefined,
     beforeClose: undefined,
     closeOnBack: true,
     flush: false,
@@ -128,7 +132,9 @@ watch(
   },
 )
 
-const shownHeading = computed(() => props.heading ?? dialog.currentSection.value?.label ?? titleText.value)
+/* The pane is named after the open section (the list beside it shows which). */
+const paneLabel = computed(() => dialog.currentSection.value?.label ?? titleText.value)
+provideContentPageVariant('dialog')
 const hasResults = computed(() => dialog.groupedSections.value.length > 0)
 const accountDisplayName = computed(() => props.accountName || t.value.account.fallbackName)
 
@@ -225,9 +231,8 @@ function setOpen(open: boolean): void {
         <slot name="rail-footer" />
       </div>
 
-      <section class="t-settings__content t-ai-scroll">
+      <section class="t-settings__content t-ai-scroll" :aria-label="paneLabel" data-settings-pane>
         <slot name="lead" />
-        <h3 class="t-settings__heading" data-section-heading>{{ shownHeading }}</h3>
         <div class="t-settings__body">
           <!-- One default slot stays mounted across sections; a named slot per
                section is its own fragment (keyed by its name), rebuilt on each switch. -->
@@ -241,6 +246,11 @@ function setOpen(open: boolean): void {
 
 <style scoped>
 .t-settings {
+  /* The one gap between the dialog's head and what is under it, the same in
+     the rail and the pane: the head already leaves room under its title, so
+     the columns add only this. A dialog content page's toolbar row takes it as
+     its own top padding (its head reaches up into it and sticks there). */
+  --t-settings-top: var(--tnzi-ai-space-sm);
   display: flex;
   height: 100%;
   min-height: 0;
@@ -260,7 +270,7 @@ function setOpen(open: boolean): void {
   gap: 14px;
   flex: 1;
   min-height: 0;
-  padding: 12px 10px;
+  padding: var(--t-settings-top) 10px 12px;
   overflow-y: auto;
 }
 .t-settings__group {
@@ -276,11 +286,11 @@ function setOpen(open: boolean): void {
   padding: 5px 10px;
   box-sizing: border-box;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: none;
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 13.5px;
+  font-size: var(--tnzi-ai-font-size-md);
   text-align: left;
   cursor: pointer;
 }
@@ -297,7 +307,7 @@ function setOpen(open: boolean): void {
 }
 .t-settings__item-icon {
   flex: none;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-settings__item-label {
@@ -318,17 +328,17 @@ function setOpen(open: boolean): void {
   margin-left: auto;
   padding: 0 5px;
   box-sizing: border-box;
-  border-radius: 9px;
+  border-radius: var(--tnzi-ai-radius-pill);
   background: var(--tnzi-ai-warning);
   color: var(--tnzi-ai-on-status);
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
 .t-settings__nav-empty {
   margin: 4px 10px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-tertiary);
 }
 
@@ -337,7 +347,7 @@ function setOpen(open: boolean): void {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 10px 4px 12px;
+  padding: var(--t-settings-top) 10px 4px 12px;
 }
 .t-settings__account-text {
   display: flex;
@@ -352,12 +362,12 @@ function setOpen(open: boolean): void {
   white-space: nowrap;
 }
 .t-settings__account-name {
-  font-size: 13.5px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   color: var(--tnzi-ai-text);
 }
 .t-settings__account-sub {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-settings__account-switch {
@@ -368,10 +378,10 @@ function setOpen(open: boolean): void {
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: none;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   cursor: pointer;
 }
 .t-settings__account-switch:hover {
@@ -387,7 +397,7 @@ function setOpen(open: boolean): void {
   position: relative;
   display: flex;
   align-items: center;
-  margin: 12px 10px 0;
+  margin: var(--t-settings-top) 10px 0;
 }
 .t-settings__account + .t-settings__search {
   margin-top: 8px;
@@ -395,7 +405,7 @@ function setOpen(open: boolean): void {
 .t-settings__search-icon {
   position: absolute;
   left: 9px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-tertiary);
   pointer-events: none;
 }
@@ -405,11 +415,11 @@ function setOpen(open: boolean): void {
   box-sizing: border-box;
   padding: 0 8px 0 28px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   outline: none;
 }
 .t-settings__search-input::placeholder {
@@ -431,16 +441,13 @@ function setOpen(open: boolean): void {
   overflow-y: auto;
   overflow-wrap: break-word;
 }
-.t-settings__heading {
-  flex: none;
-  margin: 0;
-  padding: 16px 24px 4px;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--tnzi-ai-text);
-}
 .t-settings__body {
-  padding: 4px 24px 24px;
+  /* A dialog content page's sticky head reaches across these gutters, so its
+     background and hairline span the pane. */
+  --t-content-page-dialog-bleed: 24px;
+  --t-content-page-dialog-bg: var(--tnzi-ai-surface);
+  --t-content-page-dialog-top: var(--t-settings-top);
+  padding: var(--t-settings-top) 24px 24px;
 }
 
 /* -- A phone: a full-screen sheet, the sections in a row along the top -- */
@@ -456,7 +463,7 @@ function setOpen(open: boolean): void {
   position: relative;
   flex-direction: row;
   gap: 2px;
-  padding: 8px;
+  padding: var(--t-settings-top) 8px 8px;
   overflow: auto hidden;
   scrollbar-width: none;
 }
@@ -469,16 +476,14 @@ function setOpen(open: boolean): void {
   white-space: nowrap;
 }
 .t-settings--sheet .t-settings__account {
-  padding: 10px 14px 0;
+  padding: var(--t-settings-top) 14px 0;
 }
 .t-settings--sheet .t-settings__search {
-  margin: 10px 14px 0;
-}
-.t-settings--sheet .t-settings__heading {
-  padding: 14px 14px 4px;
+  margin: var(--t-settings-top) 14px 0;
 }
 .t-settings--sheet .t-settings__body {
-  padding: 4px 14px 24px;
+  --t-content-page-dialog-bleed: 14px;
+  padding: var(--t-settings-top) 14px 24px;
 }
 /* 16px on a phone, so iOS does not zoom the page when the filter is focused. */
 /* -- Flush: the content owns its height, scrolling and spacing. Last, so it
@@ -495,7 +500,7 @@ function setOpen(open: boolean): void {
 }
 @media (max-width: 640px) {
   .t-settings__search-input {
-    font-size: 16px;
+    font-size: var(--tnzi-ai-font-size-lg);
   }
 }
 </style>

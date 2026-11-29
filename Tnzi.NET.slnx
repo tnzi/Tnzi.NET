@@ -42,6 +42,7 @@
   </Folder>
   <Folder Name="/src/modules/Tnzi.AI/">
     <Project Path="src/Tnzi.AI/Tnzi.AI.csproj" />
+    <Project Path="src/Tnzi.AI.Engine/Tnzi.AI.Engine.csproj" />
     <Project Path="src/Tnzi.AI.Skills/Tnzi.AI.Skills.csproj" />
     <Project Path="src/Tnzi.AI.Workflow/Tnzi.AI.Workflow.csproj" />
     <Project Path="src/Tnzi.AI.Mcp/Tnzi.AI.Mcp.csproj" />

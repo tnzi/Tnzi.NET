@@ -25,7 +25,7 @@ describe('useUserStore wiring', () => {
     store.updatePreferences({ theme: 'dark' })
 
     expect(store.theme).toBe('dark')
-    expect(document.documentElement.classList.contains('van-theme-dark')).toBe(true)
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
   })
 
   it('persists preferences and recent items to local storage when none is configured', () => {

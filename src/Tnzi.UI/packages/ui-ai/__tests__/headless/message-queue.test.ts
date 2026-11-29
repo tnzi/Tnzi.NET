@@ -9,6 +9,7 @@ import {
   wentOut,
   QUEUE_POLL_MS,
   QUEUE_AFTER_TURN_MS,
+  QUEUE_HELD_POLL_MS,
 } from '../../src/headless/message-queue';
 
 /**
@@ -52,9 +53,9 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('queue helpers', () => {
-  it('wentOut: what was waiting, is gone, and was not removed here', () => {
+  it('wentOut: what was listed, is gone, and was not removed here (a held one too: another page acted on it)', () => {
     const before = [message('a'), message('b', { state: 'Held' }), message('c'), message('d', { state: 'Delivering' })];
-    expect(wentOut(before, [message('c')], new Set(['a']))).toEqual(['d']);
+    expect(wentOut(before, [message('c')], new Set(['a']))).toEqual(['b', 'd']);
   });
 
   it('waitsToGo: anything that is not held', () => {
@@ -271,12 +272,14 @@ describe('createMessageQueue', () => {
     await vi.advanceTimersByTimeAsync(QUEUE_AFTER_TURN_MS);
     expect(queuedLine(queue.items.value[0])).toBe('stopped');
 
-    // Held only: no more reading.
+    // Held only: read on the slow interval, not the quick one.
     await vi.advanceTimersByTimeAsync(QUEUE_POLL_MS * 3);
     expect(api.getQueue).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(QUEUE_HELD_POLL_MS - QUEUE_POLL_MS * 3);
+    expect(api.getQueue).toHaveBeenCalledTimes(4);
   });
 
-  it('does not read again for held messages only, and a removed one is not a delivery', async () => {
+  it('held messages only are not read on the quick interval, and a removed one is not a delivery', async () => {
     const api = fakeApi([message('a', { state: 'Held' }), message('b')]);
     const onDelivered = vi.fn();
     const queue = createMessageQueue({ api: api as never, onDelivered });
@@ -345,6 +348,132 @@ describe('createMessageQueue', () => {
     queue.follow(null, false, false);
     expect(queue.items.value).toEqual([]);
     expect(await queue.add({ text: 'x' })).toBeNull();
+  });
+
+  it('a held message another page sent goes from the list on the slow interval, and the conversation is followed', async () => {
+    const held = message('a', { state: 'Held', failure: 'The turn was stopped, so this was not sent.', failureCode: 'AI_QUEUED_TURN_STOPPED' });
+    const api = fakeApi([held]);
+    const onDelivered = vi.fn();
+    const queue = createMessageQueue({ api: api as never, onDelivered });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(1));
+
+    // Send now in the other page: the server sends it as a turn and deletes the row.
+    api.set([]);
+    await vi.advanceTimersByTimeAsync(QUEUE_HELD_POLL_MS);
+    expect(queue.items.value).toEqual([]);
+    // Held rows go only when someone acts on them: another page did, so the turn it started is followed.
+    expect(onDelivered).toHaveBeenCalledTimes(1);
+
+    // Nothing listed: no more reading.
+    await vi.advanceTimersByTimeAsync(QUEUE_HELD_POLL_MS * 3);
+    expect(api.getQueue).toHaveBeenCalledTimes(2);
+  });
+
+  it('a held message edited in another page shows the new words on the slow interval', async () => {
+    const api = fakeApi([message('a', { state: 'Held' })]);
+    const queue = createMessageQueue({ api: api as never });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(1));
+    api.set([message('a', { state: 'Held', text: 'edited elsewhere' })]);
+    await vi.advanceTimersByTimeAsync(QUEUE_HELD_POLL_MS);
+    expect(queue.items.value[0].text).toBe('edited elsewhere');
+  });
+
+  it('heldIntervalMs 0 reads held-only lists only on events', async () => {
+    const api = fakeApi([message('a', { state: 'Held' })]);
+    const queue = createMessageQueue({ api: api as never, heldIntervalMs: 0 });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(QUEUE_HELD_POLL_MS * 3);
+    expect(api.getQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('an empty list is not read on an interval', async () => {
+    const api = fakeApi();
+    const queue = createMessageQueue({ api: api as never });
+    queue.follow('t-1', true, true);
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(QUEUE_HELD_POLL_MS * 3);
+    expect(api.getQueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads at once when the page is shown again or gains focus, not while it is hidden', async () => {
+    let visibility: DocumentVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => visibility });
+    const api = fakeApi([message('a', { state: 'Held' })]);
+    const queue = createMessageQueue({ api: api as never, heldIntervalMs: 0 });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(1));
+
+    visibility = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.getQueue).toHaveBeenCalledTimes(1);
+
+    api.set([]);
+    visibility = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(2));
+    expect(queue.items.value).toEqual([]);
+
+    window.dispatchEvent(new Event('focus'));
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(3));
+
+    // Disposed: the page returning reads nothing.
+    queue.dispose();
+    window.dispatchEvent(new Event('focus'));
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.getQueue).toHaveBeenCalledTimes(3);
+  });
+
+  it('readOnPageReturn false leaves the page events alone', async () => {
+    const api = fakeApi([message('a', { state: 'Held' })]);
+    const queue = createMessageQueue({ api: api as never, heldIntervalMs: 0, readOnPageReturn: false });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event('focus'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.getQueue).toHaveBeenCalledTimes(1);
+    queue.dispose();
+  });
+
+  it('reads at once when a turn of the conversation starts on this page', async () => {
+    const api = fakeApi([message('a', { state: 'Held' })]);
+    const queue = createMessageQueue({ api: api as never, heldIntervalMs: 0 });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(1));
+
+    // A turn starts (the held message went with a turn another page started, say).
+    api.set([]);
+    queue.follow('t-1', true, true);
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(2));
+    expect(queue.items.value).toEqual([]);
+
+    // The run being named later is the same turn: no extra read.
+    queue.follow('t-1', true, true);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(api.getQueue).toHaveBeenCalledTimes(2);
+  });
+
+  it('removing a message already gone on the server takes it off quietly', async () => {
+    const api = fakeApi([message('a', { state: 'Held' }), message('b', { state: 'Held' })]);
+    const onError = vi.fn();
+    const queue = createMessageQueue({ api: api as never, onError, heldIntervalMs: 0 });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(2));
+
+    api.removeQueuedMessage.mockResolvedValueOnce(refused('AI_QUEUED_MESSAGE_NOT_FOUND', 404) as never);
+    expect(await queue.remove('a')).toBe(true);
+    expect(queue.items.value.map((m) => m.id)).toEqual(['b']);
+
+    // A bare 404 (no error code) and a thrown 404 the same way.
+    api.removeQueuedMessage.mockRejectedValueOnce(Object.assign(new Error('Not Found'), { status: 404 }));
+    expect(await queue.remove('b')).toBe(true);
+    expect(queue.items.value).toEqual([]);
+    expect(onError).not.toHaveBeenCalled();
+    expect(queue.busy.value.size).toBe(0);
   });
 
   it('stops reading when disposed', async () => {

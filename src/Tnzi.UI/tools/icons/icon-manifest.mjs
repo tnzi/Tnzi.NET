@@ -43,7 +43,7 @@ export const ICON_PREFIXES = Object.freeze([
  * Each manifest is cumulative - the package's own names plus every name below
  * it - so a consumer imports exactly one manifest, the one matching the topmost
  * @tnzi package it depends on, and is done. `@tnzi/mobile` is absent on
- * purpose: it renders Vant icons and never touches Iconify.
+ * purpose: it uses its shell engine's built-in icons and never touches Iconify.
  *
  * `bundler` says whether the package also ships {@link BUNDLER_SOURCE} and
  * {@link REMOTE_ICONS_SOURCE} (or, with `remoteIconsModule`, re-exports the latter). Every

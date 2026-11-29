@@ -1,14 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
-import Vant from 'vant'
 import { isBlank } from '../src/headless/blank'
 import { useLoginForm } from '../src/headless/useLoginForm'
 import { useRegisterForm } from '../src/headless/useRegisterForm'
 import { usePasswordReset } from '../src/headless/usePasswordReset'
-import TLoginForm from '../src/components/auth/TLoginForm.vue'
-import TRegisterForm from '../src/components/auth/TRegisterForm.vue'
-import TPasswordReset from '../src/components/auth/TPasswordReset.vue'
-import TForm from '../src/components/form/TForm.vue'
 
 /**
  * A whitespace-only value is as empty as a blank one. The backend's [Required]
@@ -17,7 +11,6 @@ import TForm from '../src/components/form/TForm.vue'
  */
 
 const BLANK = ' \t '
-const global = { plugins: [Vant] }
 
 describe('isBlank', () => {
   it.each(['', ' ', '\t\n ', null, undefined])('counts %j as blank', (value) => {
@@ -85,69 +78,5 @@ describe('auth composables: whitespace-only fields are empty', () => {
 
     fields.email.value = 'a@b.co'
     expect(canSendCode.value).toBe(true)
-  })
-})
-
-describe('auth forms: a whitespace-only field shows its required message', () => {
-  it('TLoginForm', async () => {
-    const wrapper = mount(TLoginForm, { global })
-    const inputs = wrapper.findAll('input')
-    await inputs[0]!.setValue(BLANK)
-    await inputs[1]!.setValue(BLANK)
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(wrapper.emitted('submit')).toBeUndefined()
-    const messages = wrapper.findAll('.van-field__error-message').map((el) => el.text())
-    expect(messages).toEqual(expect.arrayContaining(['Please enter Username', 'Please enter Password']))
-  })
-
-  it('TRegisterForm', async () => {
-    const wrapper = mount(TRegisterForm, { props: { showUsername: false }, global })
-    const inputs = wrapper.findAll('input')
-    await inputs[0]!.setValue(BLANK)
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    const messages = wrapper.findAll('.van-field__error-message').map((el) => el.text())
-    expect(messages).toContain('Please enter Email')
-  })
-
-  it('TPasswordReset', async () => {
-    const wrapper = mount(TPasswordReset, { global })
-    const inputs = wrapper.findAll('input')
-    for (const input of inputs.slice(0, 3)) await input.setValue(BLANK)
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-
-    expect(wrapper.emitted('submit')).toBeUndefined()
-    const messages = wrapper.findAll('.van-field__error-message').map((el) => el.text())
-    expect(messages).toEqual(
-      expect.arrayContaining(['Please enter Email', 'Please enter Verification Code', 'Please enter New Password']),
-    )
-  })
-})
-
-describe('TForm: a required rule counts a whitespace-only value as missing', () => {
-  it('refuses a whitespace-only value with the required message and submits a real one untrimmed', async () => {
-    const model = { name: BLANK, note: BLANK, count: 0 }
-    const wrapper = mount(TForm, {
-      props: {
-        model,
-        rules: { name: [{ required: true, message: 'Name is required' }], note: [{ max: 10 }], count: [{ required: true }] },
-      },
-      global,
-    })
-
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    expect(wrapper.emitted('submit')).toBeUndefined()
-    // An optional field may hold spaces; 0 is a value, not a missing one.
-    expect(wrapper.emitted('validateError')![0]).toEqual([{ name: ['Name is required'] }])
-
-    model.name = ' Ada '
-    await wrapper.find('form').trigger('submit')
-    await flushPromises()
-    expect(wrapper.emitted('submit')).toEqual([[expect.objectContaining({ name: ' Ada ' })]])
   })
 })

@@ -5,6 +5,7 @@ global using Microsoft.Extensions.Options;
 global using Tnzi.AI;
 global using Tnzi.AI.Channels;
 global using Tnzi.AI.Cli;
+global using Tnzi.AI.Engine;
 global using Tnzi.AI.Mcp;
 global using Tnzi.AI.Rag;
 global using Tnzi.AI.Sandbox;

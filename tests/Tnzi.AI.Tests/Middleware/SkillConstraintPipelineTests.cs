@@ -1,4 +1,4 @@
-using Tnzi.AI.Infrastructure.ContextProviders.Contributors;
+using Tnzi.AI.Engine.Infrastructure.ContextProviders.Contributors;
 using Tnzi.AI.Tests.Skills;
 using Tnzi.AI.Tools.Models;
 

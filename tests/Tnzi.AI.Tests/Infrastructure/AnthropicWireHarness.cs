@@ -31,8 +31,11 @@ internal static class AnthropicWireHarness
     {
         public string? LastRequestBody { get; private set; }
 
+        public HttpRequestMessage? LastRequest { get; private set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            LastRequest = request;
             LastRequestBody = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
 
             const string responseJson = """

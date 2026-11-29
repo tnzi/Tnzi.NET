@@ -1,4 +1,4 @@
-using Tnzi.AI.Infrastructure.Memory;
+using Tnzi.AI.Engine.Infrastructure.Memory;
 using Tnzi.AI.Tests.Integration;
 
 namespace Tnzi.AI.Tests.Memory;

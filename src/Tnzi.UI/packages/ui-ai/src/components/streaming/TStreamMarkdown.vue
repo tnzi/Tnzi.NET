@@ -129,8 +129,8 @@ function onMarkdownClick(e: MouseEvent): void {
    set here explicitly.
 
    Rhythm: blocks are spaced by their top margin (the first has none).
-   Paragraphs 0.5em, lists 0.75em (1.5em when a list follows a list), framed
-   or ruled blocks (quote, rule, table, code) 1.5em. */
+   Paragraphs and lists 0.75em (11px at 15px; 1.5em when a list follows a
+   list), framed or ruled blocks (quote, rule, table, code) 1.5em. */
 .t-stream-markdown {
   --t-md-line: color-mix(in srgb, var(--tnzi-ai-text) 10%, transparent);
   --t-md-tint: color-mix(in srgb, var(--tnzi-ai-text) 5%, transparent);
@@ -149,7 +149,7 @@ function onMarkdownClick(e: MouseEvent): void {
 .t-stream-markdown :deep(h6) {
   margin: 0;
 }
-.t-stream-markdown :deep(p) { margin-top: 0.5em; }
+.t-stream-markdown :deep(p) { margin-top: 0.75em; }
 .t-stream-markdown :deep(ul),
 .t-stream-markdown :deep(ol) { margin-top: 0.75em; }
 .t-stream-markdown :deep(ul + ul),
@@ -183,19 +183,20 @@ function onMarkdownClick(e: MouseEvent): void {
 
 .t-stream-markdown :deep(strong) { font-weight: 600; }
 
-/* Lists: markers outside, 2em indent, a little room between marker and text. */
+/* Lists: markers outside, the text 2em (30px at 15px) in: 1.5em of indent and
+   0.5em between marker and text. Items follow each other with no extra space. */
 .t-stream-markdown :deep(ul),
-.t-stream-markdown :deep(ol) { padding-left: 2em; }
+.t-stream-markdown :deep(ol) { padding-left: 1.5em; }
 .t-stream-markdown :deep(ul) { list-style: disc; }
 .t-stream-markdown :deep(ul ul) { list-style: circle; }
 .t-stream-markdown :deep(ul ul ul) { list-style: square; }
 .t-stream-markdown :deep(ol) { list-style: decimal; }
 .t-stream-markdown :deep(ol ol) { list-style: lower-alpha; }
 .t-stream-markdown :deep(ol ol ol) { list-style: lower-roman; }
-.t-stream-markdown :deep(li) { padding-left: 0.5em; margin-top: 0.25em; }
+.t-stream-markdown :deep(li) { padding-left: 0.5em; margin-top: 0; }
 .t-stream-markdown :deep(li:first-child) { margin-top: 0; }
 .t-stream-markdown :deep(li > ul),
-.t-stream-markdown :deep(li > ol) { margin-top: 0.25em; }
+.t-stream-markdown :deep(li > ol) { margin-top: 0; }
 .t-stream-markdown :deep(li > p) { margin-top: 0; }
 
 /* Task lists: the checkbox takes the marker's place; a done item is struck
@@ -238,19 +239,19 @@ function onMarkdownClick(e: MouseEvent): void {
   display: inline-block;
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   vertical-align: middle;
 }
 
-/* Inline code: muted red on a faint tint, a hairline box. */
+/* Inline code: the code size (13px) in the mono face, muted red on the code
+   wash (ink at 5%), no box line. */
 .t-stream-markdown :deep(code) {
   font-family: var(--tnzi-ai-font-mono, monospace);
-  font-size: 0.9em;
+  font-size: var(--tnzi-ai-type-code-size);
   color: var(--tnzi-ai-code-inline-text);
-  background-color: var(--t-md-tint);
-  border: 1px solid var(--t-md-line);
-  padding: 0.06em 0.25em;
-  border-radius: 0.4em;
+  background-color: var(--tnzi-ai-fill-code);
+  padding: 1px 4px;
+  border-radius: var(--tnzi-ai-radius-inner);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
@@ -259,9 +260,9 @@ function onMarkdownClick(e: MouseEvent): void {
   position: relative;
   overflow-x: auto;
   padding: 14px;
-  background-color: var(--tnzi-ai-code-frame-bg);
-  border: 1px solid var(--t-md-line);
-  border-radius: 12px;
+  background: var(--tnzi-ai-fill-code);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
 }
 .t-stream-markdown :deep(pre code) {
   color: var(--tnzi-ai-text);
@@ -273,11 +274,12 @@ function onMarkdownClick(e: MouseEvent): void {
   line-height: var(--tnzi-ai-code-line-height, 1.5);
 }
 
-/* Tables: the header is the one tinted row; the body sits on the message's
-   background with hairlines between rows. The rounded outline is the table's
-   own border (collapsed borders cannot be rounded). A wide table scrolls in
-   its wrapper (`.t-md-table`, added by the renderer). Column alignment from
-   the markdown is an inline style and wins over `text-align: left`. */
+/* Tables read like the text around them: no outline and no column lines,
+   a hairline (LINE, ink at 10%) under the header and between rows, the header
+   semi-bold. Cells have 0.5em (7.5px) above and below and none at the sides
+   but the room after each column. A wide table scrolls in its wrapper
+   (`.t-md-table`, added by the renderer). Column alignment from the markdown
+   is an inline style and wins over `text-align: left`. */
 .t-stream-markdown :deep(.t-md-table) {
   position: relative;
   overflow-x: auto;
@@ -286,24 +288,21 @@ function onMarkdownClick(e: MouseEvent): void {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  border: 1px solid var(--t-md-line);
-  border-radius: 7px;
   font-variant-numeric: tabular-nums;
 }
 .t-stream-markdown :deep(th),
 .t-stream-markdown :deep(td) {
-  padding: 0.44em 0.75em;
+  padding: 0.5em 1em 0.5em 0;
   text-align: left;
   vertical-align: top;
 }
+.t-stream-markdown :deep(th:last-child),
+.t-stream-markdown :deep(td:last-child) { padding-right: 0; }
 .t-stream-markdown :deep(th) {
-  font-weight: 500;
+  font-weight: 600;
   white-space: nowrap;
-  background-color: var(--t-md-tint);
   border-bottom: 1px solid var(--t-md-line);
 }
-.t-stream-markdown :deep(thead th:first-child) { border-top-left-radius: 6px; }
-.t-stream-markdown :deep(thead th:last-child) { border-top-right-radius: 6px; }
 .t-stream-markdown :deep(tbody tr + tr td) { border-top: 1px solid var(--t-md-line); }
 
 /* The first block starts flush with the message. After the block margins: same
@@ -336,9 +335,9 @@ function onMarkdownClick(e: MouseEvent): void {
    on its own. */
 .t-stream-markdown :deep(.t-md-code) {
   position: relative;
-  border: 1px solid var(--t-md-line);
-  border-radius: 12px;
-  background-color: var(--tnzi-ai-code-frame-bg);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-code);
 }
 .t-stream-markdown :deep(.t-md-code__bar) {
   position: sticky;
@@ -353,7 +352,7 @@ function onMarkdownClick(e: MouseEvent): void {
   height: 28px;
   margin: 8px 8px 0 0;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: none;
   color: var(--tnzi-ai-text-secondary);
   display: flex;
@@ -372,7 +371,7 @@ function onMarkdownClick(e: MouseEvent): void {
 .t-stream-markdown :deep(.t-md-code__copy.is-copied .t-md-code__icon--copied) { display: block; }
 .t-stream-markdown :deep(.t-md-code__lang) {
   padding: 14px 48px 0 14px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 16px;
   color: var(--tnzi-ai-text-secondary);
 }

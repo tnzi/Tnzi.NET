@@ -41,6 +41,25 @@ public class AiUtilityOptions
         Description = "Sampling temperature for utility calls; empty uses the model's default. Models that reject temperature never receive it",
         Type = SettingFieldType.Decimal, Min = 0, Max = 2)]
     public double? Temperature { get; set; }
+
+    /// <summary>
+    /// 默认推理强度：<c>none</c> / <c>low</c> / <c>medium</c> / <c>high</c> / <c>max</c>（不分大小写，见 <see cref="ReasoningEfforts"/>）；
+    /// null（默认）= 请求不带任何推理参数，模型按它自己的默认思考。
+    /// </summary>
+    /// <remarks>
+    /// <para>单次调用的 <see cref="AiUtilityCallOptions.Effort"/> 优先于它。</para>
+    /// <para>
+    /// 按聊天 / Agent 路径同一张表映射到各提供商（见 <see cref="Services.ThinkingPayload"/>）；不收推理强度的模型
+    /// （不在 <see cref="Services.ModelCapabilities"/> 的推理表里，或推理常开）收不到它，与 <see cref="Temperature"/>
+    /// 对不收采样参数的模型不发是同一个意思。<c>none</c> 明确不要推理：不发推理参数，加载 <c>Tnzi.AI</c> 时也不套用提供商配置的
+    /// <c>Thinking</c>。
+    /// </para>
+    /// <para>认不出的名字在启动与配置中心保存时被校验拒绝（<see cref="AiUtilityOptionsValidator"/>）。</para>
+    /// </remarks>
+    [RuntimeSetting(Label = "Utility Reasoning Effort", I18n = "admin.modules.system.settings.fields.utilityEffort",
+        Description = "Reasoning effort for utility calls: none, low, medium, high or max. Empty sends no effort and the model thinks at its default. Models that take no effort never receive one",
+        Pattern = "none|low|medium|high|max")]
+    public string? Effort { get; set; }
 }
 
 /// <summary>
@@ -74,4 +93,20 @@ public class AiUtilityCallOptions
     /// <see cref="Services.IAiUtility.IsAvailable"/> 只描述不自带提供商时的解析结果，自带提供商的调用方无需问它。
     /// </remarks>
     public AiUtilityInlineProvider? Provider { get; init; }
+
+    /// <summary>
+    /// 本次调用的推理强度：<c>none</c> / <c>low</c> / <c>medium</c> / <c>high</c> / <c>max</c>（不分大小写，见 <see cref="ReasoningEfforts"/>）。
+    /// 未设置时用 <see cref="AiUtilityOptions.Effort"/>（<c>AI:Utility:Effort</c>）；两者都没有时请求不带任何推理参数。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 是字符串而不是 <see cref="ReasoningEffort"/>，好让调用方把自己配置里的名字原样交进来。
+    /// 认不出的名字不让调用失败：记一条 Warning、当作没设置（于是 <c>AI:Utility:Effort</c> 照常生效）。
+    /// </para>
+    /// <para>
+    /// 映射与 <see cref="AiUtilityOptions.Effort"/> 相同：按提供商与模型落成聊天 / Agent 路径同样的请求字段，
+    /// 不收推理强度的模型收不到；<c>none</c> 明确不要推理。调用方自带提供商（<see cref="Provider"/>）时同样生效。
+    /// </para>
+    /// </remarks>
+    public string? Effort { get; init; }
 }

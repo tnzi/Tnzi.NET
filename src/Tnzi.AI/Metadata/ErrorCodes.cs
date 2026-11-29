@@ -358,6 +358,16 @@ public static class ErrorCodes
     public const string CliModuleNotLoaded = "AI_CLI_MODULE_NOT_LOADED";
 
     /// <summary>
+    /// An agent with no external CLI binding was run, but the built-in agent engine is not composed in this host.
+    /// </summary>
+    public const string AgentEngineNotLoaded = "AI_ENGINE_NOT_LOADED";
+
+    /// <summary>
+    /// Grants of a kind were written (tool or knowledge grants, skill grants) but the module that owns that kind is not loaded.
+    /// </summary>
+    public const string AgentGrantKindNotLoaded = "AI_GRANT_KIND_NOT_LOADED";
+
+    /// <summary>
     /// External CLI agent execution is disabled by configuration (AI:Cli:Enabled=false).
     /// </summary>
     public const string CliDisabled = "AI_CLI_DISABLED";

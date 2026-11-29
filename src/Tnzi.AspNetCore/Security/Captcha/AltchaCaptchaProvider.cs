@@ -38,7 +38,7 @@ public class AltchaCaptchaProvider : ICaptchaProvider
     /// <c>dist/altcha.min.js</c> 在 3.x 上是 404。
     /// </para>
     /// </remarks>
-    public const string DefaultScriptUrl = "https://cdn.jsdelivr.net/npm/altcha@3.2.2/dist/main/altcha.min.js";
+    public const string DefaultScriptUrl = "https://cdn.jsdelivr.net/npm/altcha@3.7.0/dist/main/altcha.min.js";
 
     /// <summary>挑战端点模板（相对 API 根，<c>{purpose}</c> 由客户端替换）。</summary>
     public const string ChallengePath = "captcha/altcha/challenge?purpose={purpose}";

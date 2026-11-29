@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Tnzi.AI\Tnzi.AI.csproj" />
+    <ProjectReference Include="..\Tnzi.AI.Engine\Tnzi.AI.Engine.csproj" />
   </ItemGroup>
 
   <!-- 内置技能 — 所有文件嵌入程序集，LogicalName 保留原始相对路径 -->

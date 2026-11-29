@@ -7,6 +7,7 @@ using Tnzi.Authorization.Permissions;
 using Tnzi.Security.Authorization;
 using Tnzi.AI.Mcp.Permissions;
 using Tnzi.AI.Permissions;
+using Tnzi.AI.Engine.Permissions;
 using Tnzi.AI.Rag.Permissions;
 using Tnzi.AI.Sandbox.Permissions;
 using Tnzi.AI.Skills.Permissions;
@@ -98,6 +99,7 @@ public class PermissionCataloguePactTests
             ["Template"] = new TemplatePermissions(),
             ["Signing"] = new SigningPermissions(),
             ["AI"] = new AIPermissions(),
+            ["AI.Engine"] = new AIEnginePermissions(),
             ["AI.Mcp"] = new AIMcpPermissions(),
             ["AI.Skills"] = new AISkillsPermissions(),
             ["AI.Workflow"] = new AIWorkflowPermissions(),

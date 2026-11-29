@@ -10,7 +10,7 @@ import type { HttpClient } from '../../http/http';
 import type { PagedList, PagedQuery } from '../../types/pagination';
 
 // ---------------------------------------------------------------------------
-// Enums (mirror backend Tnzi.AI.Entities.AgentTaskStatus)
+// Enums (mirror backend Tnzi.AI.Engine.Entities.AgentTaskStatus)
 // ---------------------------------------------------------------------------
 
 /**

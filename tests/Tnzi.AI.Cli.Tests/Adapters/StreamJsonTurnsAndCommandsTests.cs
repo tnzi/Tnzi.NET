@@ -201,6 +201,53 @@ public class StreamJsonTurnsAndCommandsTests
         result.Output.ShouldBe("42");
     }
 
+    /// <summary>
+    /// 录像：上一个进程里停掉的那个后台任务，它的结局记到起它的调用上（帧自带 <c>tool_use_id</c>）。此前这个进程没见过它开始、
+    /// 按任务 id 认不出，结局被丢掉，那次调用的任务在对话里永远停在进行中。
+    /// </summary>
+    [Fact]
+    public async Task Recording_TheStoppedTaskOfThePreviousProcess_IsReportedOnItsCall()
+    {
+        var adapter = NewAdapter();
+        var transport = new FakeCliAgentTransport(Recording("claude-resume-after-stopped-background-task.jsonl"));
+
+        var events = await RunAsync(adapter, transport, Context() with { ResumeSessionId = "5ce743f9-d60c-47c3-8419-41e738fe4d06" });
+
+        var task = events.Where(e => e.Type == CliAgentEventType.Task).ShouldHaveSingleItem();
+        task.CallId.ShouldBe("toolu_01ScXj3pu6Uc8d8Zq9xfrk2u");
+        task.Task!.TaskId.ShouldBe("bbm44j6fe");
+        task.Task.Status.ShouldBe(CliTaskStatuses.Stopped);
+        events.ShouldNotContain(e => e.Type == CliAgentEventType.TurnCompleted);
+        adapter.GetResult(new CliSessionOutcome { ExitCode = 0 }).Output.ShouldBe("42");
+    }
+
+    /// <summary>
+    /// 进展与结局帧认不出任务 id 时按自带的 <c>tool_use_id</c> 认（另起的进程续接会话、交接前起的任务）；
+    /// 之后不带 <c>tool_use_id</c> 的帧也认得。两者都没有的照旧不出。
+    /// </summary>
+    [Fact]
+    public async Task ProgressAndOutcomeOfATaskThisProcessDidNotStart_AreReportedOnTheCallTheyName()
+    {
+        var adapter = NewAdapter();
+        var transport = new FakeCliAgentTransport(
+        [
+            """{"type":"system","subtype":"init","session_id":"s"}""",
+            """{"type":"assistant","message":{"model":"m","id":"msg_1","role":"assistant","content":[{"type":"text","text":"working"}]},"session_id":"s"}""",
+            """{"type":"system","subtype":"task_progress","task_id":"old","tool_use_id":"toolu_old","description":"Running tests","usage":{"tool_uses":3},"session_id":"s"}""",
+            """{"type":"system","subtype":"task_notification","task_id":"old","status":"completed","summary":"done","session_id":"s"}""",
+            """{"type":"system","subtype":"task_notification","task_id":"unknown","status":"completed","summary":"?","session_id":"s"}""",
+            """{"type":"result","subtype":"success","result":"working","session_id":"s","num_turns":1}"""
+        ]);
+
+        var events = await RunAsync(adapter, transport, Context(wait: TimeSpan.Zero));
+
+        var tasks = events.Where(e => e.Type == CliAgentEventType.Task).ToList();
+        tasks.Count.ShouldBe(2);
+        tasks.ShouldAllBe(e => e.CallId == "toolu_old");
+        tasks[0].Task!.Activity.ShouldBe("Running tests");
+        tasks[1].Task!.Status.ShouldBe(CliTaskStatuses.Completed);
+    }
+
     /// <summary>吞掉那条空 result 之后流断了（CLI 崩了）：照常是失败，不因为见过一条 result 就算完成。</summary>
     [Fact]
     public async Task AStreamThatEndsAfterTheStoppedTaskResult_IsStillACrash()

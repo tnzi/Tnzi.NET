@@ -21,7 +21,7 @@ public class LoginSessionCoordinatorTests
         _serviceProviderMock.Setup(x => x.GetService(typeof(ILoggerFactory))).Returns(loggerFactory.Object);
 
         _sessionServiceMock
-            .Setup(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>()))
+            .Setup(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .ReturnsAsync(_newSessionId);
         _sessionServiceMock
             .Setup(x => x.RevokeAllSessionsAsync(It.IsAny<Guid>(), It.IsAny<Guid?>()))
@@ -84,6 +84,32 @@ public class LoginSessionCoordinatorTests
             Times.Never);
     }
 
+    /// <summary>签发方按次指定的绝对上限原样交给会话服务（上限由会话服务在建立时算出并存下）。</summary>
+    [Fact]
+    public async Task EstablishAsync_PassesThePerIssueAbsoluteLifetimeToTheSessionService()
+    {
+        SetOptions(new MultiLoginOptions());
+        var lifetime = SessionAbsoluteLifetime.Unbounded;
+
+        var result = await CreateCoordinator().EstablishAsync(Guid.NewGuid(), lifetime);
+
+        result.Succeeded.ShouldBeTrue();
+        _sessionServiceMock.Verify(x => x.CreateSessionAsync(
+            It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), lifetime), Times.Once);
+    }
+
+    /// <summary>不指定时交给会话服务的是 null（按全局配置），与没有这个参数时一样。</summary>
+    [Fact]
+    public async Task EstablishAsync_WithoutAPerIssueLifetime_PassesNull()
+    {
+        SetOptions(new MultiLoginOptions());
+
+        await CreateCoordinator().EstablishAsync(Guid.NewGuid());
+
+        _sessionServiceMock.Verify(x => x.CreateSessionAsync(
+            It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), null), Times.Once);
+    }
+
     [Fact]
     public async Task EstablishAsync_SingleDevice_Reject_WithExistingSession_Fails()
     {
@@ -98,7 +124,7 @@ public class LoginSessionCoordinatorTests
         result.ErrorCode.ShouldBe(ErrorCodes.IDENTITY_SESSION_ALREADY_ACTIVE);
         // 拒绝时不应创建新会话。
         _sessionServiceMock.Verify(x => x.CreateSessionAsync(
-            It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>()), Times.Never);
+            It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
     }
 
     [Fact]
@@ -140,7 +166,7 @@ public class LoginSessionCoordinatorTests
     {
         var created = false;
         _sessionServiceMock
-            .Setup(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>()))
+            .Setup(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .Callback(() => created = true)
             .ReturnsAsync(_newSessionId);
         _sessionServiceMock
@@ -266,7 +292,7 @@ public class LoginSessionCoordinatorRevocationTests
         serviceProvider.Setup(x => x.GetService(typeof(ILoggerFactory))).Returns(loggerFactory.Object);
 
         _sessionServiceMock
-            .Setup(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>()))
+            .Setup(x => x.CreateSessionAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<DateTime?>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .ReturnsAsync(_newSessionId);
 
         _coordinator = new LoginSessionCoordinator(

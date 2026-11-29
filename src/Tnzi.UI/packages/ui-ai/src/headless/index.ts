@@ -131,6 +131,7 @@ export { useAuthPage } from './useAuthPage';
 export type { UseAuthPageOptions, UseAuthPageReturn, AuthStep } from './useAuthPage';
 export {
   collectTasks,
+  countTasks,
   findToolCall,
   findToolCallOwner,
   formatTaskDuration,
@@ -142,13 +143,18 @@ export {
   mergeToolCall,
   replyToolCalls,
   subAgentSteps,
+  taskActivity,
+  taskCommand,
   taskElapsedMs,
+  taskExitCode,
+  taskKind,
   taskStatus,
+  taskTimeline,
   taskTitle,
   taskToolCount,
   upsertToolCalls,
 } from './cli-tasks';
-export type { SubAgentStepView, TaskEntry, TaskStatus } from './cli-tasks';
+export type { SubAgentStepView, TaskEntry, TaskStatus, TaskTimelineStep } from './cli-tasks';
 export { useNow } from './useNow';
 export { useChatThreads } from './useChatThreads';
 export { useThreadAttention, ATTENTION_RUNNING_POLL_MS, ATTENTION_IDLE_POLL_MS } from './useThreadAttention';
@@ -301,7 +307,7 @@ export {
 export type { RunRequestKind, RunRequestItem, RunRequestApi, RunRequestCardLabels } from './run-requests';
 export { CHAT_THREADS_KEY, provideChatThreads, pickChatApprovals, pickChatMessageQueue, pickChatStopTask } from './chat-approvals-key';
 export type { ChatThreadsBinding, ChatThreadsRegistry, PickedApprovals } from './chat-approvals-key';
-export { createMessageQueue, QUEUE_POLL_MS, QUEUE_AFTER_TURN_MS, wentOut, waitsToGo, queuedLine, queuedText, isChangeable } from './message-queue';
+export { createMessageQueue, QUEUE_POLL_MS, QUEUE_HELD_POLL_MS, QUEUE_AFTER_TURN_MS, wentOut, waitsToGo, queuedLine, queuedText, isChangeable } from './message-queue';
 export type {
   MessageQueue,
   MessageQueueApi,
@@ -322,3 +328,17 @@ export {
   contextUsageOf,
 } from './context-usage';
 export type { ContextLevel, ContextUsage } from './context-usage';
+export {
+  CONTROL_SIZES, DEFAULT_CONTROL_SIZE, DEFAULT_COARSE_CONTROL_SIZE, isControlSize, useControlSize, useControlScope,
+  useConfigScopeAttrs, usePointerCoarse, controlVars, createAiConfig, effectiveScopeSize, CONTROL_SCOPE_KEY,
+} from './control-config';
+export type { ControlSize, ControlScope, ConfigScopeAttrs, AiConfigOptions } from './control-config';
+export { createReadAloud, provideReadAloud, useReadAloud, createBrowserTts, readableText, READ_ALOUD_KEY } from './read-aloud';
+export type { TtsAdapter, TtsSpeakOptions, ReadAloudController, BrowserTtsOptions } from './read-aloud';
+export { formatRelativeTime, formatFullDateTime, useRelativeClock } from './relative-time';
+export { CONTENT_PAGE_WIDTHS, CONTENT_PAGE_KEY, CONTENT_PAGE_SHELL_KEY, provideContentPageVariant, useContentPageVariant, provideContentPageShell, useContentPageShell, contentPageMaxWidth } from './content-page';
+export type { ContentPageVariant, ContentPageWidth, ContentPageShell } from './content-page';
+export { useInfiniteList } from './useInfiniteList';
+export type { InfiniteList, InfiniteListPage, InfiniteListStatus } from './useInfiniteList';
+export { useListDetail } from './useListDetail';
+export type { ListDetail, ListDetailRouter, UseListDetailOptions } from './useListDetail';

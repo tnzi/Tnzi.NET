@@ -4,25 +4,19 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Description>AI/ML integration module for Tnzi.NET framework with chat clients, RAG, MCP protocol, tool scanning, and quota management</Description>
+    <Description>AI core for Tnzi.NET: model calls, MCP client, usage and limits, agents and their grants, threads and messages, the chat entry and the dispatch facade to built-in or external CLI execution</Description>
     <!-- 抑制 Microsoft.Extensions.AI 实验性 API 警告 -->
     <NoWarn>$(NoWarn);MEAI001</NoWarn>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.0" />
-    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.0" />
-    <PackageReference Include="Anthropic" Version="12.58.0" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="10.11.1" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" Version="10.11.1" />
+    <PackageReference Include="Anthropic" Version="13.12.0" />
     <!-- Resilience -->
-    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.0" />
+    <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <!-- MCP (Model Context Protocol) - official C# SDK for connecting to MCP servers -->
-    <PackageReference Include="ModelContextProtocol" Version="2.2.0" />
-    <!-- YAML parsing for agent definition files -->
-    <PackageReference Include="YamlDotNet" Version="18.1.0" />
-    <!-- T-SQL AST parser for AI SQL tools (validator hardening) -->
-    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.140.0" />
-    <!-- Readability: HTML article extraction（0.11.1 起要求 AngleSharp >= 1.5.2，含 mXSS 修复 GHSA-pgww-w46g-26qg） -->
-    <PackageReference Include="SmartReader" Version="0.11.1" />
+    <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
   </ItemGroup>
 
   <ItemGroup>
@@ -42,6 +36,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Tnzi.AI.Tests, PublicKey=$(TnziPublicKey)" />
+    <!-- 内建 agent 引擎是同一套 AI 能力的另一半，用到核心的若干内部类型（共享 Agent 的可见性规则等） -->
+    <InternalsVisibleTo Include="Tnzi.AI.Engine, PublicKey=$(TnziPublicKey)" />
   </ItemGroup>
 
 </Project>

@@ -43,6 +43,7 @@ import TSettingsDialog from '../overlay/TSettingsDialog.vue'
 import type { DialogCloseReason } from '../overlay/dialog-motion'
 import TConfirmHost from '../overlay/TConfirmHost.vue'
 import TToastHost from '../controls/TToastHost.vue'
+import TBadge from '../controls/TBadge.vue'
 import TPendingApprovals from '../approvals/TPendingApprovals.vue'
 import TQueuedMessages from './TQueuedMessages.vue'
 import TSlashCommandMenu, { type SlashCommandsState } from './TSlashCommandMenu.vue'
@@ -51,6 +52,7 @@ import type { ApprovalCardModel } from '../../headless/approval-card'
 import type { ApprovalQueue, PendingInteraction } from '../../headless/approval-queue'
 import { CHAT_THREADS_KEY, pickChatApprovals, pickChatMessageQueue, pickChatStopTask } from '../../headless/chat-approvals-key'
 import { createSubAgentView, provideSubAgentView } from '../reasoning/sub-agent-view'
+import TTaskIndicator from '../reasoning/TTaskIndicator.vue'
 import type { MessageQueue } from '../../headless/message-queue'
 import TLandingPage from './TLandingPage.vue'
 import TSidebarNav from '../layout/TSidebarNav.vue'
@@ -71,6 +73,8 @@ import TSettingGroup from '../layout/TSettingGroup.vue'
 import TAppearanceAdmin from '../layout/TAppearanceAdmin.vue'
 import type { UseGlobalAiThemeReturn } from '../../headless/useGlobalAiTheme'
 import type { HttpClient } from '@tnzi/core/http'
+import { fetchServerCapabilities, serverSupports } from '@tnzi/core/http'
+import { AiServerCapabilities } from '@tnzi/core/services/ai'
 import type { UserDto } from '@tnzi/core/services/identity'
 import { useAccountSettings } from '../../headless/useAccountSettings'
 import { useAiPersonalization } from '../../headless/useAiPersonalization'
@@ -104,7 +108,10 @@ import { useSidebarState, type SidebarMode } from '../../headless/useSidebarStat
 import { conversationRoom, useSidebarAutoFit, SIDEBAR_AUTO_FIT_MIN_WIDTH } from '../../headless/useSidebarAutoFit'
 import { useAsidePanel, provideChatAside } from '../../headless/useAsidePanel'
 import { provideChatViewFill } from '../../headless/useChatViewFill'
+import { provideContentPageShell } from '../../headless/content-page'
+import { useTopbarScrollAway } from '../../headless/topbar-scroll-away'
 import type { ChatMessage } from '../../headless/useChat'
+import { provideReadAloud, type TtsAdapter } from '../../headless/read-aloud'
 import { continuesAfterBackgroundTask } from './thread-continuation'
 import type { AddAttachmentsResult, RejectedAttachment } from '../../headless/useComposerAttachments'
 import {
@@ -147,7 +154,7 @@ export type ChatAppView = 'chat' | (string & {})
  * The framework supplies the **entry and the shell**, never the data:
  * `@tnzi/ui-ai` owns no transport (Critical Rule #8). Enabling a view adds it
  * to the sidebar and switches `view` to its id; the consumer renders it in the
- * `view` slot, typically with `TResourcePage` + `TResourceCard`.
+ * `view` slot, typically with `TContentPage` and `TCard` / `TList` / `TTable`.
  */
 export type BuiltinViewId = 'agents' | 'scheduled' | 'artifacts' | 'skills' | 'knowledge'
 
@@ -223,6 +230,11 @@ const props = withDefaults(
      * active when `view` matches its id. Rendering stays with the consumer via
      * the `view` slot - this only removes the boilerplate of declaring the
      * entries.
+     *
+     * `'artifacts'` shows what the built-in agent engine's tools wrote: with
+     * `accountClient` the shell asks the server (`GET /capabilities`) and
+     * drops the entry when the engine is not loaded, as in an application
+     * whose agents all run on external CLI runtimes.
      */
     builtinViews?: ReadonlyArray<BuiltinViewId>
     /** Initial sidebar mode. Ignored when a persisted mode is found under
@@ -383,6 +395,13 @@ const props = withDefaults(
     composerAccept?: string
     /** Max attachment size in bytes. Defaults to the composer's (10 MB). */
     composerMaxFileSize?: number
+    /**
+     * How many items of the app's own are in `#composer-attachments` (the
+     * composer's attachment strip). They count as content: with one or more, a
+     * message with no text and no file can be sent or queued
+     * (`send('', [])`). Default 0. The app clears its items on `send` / `queue`.
+     */
+    composerExtraAttachmentCount?: number
     /** Voice recognition language (BCP-47). */
     voiceLang?: string
     /** Agent display name. Defaults to the current locale's. */
@@ -435,6 +454,12 @@ const props = withDefaults(
     fileHref?: (file: ChatFileRef) => string | null | undefined
     /** Offer to edit the user's messages (emits `edit` with the new text). Default false. */
     enableEdit?: boolean
+    /**
+     * A voice for the answers: each gets a speaker button that reads it (one at a
+     * time; pressed again it stops). `createBrowserTts()` from `@tnzi/ui-ai/headless`
+     * is the browser's own voice. Read when the shell is created. No voice, no button.
+     */
+    readAloud?: TtsAdapter | null
 
     // ── History paging ──────────────────────────────────────────────────
     /** More threads exist than `threads` holds: the list shows "Show more" (`load-more-threads`). */
@@ -608,6 +633,11 @@ const props = withDefaults(
      *
      * Omit it on a deployment without those modules and the pages hide
      * themselves rather than rendering a form that cannot save.
+     *
+     * The shell also reads the server's capabilities with it once: the
+     * Personalization page (the profile the built-in agent engine puts into
+     * its prompts) and the `'artifacts'` view only show when the server runs
+     * that engine.
      */
     accountClient?: HttpClient | null
     /**
@@ -678,6 +708,15 @@ const props = withDefaults(
     /** Show the top bar button that opens and closes the panel. */
     showAsideToggle?: boolean
     /**
+     * Something in the side panel waits for the user (a tab of it shows a dot: changes ready to merge, a check
+     * that failed). While the panel is closed the top bar toggle carries a dot (`TBadge`, warning tone) and its
+     * accessible name says so: `true` for the dictionary's words (`chat.asideShowAttention`), a string for the
+     * product's own ("Show side panel: 2 commits ready to merge"). While the panel is open nothing is added: its
+     * tabs show their own dots. The shell does not read the panel's tabs (the product draws them in the `aside`
+     * slot), so the product passes the same fact it gives its tab's dot.
+     */
+    asideAttention?: boolean | string | null
+    /**
      * On a wide screen, the panel takes the full height of the main area, from its very top, and
      * the top bar spans only the conversation (its actions and the panel toggle end beside the
      * panel). For a panel that opens with its own row of controls. Default: the panel sits under a
@@ -696,12 +735,22 @@ const props = withDefaults(
      */
     asideOnLanding?: boolean
     /**
-     * The side panel's tab that shows a sub-agent's own view (`TSubAgentPanel`). With it, opening a sub-agent (its
-     * step in a run, its row in `TBackgroundTasks`) opens the side panel on this tab, and closing the view returns
-     * to the tab that was shown before; the `aside` slot renders `TSubAgentPanel` for it. Without it (default), or
-     * without an `aside` slot, a sub-agent's step opens its view in place, inside its run.
+     * The side panel's tab that shows a task's own view (`TTaskPanel`: a sub-agent or a background command). With it,
+     * opening a task (its step in a run, its row in `TBackgroundTasks` or `TTaskIndicator`) opens the side panel on
+     * this tab, and closing the view returns to the tab that was shown before; the `aside` slot renders `TTaskPanel`
+     * for it. Without it (default), or without an `aside` slot, a task's step opens its view in place, inside its run.
      */
     subAgentAside?: string | null
+    /**
+     * Show the conversation's tasks in the thread composer's toolbar (`TTaskIndicator`): an icon with the number
+     * running, which opens a panel of them. Nothing is drawn while the conversation has none. Default: true.
+     */
+    taskIndicator?: boolean
+    /**
+     * The side panel's tab that holds the full list of tasks (`TBackgroundTasks`): the indicator's "View all" opens it.
+     * Without it the indicator has no "View all" (`view-all-tasks` is still emitted by a product's own button).
+     */
+    tasksAside?: string | null
     /**
      * How a task of the conversation (a sub-agent, a background command) is stopped. Default: the `stopTask` of the
      * `useChatThreads` whose conversation is on screen (picked as the approval cards are). `null` = no Stop buttons.
@@ -799,9 +848,12 @@ const props = withDefaults(
     asideDefaultTab: undefined,
     asideLabel: undefined,
     showAsideToggle: true,
+    asideAttention: null,
     asideFullHeight: false,
     asideOnLanding: false,
     subAgentAside: null,
+    taskIndicator: true,
+    tasksAside: null,
     stopTask: undefined,
     isMobile: undefined,
     pinNarrowViewport: true,
@@ -823,6 +875,7 @@ const props = withDefaults(
     resolveAttachmentUrl: undefined,
     fileHref: undefined,
     enableEdit: false,
+    readAloud: null,
     threadsHasMore: false,
     threadsLoadingMore: false,
     threadSearchable: false,
@@ -833,6 +886,9 @@ const props = withDefaults(
     loadingOlderMessages: false,
   },
 )
+
+/* Read aloud for every answer below (the speaker button needs the controller). */
+provideReadAloud(props.readAloud)
 
 const emit = defineEmits<{
   // Sidebar
@@ -936,6 +992,8 @@ const emit = defineEmits<{
 
   // Aside
   'aside-change': [state: { open: boolean, tab: string | undefined }]
+  /** The task indicator's "View all" was used (after `tasksAside`'s tab was shown). */
+  'view-all-tasks': []
 }>()
 
 // ---------------------------------------------------------------------------
@@ -1153,6 +1211,23 @@ const isOpeningThread = computed(
   () => !!props.openingThreadId && props.openingThreadId !== props.activeThreadId,
 )
 
+/* Whether the server runs the built-in agent engine: `null` while unknown
+   (no `accountClient` to ask with, or the answer has not come yet). Asked once;
+   a failed call reads as "no capabilities", so an unreachable server hides the
+   engine's entries rather than offering pages that cannot load. */
+const engineLoaded = ref<boolean | null>(null)
+if (props.accountClient) {
+  void fetchServerCapabilities(props.accountClient).then((capabilities) => {
+    engineLoaded.value = serverSupports(capabilities, AiServerCapabilities.Engine)
+  })
+}
+
+/* Built-in views whose data only the built-in agent engine writes. Dropped once
+   the server says the engine is not loaded; kept while that is unknown, since
+   the consumer listed them and renders them itself. */
+const ENGINE_VIEW_IDS: ReadonlySet<BuiltinViewId> = new Set<BuiltinViewId>(['artifacts'])
+const builtinViewAvailable = (id: BuiltinViewId) => !ENGINE_VIEW_IDS.has(id) || engineLoaded.value !== false
+
 /* One unlabelled leading group: new chat, the consumer's flat `mainNav`, and
    the built-in views are all primary destinations with no heading, and a
    heading is the only thing that makes a group its own visual unit. Splitting
@@ -1173,7 +1248,7 @@ const primaryNavGroup = computed<NavGroup | null>(() => {
       ]
     : []
 
-  const builtin: NavItem[] = props.builtinViews.map((id) => ({
+  const builtin: NavItem[] = props.builtinViews.filter(builtinViewAvailable).map((id) => ({
     id,
     label: t.value.views[id],
     icon: BUILTIN_VIEW_ICONS[id],
@@ -1243,7 +1318,7 @@ function onNavSelect(item: NavItem): void {
 }
 
 /* The nav entry that `view` is currently on, so the top bar can name it. Both
-   the top bar's own comment and `TResourcePage` ("page name in the top bar,
+   the top bar's own comment and `TContentPage` ("page name in the top bar,
    not repeated in the body" - which is why those pages render no title of
    their own) promised this, but the bar only ever read `threadTitle` - so a
    view opened while a conversation was active sat under that conversation's
@@ -1375,6 +1450,22 @@ watch([aside.open, aside.tab], ([open, tab]) => {
 /* Another conversation: no sub-agent of the previous one stays open. */
 watch(() => props.activeThreadId, () => subAgentView.close())
 
+/* Something in the side panel waits for the user: said on the toggle only while the panel is closed. */
+const asideAttentionShown = computed(() => !!props.asideAttention && !aside.open.value)
+const asideToggleLabel = computed(() => {
+  if (aside.open.value) return t.value.chat.asideHide
+  if (!asideAttentionShown.value) return t.value.chat.asideShow
+  return typeof props.asideAttention === 'string' && props.asideAttention.trim()
+    ? props.asideAttention
+    : t.value.chat.asideShowAttention
+})
+
+/* The task indicator's "View all": the side panel on the full list's tab. */
+function showAllTasks(): void {
+  if (props.tasksAside) aside.show(props.tasksAside)
+  emit('view-all-tasks')
+}
+
 /* The rail's conversations button: something to list, or the product's own list. */
 const showRailThreads = computed(
   () => props.railThreads && (props.threads.length > 0 || Boolean(slots['rail-threads'])),
@@ -1400,10 +1491,15 @@ const settingsSectionList = computed<ReadonlyArray<SettingsSection>>(
 /* A listed section that opens an empty pane is worse than an absent one: it
    reads as a broken page rather than a capability this deployment does not
    have. So the wired sections drop out unless something can actually fill
-   them - the client, or a consumer slot of the same id. */
+   them - the client, or a consumer slot of the same id. Personalization also
+   needs the server to run the built-in agent engine, whose profile it edits. */
 const effectiveSettingsSections = computed(() =>
   settingsSectionList.value.filter((section) => {
     if (!WIRED_SETTINGS_IDS.includes(section.id as (typeof WIRED_SETTINGS_IDS)[number])) return true
+    // The AI profile is the built-in engine's: without it nothing reads or stores one
+    if (section.id === 'personalization' && !slots['settings-personalization']) {
+      return personalization !== null && engineLoaded.value === true
+    }
     return accountSettings !== null || Boolean(slots[`settings-${section.id}`])
   }),
 )
@@ -1658,8 +1754,13 @@ function openSettings(section?: string): void {
   emit('open-settings')
 }
 
+/* Text, a file, or one of the app's own items (`composerExtraAttachmentCount`). */
+function hasMessageContent(text: string, files: readonly File[]): boolean {
+  return text.trim().length > 0 || files.length > 0 || (props.composerExtraAttachmentCount ?? 0) > 0
+}
+
 function onLandingSubmit(text: string, files: File[] = []): void {
-  if (!text.trim() && files.length === 0) return
+  if (!hasMessageContent(text, files)) return
   void sendUnlessAtLimit(text, files)
 }
 
@@ -1671,12 +1772,12 @@ function onChipClick(chip: LandingChip): void {
 }
 
 function onComposerSend(text: string, files: File[]): void {
-  if (!text.trim() && files.length === 0) return
+  if (!hasMessageContent(text, files)) return
   void sendUnlessAtLimit(text, files)
 }
 
 function onComposerQueue(text: string, files: File[]): void {
-  if (!text.trim() && files.length === 0) return
+  if (!hasMessageContent(text, files)) return
   // The server queue takes it through `send`: `useChatThreads().send` queues while the run goes on,
   // with the turn's model and metadata, as any send. Not checked against the usage figures: it goes later.
   if (serverQueueOn.value) emit('send', text, files)
@@ -1982,6 +2083,27 @@ watch(
   { flush: 'post' },
 )
 
+/* On a main content page (`TContentPage`) the top bar scrolls away with the page and its
+   toolbar row pins to the very top; back at the top the bar is where it always was. On a phone
+   any scroll up brings the bar back over the page (the menu button and the bar's actions stay
+   one flick away). The bar is laid over the scroller, which keeps its height as padding, so
+   nothing moves when it goes or comes. Other views (the conversation, a page that is not a
+   content page, a dialog content page) keep the bar as it is. */
+const mainRef = ref<HTMLElement | null>(null)
+const topbarRef = ref<HTMLElement | null>(null)
+const topbarScroll = useTopbarScrollAway({
+  shell: mainRef,
+  topbar: topbarRef,
+  scrollers: () => [pageViewRef.value, recentsViewRef.value],
+  mode: () => (effectiveIsMobile.value ? 'reveal' : 'scroll'),
+  enabled: () => props.showTopbar && !isChatView.value,
+})
+provideContentPageShell(topbarScroll.shell)
+const topbarScrollsAway = topbarScroll.active
+/* A page kept mounted but hidden (the product's pages while Recents shows) keeps its claim: look
+   again for the page on screen whenever the view changes. */
+watch(() => props.view, () => topbarScroll.refresh(), { flush: 'post' })
+
 /* What the message renderers need from the product: tool renderers, attachment URLs,
    file links. */
 provideChatRenderContext(computed(() => ({
@@ -2041,6 +2163,24 @@ let copyResetTimer: ReturnType<typeof setTimeout> | null = null
 onBeforeUnmount(() => {
   if (copyResetTimer != null) clearTimeout(copyResetTimer)
 })
+
+/* The last answer keeps its action row in view; a user message whose answer
+   follows can ask for it again (Retry under the question regenerates it). */
+const lastAnswerId = computed(() => {
+  for (let i = props.messages.length - 1; i >= 0; i -= 1) {
+    const message = props.messages[i]!
+    if (message.role !== 'user') return message.id
+  }
+  return null
+})
+function answerAfter(index: number): ChatMessage | null {
+  const next = props.messages[index + 1]
+  return next && next.role !== 'user' ? next : null
+}
+function retryQuestion(index: number): void {
+  const answer = answerAfter(index)
+  if (answer) emit('regenerate', answer.id)
+}
 
 async function onCopyMessage(message: ChatMessage): Promise<void> {
   emit('copy', message.id)
@@ -2317,12 +2457,18 @@ function onArtifactWidthChange(w: number): void {
 
     <!-- ───────────────────────── Main area ───────────────────────── -->
     <main
+      ref="mainRef"
       class="t-chat-app__main"
-      :class="{ 't-chat-app__main--aside-full-height': asideFullHeightLayout, 't-chat-app__main--landing': showsLanding }"
+      :class="{
+        't-chat-app__main--aside-full-height': asideFullHeightLayout,
+        't-chat-app__main--landing': showsLanding,
+        't-chat-app__main--topbar-scrolls': topbarScrollsAway,
+      }"
       :style="asideFullHeightLayout ? { '--t-chat-app-aside-width': asideShown ? `${aside.width.value}px` : '0px' } : undefined"
     >
       <header
         v-if="showTopbar"
+        ref="topbarRef"
         class="t-chat-app__topbar"
         :class="{ 't-chat-app__topbar--corner-free': asideFullHeightLayout && asideShown }"
       >
@@ -2384,12 +2530,14 @@ function onArtifactWidthChange(w: number): void {
           v-if="asideAvailable && showAsideToggle"
           type="button"
           class="t-chat-app__topbar-toggle t-chat-app__aside-toggle"
-          :class="{ 'is-active': aside.open.value }"
-          :aria-label="aside.open.value ? t.chat.asideHide : t.chat.asideShow"
+          :class="{ 'is-active': aside.open.value, 'has-attention': asideAttentionShown }"
+          :aria-label="asideToggleLabel"
           :aria-expanded="aside.open.value"
           @click="aside.toggle()"
         >
-          <Icon icon="lucide:panel-right" />
+          <TBadge :dot="asideAttentionShown" tone="warning" class="t-chat-app__aside-toggle-badge">
+            <Icon icon="lucide:panel-right" />
+          </TBadge>
         </button>
       </header>
 
@@ -2453,6 +2601,7 @@ function onArtifactWidthChange(w: number): void {
           :composer-actions="composerActions"
           :enable-voice="enableVoice"
           :enable-attachments="enableAttachments"
+          :extra-attachment-count="composerExtraAttachmentCount"
           :accept="composerAccept"
           :max-file-size="composerMaxFileSize"
           :voice-lang="voiceLang"
@@ -2476,6 +2625,12 @@ function onArtifactWidthChange(w: number): void {
               @highlight="(index) => (slashMenu.highlighted.value = index)"
             />
             <slot v-else name="composer-suggestions" v-bind="context" />
+          </template>
+          <template v-if="$slots['landing-composer-top']" #composer-top>
+            <slot name="landing-composer-top" :narrow="effectiveIsMobile" />
+          </template>
+          <template v-if="$slots['composer-attachments']" #composer-attachments>
+            <slot name="composer-attachments" place="landing" :narrow="effectiveIsMobile" />
           </template>
           <template v-if="$slots['landing-plan']" #plan>
             <slot name="landing-plan" />
@@ -2554,13 +2709,19 @@ function onArtifactWidthChange(w: number): void {
                 :copied="copiedId === msg.id"
                 :enable-edit="enableEdit"
                 :edit-disabled="isStreaming"
+                :last="msg.id === lastAnswerId"
+                :enable-retry="msg.role === 'user' && !!answerAfter(index)"
                 @copy="onCopyMessage(msg)"
+                @retry="retryQuestion(index)"
                 @regenerate="emit('regenerate', $event)"
                 @feedback="(id, type) => emit('feedback', id, type)"
                 @edit="(id, content) => emit('edit', id, content)"
               >
                 <template v-if="$slots['agent-mark']" #agent-mark="mark">
                   <slot name="agent-mark" v-bind="mark" />
+                </template>
+                <template v-if="$slots['user-content']" #user-content="content">
+                  <slot name="user-content" v-bind="content" />
                 </template>
               </TThreadMessage>
             </slot>
@@ -2583,6 +2744,7 @@ function onArtifactWidthChange(w: number): void {
             :composer-actions="composerActions"
             :enable-voice="enableVoice"
             :enable-attachments="enableAttachments"
+            :extra-attachment-count="composerExtraAttachmentCount"
             :accept="composerAccept"
             :max-file-size="composerMaxFileSize"
             :voice-lang="voiceLang"
@@ -2632,6 +2794,9 @@ function onArtifactWidthChange(w: number): void {
                 </template>
               </TPendingApprovals>
             </template>
+            <template v-if="$slots['composer-attachments']" #attachments>
+              <slot name="composer-attachments" place="thread" :narrow="effectiveIsMobile" />
+            </template>
             <template v-if="composerNotice" #notice>
               <TUsageLimitNotice
                 variant="banner"
@@ -2649,6 +2814,12 @@ function onArtifactWidthChange(w: number): void {
               <slot name="thread-composer-left" />
             </template>
             <template #right>
+              <TTaskIndicator
+                v-if="taskIndicator"
+                :messages="messages"
+                :view-all="!!tasksAside && !!$slots.aside"
+                @view-all="showAllTasks"
+              />
               <TComposerModelPicker
                 v-if="showModelPicker"
                 :models="models"
@@ -2837,7 +3008,7 @@ function onArtifactWidthChange(w: number): void {
            conversation. -->
       <template #personalization>
         <slot name="settings-personalization">
-          <TPersonalizationSettings v-if="personalization" :controller="personalization" />
+          <TPersonalizationSettings v-if="personalization && engineLoaded" :controller="personalization" />
         </slot>
       </template>
 
@@ -2910,7 +3081,7 @@ function onArtifactWidthChange(w: number): void {
   background: var(--tnzi-ai-bg);
   color: var(--tnzi-ai-text);
   font-family: var(--tnzi-ai-font-body);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -2923,11 +3094,11 @@ function onArtifactWidthChange(w: number): void {
    text 16px, field text 16px (iOS zooms the page into a smaller field). */
 .t-chat-app--narrow {
   --tnzi-ai-row-height: 44px;
-  --tnzi-ai-row-font-size: 16px;
+  --tnzi-ai-row-font-size: var(--tnzi-ai-font-size-lg);
   --tnzi-ai-row-icon-size: 20px;
   --tnzi-ai-icon-button-size: 44px;
   --tnzi-ai-row-action-size: 36px;
-  --tnzi-ai-field-font-size: 16px;
+  --tnzi-ai-field-font-size: var(--tnzi-ai-font-size-lg);
 }
 /* Pinned over the visual viewport (`usePinnedViewport` writes the variables;
    without them it is the full dynamic viewport). */
@@ -2955,7 +3126,7 @@ function onArtifactWidthChange(w: number): void {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   background: var(--tnzi-ai-brand-mark-bg);
   color: var(--tnzi-ai-brand-mark-fg);
   flex-shrink: 0;
@@ -2969,7 +3140,7 @@ function onArtifactWidthChange(w: number): void {
   flex: 1;
   min-width: 0;
   font-family: var(--tnzi-ai-font-display);
-  font-size: 17px;
+  font-size: var(--tnzi-ai-font-size-xl);
   font-weight: 500;
   letter-spacing: -0.01em;
   margin-left: 2px;
@@ -3000,7 +3171,7 @@ function onArtifactWidthChange(w: number): void {
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -3088,12 +3259,12 @@ function onArtifactWidthChange(w: number): void {
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
               color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
@@ -3104,10 +3275,37 @@ function onArtifactWidthChange(w: number): void {
 
 /* ─── Main pane + topbar ───────────────────────────────────────────────── */
 .t-chat-app__main {
+  --t-chat-app-topbar-height: 52px;
   flex: 1;
   min-width: 0;
   display: flex;
   flex-direction: column;
+}
+/* A main content page on screen (see `useTopbarScrollAway`): the bar lies over the top of the
+   scroller, which keeps the bar's height as padding, so the page starts where it always did.
+   The bar is moved up by `--t-chat-app-topbar-shift` as the page scrolls, keeps clear of the
+   scroller's scrollbar, and is opaque, since on a phone it comes back over the page. */
+.t-chat-app__main--topbar-scrolls {
+  position: relative;
+  overflow: clip;
+}
+.t-chat-app__main--topbar-scrolls > .t-chat-app__topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: var(--t-chat-app-topbar-gutter, 0px);
+  z-index: calc(var(--tnzi-ai-z-sticky) + 1);
+  background: var(--tnzi-ai-bg);
+  transform: translateY(calc(-1 * var(--t-chat-app-topbar-shift, 0px)));
+  transition: transform var(--t-chat-app-topbar-transition, 0s) var(--tnzi-ai-easing);
+}
+.t-chat-app__main--topbar-scrolls > .t-chat-app__view {
+  padding-top: var(--t-chat-app-topbar-height);
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-chat-app__main--topbar-scrolls > .t-chat-app__topbar {
+    transition: none;
+  }
 }
 /* The window's own controls (a frameless desktop window's minimise / maximise
    / close) may sit over the top right corner: the bar keeps clear of
@@ -3117,7 +3315,7 @@ function onArtifactWidthChange(w: number): void {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 52px;
+  height: var(--t-chat-app-topbar-height);
   padding: 0 calc(16px + var(--tnzi-ai-window-inset-right, 0px)) 0 16px;
   flex-shrink: 0;
   background: transparent;
@@ -3132,12 +3330,12 @@ function onArtifactWidthChange(w: number): void {
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
               color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
@@ -3157,17 +3355,17 @@ function onArtifactWidthChange(w: number): void {
   padding: 0 10px;
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-prose);
   font-weight: 500;
   cursor: pointer;
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-chat-app__model-btn:hover { background: var(--tnzi-ai-hover); }
 .t-chat-app__model-btn .iconify {
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 
@@ -3221,8 +3419,8 @@ function onArtifactWidthChange(w: number): void {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 15px;
+  border-radius: var(--tnzi-ai-radius-control);
+  font-size: var(--tnzi-ai-font-size-prose);
   font-weight: 500;
   color: var(--tnzi-ai-text);
   cursor: default;
@@ -3264,6 +3462,11 @@ function onArtifactWidthChange(w: number): void {
 /* The mark before an answer the agent went on with by itself (a wavy line with
    words, `.t-wave-divider`): 14px of air on each side, inside the message's
    own box so the column's gap above it stays as it is. */
+/* A question and its answer read as one turn: the answer starts close under
+   the question's action row. */
+.t-chat-app__message:has(> .t-thread-message--user) + .t-chat-app__message {
+  margin-top: calc(8px - var(--t-chat-app-col-gap));
+}
 .t-chat-app__continued {
   margin: 14px 0;
 }
@@ -3275,7 +3478,7 @@ function onArtifactWidthChange(w: number): void {
 .t-chat-app__older {
   padding: 4px 0 12px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-chat-app__thread-col {
@@ -3288,7 +3491,8 @@ function onArtifactWidthChange(w: number): void {
   flex-direction: column;
   --t-chat-app-col-gap: 24px;
   gap: var(--t-chat-app-col-gap);
-  max-width: var(--tnzi-ai-content-width, 820px);
+  /* The reading column is `--tnzi-ai-content-width` wide; the gutters are outside it. */
+  max-width: calc(var(--tnzi-ai-content-width) + 48px);
   width: 100%;
   margin: 0 auto;
   /* Lets the composer's `margin-top: auto` push it to the bottom even when the
@@ -3317,8 +3521,10 @@ function onArtifactWidthChange(w: number): void {
 /* Narrow screen (below `sidebarMobileBreakpoint`): the desktop gutters around
    the conversation and in the top bar are decorative there and cost a phone
    width and lines. Nothing interactive changes size. */
+.t-chat-app--narrow .t-chat-app__main {
+  --t-chat-app-topbar-height: 48px;
+}
 .t-chat-app--narrow .t-chat-app__topbar {
-  height: 48px;
   padding: 0 calc(8px + var(--tnzi-ai-window-inset-right, 0px)) 0 8px;
 }
 /* A card waits on a phone: the composer keeps only its bar, so the cards are not squeezed off the screen. */
@@ -3357,15 +3563,15 @@ function onArtifactWidthChange(w: number): void {
   width: 36px;
   height: 36px;
   margin-bottom: 12px;
-  border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: 999px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-pill);
+  background: var(--tnzi-ai-surface-popover);
   color: var(--tnzi-ai-text-secondary);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--tnzi-ai-shadow-sm);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
   cursor: pointer;
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
     color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
@@ -3465,21 +3671,21 @@ function onArtifactWidthChange(w: number): void {
   align-items: center;
   gap: 14px;
   padding: 16px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 14px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
 }
 .t-chat-app__account-meta {
   flex: 1;
   min-width: 0;
 }
 .t-chat-app__account-name {
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   font-weight: 600;
   color: var(--tnzi-ai-text);
 }
 .t-chat-app__account-role {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-tertiary);
   margin-top: 2px;
 }
@@ -3490,12 +3696,12 @@ function onArtifactWidthChange(w: number): void {
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-tertiary);
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
     color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
@@ -3504,13 +3710,13 @@ function onArtifactWidthChange(w: number): void {
   color: var(--tnzi-ai-text);
 }
 .t-chat-app__account-value {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-chat-app__account-badge {
   padding: 4px 10px;
-  border-radius: 999px;
-  font-size: 12px;
+  border-radius: var(--tnzi-ai-radius-pill);
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   background: var(--tnzi-ai-accent-soft);
   color: var(--tnzi-ai-accent-text);
@@ -3518,21 +3724,21 @@ function onArtifactWidthChange(w: number): void {
 
 /* ─── Settings dialog content ──────────────────────────────────────────── */
 .t-chat-app__settings-empty {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-chat-app__settings-group {
   margin-bottom: 24px;
 }
 .t-chat-app__settings-label {
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   font-weight: 500;
   letter-spacing: 0.04em;
   color: var(--tnzi-ai-text-tertiary);
   margin-bottom: 14px;
 }
 .t-chat-app__settings-desc {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
   color: var(--tnzi-ai-text-secondary);
 }
@@ -3541,11 +3747,11 @@ function onArtifactWidthChange(w: number): void {
   min-width: 160px;
   padding: 0 10px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
 }
 .t-chat-app__theme-tiles {
@@ -3557,12 +3763,12 @@ function onArtifactWidthChange(w: number): void {
   flex: 1;
   min-width: 100px;
   height: 36px;
-  border: 1px solid var(--tnzi-ai-border);
-  background: var(--tnzi-ai-surface);
+  border: none;
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-family: inherit;
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
               border-color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);

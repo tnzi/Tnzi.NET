@@ -83,6 +83,10 @@
     <PackageReference Include="Tnzi.Identity.Presence" Version="$(TnziVersion)" />
   </ItemGroup>
 
+  <ItemGroup Condition="$(TnziModules.Contains('AI.Engine'))">
+    <PackageReference Include="Tnzi.AI.Engine" Version="$(TnziVersion)" />
+  </ItemGroup>
+
   <ItemGroup Condition="$(TnziModules.Contains('AI.Skills'))">
     <PackageReference Include="Tnzi.AI.Skills" Version="$(TnziVersion)" />
   </ItemGroup>

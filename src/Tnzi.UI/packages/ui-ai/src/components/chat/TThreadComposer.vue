@@ -50,6 +50,16 @@
  * `attachments-rejected` event as a drop, and wait in the composer for the
  * user's text. Null when attachments are off.
  *
+ * The attachment strip, inside the box above the text, holds the file chips and,
+ * before them, whatever the `#attachments` slot renders: items of the host's own
+ * that the next message will carry (a report, a mail) and that are not files.
+ * `TComposerChip` is the chip the files are drawn with, so a host's items look
+ * the same. The strip shows when either has something. The host owns its items:
+ * it removes one on the chip's `remove` and clears them on `send` / `queue`
+ * (which carry only text and files). `extraAttachmentCount` says how many it has
+ * placed: they count as content (send is offered with nothing else in the box,
+ * the microphone gives way to it), and as attachments for `queueAttachments`.
+ *
  * Suggestion menus (slash commands, mentions): the `#suggestions` slot sits
  * just above the box, as wide as it, and gets a `ComposerSuggestionContext`
  * (text, caret, the token before the caret, `replaceRange` / `setText` /
@@ -61,7 +71,7 @@
  * operations are exposed (`getSelection`, `replaceRange`, `setText`,
  * `inputElement`) for a menu rendered elsewhere.
  */
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, provide, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { formatFileSize, isImeComposing } from '@tnzi/core/utils'
 import { useAiI18n, formatAiMessage, type AiLocaleMessages } from '../../i18n/index'
@@ -70,6 +80,8 @@ import { useComposerAttachments } from '../../headless/useComposerAttachments'
 import type { AddAttachmentsResult, RejectedAttachment } from '../../headless/useComposerAttachments'
 import { useAutoGrowTextarea } from '../../headless/useAutoGrowTextarea'
 import { fileIconForName } from '../../utils/file-icon'
+import TComposerChip from './TComposerChip.vue'
+import { COMPOSER_FOCUS_KEY } from './composer-chip'
 import type { ComposerAction } from './composer-types'
 import { DEFAULT_COMPOSER_ACCEPT, DEFAULT_SEND_ICON } from './composer-types'
 import { replaceTextRange, tokenBeforeCaret, type ComposerSuggestionContext } from './composer-suggestions'
@@ -115,6 +127,14 @@ const props = withDefaults(
      *  paste and drop are inert too - not just the button hidden - so no
      *  chip can appear that the transport would then have to drop. */
     enableAttachments?: boolean
+    /**
+     * How many items of the host's own are in the attachment strip (`#attachments`).
+     * They count as content: with one or more, an empty box can be sent or queued
+     * (`send('', [])`), and with `queueAttachments` false they wait for the turn
+     * to end as files do. Default 0: what the slot shows does not, by itself, make
+     * a message.
+     */
+    extraAttachmentCount?: number
     /** Accepted file types. */
     accept?: string
     /** Max attachment size in bytes. */
@@ -169,6 +189,7 @@ const props = withDefaults(
     composerActions: () => [],
     enableVoice: true,
     enableAttachments: false,
+    extraAttachmentCount: 0,
     accept: DEFAULT_COMPOSER_ACCEPT,
     maxFileSize: 10 * 1024 * 1024,
     voiceLang: 'en-US',
@@ -304,7 +325,10 @@ const voiceNotice = computed(() =>
   voiceError.value != null && !voiceNoticeDismissed.value ? t.value.composer[VOICE_ERROR_KEYS[voiceError.value]] : '',
 )
 
-const hasContent = computed(() => props.modelValue.trim().length > 0 || files.value.length > 0)
+/* The host's items count with the files: both are what the message carries
+   besides its text. */
+const hasAttachments = computed(() => files.value.length > 0 || props.extraAttachmentCount > 0)
+const hasContent = computed(() => props.modelValue.trim().length > 0 || hasAttachments.value)
 const canSend = computed(() => !props.disabled && !props.running && hasContent.value)
 const canQueue = computed(
   () => props.running && !props.disabled && canQueueContent({
@@ -314,7 +338,7 @@ const canQueue = computed(
     voiceAvailable: false,
     disabled: props.disabled,
     queueWhileRunning: props.queueWhileRunning,
-    hasFiles: files.value.length > 0,
+    hasFiles: hasAttachments.value,
     queueAttachments: props.queueAttachments,
   }),
 )
@@ -327,7 +351,7 @@ const primary = computed(() =>
     voiceAvailable: props.enableVoice && isSupported.value,
     disabled: props.disabled,
     queueWhileRunning: props.queueWhileRunning,
-    hasFiles: files.value.length > 0,
+    hasFiles: hasAttachments.value,
     queueAttachments: props.queueAttachments,
   }),
 )
@@ -544,6 +568,8 @@ function addAttachments(incoming: FileList | readonly File[]): AddAttachmentsRes
   return addFiles(incoming)
 }
 
+provide(COMPOSER_FOCUS_KEY, focus)
+
 defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, inputElement: textareaRef })
 </script>
 
@@ -603,27 +629,25 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
         </button>
       </div>
 
-      <!-- attachment chips -->
-      <div v-if="files.length > 0" class="t-thread-composer__files">
-        <div v-for="(f, i) in files" :key="`${f.name}:${f.size}:${f.lastModified}:${i}`" class="t-thread-composer__chip">
-          <img
-            v-if="isImageFile(f)"
-            :src="getPreviewUrl(f)"
-            :alt="f.name"
-            class="t-thread-composer__chip-img"
-          />
-          <Icon v-else :icon="fileIconForName(f.name)" class="t-thread-composer__chip-icon" />
-          <span class="t-thread-composer__chip-name">{{ f.name }}</span>
-          <span class="t-thread-composer__chip-size">{{ formatFileSize(f.size) }}</span>
-          <button
-            type="button"
-            class="t-thread-composer__chip-x"
-            :aria-label="t.composer.removeAttachment"
-            @click="removeFile(i)"
-          >
-            <Icon icon="lucide:x" />
-          </button>
-        </div>
+      <!-- The attachment strip: the host's own items first, then the files. Without
+           the slot it is there only with files; a slot rendering nothing leaves it
+           empty, and an empty strip is not drawn (the style below). -->
+      <div
+        v-if="files.length > 0 || $slots.attachments"
+        class="t-thread-composer__files"
+        role="group"
+        :aria-label="t.composer.attachments"
+      >
+        <slot name="attachments" />
+        <TComposerChip
+          v-for="(f, i) in files"
+          :key="`${f.name}:${f.size}:${f.lastModified}:${i}`"
+          :name="f.name"
+          :detail="formatFileSize(f.size)"
+          :image="isImageFile(f) ? getPreviewUrl(f) : undefined"
+          :icon="fileIconForName(f.name)"
+          @remove="removeFile(i)"
+        />
       </div>
 
       <textarea
@@ -797,7 +821,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   width: 100%;
   padding: 8px 4px 10px;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 1.5;
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
 }
@@ -838,7 +862,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
 .t-thread-composer-wrap.is-compact .t-thread-composer { padding: 8px 2px 4px; }
 .t-thread-composer-wrap.is-compact .t-thread-composer__input {
   padding: 0 14px;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   line-height: 24px;
 }
 .t-thread-composer-wrap.is-compact .t-thread-composer__bar { padding: 2px 4px 0; }
@@ -861,7 +885,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   flex-wrap: wrap;
   align-items: flex-end;
   padding: 3px 5px;
-  border-radius: 22px;
+  border-radius: var(--tnzi-ai-composer-radius);
 }
 .t-thread-composer-wrap.is-inline .t-thread-composer__bar { display: contents; }
 /* Everything else in the box (the `#notice` slot's content too) is a line of
@@ -890,7 +914,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
 }
 .t-thread-composer-wrap.is-inline .t-thread-composer__reject { padding: 6px 6px 6px 10px; }
 @media (max-width: 640px) {
-  .t-thread-composer-wrap.is-inline .t-thread-composer__input { font-size: 16px; }
+  .t-thread-composer-wrap.is-inline .t-thread-composer__input { font-size: var(--tnzi-ai-font-size-lg); }
 }
 .t-thread-composer {
   position: relative;
@@ -920,13 +944,13 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   padding: 6px 6px 6px 10px;
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-warning) 32%, transparent);
   background: color-mix(in srgb, var(--tnzi-ai-warning) 10%, transparent);
-  border-radius: 8px;
-  font-size: 12px;
+  border-radius: var(--tnzi-ai-radius-control);
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text);
 }
 .t-thread-composer__reject-icon {
   flex-shrink: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-warning);
 }
 .t-thread-composer__reject-text {
@@ -944,45 +968,15 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   line-height: 1.5;
 }
 
-/* attachment chips */
+/* The attachment strip; its chips are TComposerChip. */
 .t-thread-composer__files {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   padding: 0 14px 8px;
 }
-.t-thread-composer__chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 220px;
-  padding: 4px 6px 4px 8px;
-  border: 1px solid var(--tnzi-ai-border, rgba(0, 0, 0, 0.08));
-  border-radius: 8px;
-  background: var(--tnzi-ai-hover, rgba(0, 0, 0, 0.04));
-  font-size: 12px;
-  color: var(--tnzi-ai-text, #34322d);
-}
-.t-thread-composer__chip-img {
-  width: 28px;
-  height: 28px;
-  border-radius: 4px;
-  object-fit: cover;
-}
-.t-thread-composer__chip-icon {
-  font-size: 16px;
-  color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
-}
-.t-thread-composer__chip-name {
-  max-width: 110px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.t-thread-composer__chip-size {
-  color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
-  font-size: 11px;
-}
+.t-thread-composer__files:not(:has(> *)) { display: none; }
+/* The dismiss cross of the refusal and voice notices, drawn like a chip's. */
 .t-thread-composer__chip-x {
   display: inline-flex;
   align-items: center;
@@ -992,7 +986,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
-  border-radius: 4px;
+  border-radius: var(--tnzi-ai-radius-inner);
   cursor: pointer;
 }
 .t-thread-composer__chip-x:hover {
@@ -1018,7 +1012,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   outline: none;
   resize: none;
   font-family: inherit;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-prose);
   line-height: 22px;
   background: transparent;
   color: var(--tnzi-ai-text, #1a1a1a);
@@ -1063,12 +1057,12 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .t-thread-composer__act:hover {
@@ -1090,12 +1084,12 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   border: none;
   background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   margin-left: 4px;
   transition:
     background 150ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -1104,19 +1098,19 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
     transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 .t-thread-composer__send.is-ready {
-  background: var(--tnzi-ai-accent, #0d9488);
-  color: var(--tnzi-ai-on-accent);
-  box-shadow: 0 8px 20px var(--tnzi-ai-accent-glow, rgba(13, 148, 136, 0.32));
+  /* The primary fill: ink unless the product set its own (decision 14). */
+  background: var(--tnzi-ai-fill-primary);
+  color: var(--tnzi-ai-on-fill-primary);
 }
 .t-thread-composer__send.is-ready:hover {
-  transform: translateY(-1px);
+  background: var(--tnzi-ai-fill-primary-hover);
 }
 /* Empty box with speech input: the microphone, quiet like the toolbar's
    other buttons until hovered. */
 .t-thread-composer__send.is-voice {
   background: transparent;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
 }
 .t-thread-composer__send.is-voice:hover {
   background: var(--tnzi-ai-hover, rgba(0, 0, 0, 0.04));
@@ -1143,7 +1137,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
 .t-thread-composer__send.is-stop {
   background: var(--tnzi-ai-text, #1a1a1a);
   color: var(--tnzi-ai-surface, #ffffff);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
 }
 .t-thread-composer__send.is-stop:hover { opacity: 0.85; }
 .t-thread-composer__send:disabled {

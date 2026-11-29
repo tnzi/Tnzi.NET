@@ -589,6 +589,113 @@ public class InvitationServiceTests
         Assert.Null(fixture.CreatedUser.LockoutEnd);
     }
 
+    /// <summary>
+    /// ★★ 接受邀请即验证邮箱：链接发到了这个邮箱，打开它的人证明了能收这个邮箱的信。
+    /// 此前接受之后 <c>EmailConfirmed</c> 永远是 false，经邀请开通的账号开不了邮箱两步验证。
+    /// 置位必须与解除待接受状态在<b>同一次写</b>里：单独再写一次，失败时账号已激活却永远未验证。
+    /// </summary>
+    [Fact]
+    public async Task Accept_ConfirmsTheEmail_InTheActivationWrite()
+    {
+        var fixture = new Fixture();
+        var token = fixture.ExtractToken((await fixture.Service.InviteAsync(NewInvitation())).Data!.AcceptUrl);
+        Assert.False(fixture.CreatedUser!.EmailConfirmed);
+
+        await fixture.Service.AcceptAsync(new AcceptInvitationDto { Token = token, Password = "P@ssw0rd!" });
+
+        Assert.True(fixture.CreatedUser.EmailConfirmed);
+        Assert.Contains((PendingUserActions.None, true), fixture.SavedWrites);
+    }
+
+    /// <summary>还没办完时什么都不验证：账号仍待接受，令牌也没用掉。</summary>
+    [Fact]
+    public async Task Accept_WhenIncomplete_LeavesTheEmailUnconfirmed()
+    {
+        var fixture = new Fixture { HandlerOutcome = InvitationAcceptOutcome.NeedsMore("EnrollTotp") };
+        var token = fixture.ExtractToken((await fixture.Service.InviteAsync(NewInvitation())).Data!.AcceptUrl);
+
+        await fixture.Service.AcceptAsync(new AcceptInvitationDto { Token = token });
+
+        Assert.False(fixture.CreatedUser!.EmailConfirmed);
+    }
+
+    /// <summary>关掉 <c>ConfirmEmailOnAccept</c>（消费方自己经非邮件渠道投递邀请）时邮箱保持未验证。</summary>
+    [Fact]
+    public async Task Accept_WithConfirmEmailOnAcceptOff_LeavesTheEmailUnconfirmed()
+    {
+        var fixture = new Fixture();
+        fixture.Options.Invitation.ConfirmEmailOnAccept = false;
+        var token = fixture.ExtractToken((await fixture.Service.InviteAsync(NewInvitation())).Data!.AcceptUrl);
+
+        var result = await fixture.Service.AcceptAsync(new AcceptInvitationDto { Token = token, Password = "P@ssw0rd!" });
+
+        Assert.True(result.Data!.Completed);
+        Assert.False(fixture.CreatedUser!.EmailConfirmed);
+    }
+
+    /// <summary>
+    /// ★★ 发出邀请之后管理员改了邮箱却没有重发：旧链接仍能接受，但新地址从没收到过它，不能替它盖「已验证」的章。
+    /// </summary>
+    [Fact]
+    public async Task Accept_WhenTheEmailChangedAfterTheLinkWasSent_LeavesItUnconfirmed()
+    {
+        var fixture = new Fixture();
+        var token = fixture.ExtractToken((await fixture.Service.InviteAsync(NewInvitation())).Data!.AcceptUrl);
+        fixture.CreatedUser!.Email = "someone-else@example.com";
+
+        var result = await fixture.Service.AcceptAsync(new AcceptInvitationDto { Token = token, Password = "P@ssw0rd!" });
+
+        Assert.True(result.Data!.Completed);
+        Assert.False(fixture.CreatedUser.EmailConfirmed);
+    }
+
+    /// <summary>对照：改了邮箱之后重发，新链接发到了新地址，接受它就验证新地址。</summary>
+    [Fact]
+    public async Task Accept_AfterAResendToTheChangedEmail_ConfirmsIt()
+    {
+        var fixture = new Fixture();
+        await fixture.Service.InviteAsync(NewInvitation());
+        fixture.CreatedUser!.Email = "Corrected@Example.com";
+        var token = fixture.ExtractToken((await fixture.Service.ResendAsync(fixture.CreatedUser.Id)).Data!.AcceptUrl);
+
+        await fixture.Service.AcceptAsync(new AcceptInvitationDto { Token = token, Password = "P@ssw0rd!" });
+
+        Assert.True(fixture.CreatedUser.EmailConfirmed);
+    }
+
+    /// <summary>只有手机号的邀请没有可验证的邮箱，两个确认位都不动。</summary>
+    [Fact]
+    public async Task Accept_OfAPhoneOnlyInvitation_ConfirmsNothing()
+    {
+        var fixture = new Fixture();
+        var token = fixture.ExtractToken((await fixture.Service.InviteAsync(
+            new CreateInvitationDto { UserName = "phoneonly", PhoneNumber = "+15550100" })).Data!.AcceptUrl);
+
+        await fixture.Service.AcceptAsync(new AcceptInvitationDto { Token = token, Password = "P@ssw0rd!" });
+
+        Assert.False(fixture.CreatedUser!.EmailConfirmed);
+        Assert.False(fixture.CreatedUser.PhoneNumberConfirmed);
+        Assert.Equal(PendingUserActions.None, fixture.CreatedUser.PendingActions);
+    }
+
+    /// <summary>发往地址的记录与预填资料同一收尾：接受或撤销之后不留在令牌表里。</summary>
+    [Fact]
+    public async Task AcceptAndRevoke_RemoveTheDeliveredAddressRecord()
+    {
+        var accepted = new Fixture();
+        var token = accepted.ExtractToken((await accepted.Service.InviteAsync(NewInvitation())).Data!.AcceptUrl);
+        Assert.True(accepted.HasStoredToken(DeliveredEmailTokenName));
+        await accepted.Service.AcceptAsync(new AcceptInvitationDto { Token = token, Password = "P@ssw0rd!" });
+        Assert.False(accepted.HasStoredToken(DeliveredEmailTokenName));
+
+        var revoked = new Fixture();
+        await revoked.Service.InviteAsync(NewInvitation());
+        await revoked.Service.RevokeAsync(revoked.CreatedUser!.Id);
+        Assert.False(revoked.HasStoredToken(DeliveredEmailTokenName));
+    }
+
+    private const string DeliveredEmailTokenName = "InvitationEmail";
+
     private static CreateInvitationDto NewInvitation() => new()
     {
         UserName = "newhire",
@@ -634,6 +741,12 @@ public class InvitationServiceTests
 
         public bool HasStoredToken(string name) => _tokens.Any(t => t.Name == name);
 
+        /// <summary>服务每次读到的身份配置；测试可以在调用前改它。</summary>
+        public TnziIdentityOptions Options { get; } = new();
+
+        /// <summary>每一次成功的 <c>UserManager.UpdateAsync</c> 落库时账号的状态与邮箱确认位。</summary>
+        public List<(PendingUserActions PendingActions, bool EmailConfirmed)> SavedWrites { get; } = [];
+
         /// <summary>
         /// 调用者是 <paramref name="actorIsSuperAdmin"/> 指定身份的管理员，而被邀请的账号（调用者之外的任何人）是超管。
         /// </summary>
@@ -666,9 +779,16 @@ public class InvitationServiceTests
                 });
             userManager
                 .Setup(x => x.UpdateAsync(It.IsAny<User>()))
-                .ReturnsAsync(() => FailUserUpdate
-                    ? IdentityResult.Failed(new IdentityError { Description = "concurrency failure" })
-                    : IdentityResult.Success);
+                .ReturnsAsync((User u) =>
+                {
+                    if (FailUserUpdate)
+                    {
+                        return IdentityResult.Failed(new IdentityError { Description = "concurrency failure" });
+                    }
+
+                    SavedWrites.Add((u.PendingActions, u.EmailConfirmed));
+                    return IdentityResult.Success;
+                });
 
             UserService = new Mock<IUserService>();
             var userService = UserService;
@@ -775,7 +895,7 @@ public class InvitationServiceTests
                 .Returns((User _, string token) => $"https://admin.example.com/accept-invitation?token={token}");
 
             var options = new Mock<IOptionsMonitor<TnziIdentityOptions>>();
-            options.Setup(x => x.CurrentValue).Returns(new TnziIdentityOptions());
+            options.Setup(x => x.CurrentValue).Returns(() => Options);
 
             Service = new InvitationService(
                 BuildServiceProvider(actorId, EventBus.Object),

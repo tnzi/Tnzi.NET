@@ -34,7 +34,7 @@ public class AgentServiceConfigurationPreservationTests : IDisposable
         _context.Database.EnsureCreated();
 
         _serviceProvider = new ServiceCollection().AddLogging().BuildServiceProvider();
-        _grantService = new AgentGrantService(
+        _grantService = TestHelpers.CreateGrantService(
             _serviceProvider,
             new EFCoreRepository<AgentGrantWiringDbContext, AgentToolGrant, Guid>(_context),
             new EFCoreRepository<AgentGrantWiringDbContext, AgentSkillGrant, Guid>(_context),

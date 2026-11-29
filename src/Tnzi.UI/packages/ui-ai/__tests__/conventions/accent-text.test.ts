@@ -103,8 +103,8 @@ describe('accent as text', () => {
 });
 
 describe('accent foreground tokens in the stylesheet', () => {
-  const root = block(/:root\s*\{/);
-  const dark = block(/\.dark,\s*\[data-theme='dark'\]\s*\{/);
+  const root = block(/:root,\s*\[data-tnzi-ai-unthemed\]\s*\{/);
+  const dark = block(/\.dark,\s*\[data-theme='dark'\],[^{]*\{/);
 
   it('finds both blocks', () => {
     expect(root).toContain('--tnzi-ai-bg');

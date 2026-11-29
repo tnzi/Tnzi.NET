@@ -51,7 +51,7 @@ const describedBy = computed(() => (props.error || props.hint ? `${id}-desc` : u
   min-width: 0;
 }
 .t-field__label {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   color: var(--tnzi-ai-text);
 }
@@ -62,7 +62,7 @@ const describedBy = computed(() => (props.error || props.hint ? `${id}-desc` : u
 .t-field__hint,
 .t-field__error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 1.5;
   overflow-wrap: anywhere;
 }

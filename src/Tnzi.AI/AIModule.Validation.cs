@@ -1,53 +1,21 @@
+using Tnzi.Capabilities;
+
 namespace Tnzi.AI;
 
 /// <summary>
-/// AIModule 的启动期校验与探测（partial）。
-/// 包含：可选子模块 NoOp 回退探测（信息级日志 + <c>ITextSearchService</c> 有条件硬错误）、
-/// 引擎运行时配置校验（Provider 必需性）、<c>[RequiresSkill]</c> 引用校验、框架程序集判定。
-/// 全部由 <see cref="AIModule.OnApplicationInitializationAsync"/> 调用。
+/// AIModule 的启动期校验与探测（partial）：可选子模块的 NoOp 回退探测（信息级日志）、预算 / 用量上限的成本接线、
+/// 工具审批处理器接线。全部由 <see cref="AIModule.OnApplicationInitializationAsync"/> 调用；内建引擎的校验在引擎模块里。
 /// </summary>
 public partial class AIModule
 {
     private static void ValidateNoOpFallbacks(IServiceProvider serviceProvider, ILogger logger)
     {
-        var options = serviceProvider.GetRequiredService<IOptions<AIOptions>>().Value;
-
-        if (options.ContextProviders.Enabled)
-        {
-            using var scope = serviceProvider.CreateScope();
-            var textSearchService = scope.ServiceProvider.GetRequiredService<ITextSearchService>();
-            if (textSearchService is INoOpService
-                && (options.ContextProviders.TextSearch.Enabled || options.ContextProviders.ChatHistoryMemory.Enabled))
-            {
-                throw new InvalidOperationException(
-                    "AI text search or chat history memory is enabled, but ITextSearchService is still a no-op fallback. Register a real ITextSearchService implementation.");
-            }
-
-            if (options.ContextProviders.ChatHistoryMemory.Enabled && !textSearchService.SupportsConversationScope)
-            {
-                logger.LogWarning(
-                    "AI chat history memory is enabled, but ITextSearchService ({Implementation}) does not support conversation-scoped search, so chat history memory stays inactive. Register a search service that indexes chat history and honours UserId/ThreadId filters.",
-                    textSearchService.GetType().Name);
-            }
-
-            // Paths 为空时不再报错 - FileSystemSkillStore 有自动发现机制（扫描模块程序集目录的 Skills/ 文件夹）
-        }
-
-        if (options.ContextProviders.Enabled
-            && options.ContextProviders.Skills.Enabled)
-        {
-            using var scope = serviceProvider.CreateScope();
-            if (scope.ServiceProvider.GetService<ISkillRegistry>() == null)
-            {
-                logger.LogWarning(
-                    "AI skills context provider is enabled but no ISkillRegistry is registered. Skill context injection will be unavailable.");
-            }
-        }
-
         // 统一探测所有可选子模块的 NoOp 回退实现（仅信息级日志，不抛出）。
         // 每项对应 RegisterOptionalSubmoduleFallbacks 中的一个 TryAdd NoOp 注册；
         // 加载相应子模块后会被真实实现覆盖。新增 NoOp 回退时必须在此追加一行。
-        // 注意：ITextSearchService 的 NoOp 回退是有条件的硬错误（见上方），不在此列。
+        // 内建执行的回退（NoOpAgentRuntime）不在此列：探测要解析出实例，而真实的 AgentRuntime 依赖整条中间件管道，
+        // 不该为一条日志在启动时构造它。引擎在不在由 ReportEngineAbsence 按引擎声明的服务器能力判断。
+        // 注意：ITextSearchService 的 NoOp 回退是有条件的硬错误（见 ValidateContextProviderWiring），不在此列。
         foreach (var (serviceType, message) in NoOpFallbackProbes)
         {
             using var scope = serviceProvider.CreateScope();
@@ -58,6 +26,27 @@ public partial class AIModule
         }
 
         logger.LogDebug("AI NoOp fallback probing complete.");
+    }
+
+    /// <summary>
+    /// 内建 agent 引擎没有加载时说一声（信息级）：没有外部 CLI 绑定的 Agent 一跑就答 501（<c>AI_ENGINE_NOT_LOADED</c>）。
+    /// </summary>
+    /// <remarks>
+    /// 判据是 <see cref="AICapabilities.EngineV1"/>：<c>AIEngineModule</c> 在 ConfigureServices 阶段声明它，前端也按它决定显示什么，
+    /// 读它不必解析内建运行时（真实的运行时依赖整条中间件管道）。只用外部 CLI 的应用不加载引擎是正常配置，
+    /// 所以是信息而非警告；它存在的理由是「只依赖 AIModule 就有引擎」不再成立，漏加 <c>AIEngineModule</c> 的应用
+    /// 在这里第一次看到，而不是等到运行 Agent 或在迁移里看见删表。
+    /// </remarks>
+    private static void ReportEngineAbsence(IServiceProvider serviceProvider, ILogger logger)
+    {
+        var catalog = serviceProvider.GetService<ICapabilityCatalog>();
+        if (catalog is null || catalog.IsDeclared(AICapabilities.EngineV1))
+        {
+            return;
+        }
+
+        logger.LogInformation(
+            "The built-in agent engine (AIEngineModule, package Tnzi.AI.Engine) is not loaded; agents without an external CLI binding will answer 501 (AI_ENGINE_NOT_LOADED). Add [DependsOn(typeof(AIEngineModule))] if the framework should execute agents itself.");
     }
 
     /// <summary>
@@ -77,8 +66,6 @@ public partial class AIModule
             "IWorkflowExecutionQueryService is a no-op fallback; workflow run queries will be unavailable until Tnzi.AI.Workflow module is loaded."),
         (typeof(IWorkflowExecutionMailbox),
             "IWorkflowExecutionMailbox is a no-op fallback; workflow signal dispatch will be unavailable until Tnzi.AI.Workflow module is loaded."),
-        (typeof(IAgentStreamForwarder),
-            "IAgentStreamForwarder is a no-op fallback; cross-process agent stream forwarding will be unavailable until a forwarder is registered."),
         (typeof(IVectorStore),
             "IVectorStore is a no-op fallback; vector search will return empty results until Tnzi.AI.Rag module is loaded."),
         (typeof(ISkillLoadTracker),
@@ -102,76 +89,6 @@ public partial class AIModule
         // ICliAgentBindingService 不在此列：它的回退（BuiltInOnlyCliAgentBindingService）
         // 刻意不实现 INoOpService —— 读路径返回 null 表示「全部走内建」，那是正常状态而非降级。
     ];
-
-    /// <summary>
-    /// 校验引擎运行时配置 - 当启用需要 LLM Provider 的功能时，必须存在已启用的 Provider。
-    /// </summary>
-    internal static void ValidateProviderRuntimeConfiguration(IServiceProvider serviceProvider, ILogger logger)
-    {
-        var options = serviceProvider.GetRequiredService<IOptions<AIOptions>>().Value;
-        var needsProvider =
-            options.History.Reduction.Mode == HistoryReductionMode.Summarize
-            || (options.Guardrails.Enabled && options.Guardrails.LlmJudge.Enabled)
-            || (options.ContextProviders.Enabled && options.ContextProviders.EntityMemory.Enabled);
-        var hasEnabledProvider = options.Providers.Values.Any(p => p.Enabled)
-            || (needsProvider && HasEnabledDatabaseProvider(serviceProvider, logger));
-
-        if (options.History.Reduction.Mode == HistoryReductionMode.Summarize && !hasEnabledProvider)
-        {
-            throw new InvalidOperationException(
-                "AI:History:Reduction:Mode is set to Summarize, but no enabled AI provider is configured.");
-        }
-
-        if (options.Guardrails.Enabled && options.Guardrails.LlmJudge.Enabled && !hasEnabledProvider)
-        {
-            throw new InvalidOperationException(
-                "AI:Guardrails:LlmJudge is enabled, but no enabled AI provider is configured.");
-        }
-
-        if (options.ContextProviders.Enabled && options.ContextProviders.EntityMemory.Enabled && !hasEnabledProvider)
-        {
-            throw new InvalidOperationException(
-                "AI:ContextProviders:EntityMemory is enabled, but no enabled AI provider is configured for entity extraction.");
-        }
-
-        if (options.BuiltInTools.Enabled && options.BuiltInTools.EnableWebSearch)
-        {
-            // Resolve through a scope so a Scoped IWebSearchProvider registration is
-            // also detected (matches the ISkillRegistry probe pattern).
-            using var scope = serviceProvider.CreateScope();
-            if (scope.ServiceProvider.GetService<IWebSearchProvider>() == null)
-            {
-                throw new InvalidOperationException(
-                    "AI:BuiltInTools:EnableWebSearch is enabled, but no IWebSearchProvider is registered.");
-            }
-        }
-
-        logger.LogDebug("AI engine runtime configuration validation passed.");
-    }
-
-    /// <summary>
-    /// 库里有没有已启用的提供商（管理端「提供商」页登记的那种）。
-    /// </summary>
-    /// <remarks>
-    /// 配置里一个启用的提供商都没有，并不等于没有提供商：只在管理端登记提供商的部署是受支持的形态
-    /// （<c>AIOptionsValidator</c> 为它放行），<c>ChatClientFactory</c> 运行时也按库优先解析。
-    /// 只看配置会让这类部署一开 Summarize / LlmJudge / EntityMemory 就起不来，报的还是「没有提供商」。
-    /// 读不到库（未迁移、未加载 EF Core）按「没有」处理，与只看配置时的结论相同。
-    /// </remarks>
-    private static bool HasEnabledDatabaseProvider(IServiceProvider serviceProvider, ILogger logger)
-    {
-        try
-        {
-            using var scope = serviceProvider.CreateScope();
-            var repository = scope.ServiceProvider.GetService<IRepository<Provider, Guid>>();
-            return repository != null && repository.AsQueryable().Any(p => p.IsEnabled);
-        }
-        catch (Exception ex)
-        {
-            logger.LogWarning(ex, "Could not query database-registered AI providers during startup validation");
-            return false;
-        }
-    }
 
     /// <summary>
     /// 交叉校验预算与成本追踪：预算开着而配置里根本产不出成本时告警。
@@ -311,48 +228,5 @@ public partial class AIModule
             "without asking anyone; Ask rules stored in the database and MCP servers registered at runtime are approved the same way. " +
             "Register AddAIToolApprovalSse() or a custom IToolApprovalHandler to put a person in the loop.",
             string.Join("; ", sources), nameof(AutoApprovalHandler));
-    }
-
-    /// <summary>
-    /// 校验所有工具的 [RequiresSkill] 引用是否指向已注册的 Skill
-    /// </summary>
-    private static async Task ValidateRequiresSkillReferencesAsync(IToolRegistry toolRegistry, IServiceProvider serviceProvider, ILogger logger)
-    {
-        var allTools = toolRegistry.GetAllTools();
-        var toolsWithSkills = allTools.Where(t => t.RequiresSkillSlugs is { Count: > 0 }).ToList();
-        if (toolsWithSkills.Count == 0) return;
-
-        // ISkillRegistry is scoped - create a temporary scope for startup validation
-        using var scope = serviceProvider.CreateScope();
-        var skillRegistry = scope.ServiceProvider.GetService<ISkillRegistry>();
-        if (skillRegistry == null) return;
-
-        var allSlugs = toolsWithSkills.SelectMany(t => t.RequiresSkillSlugs!).Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var slug in allSlugs)
-        {
-            var skill = await skillRegistry.GetBySlugAsync(slug, CancellationToken.None);
-            if (skill == null)
-            {
-                logger.LogWarning(
-                    "[RequiresSkill] references skill '{Slug}' which does not exist. " +
-                    "Tools referencing this skill: {Tools}. Check for typos or missing SKILL.md files.",
-                    slug,
-                    string.Join(", ", toolsWithSkills.Where(t => t.RequiresSkillSlugs!.Contains(slug, StringComparer.OrdinalIgnoreCase)).Select(t => t.Name)));
-            }
-        }
-    }
-
-    /// <summary>
-    /// 判断是否为框架核心程序集
-    /// </summary>
-    /// <remarks>
-    /// 所有 Tnzi.* 程序集（包括各子模块）由各自模块负责工具注册。
-    /// 本模块只扫描自身程序集和用户应用程序集。
-    /// </remarks>
-    private static bool IsFrameworkCoreAssembly(Assembly a)
-    {
-        var name = a.GetName().Name;
-        if (name == null) return false;
-        return name.StartsWith("Tnzi.", StringComparison.Ordinal);
     }
 }

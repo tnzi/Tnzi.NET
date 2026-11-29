@@ -132,7 +132,8 @@ function formatWhen(value: Date | string | undefined | null): string {
             <code class="t-security__secret">{{ controller.totpSetup.value.sharedKey }}</code>
             <input
               v-model="totpCode"
-              class="t-input t-input--md t-input--code t-security__code"
+              data-size="md"
+        class="t-input t-input--code t-security__code"
               type="text"
               inputmode="numeric"
               autocomplete="one-time-code"
@@ -187,7 +188,7 @@ function formatWhen(value: Date | string | undefined | null): string {
         >
           {{ t.securitySettings.pause }}
         </TButton>
-        <TButton variant="danger" :loading="controller.busy.value" @click="controller.disableTotp()">
+        <TButton variant="primary" tone="danger" :loading="controller.busy.value" @click="controller.disableTotp()">
           {{ t.securitySettings.remove }}
         </TButton>
       </div>
@@ -239,7 +240,8 @@ function formatWhen(value: Date | string | undefined | null): string {
         :description="[formatWhen(key.createdAt), key.isBackedUp ? t.securitySettings.passkeyBackedUp : ''].filter(Boolean).join(' · ')"
       >
         <TButton
-          :variant="confirmingKeyId === key.credentialId ? 'danger' : 'secondary'"
+          :variant="confirmingKeyId === key.credentialId ? 'primary' : 'secondary'"
+          :tone="confirmingKeyId === key.credentialId ? 'danger' : 'default'"
           :loading="controller.busy.value"
           @click="onRemoveKey(key.credentialId)"
         >
@@ -273,7 +275,8 @@ function formatWhen(value: Date | string | undefined | null): string {
       </TTag>
       <TButton
         v-if="!controller.isCurrentSession(session)"
-        :variant="confirmingSessionId === session.id ? 'danger' : 'secondary'"
+        :variant="confirmingSessionId === session.id ? 'primary' : 'secondary'"
+        :tone="confirmingSessionId === session.id ? 'danger' : 'default'"
         :loading="controller.busy.value"
         @click="onRevokeSession(session.id)"
       >
@@ -290,7 +293,8 @@ function formatWhen(value: Date | string | undefined | null): string {
            own session while signed in, so `sessions.length === 0` never
            disabled anything and the button was live with nobody to sign out. -->
       <TButton
-        :variant="confirmingAllSessions ? 'danger' : 'secondary'"
+        :variant="confirmingAllSessions ? 'primary' : 'secondary'"
+        :tone="confirmingAllSessions ? 'danger' : 'default'"
         :loading="controller.busy.value"
         :disabled="controller.otherSessions.value.length === 0"
         @click="onRevokeAll"
@@ -332,10 +336,10 @@ function formatWhen(value: Date | string | undefined | null): string {
 .t-security__secret {
   padding: 7px 10px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-code-bg);
   color: var(--tnzi-ai-text);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   letter-spacing: 0.06em;
   word-break: break-all;
 }

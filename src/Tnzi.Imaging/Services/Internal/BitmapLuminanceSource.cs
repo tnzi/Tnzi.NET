@@ -7,11 +7,8 @@ namespace Tnzi.Imaging.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// ★ <b>手写而不引 <c>ZXing.ImageSharp.Bindings</c></b>：那个绑定包对 ImageSharp 的版本下限
-/// 由它自己决定，而本框架把 ImageSharp <b>锁在 3.1.x</b>（v4 起需要商业授权，见
-/// <c>Tnzi.Imaging.csproj</c> 的说明）。让一个绑定包握着那条线的走向，
-/// 意味着它哪天升到 v4，框架要么跟着违约要么再也升不动 ——
-/// 而它替我们做的事只有这十几行：把像素抄进一个字节数组。
+/// ★ <b>手写而不引 ZXing 的图像库绑定包</b>：亮度直接取自本包的位图
+/// （<c>RasterProcessing.ToLuminance</c>），绑定包替我们做的事只有这十几行：把像素抄进一个字节数组。
 /// </para>
 /// <para>
 /// 继承 <see cref="BaseLuminanceSource"/> 而不是直接实现 <see cref="LuminanceSource"/>：

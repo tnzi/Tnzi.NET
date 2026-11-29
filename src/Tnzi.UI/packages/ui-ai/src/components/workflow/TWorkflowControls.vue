@@ -25,8 +25,8 @@ const { zoomIn, zoomOut, fitView } = useVueFlow();
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   background: var(--tnzi-ai-surface);
-  box-shadow: var(--tnzi-ai-popover-shadow);
+  box-shadow: var(--tnzi-ai-shadow-md);
 }
 </style>

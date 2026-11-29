@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.DataProtection;
-using Tnzi.AI.Infrastructure.Mcp;
+using Tnzi.AI.Engine.Infrastructure.Mcp;
 
 namespace Tnzi.AI.Tests.Mcp;
 

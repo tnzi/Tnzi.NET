@@ -227,7 +227,7 @@ useBodyScrollLock(isDrawer)
   max-width: calc(100vw - 48px);
   height: auto;
   z-index: var(--tnzi-ai-z-drawer, 50);
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--tnzi-ai-shadow-lg);
   transform: translateX(-100%);
   visibility: hidden;
   transition:

@@ -65,9 +65,9 @@ const offset = computed(() => CIRCUMFERENCE * (1 - (share.value ?? 0)))
   gap: 5px;
   height: 32px;
   padding: 0 8px;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   cursor: default;
@@ -98,7 +98,7 @@ const offset = computed(() => CIRCUMFERENCE * (1 - (share.value ?? 0)))
   stroke-linecap: round;
 }
 .t-context-meter__icon {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
 }
 .t-context-meter.is-warn {
   color: var(--tnzi-ai-warning);

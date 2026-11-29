@@ -1,53 +1,63 @@
 /**
  * @tnzi/mobile/components/register
  *
- * Global component registration for Tnzi UI (Vant).
- * Separated from plugin.ts to support tree-shaking:
- * when `registerComponents: false`, bundlers can eliminate all component imports.
+ * Global registration of the built-in components (plugin option
+ * `registerComponents`, on by default). Kept apart from the plugin so an app
+ * that switches it off and imports only what it uses can tree-shake the rest.
  */
+import type { App, Component } from 'vue';
+import TMobileApp from './shell/TMobileApp.vue';
+import TMobileView from './shell/TMobileView.vue';
+import TMobilePanel from './shell/TMobilePanel.vue';
+import TMobilePage from './shell/TMobilePage.vue';
+import TMobileNavbar from './shell/TMobileNavbar.vue';
+import TMobileNavbarButton from './shell/TMobileNavbarButton.vue';
+import TMobileList from './list/TMobileList.vue';
+import TMobileListItem from './list/TMobileListItem.vue';
+import TMobileSwipeAction from './list/TMobileSwipeAction.vue';
+import TMobileInput from './form/TMobileInput.vue';
+import TMobileSelect from './form/TMobileSelect.vue';
+import TMobileToggle from './form/TMobileToggle.vue';
+import TMobileSegmented from './form/TMobileSegmented.vue';
+import TMobileButton from './form/TMobileButton.vue';
+import TMobileSearchbar from './form/TMobileSearchbar.vue';
+import TMobileSheet from './overlay/TMobileSheet.vue';
+import TMobileSheetHandle from './overlay/TMobileSheetHandle.vue';
+import TMobileActions from './overlay/TMobileActions.vue';
+import TMobileActionsButton from './overlay/TMobileActionsButton.vue';
+import TMobilePreloader from './overlay/TMobilePreloader.vue';
+import TMobileMessagebar from './chat/TMobileMessagebar.vue';
+import TMobileMessages from './chat/TMobileMessages.vue';
+import TMobileSendButton from './chat/TMobileSendButton.vue';
 
-import type { App } from 'vue';
+export const MOBILE_COMPONENTS: Readonly<Record<string, Component>> = {
+  TMobileApp,
+  TMobileView,
+  TMobilePanel,
+  TMobilePage,
+  TMobileNavbar,
+  TMobileNavbarButton,
+  TMobileList,
+  TMobileListItem,
+  TMobileSwipeAction,
+  TMobileInput,
+  TMobileSelect,
+  TMobileToggle,
+  TMobileSegmented,
+  TMobileButton,
+  TMobileSearchbar,
+  TMobileSheet,
+  TMobileSheetHandle,
+  TMobileActions,
+  TMobileActionsButton,
+  TMobilePreloader,
+  TMobileMessagebar,
+  TMobileMessages,
+  TMobileSendButton,
+};
 
-// Auth components
-import TLoginForm from './auth/TLoginForm.vue';
-import TRegisterForm from './auth/TRegisterForm.vue';
-import TPasswordReset from './auth/TPasswordReset.vue';
-
-// Form components
-import TForm from './form/TForm.vue';
-import TSearchBar from './form/TSearchBar.vue';
-import TDynamicForm from './form/TDynamicForm.vue';
-
-// List components
-import TDataList from './list/TDataList.vue';
-import TSwipeCell from './list/TSwipeCell.vue';
-
-// Card components
-import TStatCard from './card/TStatCard.vue';
-import TUserCard from './card/TUserCard.vue';
-
-// Navigation components
-import TMenu from './navigation/TMenu.vue';
-import TNavBar from './navigation/TNavBar.vue';
-import TTabBar from './navigation/TTabBar.vue';
-
-/**
- * Register all Tnzi UI components globally.
- * This function is only called when `registerComponents: true` in plugin options.
- * When not called, the bundler can tree-shake all component imports.
- */
 export function registerAllComponents(app: App): void {
-  app.component('TLoginForm', TLoginForm);
-  app.component('TRegisterForm', TRegisterForm);
-  app.component('TPasswordReset', TPasswordReset);
-  app.component('TForm', TForm);
-  app.component('TSearchBar', TSearchBar);
-  app.component('TDynamicForm', TDynamicForm);
-  app.component('TDataList', TDataList);
-  app.component('TSwipeCell', TSwipeCell);
-  app.component('TStatCard', TStatCard);
-  app.component('TUserCard', TUserCard);
-  app.component('TMenu', TMenu);
-  app.component('TNavBar', TNavBar);
-  app.component('TTabBar', TTabBar);
+  for (const [name, component] of Object.entries(MOBILE_COMPONENTS)) {
+    app.component(name, component);
+  }
 }

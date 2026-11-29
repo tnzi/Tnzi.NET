@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Description>Built-in agent engine for Tnzi.NET AI: agent runtime, middleware pipeline, tools and guardrails, memory and context, sub-agents, run records, evaluations, YAML and workspace agent definitions</Description>
+    <!-- 抑制 Microsoft.Extensions.AI 实验性 API 警告 -->
+    <NoWarn>$(NoWarn);MEAI001</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- YAML parsing for agent definition files -->
+    <PackageReference Include="YamlDotNet" Version="18.1.0" />
+    <!-- T-SQL AST parser for AI SQL tools (validator hardening) -->
+    <PackageReference Include="Microsoft.SqlServer.TransactSql.ScriptDom" Version="180.154.0" />
+    <!-- Readability: HTML article extraction（0.11.1 起要求 AngleSharp >= 1.5.2，含 mXSS 修复 GHSA-pgww-w46g-26qg） -->
+    <PackageReference Include="SmartReader" Version="0.11.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tnzi.AI\Tnzi.AI.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tnzi.AI.Tests, PublicKey=$(TnziPublicKey)" />
+  </ItemGroup>
+
+</Project>

@@ -6,8 +6,8 @@
  * Two buttons side by side, drawn as one: the main part does the action
  * (`click`), the chevron opens a `TDropdownMenu` whose entries are the
  * `#menu` slot's `TMenuItem`s. The menu lines up with the whole control.
- * `variant` is `primary`, `soft` or `secondary` (as `TButton`), `size` is
- * `sm` (30px) or `md` (36px).
+ * `variant` is `primary`, `soft` or `secondary` (as `TButton`), `size` a tier
+ * (its scope's when unset); the chevron is a square of the tier's height.
  *
  * Keyboard: both parts are buttons in the Tab order. The chevron is named by
  * `menuLabel` (and has it as its tooltip), carries `aria-haspopup` and
@@ -23,13 +23,15 @@ import { ref } from 'vue'
 import TButton from './TButton.vue'
 import TDropdownMenu from '../overlay/TDropdownMenu.vue'
 import { vTooltip } from '../../headless/tooltip'
+import { useControlSize, type ControlSize } from '../../headless/control-config'
+import type { MenuWidth } from '../overlay/menu-width'
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** Accessible name and tooltip of the chevron ("More ways to commit"). */
     menuLabel: string
     variant?: 'primary' | 'soft' | 'secondary'
-    size?: 'sm' | 'md'
+    size?: ControlSize
     /** Iconify name before the main part's label. */
     icon?: string
     loading?: boolean
@@ -39,12 +41,13 @@ withDefaults(
     type?: 'button' | 'submit'
     align?: 'left' | 'right'
     placement?: 'top' | 'bottom'
-    minWidth?: number
+    /** The menu's width: a named width or px. */
+    width?: MenuWidth
     maxWidth?: number
   }>(),
   {
     variant: 'primary',
-    size: 'sm',
+    size: undefined,
     icon: '',
     loading: false,
     mainDisabled: false,
@@ -52,10 +55,12 @@ withDefaults(
     type: 'button',
     align: 'right',
     placement: 'bottom',
-    minWidth: 200,
+    width: 'md',
     maxWidth: 320,
   },
 )
+
+const resolvedSize = useControlSize(() => props.size)
 
 const emit = defineEmits<{ click: [event: MouseEvent] }>()
 
@@ -77,11 +82,11 @@ function onChevronKeydown(event: KeyboardEvent, open: boolean, toggle: () => voi
 </script>
 
 <template>
-  <div class="t-split-button" :class="[`t-split-button--${variant}`, `t-split-button--${size}`]" data-split-button>
+  <div class="t-split-button t-sized" :data-size="resolvedSize" :class="`t-split-button--${variant}`" data-split-button>
     <TButton
       class="t-split-button__main"
       :variant="variant"
-      :size="size"
+      :size="resolvedSize"
       :icon="icon"
       :type="type"
       :loading="loading"
@@ -91,14 +96,14 @@ function onChevronKeydown(event: KeyboardEvent, open: boolean, toggle: () => voi
     >
       <slot />
     </TButton>
-    <TDropdownMenu ref="menu" :align="align" :placement="placement" :min-width="minWidth" :max-width="maxWidth">
+    <TDropdownMenu ref="menu" :align="align" :placement="placement" :width="width" :max-width="maxWidth">
       <template #trigger="{ open, toggle, attrs }">
         <TButton
           v-bind="attrs"
           v-tooltip="open ? null : menuLabel"
           class="t-split-button__chevron"
           :variant="variant"
-          :size="size"
+          :size="resolvedSize"
           icon="lucide:chevron-down"
           :aria-label="menuLabel"
           :disabled="disabled"
@@ -135,24 +140,19 @@ function onChevronKeydown(event: KeyboardEvent, open: boolean, toggle: () => voi
   border-top-left-radius: 0;
   border-bottom-left-radius: 0;
 }
-.t-split-button--sm .t-split-button__chevron {
-  width: 26px;
+.t-split-button__chevron {
+  width: var(--_h);
   padding: 0;
 }
-.t-split-button--md .t-split-button__chevron {
-  width: 30px;
-  padding: 0;
-}
-/* The seam between the parts: a line in the fill's own foreground for the
-   filled variants; the outlined one shares a single border. */
+/* The seam between the parts: a line in the fill's own foreground. */
 .t-split-button--primary .t-split-button__chevron {
-  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--tnzi-ai-on-accent) 30%, transparent);
+  box-shadow: inset 1px 0 0 color-mix(in srgb, var(--tnzi-ai-on-fill-primary) 30%, transparent);
 }
 .t-split-button--soft .t-split-button__chevron {
   box-shadow: inset 1px 0 0 color-mix(in srgb, var(--tnzi-ai-accent-text) 25%, transparent);
 }
 .t-split-button--secondary .t-split-button__chevron {
-  margin-left: -1px;
+  box-shadow: inset 1px 0 0 var(--tnzi-ai-border);
 }
 .t-split-button__chevron[aria-expanded='true'] {
   filter: brightness(0.94);

@@ -507,7 +507,7 @@ function cancelDelete(): void {
           v-model:open="filterMenuOpen"
           :items="filterItems"
           :label="t.recents.filterAndGroup"
-          :min-width="240"
+          width="lg"
           @select="onFilterSelect"
         >
           <template #trigger="{ toggle, attrs }">
@@ -729,12 +729,12 @@ function cancelDelete(): void {
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
 }
 .t-thread-list__head-act:hover,
 .t-thread-list__head-act.is-on {
@@ -751,32 +751,32 @@ function cancelDelete(): void {
   top: 50%;
   transform: translateY(-50%);
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   pointer-events: none;
 }
 .t-thread-list__search-input {
   width: 100%;
   height: 32px;
   padding: 0 10px 0 30px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   border: 1px solid var(--tnzi-ai-border);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   outline: none;
 }
 .t-thread-list__search-input:focus { border-color: var(--tnzi-ai-focus-border); box-shadow: var(--tnzi-ai-focus-ring); }
 .t-thread-list__empty {
   padding: 6px 9px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-thread-list__group {
   /* A date sub-heading inside the list (Today, Yesterday): one level below
      the list's own heading, so smaller, in the heading colour. */
   padding: 10px 9px 4px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 16px;
   color: var(--tnzi-ai-sidebar-heading);
 }
@@ -787,11 +787,11 @@ function cancelDelete(): void {
   height: 32px;
   padding: 0 9px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
 }
 .t-thread-list__more:hover:not(:disabled) { background: var(--tnzi-ai-sidebar-hover); }
@@ -810,7 +810,7 @@ function cancelDelete(): void {
   padding: 0 9px;
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   /* The nav entries' colour: against the lighter heading above, colour is
      what tells a row from a heading. */
   color: var(--tnzi-ai-text);
@@ -869,12 +869,12 @@ function cancelDelete(): void {
   border: none;
   background: none;
   color: var(--tnzi-ai-text-tertiary);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   cursor: pointer;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   opacity: 0;
   transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
     background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
@@ -929,27 +929,27 @@ function cancelDelete(): void {
   margin: 0 -6px;
   padding: 0 6px;
   border: 1px solid var(--tnzi-ai-border-strong);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 400;
   outline: none;
 }
 .t-thread-list__confirm-label {
   flex: 1;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-thread-list__confirm {
   flex-shrink: 0;
   border: none;
   background: none;
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   font-weight: 600;
   padding: 2px 6px;
-  border-radius: 4px;
+  border-radius: var(--tnzi-ai-radius-inner);
   cursor: pointer;
   color: var(--tnzi-ai-text-secondary);
 }

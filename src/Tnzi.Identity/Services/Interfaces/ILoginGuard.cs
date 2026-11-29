@@ -58,6 +58,16 @@ public enum LoginMethod
     /// 之后的续期走 <see cref="RefreshToken"/>。
     /// </remarks>
     Delegated = 9,
+
+    /// <summary>
+    /// 交接签发：一枚在已登录会话里生成的一次性凭据（配对码之类）换一条普通会话（<see cref="IAuthService.IssueHandoffTokenAsync"/>）。
+    /// </summary>
+    /// <remarks>
+    /// 守卫按登录对待它：停用、锁定（含输错密码触发的临时锁定）、IP 允许列表都会拒绝签发。
+    /// 想限制交接签发的部署可以写一个只看这个值的守卫。之后的续期走 <see cref="RefreshToken"/>。
+    /// 只能经 <see cref="IAuthService.IssueHandoffTokenAsync"/> 使用：传给 <see cref="IAuthService.IssueTokenAsync"/> 会抛 <see cref="ArgumentException"/>。
+    /// </remarks>
+    Handoff = 10,
 }
 
 /// <summary>

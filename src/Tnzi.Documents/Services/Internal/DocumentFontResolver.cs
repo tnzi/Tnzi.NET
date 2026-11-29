@@ -16,7 +16,7 @@ namespace Tnzi.Documents.Services.Internal;
 /// <see cref="FamilyName"/> 当未知族、换成它自己的字体，字形随之悄悄改变；它画不出的字符由盖章前的
 /// 字形覆盖检查拦下。</item>
 /// <item>不内嵌任何字体二进制：避免把字体授权问题带进 MIT 框架
-/// （同 <c>Tnzi.Imaging</c> 锁 ImageSharp 免授权版本的取舍）。</item>
+/// （同 <c>Tnzi.Imaging</c> 的验证码与水印只用系统字体的取舍）。</item>
 /// </list>
 /// 找不到系统字体且无人装过解析器时，画文字会以可读消息失败；只画图片/追加空页不受影响。
 /// </remarks>

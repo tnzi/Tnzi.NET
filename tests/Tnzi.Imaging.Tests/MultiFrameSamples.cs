@@ -1,38 +1,19 @@
-using SixLabors.ImageSharp.Formats;
-
 namespace Tnzi.Imaging.Tests;
 
 /// <summary>
-/// 多帧样本：每帧颜色各不相同的动画，以及逐字节拼出来的「大画布 + 极小帧」GIF。
+/// 多帧样本：每帧颜色各不相同的动画与多页文件，以及逐字节拼出来的「大画布 + 极小帧」GIF。
 /// </summary>
 internal static class MultiFrameSamples
 {
     /// <summary>
-    /// 一张 <paramref name="frames"/> 帧的图，第 i 帧整幅填 <see cref="FrameColor"/>(i)。
+    /// 提交在 <c>Raster/MultiFrame/Assets/</c> 下的 4 帧样本（由同目录的 <c>generate.sh</c> 用 ImageMagick 生成）：
+    /// 40×40，第 i 帧整幅填 <see cref="FrameColor"/>(i)。
     /// </summary>
-    public static Image<Rgba32> Create(int width, int height, int frames)
-    {
-        var image = new Image<Rgba32>(width, height, FrameColor(0));
-        for (var i = 1; i < frames; i++)
-        {
-            using var frame = new Image<Rgba32>(width, height, FrameColor(i));
-            image.Frames.AddFrame(frame.Frames.RootFrame);
-        }
-
-        return image;
-    }
-
-    /// <summary>按指定编码器编码 <see cref="Create"/> 的产物。</summary>
-    public static byte[] Encode(int width, int height, int frames, IImageEncoder encoder)
-    {
-        using var image = Create(width, height, frames);
-        using var stream = new MemoryStream();
-        image.Save(stream, encoder);
-        return stream.ToArray();
-    }
+    /// <param name="fileName"><c>anim4.gif</c>、<c>anim4.webp</c> 或 <c>pages4.tiff</c>。</param>
+    public static byte[] FourFrames(string fileName) => RasterAssert.ReadAsset($"Raster/MultiFrame/Assets/{fileName}");
 
     /// <summary>
-    /// 每帧一个颜色，且都不是黑色（遮挡的默认填充色），好断言「这一帧被遮住了没有」。
+    /// 每帧一个颜色，且都不是黑色（遮挡的默认填充色），好断言「拿到的是哪一帧、被遮住了没有」。
     /// </summary>
     public static Rgba32 FrameColor(int index) => new((byte)(40 + index * 40 % 200), 200, (byte)(255 - index * 30 % 200));
 
@@ -41,7 +22,7 @@ internal static class MultiFrameSamples
     /// 1×1 的子图。每帧只占十几个字节，而解码器给每一帧都分配一整张画布。
     /// </summary>
     /// <remarks>
-    /// 逐字节拼而不用 <c>GifEncoder</c>：编码器会把每帧写成整幅画布的数据，样本就不再是「文件极小、声明极大」那个形状。
+    /// 逐字节拼而不用编码器：编码器会把每帧写成整幅画布的数据，样本就不再是「文件极小、声明极大」那个形状。
     /// </remarks>
     public static byte[] GifWithTinyFrames(int width, int height, int frames)
     {

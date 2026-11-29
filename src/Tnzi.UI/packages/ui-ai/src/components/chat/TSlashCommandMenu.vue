@@ -98,16 +98,16 @@ watch(
   display: flex;
   flex-direction: column;
   padding: 6px;
-  background: var(--tnzi-ai-surface);
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 12px;
-  box-shadow: var(--tnzi-ai-popover-shadow);
+  background: var(--tnzi-ai-surface-popover);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  box-shadow: var(--tnzi-ai-shadow-md);
   color: var(--tnzi-ai-text);
   text-align: left;
 }
 .t-slash-menu__head {
   padding: 6px 10px 4px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary);
 }
@@ -127,7 +127,7 @@ watch(
   box-sizing: border-box;
   width: 100%;
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   color: var(--tnzi-ai-text);
   cursor: pointer;
 }
@@ -137,7 +137,7 @@ watch(
 .t-slash-menu__icon {
   flex-shrink: 0;
   margin-top: 2px;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-slash-menu__body {
@@ -154,7 +154,7 @@ watch(
   min-width: 0;
 }
 .t-slash-menu__name {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -162,19 +162,19 @@ watch(
 }
 .t-slash-menu__hint {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
 }
 .t-slash-menu__source {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
 }
 .t-slash-menu__desc {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 1.45;
   color: var(--tnzi-ai-text-secondary);
   display: -webkit-box;
@@ -184,7 +184,7 @@ watch(
 }
 .t-slash-menu__command {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
   overflow: hidden;
@@ -193,7 +193,7 @@ watch(
 .t-slash-menu__status,
 .t-slash-menu__note {
   margin: 4px 10px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 1.5;
   color: var(--tnzi-ai-text-tertiary);
 }
@@ -201,7 +201,7 @@ watch(
   margin: 4px 10px 2px;
   padding-top: 6px;
   border-top: 1px solid var(--tnzi-ai-divider);
-  font-size: 11px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 @media (max-width: 480px) {

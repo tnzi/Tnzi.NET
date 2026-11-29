@@ -331,17 +331,17 @@ describe('McpServers on a host without the Tnzi.AI.Mcp server sub-module', () =>
     agentFetch.mockClear()
   })
 
-  it('keeps the route reachable: the external server registry is AI core', () => {
+  it('keeps the route reachable: the external server registry is the engine\'s', () => {
     const store = useAdminRouteStore()
     store.setAuthRoutes(defaultAdminRoutes as unknown as AdminRouteRecord[])
-    // Tnzi.AI loaded, Tnzi.AI.Mcp not.
-    store.setAvailableModules(new Set(['ai']))
+    // Tnzi.AI and its engine loaded, Tnzi.AI.Mcp not.
+    store.setAvailableModules(new Set(['ai', 'ai-engine']))
     expect(store.unavailableRouteNames.has('ai')).toBe(false)
     expect(store.unavailableRouteNames.has('ai.mcp')).toBe(false)
   })
 
   it('serves External Servers and shows the not-loaded notice without calling the server endpoints', async () => {
-    useAdminRouteStore().setAvailableModules(new Set(['ai']))
+    useAdminRouteStore().setAvailableModules(new Set(['ai', 'ai-engine']))
     const wrapper = mount(McpServers, { global: { stubs } })
     await flushPromises()
     expect(mcpServerFetch).toHaveBeenCalledTimes(1)
@@ -382,5 +382,69 @@ describe('McpServers on a host without the Tnzi.AI.Mcp server sub-module', () =>
     expect(vm.showModuleNotLoaded).toBe(false)
     expect(vm.statusError).toBe('Forbidden')
     expect(wrapper.find('[data-test="mcp-status-error"]').exists()).toBe(true)
+  })
+})
+
+describe('McpServers on a host without the built-in agent engine', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    mcpServerFetch.mockClear()
+    getStatus.mockClear()
+    getMostUsedTools.mockClear()
+    agentFetch.mockClear()
+  })
+
+  it('keeps the route reachable for the Tnzi.AI.Mcp tabs', () => {
+    const store = useAdminRouteStore()
+    store.setAuthRoutes(defaultAdminRoutes as unknown as AdminRouteRecord[])
+    store.setAvailableModules(new Set(['ai', 'ai-mcp']))
+    expect(store.unavailableRouteNames.has('ai.mcp')).toBe(false)
+  })
+
+  it('drops the External Servers tab and never reads the registry, opening on This Server', async () => {
+    useAdminRouteStore().setAvailableModules(new Set(['ai', 'ai-mcp']))
+    const wrapper = mount(McpServers, { global: { stubs } })
+    await flushPromises()
+    const vm = wrapper.vm as unknown as { activeTab: string; sections: Array<{ name: string }> }
+    expect(mcpServerFetch).not.toHaveBeenCalled()
+    expect(getStatus).toHaveBeenCalledTimes(1)
+    expect(vm.sections.map((s) => s.name)).toEqual(['status', 'analytics'])
+    expect(vm.activeTab).toBe('status')
+  })
+
+  it('reads the registry once a pending probe settles with the engine present', async () => {
+    const store = useAdminRouteStore()
+    store.setModuleSignalPending(true)
+    mount(McpServers, { global: { stubs } })
+    await flushPromises()
+    expect(mcpServerFetch).not.toHaveBeenCalled()
+
+    store.setAvailableModules(new Set(['ai', 'ai-engine']))
+    store.setModuleSignalPending(false)
+    await flushPromises()
+    expect(mcpServerFetch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Admin routes of the built-in agent engine', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('are unavailable on a host that loads the AI core without the engine', () => {
+    const store = useAdminRouteStore()
+    store.setAuthRoutes(defaultAdminRoutes as unknown as AdminRouteRecord[])
+    store.setAvailableModules(new Set(['ai', 'ai-cli']))
+    for (const name of ['ai.agents.runs', 'ai.workspaceAgents', 'ai.permissions', 'ai.evaluations']) {
+      expect(store.unavailableRouteNames.has(name)).toBe(true)
+    }
+    expect(store.unavailableRouteNames.has('ai.agents')).toBe(false)
+  })
+
+  it('are available with the engine', () => {
+    const store = useAdminRouteStore()
+    store.setAuthRoutes(defaultAdminRoutes as unknown as AdminRouteRecord[])
+    store.setAvailableModules(new Set(['ai', 'ai-engine']))
+    for (const name of ['ai.agents.runs', 'ai.workspaceAgents', 'ai.permissions', 'ai.evaluations']) {
+      expect(store.unavailableRouteNames.has(name)).toBe(false)
+    }
   })
 })

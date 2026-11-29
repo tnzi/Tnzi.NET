@@ -26,6 +26,7 @@
  * `change` (a browser fires one when it loses focus after typing) is not the
  * value's and stays inside.
  */
+import { useControlSize, type ControlSize } from '../../headless/control-config'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { TMultiSelectOption } from './options'
@@ -46,9 +47,12 @@ const props = withDefaults(
     disabled?: boolean
     /** From this many options the list has a search. */
     searchFrom?: number
+    /** The field's tier (its scope's when unset); the chips sit 4px inside it. */
+    size?: ControlSize
   }>(),
-  { placeholder: '', searchPlaceholder: '', emptyText: '', removeLabel: '{name}', disabled: false, searchFrom: 7 },
+  { placeholder: '', searchPlaceholder: '', emptyText: '', removeLabel: '{name}', disabled: false, searchFrom: 7, size: undefined },
 )
+const resolvedSize = useControlSize(() => props.size)
 const emit = defineEmits<{ 'update:modelValue': [value: T[]] }>()
 
 const open = ref(false)
@@ -108,7 +112,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
 
 <template>
   <div ref="root" class="t-multi-select" :class="{ 'is-open': open, 'is-disabled': disabled }" @keydown="onKeydown">
-    <div ref="field" class="t-input t-multi-select__field" data-multi-field @click="toggleOpen">
+    <div ref="field" class="t-input t-multi-select__field" :data-size="resolvedSize" data-multi-field @click="toggleOpen">
       <span v-if="chosen.length === 0" class="t-multi-select__placeholder">{{ placeholder }}</span>
       <span v-for="option in chosen" :key="option.value" class="t-multi-select__chip" data-multi-chip @click.stop>
         <span class="t-multi-select__chip-name">{{ option.label }}</span>
@@ -173,18 +177,18 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  min-height: 34px;
+  min-height: var(--_fh);
   height: auto;
   padding: 3px 30px 3px 6px;
   cursor: pointer;
 }
 .t-multi-select.is-disabled .t-multi-select__field {
   cursor: default;
-  opacity: 0.6;
+  opacity: var(--tnzi-ai-disabled-opacity);
 }
 .t-multi-select__placeholder {
   padding: 0 4px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-multi-select__chip {
@@ -192,11 +196,11 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   align-items: center;
   gap: 2px;
   max-width: 100%;
-  height: 24px;
+  height: calc(var(--_fh) - 8px);
   padding: 0 2px 0 8px;
-  border-radius: var(--tnzi-ai-radius-sm, 6px);
-  background: var(--tnzi-ai-hover);
-  font-size: 12.5px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
+  background: var(--tnzi-ai-fill-secondary);
+  font-size: var(--_ffs);
   cursor: default;
 }
 .t-multi-select__chip-name {
@@ -230,7 +234,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   flex: none;
   width: 20px;
   height: 20px;
-  border-radius: var(--tnzi-ai-radius-xs, 4px);
+  border-radius: var(--tnzi-ai-radius-inner);
 }
 .t-multi-select__chip-remove:hover {
   background: var(--tnzi-ai-hover);
@@ -241,7 +245,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   top: 0;
   right: 4px;
   width: 24px;
-  height: 34px;
+  height: var(--_fh);
 }
 .t-multi-select__toggle :deep(svg) {
   transition: transform var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
@@ -263,11 +267,10 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 6px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 10px;
-  background: var(--tnzi-ai-surface);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 12%);
+  padding: var(--tnzi-ai-menu-padding);
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-surface-popover);
+  box-shadow: var(--tnzi-ai-shadow-md);
 }
 .t-multi-select__search {
   flex: none;
@@ -281,14 +284,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 32px;
+  min-height: var(--tnzi-ai-row-height-sm);
   padding: 4px 8px;
-  border-radius: var(--tnzi-ai-radius-sm, 6px);
-  font-size: 13px;
+  border-radius: calc(var(--tnzi-ai-radius-surface) - var(--tnzi-ai-menu-padding));
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
 }
 .t-multi-select__option:hover {
-  background: var(--tnzi-ai-hover);
+  background: var(--tnzi-ai-fill-ghost-hover);
 }
 .t-multi-select__option input {
   flex: none;
@@ -306,7 +309,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
 .t-multi-select__empty {
   margin: 0;
   padding: 8px;
-  font-size: 12.5px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-tertiary);
 }
 </style>

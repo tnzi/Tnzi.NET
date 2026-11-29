@@ -128,7 +128,7 @@ const hasAnyGroupItem = (): boolean => props.groups.some((group) => group.items.
   height: 40px;
   border: none;
   background: transparent;
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -142,7 +142,7 @@ const hasAnyGroupItem = (): boolean => props.groups.some((group) => group.items.
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   background: var(--tnzi-ai-brand-mark-bg);
   color: var(--tnzi-ai-brand-mark-fg);
   font-size: var(--tnzi-ai-brand-mark-glyph-size, 18px);
@@ -159,7 +159,7 @@ const hasAnyGroupItem = (): boolean => props.groups.some((group) => group.items.
   margin: auto;
   width: 18px;
   height: 18px;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
   color: var(--tnzi-ai-text-secondary);
   opacity: 0;
   transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);

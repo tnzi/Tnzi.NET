@@ -1,44 +1,35 @@
 /**
  * @tnzi/mobile/adapters/theme
  *
- * Theme adapter implementation for Vant.
- *
- * Vant 4 has no theme provider component: dark mode is a class on an ancestor
- * element (`van-theme-dark`) that re-declares every `--van-*` token. This
- * adapter puts that class on `<html>` so the whole document, including
- * teleported dialogs and toasts, follows the store's theme.
+ * Light / dark is the `dark` class on `<html>`: the same class the
+ * `@tnzi/ui` theme context writes and the engine's dark styles key on. This
+ * adapter writes it for apps that drive the theme through the core
+ * `ThemeAdapter` (the stores); an app that uses `@tnzi/ui`'s theme context
+ * instead needs nothing here, the shell follows the class whoever writes it.
  */
-
 import type { ThemeAdapter } from '@tnzi/core/adapters/theme';
 import type { ThemeMode } from '@tnzi/core/types';
+import { engineApp } from '../engine/framework7';
 
-/** Vant 4 dark-mode class. */
-const DARK_CLASS = 'van-theme-dark';
-/** Vant 4 light-mode class, applied so nested dark scopes can be overridden. */
-const LIGHT_CLASS = 'van-theme-light';
-/** Kept in sync with the Vant class so UnoCSS `dark:` utilities resolve too. */
-const UNO_DARK_CLASS = 'dark';
+const DARK_CLASS = 'dark';
 
 function prefersDark(): boolean {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
   return window.matchMedia('(prefers-color-scheme: dark)').matches;
 }
 
-function resolveMode(mode: ThemeMode): 'light' | 'dark' {
-  if (mode === 'dark') return 'dark';
-  if (mode === 'light') return 'light';
+export function resolveMobileThemeMode(mode: ThemeMode): 'light' | 'dark' {
+  if (mode === 'dark' || mode === 'light') return mode;
   return prefersDark() ? 'dark' : 'light';
 }
 
-export function createVantThemeAdapter(): ThemeAdapter {
+export function createMobileThemeAdapter(): ThemeAdapter {
   return {
     applyTheme(mode: ThemeMode) {
       if (typeof document === 'undefined') return;
-      const resolved = resolveMode(mode);
+      const resolved = resolveMobileThemeMode(mode);
       const root = document.documentElement;
       root.classList.toggle(DARK_CLASS, resolved === 'dark');
-      root.classList.toggle(LIGHT_CLASS, resolved === 'light');
-      root.classList.toggle(UNO_DARK_CLASS, resolved === 'dark');
       root.style.colorScheme = resolved;
     },
 
@@ -56,8 +47,11 @@ export function createVantThemeAdapter(): ThemeAdapter {
     },
 
     setPrimaryColor(color: string) {
-      if (typeof document === 'undefined') return;
-      document.documentElement.style.setProperty('--van-primary-color', color);
+      // The engine derives shades and an RGB triplet from the colour; with no
+      // shell yet, the CSS token carries the colour alone.
+      const app = engineApp();
+      if (app?.setColorTheme) app.setColorTheme(color);
+      else if (typeof document !== 'undefined') document.documentElement.style.setProperty('--tnzi-mobile-primary', color);
     },
   };
 }

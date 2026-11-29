@@ -26,6 +26,16 @@ public class CliAgentOptions
     /// </remarks>
     public bool PartitionWorkspacesByUser { get; set; }
 
+    /// <summary>
+    /// 暂停认领：true 时本进程的队列处理器不认领新运行、不开始排队中的运行，入队照常。<b>默认 false</b>。
+    /// </summary>
+    /// <remarks>
+    /// 运行期可改、不用重启（每轮重读）。与 <c>ICliRunQueueControl.HoldAsync</c> 写进数据库的暂停任一成立即暂停（文档 §6.5「暂停认领」）：
+    /// 数据库里的那一份对所有副本生效、由任一副本恢复，这一项只管读它的进程，例如让一个刚起来的副本先不认领。
+    /// 已经在执行的运行、续租、重新附着与取消都不受影响。
+    /// </remarks>
+    public bool HoldClaims { get; set; }
+
     /// <summary>本进程最大并发外部运行数。</summary>
     public int MaxConcurrentRuns { get; set; } = 4;
 

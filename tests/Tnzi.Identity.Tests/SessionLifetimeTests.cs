@@ -174,4 +174,58 @@ public class SessionLifetimeTests
     {
         Assert.Equal(Now.AddHours(720), SessionLifetime.ComputeAbsoluteExpiry(Now, 720));
     }
+
+    // ---- 按次指定的绝对上限 ----
+
+    [Fact]
+    public void ComputeAbsoluteExpiry_WithoutAPerIssueLifetime_UsesTheConfiguredHours()
+    {
+        Assert.Equal(Now.AddHours(720), SessionLifetime.ComputeAbsoluteExpiry(Now, 720, perIssue: null));
+        Assert.Null(SessionLifetime.ComputeAbsoluteExpiry(Now, 0, perIssue: null));
+    }
+
+    [Fact]
+    public void ComputeAbsoluteExpiry_WithAPerIssueDuration_IgnoresTheConfiguredHours()
+    {
+        Assert.Equal(Now.AddDays(365), SessionLifetime.ComputeAbsoluteExpiry(Now, 720, SessionAbsoluteLifetime.Of(TimeSpan.FromDays(365))));
+        Assert.Equal(Now.AddHours(2), SessionLifetime.ComputeAbsoluteExpiry(Now, 720, SessionAbsoluteLifetime.Of(TimeSpan.FromHours(2))));
+        // 全局关掉上限时，按次指定的时长照样生效。
+        Assert.Equal(Now.AddHours(2), SessionLifetime.ComputeAbsoluteExpiry(Now, 0, SessionAbsoluteLifetime.Of(TimeSpan.FromHours(2))));
+    }
+
+    [Fact]
+    public void ComputeAbsoluteExpiry_Unbounded_HasNoCapEvenWhenOneIsConfigured()
+    {
+        Assert.Null(SessionLifetime.ComputeAbsoluteExpiry(Now, 720, SessionAbsoluteLifetime.Unbounded));
+    }
+
+    [Fact]
+    public void ClampToAbsolute_Unbounded_LeavesTheRenewalAlone()
+    {
+        var renewal = Now.AddYears(3);
+        Assert.Equal(renewal, SessionLifetime.ClampToAbsolute(renewal, SessionAbsoluteLifetime.Unbounded.ComputeExpiry(Now)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    public void SessionAbsoluteLifetimeOf_RejectsANonPositiveDuration(int seconds)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => SessionAbsoluteLifetime.Of(TimeSpan.FromSeconds(seconds)));
+    }
+
+    [Fact]
+    public void SessionAbsoluteLifetimeOf_RejectsADurationBeyondTheMaximum()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => SessionAbsoluteLifetime.Of(SessionAbsoluteLifetime.MaxDuration + TimeSpan.FromDays(1)));
+        Assert.Equal(SessionAbsoluteLifetime.MaxDuration, SessionAbsoluteLifetime.Of(SessionAbsoluteLifetime.MaxDuration).Duration);
+    }
+
+    [Fact]
+    public void SessionAbsoluteLifetime_ValuesCompareByDuration()
+    {
+        Assert.True(SessionAbsoluteLifetime.Unbounded.IsUnbounded);
+        Assert.False(SessionAbsoluteLifetime.Of(TimeSpan.FromHours(1)).IsUnbounded);
+        Assert.Equal(SessionAbsoluteLifetime.Of(TimeSpan.FromHours(1)), SessionAbsoluteLifetime.Of(TimeSpan.FromMinutes(60)));
+    }
 }

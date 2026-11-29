@@ -33,6 +33,9 @@ import TToolRun from '../reasoning/TToolRun.vue'
 import { replyToolCalls } from '../../headless/cli-tasks'
 import { provideMessageToolCalls } from '../reasoning/sub-agent-view'
 import { computed, nextTick, ref, useSlots } from 'vue'
+import TRelativeTime from '../controls/TRelativeTime.vue'
+import { vTooltip } from '../../headless/tooltip'
+import { readableText, useReadAloud } from '../../headless/read-aloud'
 import { useAiI18n } from '../../i18n/index'
 import { formatCompactNumber } from '../../utils/format'
 import TUsageLimitNotice from './TUsageLimitNotice.vue'
@@ -96,6 +99,17 @@ const props = withDefaults(
      * `actions` slot) and no edit of a user message, whatever `showActions` and `enableEdit` say.
      */
     readonly?: boolean
+    /**
+     * The last answer of the conversation: its action row stays in view. The
+     * rows of earlier messages show on hover (a tap on a touch screen).
+     */
+    last?: boolean
+    /** A retry under a user message (asks for its answer again: `retry`). */
+    enableRetry?: boolean
+    /** The relative time in the action row ("5 days ago", the full time on hover). */
+    showTime?: boolean
+    /** The language of the message, for read aloud. */
+    lang?: string
   }>(),
   {
     agentLabel: '',
@@ -109,6 +123,10 @@ const props = withDefaults(
     enableEdit: false,
     editDisabled: false,
     readonly: false,
+    last: false,
+    enableRetry: false,
+    showTime: true,
+    lang: undefined,
   },
 )
 
@@ -118,7 +136,25 @@ const emit = defineEmits<{
   feedback: [messageId: string, type: 'positive' | 'negative']
   /** The user edited this message: the new text, to send in its place. */
   edit: [messageId: string, content: string]
+  /** Retry under a user message: answer it again. */
+  retry: [messageId: string]
 }>()
+
+/* Read aloud: a button only when the app gave the conversation a voice. */
+const readAloud = useReadAloud()
+const speaking = computed(() => readAloud?.speakingId.value === props.message.id)
+function toggleReadAloud(): void {
+  readAloud?.toggle(props.message.id, readableText(props.message.content), props.lang)
+}
+
+/* With no hover (a touch screen) a tap on the message shows its action row;
+   a tap on the row itself does not hide it again. */
+const revealed = ref(false)
+function onMessageTap(event: MouseEvent): void {
+  if (typeof window === 'undefined' || !window.matchMedia?.('(hover: none)').matches) return
+  if ((event.target as Element | null)?.closest('.t-thread-message__actions, a, button, textarea')) return
+  revealed.value = !revealed.value
+}
 
 const t = useAiI18n()
 
@@ -258,7 +294,8 @@ function onEditKeydown(event: KeyboardEvent): void {
 <template>
   <div
     class="t-thread-message"
-    :class="[`t-thread-message--${message.role}`, { 't-thread-message--waiting': waiting }]"
+    :class="[`t-thread-message--${message.role}`, { 't-thread-message--waiting': waiting, 'is-last': last, 'is-revealed': revealed }]"
+    @click="onMessageTap"
     :aria-busy="message.role !== 'user' && message.isStreaming ? 'true' : undefined"
   >
     <template v-if="message.role === 'user'">
@@ -267,6 +304,12 @@ function onEditKeydown(event: KeyboardEvent): void {
         :attachments="message.attachments"
         class="t-thread-message__attachments"
       />
+      <!-- The app's own content for this message (cards for items it carries in
+           `metadata`), between the attachments and the bubble. Shown while the
+           text is being edited too: it is not part of the text. -->
+      <div v-if="$slots['user-content']" class="t-thread-message__user-content">
+        <slot name="user-content" :message="message" />
+      </div>
       <div v-if="editing" class="t-thread-message__editor">
         <textarea
           ref="editor"
@@ -295,18 +338,44 @@ function onEditKeydown(event: KeyboardEvent): void {
           {{ message.content }}
         </div>
         <div
-          v-if="enableEdit && !readonly"
-          class="t-thread-message__user-actions"
-          :class="{ 'is-disabled': editDisabled }"
+          v-if="!readonly && (showActions || enableEdit)"
+          class="t-thread-message__actions t-thread-message__actions--user"
         >
+          <TRelativeTime v-if="showTime && message.createdAt" class="t-thread-message__time" :time="message.createdAt" focusable />
           <button
+            v-if="enableRetry"
+            v-tooltip="t.common.retry"
+            type="button"
+            class="t-thread-message__action"
+            :aria-label="t.common.retry"
+            :disabled="editDisabled"
+            data-message-retry
+            @click="emit('retry', message.id)"
+          >
+            <Icon icon="lucide:rotate-ccw" />
+          </button>
+          <button
+            v-if="enableEdit"
+            v-tooltip="t.chat.editMessage"
             type="button"
             class="t-thread-message__action"
             :aria-label="t.chat.editMessage"
             :disabled="editDisabled"
+            data-message-edit
             @click="startEdit"
           >
             <Icon icon="lucide:pencil" />
+          </button>
+          <button
+            v-if="showActions"
+            v-tooltip="copied ? t.chat.copied : t.chat.copy"
+            type="button"
+            class="t-thread-message__action"
+            :aria-label="copied ? t.chat.copied : t.chat.copy"
+            data-message-copy
+            @click="emit('copy', message.id)"
+          >
+            <Icon :icon="copied ? 'lucide:check' : 'lucide:copy'" />
           </button>
         </div>
       </template>
@@ -438,22 +507,30 @@ function onEditKeydown(event: KeyboardEvent): void {
       >
         <slot name="actions" :message="message" :copied="copied">
           <button
+            v-tooltip="copied ? t.chat.copied : t.chat.copy"
             type="button"
             class="t-thread-message__action"
             :aria-label="copied ? t.chat.copied : t.chat.copy"
+            data-message-copy
             @click="emit('copy', message.id)"
           >
             <Icon :icon="copied ? 'lucide:check' : 'lucide:copy'" />
           </button>
           <button
+            v-if="readAloud && message.content"
+            v-tooltip="speaking ? t.chat.stopReading : t.chat.readAloud"
             type="button"
             class="t-thread-message__action"
-            :aria-label="t.chat.regenerate"
-            @click="emit('regenerate', message.id)"
+            :class="{ 'is-active': speaking }"
+            :aria-label="speaking ? t.chat.stopReading : t.chat.readAloud"
+            :aria-pressed="speaking"
+            data-message-read-aloud
+            @click="toggleReadAloud"
           >
-            <Icon icon="lucide:refresh-ccw" />
+            <Icon :icon="speaking ? 'lucide:square' : 'lucide:volume-2'" />
           </button>
           <button
+            v-tooltip="t.chat.like"
             type="button"
             class="t-thread-message__action"
             :class="{ 'is-active': ratedPositive }"
@@ -464,6 +541,7 @@ function onEditKeydown(event: KeyboardEvent): void {
             <Icon icon="lucide:thumbs-up" />
           </button>
           <button
+            v-tooltip="t.chat.dislike"
             type="button"
             class="t-thread-message__action"
             :class="{ 'is-active': ratedNegative }"
@@ -473,7 +551,17 @@ function onEditKeydown(event: KeyboardEvent): void {
           >
             <Icon icon="lucide:thumbs-down" />
           </button>
+          <button
+            v-tooltip="t.chat.regenerate"
+            type="button"
+            class="t-thread-message__action"
+            :aria-label="t.chat.regenerate"
+            @click="emit('regenerate', message.id)"
+          >
+            <Icon icon="lucide:refresh-ccw" />
+          </button>
         </slot>
+        <TRelativeTime v-if="showTime && message.createdAt" class="t-thread-message__time" :time="message.createdAt" focusable />
       </div>
 
       <slot name="after" :message="message" />
@@ -488,15 +576,6 @@ function onEditKeydown(event: KeyboardEvent): void {
   gap: 8px;
 }
 .t-thread-message--user { align-items: flex-end; }
-.t-thread-message__user-actions {
-  display: flex;
-  justify-content: flex-end;
-  opacity: 0;
-  transition: opacity var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
-}
-.t-thread-message--user:hover .t-thread-message__user-actions,
-.t-thread-message__user-actions:focus-within { opacity: 1; }
-.t-thread-message__user-actions.is-disabled { visibility: hidden; }
 .t-thread-message__editor {
   display: flex;
   flex-direction: column;
@@ -512,7 +591,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   width: 100%;
   resize: none;
   padding: 12px 16px;
-  border-radius: 14px;
+  border-radius: var(--tnzi-ai-radius-surface);
   border: 1px solid var(--tnzi-ai-border-strong);
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
@@ -530,28 +609,43 @@ function onEditKeydown(event: KeyboardEvent): void {
 .t-thread-message__editor-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .t-thread-message__editor-btn {
   padding: 6px 14px;
-  border-radius: 999px;
-  border: 1px solid var(--tnzi-ai-border);
-  background: var(--tnzi-ai-surface);
+  border-radius: var(--tnzi-ai-radius-pill);
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
 }
 .t-thread-message__editor-btn--primary {
   border-color: transparent;
-  background: var(--tnzi-ai-accent);
-  color: var(--tnzi-ai-on-accent);
+  background: var(--tnzi-ai-fill-primary);
+  color: var(--tnzi-ai-on-fill-primary);
 }
 .t-thread-message__editor-btn:disabled { opacity: 0.5; cursor: default; }
 .t-thread-message__attachments { max-width: 75%; justify-content: flex-end; }
-.t-thread-message__bubble--user {
-  padding: 10px 16px;
-  background: var(--tnzi-ai-surface);
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 18px;
+/* `#user-content`: the bubble's width at most, right-aligned like it; a slot
+   whose content rendered nothing takes no room (no gap). */
+.t-thread-message__user-content {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
   max-width: 75%;
-  font-size: 15px;
-  line-height: 1.6;
+  min-width: 0;
+}
+.t-thread-message__user-content:not(:has(> *)) { display: none; }
+/* The user's words: a grey wash (ink at 5%, white at 5% in the dark), no
+   border, right-aligned, at most 85% of the column. The `Message` theme block
+   sets its corner, padding and width. */
+.t-thread-message__bubble--user {
+  box-sizing: border-box;
+  padding: var(--tnzi-ai-message-bubble-padding, 12px 16px);
+  background: var(--tnzi-ai-fill-bubble);
+  border-radius: var(--tnzi-ai-message-bubble-radius, var(--tnzi-ai-radius-surface));
+  max-width: var(--tnzi-ai-message-bubble-max-width, 85%);
+  font-family: var(--tnzi-ai-font-prose);
+  font-size: var(--tnzi-ai-type-prose-size);
+  line-height: var(--tnzi-ai-type-prose-line-height);
   color: var(--tnzi-ai-text);
   white-space: pre-wrap;
   word-break: break-word;
@@ -560,7 +654,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-thread-message__role strong {
@@ -573,17 +667,18 @@ function onEditKeydown(event: KeyboardEvent): void {
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: var(--tnzi-ai-text);
   color: var(--tnzi-ai-bg);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   flex-shrink: 0;
 }
 .t-thread-message__tag {
-  font-size: 10px;
+  font-size: var(--tnzi-ai-font-size-2xs);
   padding: 1px 6px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 4px;
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
+  border-radius: var(--tnzi-ai-radius-inner);
   color: var(--tnzi-ai-text-tertiary);
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -596,9 +691,12 @@ function onEditKeydown(event: KeyboardEvent): void {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
 }
+/* The answer: no bubble, the prose face at 15/21 (the `prose` text style). */
 .t-thread-message__body {
-  font-size: 15px;
-  line-height: 1.6;
+  font-family: var(--tnzi-ai-font-prose);
+  font-size: var(--tnzi-ai-type-prose-size);
+  line-height: var(--tnzi-ai-type-prose-line-height);
+  font-weight: var(--tnzi-ai-font-weight-regular);
   word-break: break-word;
   color: var(--tnzi-ai-text);
 }
@@ -606,6 +704,12 @@ function onEditKeydown(event: KeyboardEvent): void {
    opens with a paragraph: without a byline above it, the heading's top margin
    was a gap with nothing to separate. */
 .t-thread-message__body > :deep(:first-child) { margin-top: 0; }
+/* The markdown takes the answer's prose size and line height (its own default
+   is the smaller size it has elsewhere, in panels and previews). */
+.t-thread-message__body :deep(.t-stream-markdown) {
+  font-size: inherit;
+  line-height: inherit;
+}
 /* The "still writing" mark when there is no byline: the same dot, colour and
    pulse as the caret the markdown puts at the end of the text, so the signal
    does not change shape when the first words arrive. */
@@ -618,15 +722,15 @@ function onEditKeydown(event: KeyboardEvent): void {
   animation: t-thread-message-pulse 1s ease-in-out infinite;
 }
 /* The same signal in the product's own mark: one line of the answer tall (the
-   body's 15px at line-height 1.6), so the first words take its place without
+   prose line height), so the first words take its place without
    the turn changing height. No pulse: the mark is expected to carry its own
    motion (an animated SVG), and pulsing it as well would be two animations. */
 .t-thread-message__pending-mark {
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  height: 24px;
-  font-size: 18px;
+  height: var(--tnzi-ai-type-prose-line-height);
+  font-size: var(--tnzi-ai-font-size-xl);
   line-height: 1;
   color: var(--tnzi-ai-text);
 }
@@ -639,7 +743,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   display: inline-flex;
   align-items: center;
   height: 20px;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   line-height: 1;
   color: var(--tnzi-ai-text);
 }
@@ -648,7 +752,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
   user-select: none;
 }
@@ -659,13 +763,13 @@ function onEditKeydown(event: KeyboardEvent): void {
   padding: 10px 14px;
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-danger) 28%, transparent);
   background: color-mix(in srgb, var(--tnzi-ai-danger) 6%, var(--tnzi-ai-surface));
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   color: var(--tnzi-ai-danger);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
 }
 .t-thread-message__error-icon {
   flex-shrink: 0;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
 }
 .t-thread-message__error-retry {
   margin-left: auto;
@@ -676,10 +780,10 @@ function onEditKeydown(event: KeyboardEvent): void {
   background: none;
   color: var(--tnzi-ai-danger);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
 }
 .t-thread-message__error-retry:hover {
   background: color-mix(in srgb, var(--tnzi-ai-danger) 10%, transparent);
@@ -689,7 +793,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
-  font-size: 12.5px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-thread-message__waiting-icon {
@@ -707,78 +811,95 @@ function onEditKeydown(event: KeyboardEvent): void {
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  font-size: 11.5px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
   user-select: none;
 }
 .t-thread-message__stopped-mark {
   width: 9px;
   height: 9px;
-  border-radius: 2px;
+  border-radius: calc(var(--tnzi-ai-radius-inner) / 2);
   background: currentColor;
   flex-shrink: 0;
 }
 
-/* Action buttons. Icon-only by default: a bare glyph in a 28x28 hit area, no
-   box until the pointer is on it (then a faint wash); adding a label span next
-   to the icon widens it via `--with-label`. The row starts 6px left of the
-   text, so the first glyph lines up with the answer's left edge.
-   The row keeps its space while hidden (opacity, not display), so hovering a
-   turn moves nothing. It shows on hover of the whole turn and whenever
-   something in the turn has keyboard focus: a keyboard user tabbing to the
-   copy button sees it, while a mouse click does not leave the row pinned open
-   by the focus it gave the button. */
+/* The action row under a message: 24px icon buttons that only change colour
+   on hover (no fill), each named by a tooltip, and the relative time.
+   Under the last answer it stays; under the others it fades in 100ms after
+   the pointer comes over the message (120ms) and goes at once when it leaves
+   (60ms), and shows while something in the message has keyboard focus. With
+   no hover (a touch screen) a tap on the message shows it. Its room is kept
+   either way, so showing it moves nothing. */
 .t-thread-message__actions {
   display: flex;
   align-items: center;
   gap: 2px;
-  margin-top: 4px;
-  margin-left: -6px;
+  min-height: var(--tnzi-ai-message-action-size, 24px);
+  margin-top: -4px;
   opacity: 0;
-  transition: opacity var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
+  transition: opacity var(--tnzi-ai-duration-instant) var(--tnzi-ai-easing-out);
 }
-.t-thread-message:hover .t-thread-message__actions { opacity: 1; }
-.t-thread-message:has(:focus-visible) .t-thread-message__actions { opacity: 1; }
-/* No hover to reveal it (touch screens): always there. */
+.t-thread-message__actions--user {
+  justify-content: flex-end;
+}
+.t-thread-message:hover .t-thread-message__actions,
+.t-thread-message:has(:focus-visible) .t-thread-message__actions,
+.t-thread-message.is-last .t-thread-message__actions,
+.t-thread-message.is-revealed .t-thread-message__actions {
+  opacity: 1;
+}
+.t-thread-message:hover .t-thread-message__actions {
+  transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing-snap) 100ms;
+}
+/* No hover: the last answer's row, and a tapped message's. */
 @media (hover: none) {
-  .t-thread-message__actions { opacity: 1; }
+  .t-thread-message:hover .t-thread-message__actions { opacity: 0; }
+  .t-thread-message.is-last .t-thread-message__actions,
+  .t-thread-message.is-revealed .t-thread-message__actions { opacity: 1; }
 }
 .t-thread-message__action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  width: 28px;
-  height: 28px;
+  width: var(--tnzi-ai-message-action-size, 24px);
+  height: var(--tnzi-ai-message-action-size, 24px);
   padding: 0;
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-message-action-radius, var(--tnzi-ai-control-radius-tiny));
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--tnzi-ai-font-size-xs);
+  font-weight: var(--tnzi-ai-font-weight-control);
   cursor: pointer;
-  transition:
-    background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
-    color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
+  transition: color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
-.t-thread-message__action:hover {
-  background: var(--tnzi-ai-hover);
+.t-thread-message__action:hover:not(:disabled) {
   color: var(--tnzi-ai-text);
+}
+.t-thread-message__action:disabled {
+  opacity: var(--tnzi-ai-disabled-opacity);
+  cursor: default;
 }
 .t-thread-message__action:focus-visible {
   outline: var(--tnzi-ai-focus-outline);
   outline-offset: 1px;
 }
-/* A pressed rating is said by its colour alone: no box at rest, as for the rest. */
+/* A pressed rating, or the message being read, is said by its colour alone. */
 .t-thread-message__action.is-active { color: var(--tnzi-ai-accent-text); }
 .t-thread-message__action > .iconify {
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: inherit;
 }
 .t-thread-message__action--with-label {
   width: auto;
   padding: 0 8px;
+}
+/* "5 days ago": the full date and time is its tooltip. */
+.t-thread-message__time {
+  padding: 0 4px;
+  font-size: var(--tnzi-ai-font-size-2xs);
+  color: var(--tnzi-ai-text-tertiary);
 }
 </style>

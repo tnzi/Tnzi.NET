@@ -27,6 +27,26 @@ internal static class TestHelpers
         }
     }
 
+    /// <summary>
+    /// 授权服务连同三类授权（工具、技能、知识库），读写同一组仓储 —— 与加载了引擎和 Skills 的应用形态相同。
+    /// </summary>
+    public static AgentGrantService CreateGrantService(
+        IServiceProvider serviceProvider,
+        IRepository<AgentToolGrant, Guid> toolGrants,
+        IRepository<AgentSkillGrant, Guid> skillGrants,
+        IRepository<AgentKnowledgeGrant, Guid> knowledgeGrants,
+        ICurrentTenant? currentTenant = null,
+        IOptions<MultiTenancyOptions>? multiTenancyOptions = null)
+    {
+        var currentUser = serviceProvider.GetService<ICurrentUser>();
+        return new AgentGrantService(
+        [
+            new AgentToolGrantKind(toolGrants, multiTenancyOptions, currentTenant, currentUser),
+            new AgentSkillGrantKind(skillGrants, multiTenancyOptions, currentTenant, currentUser),
+            new AgentKnowledgeGrantKind(knowledgeGrants, multiTenancyOptions, currentTenant, currentUser)
+        ]);
+    }
+
     public static AiMiddlewareContext CreateMinimalContext(string userMessage = "Hello", Guid? threadId = null)
     {
         return new AiMiddlewareContext

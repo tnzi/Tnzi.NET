@@ -13,7 +13,7 @@ namespace Tnzi.AI.Sandbox;
 /// <c>IAuditSender</c>; if the audit module is not loaded the handler degrades
 /// gracefully (no-op) because the dependency is constructor-optional.
 /// </remarks>
-[DependsOn(typeof(AIModule))]
+[DependsOn(typeof(AIEngineModule))]
 [OptionalDependsOn(typeof(AuditModule))]
 public class AISandboxModule : TnziApplicationModule
 {

@@ -64,16 +64,17 @@ describe('TButton variants', () => {
 })
 
 describe('TIconButton sizes', () => {
-  it('is 30px (sm) by default, as tall as TButton; xs is the 28px of dense rows', () => {
+  it('takes its scope tier (sm) by default, as tall as TButton; any tier when asked', () => {
     const root = mount(() => [
       h(TIconButton, { icon: 'lucide:x', label: 'Close' }),
-      h(TIconButton, { icon: 'lucide:x', label: 'Close', size: 'xs' }),
-      h(TIconButton, { icon: 'lucide:x', label: 'Close', size: 'md' }),
+      h(TIconButton, { icon: 'lucide:x', label: 'Close', size: 'tiny' }),
+      h(TIconButton, { icon: 'lucide:x', label: 'Close', size: 'lg' }),
     ])
-    const [sm, xs, md] = root.querySelectorAll('button')
-    expect(sm!.className).toContain('t-icon-button--sm')
-    expect(xs!.className).toContain('t-icon-button--xs')
-    expect(md!.className).toContain('t-icon-button--md')
+    const [plain, tiny, large] = root.querySelectorAll('button')
+    expect(plain!.dataset.size).toBe('sm')
+    expect(tiny!.dataset.size).toBe('tiny')
+    expect(large!.dataset.size).toBe('lg')
+    expect(plain!.className).toContain('t-sized')
   })
 
   it('takes inverse for a dark bar', () => {
@@ -83,12 +84,12 @@ describe('TIconButton sizes', () => {
 })
 
 describe('TTag size', () => {
-  it('is 22px by default and 18px with size sm', () => {
-    const root = mount(() => [h(TTag, null, () => 'Running'), h(TTag, { size: 'sm', dot: true, tone: 'success' }, () => 'Running')])
-    const [md, sm] = root.querySelectorAll('.t-tag')
-    expect(md!.className).not.toContain('t-tag--sm')
-    expect(sm!.className).toContain('t-tag--sm')
-    expect(sm!.querySelector('.t-tag__dot')).not.toBeNull()
+  it('names the row it sits in: its scope (sm, 22px) by default, tiny (18px) when asked', () => {
+    const root = mount(() => [h(TTag, null, () => 'Running'), h(TTag, { size: 'tiny', dot: true, tone: 'success' }, () => 'Running')])
+    const [plain, tiny] = root.querySelectorAll<HTMLElement>('.t-tag')
+    expect(plain!.dataset.size).toBe('sm')
+    expect(tiny!.dataset.size).toBe('tiny')
+    expect(tiny!.querySelector('.t-tag__dot')).not.toBeNull()
   })
 })
 

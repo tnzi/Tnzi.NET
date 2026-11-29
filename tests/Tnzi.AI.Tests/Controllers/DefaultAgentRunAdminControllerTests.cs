@@ -1,4 +1,4 @@
-using Tnzi.AI.Controllers.Admin;
+using Tnzi.AI.Engine.Controllers.Admin;
 
 namespace Tnzi.AI.Tests.Controllers;
 

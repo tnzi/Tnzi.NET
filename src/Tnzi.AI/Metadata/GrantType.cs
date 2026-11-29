@@ -2,7 +2,7 @@ namespace Tnzi.AI.Metadata;
 
 /// <summary>
 /// Agent 工具授权的粒度类型。
-/// 区分 <see cref="AgentToolGrant.ToolKey"/> 是按整组授权还是按单个工具授权。
+/// 区分 工具授权（<c>AgentToolGrant.ToolKey</c>） 是按整组授权还是按单个工具授权。
 /// Granularity of an Agent tool grant - whether the key authorizes a whole group or a single tool.
 /// </summary>
 public enum GrantType

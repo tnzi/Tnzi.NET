@@ -69,6 +69,8 @@ const props = withDefaults(
     locale?: string
     /** Extra classes for a cell (a value the server cut short, say). */
     cellClass?: (cell: DataGridCell, value: unknown) => string | Record<string, boolean> | undefined
+    /** Row height: `compact` 24px (the default, a data client's density) or `normal` 32px. Not a size tier: it is how much data a screen holds. */
+    density?: 'compact' | 'normal'
   }>(),
   {
     rowNumbers: true,
@@ -80,6 +82,7 @@ const props = withDefaults(
     selectable: false,
     locale: undefined,
     cellClass: undefined,
+    density: 'compact',
   },
 )
 
@@ -282,6 +285,7 @@ function extraClass(row: number, column: number, value: unknown): string | Recor
   <div
     ref="scroller"
     class="t-data-grid t-ai-scroll"
+    :data-density="density"
     :class="{ 't-data-grid--zebra': zebra, 't-data-grid--mono': mono, 't-data-grid--selectable': selectable }"
     data-data-grid
   >
@@ -394,24 +398,31 @@ function extraClass(row: number, column: number, value: unknown): string | Recor
   --t-data-grid-head: color-mix(in srgb, var(--tnzi-ai-text) 4%, var(--tnzi-ai-surface));
   --t-data-grid-stripe: color-mix(in srgb, var(--tnzi-ai-text) 2.5%, var(--tnzi-ai-surface));
   --t-data-grid-line: var(--tnzi-ai-border);
+  --t-data-grid-row: 24px;
   min-width: 0;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
   background: var(--tnzi-ai-surface);
 }
+.t-data-grid[data-density='normal'] {
+  --t-data-grid-row: 32px;
+}
+.t-data-grid[data-density='normal'] .t-data-grid__table {
+  font-size: var(--tnzi-ai-font-size-sm);
+}
 .t-data-grid__table {
   border-collapse: separate;
   border-spacing: 0;
-  font-size: 12px;
-  line-height: 24px;
+  font-size: var(--tnzi-ai-font-size-xs);
+  line-height: var(--t-data-grid-row);
 }
 .t-data-grid--mono .t-data-grid__table {
   font-family: var(--tnzi-ai-font-mono);
 }
 .t-data-grid__table th,
 .t-data-grid__table td {
-  height: 24px;
+  height: var(--t-data-grid-row);
   box-sizing: border-box;
   padding: 0 8px;
   white-space: nowrap;
@@ -444,7 +455,7 @@ function extraClass(row: number, column: number, value: unknown): string | Recor
   align-items: center;
   gap: 4px;
   width: 100%;
-  height: 23px;
+  height: calc(var(--t-data-grid-row) - 1px);
   box-sizing: border-box;
   padding: 0 12px 0 8px;
   border: none;
@@ -547,6 +558,6 @@ function extraClass(row: number, column: number, value: unknown): string | Recor
 .t-data-grid__empty {
   padding: 16px;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 </style>

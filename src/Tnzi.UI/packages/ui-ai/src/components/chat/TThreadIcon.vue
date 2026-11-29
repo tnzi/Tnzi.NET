@@ -45,7 +45,7 @@ defineProps<{
   justify-content: center;
   width: var(--t-thread-icon-box, 14px);
   height: 14px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   line-height: 1;
   color: var(--tnzi-ai-text-secondary);
 }

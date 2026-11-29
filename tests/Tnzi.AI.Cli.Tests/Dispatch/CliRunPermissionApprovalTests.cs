@@ -651,7 +651,7 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
             new CliMcpConfigComposer(NullLogger<CliMcpConfigComposer>.Instance),
             new CliRunTokenService(runs, NullLogger<CliRunTokenService>.Instance),
             new CliLaunchEnvironmentComposer(new CliAuthStatusProbe(NullLogger<CliAuthStatusProbe>.Instance), NullLogger<CliLaunchEnvironmentComposer>.Instance),
-            Mock.Of<IAgentGrantService>(),
+            Mock.Of<IAgentSkillGrants>(),
             Mock.Of<ISkillService>(),
             new CliRunSignalHub(),
             options,

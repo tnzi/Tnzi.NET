@@ -1,19 +1,25 @@
 using Tnzi.AI.Controllers.Admin;
+using Tnzi.AI.Engine.Controllers.Admin;
+using Tnzi.AI.Skills.Controllers.Admin;
 
 namespace Tnzi.AI.Tests.Controllers;
 
 /// <summary>
-/// DefaultAgentGrantAdminController - additive governance surface over IAgentGrantService:
-/// reverse query ("which agents use resource X") + per-grant enable/priority.
+/// The grant governance controllers - additive surface over IAgentGrantService: per-grant enable/priority and the agent's
+/// full list in the core's controller, the reverse queries ("which agents use resource X") with the modules that own each kind.
 /// </summary>
 public class DefaultAgentGrantAdminControllerTests
 {
     private readonly Mock<IAgentGrantService> _grantService = new();
     private readonly DefaultAgentGrantAdminController _controller;
+    private readonly DefaultAgentEngineGrantAdminController _engineController;
+    private readonly DefaultAgentSkillGrantAdminController _skillController;
 
     public DefaultAgentGrantAdminControllerTests()
     {
         _controller = new DefaultAgentGrantAdminController(_grantService.Object);
+        _engineController = new DefaultAgentEngineGrantAdminController(_grantService.Object);
+        _skillController = new DefaultAgentSkillGrantAdminController(_grantService.Object);
     }
 
     private static AgentGrantUsageDto Usage(Guid id, string name = "Agent") => new() { AgentId = id, AgentName = name, AgentIsEnabled = true };
@@ -26,7 +32,7 @@ public class DefaultAgentGrantAdminControllerTests
         _grantService.Setup(s => s.GetAgentsUsingToolAsync("fs", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { Usage(a, "A"), Usage(b, "B") });
 
-        var result = await _controller.ReverseByTool("fs");
+        var result = await _engineController.ReverseByTool("fs");
 
         result.Succeeded.ShouldBeTrue();
         result.Data!.Select(x => x.AgentId).ShouldBe(new[] { a, b });
@@ -35,7 +41,7 @@ public class DefaultAgentGrantAdminControllerTests
     [Fact]
     public async Task ReverseTool_BlankKey_Returns400()
     {
-        var result = await _controller.ReverseByTool(" ");
+        var result = await _engineController.ReverseByTool(" ");
 
         result.Succeeded.ShouldBeFalse();
         result.Code.ShouldBe(400);
@@ -48,7 +54,7 @@ public class DefaultAgentGrantAdminControllerTests
         _grantService.Setup(s => s.GetAgentsUsingSkillAsync("writing", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { Usage(a) });
 
-        var result = await _controller.ReverseBySkill("writing");
+        var result = await _skillController.ReverseBySkill("writing");
 
         result.Succeeded.ShouldBeTrue();
         result.Data!.Select(x => x.AgentId).ShouldBe(new[] { a });
@@ -62,7 +68,7 @@ public class DefaultAgentGrantAdminControllerTests
         _grantService.Setup(s => s.GetAgentsUsingKnowledgeAsync(kbId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { Usage(a) });
 
-        var result = await _controller.ReverseByKnowledge(kbId);
+        var result = await _engineController.ReverseByKnowledge(kbId);
 
         result.Succeeded.ShouldBeTrue();
         result.Data!.Select(x => x.AgentId).ShouldBe(new[] { a });

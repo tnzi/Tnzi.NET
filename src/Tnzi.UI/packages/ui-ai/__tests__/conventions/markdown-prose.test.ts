@@ -9,15 +9,16 @@
  *   tint (TINT) are the text token at 10% / 5% alpha, so dark follows. The
  *   admin palette's `--tnzi-base-*` / `--tnzi-border` made headings, quotes and
  *   rules a cooler grey than the text around them;
- * - a table's header is the one tinted row (TINT, weight 500) and the body sits
- *   on the message background with hairlines between rows; the outline is the
- *   table's own rounded border, and a wide table scrolls in its wrapper;
+ * - a table has no outline and no column lines: a hairline under the header
+ *   (weight 600) and between rows, cells 0.5em above and below and none at the
+ *   sides; a wide table scrolls in its wrapper;
  * - a fenced code block has no header bar: a small language label inside the
  *   frame and an icon-only, sticky copy button;
  * - headings are close to the body size and get smaller level by level; list
  *   markers are set here, because the package's reset removes them;
- * - blocks are spaced by their top margin: paragraphs 0.5em, lists 0.75em,
- *   quote / rule / table / code 1.5em;
+ * - blocks are spaced by their top margin: paragraphs and lists 0.75em,
+ *   quote / rule / table / code 1.5em; list items follow each other with no
+ *   extra space;
  * - task list items render as disabled checkboxes.
  */
 import { describe, it, expect } from 'vitest';
@@ -59,17 +60,18 @@ describe('markdown palette', () => {
 });
 
 describe('tables', () => {
-  it('tints the header row only', () => {
-    expect(decl(deep('th'), 'background-color')).toBe('var(--t-md-tint)');
-    expect(decl(deep('th'), 'font-weight')).toBe('500');
-    expect(css).not.toMatch(/:deep\((?:td|tbody[^)]*)\)\s*\{[^}]*background/);
+  it('has a semi-bold header ruled off, and no tinted rows', () => {
+    expect(decl(deep('th'), 'font-weight')).toBe('600');
+    expect(decl(deep('th'), 'border-bottom')).toBe('1px solid var(--t-md-line)');
+    expect(css).not.toMatch(/:deep\((?:th|td|tbody[^)]*)\)\s*\{[^}]*background/);
   });
 
-  it('outlines the table with a rounded hairline and divides rows with hairlines', () => {
+  it('has no outline and no column lines, hairlines between rows, cells padded above and below only', () => {
     expect(decl(deep('table'), 'border-collapse')).toBe('separate');
-    expect(decl(deep('table'), 'border')).toBe('1px solid var(--t-md-line)');
-    expect(decl(deep('table'), 'border-radius')).toBe('7px');
+    expect(decl(deep('table'), 'border')).toBeUndefined();
+    expect(css).not.toMatch(/border-(?:left|right):\s*1px/);
     expect(decl(deep('tbody tr + tr td'), 'border-top')).toBe('1px solid var(--t-md-line)');
+    expect(decl(deep('th'), 'padding')).toBe('0.5em 1em 0.5em 0');
   });
 
   it('scrolls a wide table inside its wrapper', () => {
@@ -79,16 +81,18 @@ describe('tables', () => {
 });
 
 describe('code', () => {
-  it('inline code: muted red on TINT with a hairline box', () => {
+  it('inline code: the code size, muted red on the code wash, no box line', () => {
     expect(decl(deep('code'), 'color')).toBe('var(--tnzi-ai-code-inline-text)');
-    expect(decl(deep('code'), 'background-color')).toBe('var(--t-md-tint)');
-    expect(decl(deep('code'), 'border')).toBe('1px solid var(--t-md-line)');
+    expect(decl(deep('code'), 'background-color')).toBe('var(--tnzi-ai-fill-code)');
+    expect(decl(deep('code'), 'font-size')).toBe('var(--tnzi-ai-type-code-size)');
+    expect(decl(deep('code'), 'padding')).toBe('1px 4px');
+    expect(decl(deep('code'), 'border')).toBeUndefined();
   });
 
-  it('a fenced block: frame, language label inside, icon-only sticky copy button, no header bar', () => {
-    expect(decl(deep('.t-md-code'), 'border')).toBe('1px solid var(--t-md-line)');
-    expect(decl(deep('.t-md-code'), 'border-radius')).toBe('12px');
-    expect(decl(deep('.t-md-code'), 'background-color')).toBe('var(--tnzi-ai-code-frame-bg)');
+  it('a fenced block: a tinted frame without a line, language label inside, icon-only sticky copy button, no header bar', () => {
+    expect(decl(deep('.t-md-code'), 'border')).toBe('none');
+    expect(decl(deep('.t-md-code'), 'border-radius')).toBe('var(--tnzi-ai-radius-surface)');
+    expect(decl(deep('.t-md-code'), 'background')).toBe('var(--tnzi-ai-fill-code)');
     // The frame must not clip, or the sticky copy row would not stick.
     expect(decl(deep('.t-md-code'), 'overflow')).toBeUndefined();
     expect(decl(deep('.t-md-code__bar'), 'position')).toBe('sticky');
@@ -122,8 +126,9 @@ describe('headings, lists and rhythm', () => {
     expect(decl(deep('ol ol'), 'list-style')).toBe('lower-alpha');
   });
 
-  it('spaces blocks by their top margin: 0.5em / 0.75em / 1.5em', () => {
-    expect(decl(deep('p'), 'margin-top')).toBe('0.5em');
+  it('spaces blocks by their top margin: 0.75em / 1.5em, list items not at all', () => {
+    expect(decl(deep('p'), 'margin-top')).toBe('0.75em');
+    expect(decl(deep('li'), 'margin-top')).toBe('0');
     expect(decl(deep('ul'), 'margin-top')).toBe('0.75em');
     for (const block of ['blockquote', 'hr', '.t-md-table', '.t-md-code']) {
       expect(decl(deep(block), 'margin-top')).toBe('1.5em');

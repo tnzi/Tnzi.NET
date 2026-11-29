@@ -17,6 +17,7 @@
  *
  * Tones: `accent` (default), `neutral`, `warning`, `danger`.
  */
+import { useControlSize, type ControlSize } from '../../headless/control-config'
 import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 
@@ -34,9 +35,12 @@ const props = withDefaults(
     label?: string
     /** Show the badge even when the count is 0. */
     showZero?: boolean
+    /** The row it sits in: the icon's size and the count's height (14 / 16 / 18 / 20); its scope's when unset. */
+    size?: ControlSize
   }>(),
-  { icon: '', count: 0, max: 99, dot: false, tone: 'accent', label: '', showZero: false },
+  { icon: '', count: 0, max: 99, dot: false, tone: 'accent', label: '', showZero: false, size: undefined },
 )
+const resolvedSize = useControlSize(() => props.size)
 
 const shown = computed(() => props.dot || props.count > 0 || props.showZero)
 const text = computed(() => (props.count > props.max ? `${props.max}+` : String(Math.max(0, Math.floor(props.count)))))
@@ -44,7 +48,8 @@ const text = computed(() => (props.count > props.max ? `${props.max}+` : String(
 
 <template>
   <span
-    class="t-badge"
+    class="t-badge t-sized"
+    :data-size="resolvedSize"
     :class="[`t-badge--${tone}`]"
     :role="icon && label ? 'img' : undefined"
     :aria-label="icon && label ? label : undefined"
@@ -75,7 +80,7 @@ const text = computed(() => (props.count > props.max ? `${props.max}+` : String(
   vertical-align: middle;
 }
 .t-badge__icon {
-  font-size: 16px;
+  font-size: var(--_icon);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-badge__mark {
@@ -87,20 +92,24 @@ const text = computed(() => (props.count > props.max ? `${props.max}+` : String(
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 16px;
-  height: 16px;
+  --_mark: 16px;
+  min-width: var(--_mark);
+  height: var(--_mark);
   padding: 0 4px;
-  border-radius: var(--tnzi-ai-radius-md, 8px);
+  border-radius: var(--tnzi-ai-radius-pill);
   background: var(--t-badge-color);
   color: var(--t-badge-fg);
   box-shadow: 0 0 0 2px var(--t-badge-ring, var(--tnzi-ai-surface));
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--tnzi-ai-font-size-2xs);
+  font-weight: var(--tnzi-ai-font-weight-strong);
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
 }
+.t-badge[data-size='tiny'] .t-badge__mark { --_mark: 14px; }
+.t-badge[data-size='md'] .t-badge__mark { --_mark: 18px; }
+.t-badge[data-size='lg'] .t-badge__mark { --_mark: 20px; }
 .t-badge__mark--dot {
   min-width: 8px;
   width: 8px;

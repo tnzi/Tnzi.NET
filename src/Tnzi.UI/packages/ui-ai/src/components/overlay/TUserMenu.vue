@@ -571,7 +571,7 @@ function onAction(id: string, event: MouseEvent): void {
       align="left"
       :placement="placement"
       :full-width="!compact"
-      :min-width="264"
+      :width="264"
       :max-width="300"
       @pointerdown="onMenuPointerDown"
       @pointerenter="onMenuEnter"
@@ -776,7 +776,7 @@ function onAction(id: string, event: MouseEvent): void {
   padding: 0 8px 0 2px;
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   color: var(--tnzi-ai-text);
   font-family: inherit;
   font-size: var(--tnzi-ai-row-font-size, 14px);
@@ -837,9 +837,9 @@ function onAction(id: string, event: MouseEvent): void {
   height: var(--tnzi-ai-icon-button-size, 30px);
   border: none;
   background: transparent;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   color: var(--tnzi-ai-text-secondary);
-  font-size: 17px;
+  font-size: var(--tnzi-ai-font-size-xl);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -865,7 +865,7 @@ function onAction(id: string, event: MouseEvent): void {
   flex-direction: column;
 }
 .t-user-menu__head-name {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   color: var(--tnzi-ai-text);
   overflow: hidden;
@@ -873,7 +873,7 @@ function onAction(id: string, event: MouseEvent): void {
   white-space: nowrap;
 }
 .t-user-menu__head-sub {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -885,9 +885,9 @@ function onAction(id: string, event: MouseEvent): void {
   height: 26px;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-md);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -929,8 +929,8 @@ function onAction(id: string, event: MouseEvent): void {
   overflow-y: auto;
   background: var(--tnzi-ai-surface, #ffffff);
   border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+  border-radius: var(--tnzi-ai-radius-surface);
+  box-shadow: var(--tnzi-ai-shadow-md);
   padding: 6px;
   display: flex;
   flex-direction: column;

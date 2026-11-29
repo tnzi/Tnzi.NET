@@ -142,7 +142,7 @@ function download(): void {
   width: 100%;
   min-width: 0;
   margin: 0;
-  border-radius: 12px;
+  border-radius: var(--tnzi-ai-radius-surface);
 }
 .t-widget--building {
   flex-direction: row;
@@ -152,7 +152,7 @@ function download(): void {
   padding: 12px 14px;
   border: 1px dashed var(--tnzi-ai-border-strong);
   color: var(--tnzi-ai-text-secondary);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
 }
 .t-widget__building-title {
   min-width: 0;
@@ -173,7 +173,7 @@ function download(): void {
   min-width: 0;
   overflow: hidden;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -201,10 +201,10 @@ function download(): void {
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   cursor: pointer;
 }
 .t-widget__action:hover {

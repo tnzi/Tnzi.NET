@@ -368,8 +368,8 @@ public class PendingActionServiceTests
 
             var authService = new Mock<IAuthService>();
             authService
-                .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()))
-                .ReturnsAsync((User _, LoginMethod __, TwoFactorType? satisfied) =>
+                .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()))
+                .ReturnsAsync((User _, LoginMethod __, TwoFactorType? satisfied, SessionAbsoluteLifetime? ___) =>
                 {
                     IssuedSatisfiedFactor = satisfied;
                     Issued = true;

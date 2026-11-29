@@ -32,15 +32,15 @@ afterEach(() => {
 })
 
 describe('TSpinner', () => {
-  it('is 24px by default and 16px with size="sm"', async () => {
-    const el = mount(() => [h(TSpinner), h(TSpinner, { size: 'sm' })])
+  it('takes its scope tier (sm, 16px) by default and 24px at lg', async () => {
+    const el = mount(() => [h(TSpinner), h(TSpinner, { size: 'lg' })])
     await nextTick()
-    const [md, sm] = el.querySelectorAll('.t-spinner')
-    expect(md!.classList.contains('t-spinner--sm')).toBe(false)
-    expect(sm!.classList.contains('t-spinner--sm')).toBe(true)
-    expect(sm!.getAttribute('aria-hidden')).toBe('true')
-    expect(cssRule('components/controls/TSpinner.vue', '.t-spinner')).toMatch(/flex: none;[\s\S]*width: 24px;/)
-    expect(cssRule('components/controls/TSpinner.vue', '.t-spinner--sm')).toMatch(/width: 16px;\s*height: 16px;/)
+    const [plain, large] = el.querySelectorAll<HTMLElement>('.t-spinner')
+    expect(plain!.dataset.size).toBe('sm')
+    expect(large!.dataset.size).toBe('lg')
+    expect(large!.getAttribute('aria-hidden')).toBe('true')
+    expect(cssRule('components/controls/TSpinner.vue', '.t-spinner')).toMatch(/--_spin: 16px;[\s\S]*width: var\(--_spin\);/)
+    expect(cssRule('components/controls/TSpinner.vue', ".t-spinner[data-size='lg']")).toMatch(/--_spin: 24px;/)
   })
 })
 
@@ -84,11 +84,10 @@ describe('TSegmented long labels', () => {
   })
 })
 
-describe('TResourceCard', () => {
-  it('fills its grid row, and is tighter on a phone', () => {
-    expect(cssRule('styles/index.css', '.t-resource-grid .t-resource-card')).toMatch(/height: 100%;/)
-    expect(cssRule('styles/index.css', '.t-resource-grid')).not.toMatch(/align-items: start/)
-    expect(cssRule('components/layout/TResourceCard.vue', '  .t-resource-card')).toMatch(/padding: 10px;\s*gap: 6px;/)
+describe('TCardGrid', () => {
+  it('makes every card as tall as its row', () => {
+    expect(cssRule('components/layout/TCardGrid.vue', '.t-card-grid > :slotted(*)')).toMatch(/height: 100%;/)
+    expect(cssRule('components/layout/TCardGrid.vue', '.t-card-grid')).not.toMatch(/align-items: start/)
   })
 })
 

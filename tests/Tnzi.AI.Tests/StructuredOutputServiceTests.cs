@@ -29,7 +29,7 @@ public class StructuredOutputServiceTests
     // Helpers
     // -------------------------------------------------------------------------
 
-    private StructuredOutputService CreateService(AIOptions? options = null) => new(
+    private StructuredOutputService CreateService(AIOptions? options = null) => new AgentStructuredOutputService(
         _serviceProvider,
         _mockChatClientFactory.Object,
         _mockAgentFactory.Object,

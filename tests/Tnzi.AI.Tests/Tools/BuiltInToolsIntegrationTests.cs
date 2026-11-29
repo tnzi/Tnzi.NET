@@ -1,6 +1,6 @@
 using System.Reflection;
 using Tnzi.AI.Tools.Attributes;
-using BuiltInMemoryTools = Tnzi.AI.Tools.BuiltIn.MemoryTools;
+using BuiltInMemoryTools = Tnzi.AI.Engine.Tools.BuiltIn.MemoryTools;
 
 namespace Tnzi.AI.Tests.Tools;
 

@@ -13,12 +13,14 @@
  * is one-config-line away.
  */
 import { computed, h } from 'vue'
-import { NDropdown, NButton, useDialog } from 'naive-ui'
+import { NBadge, NDropdown, NButton, useDialog } from 'naive-ui'
 import type { DropdownOption } from 'naive-ui'
 import { TSvgIcon, TAvatar } from '@tnzi/ui'
 import { UserPresenceStatus } from '@tnzi/core/services/chat'
 import { translateChromeKey } from '../../i18n/translate'
 import TPresenceDot from '../chat/TPresenceDot.vue'
+import { navBadgeExtra } from './nav-badge'
+import { normalizeNavBadge, type NavBadgeValue } from '../../utils/nav-badge'
 
 interface Props {
   /** Display name shown next to the avatar. */
@@ -52,6 +54,14 @@ interface Props {
   onSetPresence?: (status: UserPresenceStatus) => void | Promise<void>
   /** Deployment toggle - false drops "Invisible" from the status submenu. */
   allowInvisible?: boolean
+  /**
+   * "Something in the User Center is waiting on you". When it would paint (same
+   * rule as a nav badge: nullish / `0` / blank show nothing, counts cap at 99)
+   * the `User Center` item carries it as a chip and the avatar gets a dot.
+   * `AdminShellRoot` passes the aggregate of the visible sections' badges
+   * (`useUserCenterBadge`); the component only renders what it is handed.
+   */
+  userCenterBadge?: NavBadgeValue
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -66,9 +76,12 @@ const props = withDefaults(defineProps<Props>(), {
   presence: null,
   onSetPresence: undefined,
   allowInvisible: true,
+  userCenterBadge: null,
 })
 
 const dialog = useDialog()
+
+const userCenterWaiting = computed(() => normalizeNavBadge(props.userCenterBadge) !== null)
 
 // Presence switching is only offered when both the current status and a setter
 // are supplied (i.e. chat is enabled and wired by the shell).
@@ -116,9 +129,15 @@ const options = computed<DropdownOption[]>(() => {
     })
     items.push({ type: 'divider', key: 'divider-status' })
   }
+  const userCenterLabel = t('admin.user.center', 'User Center')
+  const userCenterChip = navBadgeExtra(props.userCenterBadge)
   items.push({
     key: 'user-center',
-    label: t('admin.user.center', 'User Center'),
+    // The chip rides the label (a dropdown option has no trailing region); the
+    // same `.t-nav-badge` the side nav paints, so the two read as one signal.
+    label: userCenterChip
+      ? () => h('span', { class: 't-admin-user-avatar__menu-label' }, [userCenterLabel, userCenterChip()])
+      : userCenterLabel,
     icon: () => h(TSvgIcon, { icon: 'mdi:account-circle', size: 18 }),
   })
   items.push({ type: 'divider', key: 'divider' })
@@ -178,6 +197,9 @@ function confirmLogout(): void {
     @select="handleSelect"
   >
     <button class="t-admin-user-avatar" type="button" :title="userName">
+      <!-- Dot on the avatar's top-right corner while a User Center section
+           waits; the presence dot keeps the bottom-right one. -->
+      <NBadge dot :show="userCenterWaiting" class="t-admin-user-avatar__attention">
       <TAvatar
         class="t-admin-user-avatar__pic"
         :src="avatarUrl"
@@ -191,6 +213,7 @@ function confirmLogout(): void {
           <TPresenceDot :status="presence" :size="9" class="t-admin-user-avatar__dot" />
         </template>
       </TAvatar>
+      </NBadge>
       <span class="t-admin-user-avatar__name">{{ userName }}</span>
     </button>
   </NDropdown>
@@ -219,6 +242,9 @@ function confirmLogout(): void {
    surface so the dot reads as an overlay badge. */
 .t-admin-user-avatar__dot {
   border-color: var(--tnzi-container-bg, #fff);
+}
+.t-admin-user-avatar__attention {
+  display: inline-flex;
 }
 .t-admin-user-avatar__name {
   max-width: 160px;

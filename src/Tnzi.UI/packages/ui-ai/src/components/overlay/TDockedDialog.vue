@@ -36,6 +36,7 @@
  * `beforeClose(reason)` runs before every close the window asks for, as in
  * `TDialog`, so a draft can be saved or the close refused.
  */
+import { useConfigScopeAttrs } from '../../headless/control-config'
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useFocusTrap } from '@tnzi/ui/headless'
@@ -232,6 +233,9 @@ function onHeaderClick(event: MouseEvent): void {
 }
 
 defineExpose({ close, panel })
+
+/* Teleported out of its TConfigProvider: carry its theme and size along. */
+const scopeAttrs = useConfigScopeAttrs()
 </script>
 
 <template>
@@ -242,8 +246,8 @@ defineExpose({ close, panel })
         ref="panel"
         v-bind="$attrs"
         class="t-dialog t-docked-dialog t-ai-scroll-scope"
-        :class="[`t-docked-dialog--${state}`, `t-docked-dialog--${corner}`, { 't-dialog--narrow': isNarrow }]"
-        :style="panelStyle"
+        :class="[[`t-docked-dialog--${state}`, `t-docked-dialog--${corner}`, { 't-dialog--narrow': isNarrow }], scopeAttrs.class]"
+        :style="[panelStyle, scopeAttrs.style]"
         role="dialog"
         :aria-labelledby="title ? titleId : undefined"
         :aria-label="title ? undefined : ariaLabel"
@@ -251,7 +255,7 @@ defineExpose({ close, panel })
         data-docked-dialog
         :data-state="state"
         @keydown="onKeydown"
-      >
+       :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
         <header class="t-docked-dialog__header" @click="onHeaderClick">
           <h2 :id="titleId" class="t-docked-dialog__title">{{ title }}</h2>
           <button
@@ -312,7 +316,7 @@ defineExpose({ close, panel })
   bottom: var(--t-docked-edge);
   width: min(var(--t-docked-width), calc(100vw - 2 * var(--t-docked-edge)));
   height: min(var(--t-docked-height), calc(100dvh - var(--tnzi-overlay-inset-top, 0px) - 2 * var(--t-docked-edge)));
-  border-radius: 14px;
+  border-radius: var(--tnzi-ai-radius-surface);
 }
 .t-docked-dialog--bottom-right {
   right: var(--t-docked-edge);
@@ -351,7 +355,7 @@ defineExpose({ close, panel })
   left: 0;
   bottom: 0;
   width: auto;
-  border-radius: 14px 14px 0 0;
+  border-radius: var(--tnzi-ai-radius-surface) var(--tnzi-ai-radius-surface) 0 0;
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
@@ -374,7 +378,7 @@ defineExpose({ close, panel })
   margin: 0 8px 0 0;
   overflow: hidden;
   color: var(--tnzi-ai-text);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 600;
   line-height: 20px;
   text-overflow: ellipsis;
@@ -389,16 +393,16 @@ defineExpose({ close, panel })
   height: 28px;
   padding: 0;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   cursor: pointer;
 }
 .t-dialog--narrow .t-docked-dialog__button {
   width: 36px;
   height: 36px;
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
 }
 .t-docked-dialog__button:hover {
   background: var(--tnzi-ai-hover);

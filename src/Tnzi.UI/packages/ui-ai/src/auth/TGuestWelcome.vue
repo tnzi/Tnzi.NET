@@ -160,7 +160,7 @@ onMounted(() => {
   gap: 8px;
   font-weight: 600;
 }
-.t-guest-welcome__brand-icon { font-size: 20px; }
+.t-guest-welcome__brand-icon { font-size: var(--tnzi-ai-font-size-2xl); }
 /* The line the name's text occupied (`1lh`), with the wordmark 1em high in the
    middle of it. */
 .t-guest-welcome__brand-wordmark {
@@ -174,12 +174,12 @@ onMounted(() => {
 }
 .t-guest-welcome__sign-in {
   padding: 6px 16px;
-  border-radius: 999px;
-  border: 1px solid var(--tnzi-ai-border);
-  background: var(--tnzi-ai-surface);
+  border-radius: var(--tnzi-ai-radius-pill);
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   cursor: pointer;
 }
 .t-guest-welcome__sign-in:hover { background: var(--tnzi-ai-hover); }
@@ -196,14 +196,14 @@ onMounted(() => {
 .t-guest-welcome__headline {
   margin: 0 0 28px;
   font-family: var(--tnzi-ai-font-display, 'Libre Baskerville', Georgia, serif);
-  font-size: 36px;
+  font-size: var(--tnzi-ai-font-size-4xl);
   line-height: 1.5;
   font-weight: 400;
   text-align: center;
 }
 .t-guest-welcome__subline {
   margin: -16px 0 28px;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   text-align: center;
   color: var(--tnzi-ai-text-tertiary);
 }
@@ -227,7 +227,7 @@ onMounted(() => {
   background: transparent;
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-prose);
   line-height: 1.6;
   outline: none;
 }
@@ -244,14 +244,14 @@ onMounted(() => {
   border-radius: 50%;
   background: var(--tnzi-ai-accent);
   color: var(--tnzi-ai-on-accent);
-  font-size: 18px;
+  font-size: var(--tnzi-ai-font-size-xl);
   cursor: pointer;
 }
 .t-guest-welcome__send:disabled { opacity: 0.4; cursor: default; }
 .t-guest-welcome__hint {
   margin: 12px 0 0;
   text-align: center;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-tertiary);
 }
 </style>

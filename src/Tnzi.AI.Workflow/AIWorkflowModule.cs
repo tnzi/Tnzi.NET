@@ -3,7 +3,7 @@ namespace Tnzi.AI.Workflow;
 /// <summary>
 /// AI 工作流模块 - 提供 DAG 工作流引擎、节点类型、工作流服务和检查点管理
 /// </summary>
-[DependsOn(typeof(AIModule))]
+[DependsOn(typeof(AIEngineModule))]
 public class AIWorkflowModule : TnziApplicationModule
 {
     /// <summary>

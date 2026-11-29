@@ -24,13 +24,13 @@ function body(selector: string): string {
 
 describe('flowing tabs', () => {
   it('on top: rounded at the top, the curves at the foot', () => {
-    expect(body('.t-flow-tab')).toContain('border-radius: 8px 8px 0 0')
+    expect(body('.t-flow-tab')).toContain('border-radius: var(--tnzi-ai-radius-control) var(--tnzi-ai-radius-control) 0 0')
     expect(body('.t-flow-tab.is-on::before')).toContain('circle at 0 0')
     expect(body('.t-flow-tab.is-on::after')).toContain('circle at 100% 0')
   })
 
   it('at the bottom: rounded at the foot, the curves at the top opening upwards', () => {
-    expect(body('.t-flow-tabs--bottom .t-flow-tab')).toContain('border-radius: 0 0 8px 8px')
+    expect(body('.t-flow-tabs--bottom .t-flow-tab')).toContain('border-radius: 0 0 var(--tnzi-ai-radius-control) var(--tnzi-ai-radius-control)')
     expect(body('.t-flow-tabs--bottom .t-flow-tab.is-on::before')).toContain('circle at 0 100%')
     expect(body('.t-flow-tabs--bottom .t-flow-tab.is-on::after')).toContain('circle at 100% 100%')
     expect(css).toMatch(/\.t-flow-tabs--bottom \.t-flow-tab\.is-on::before,\s*\.t-flow-tabs--bottom \.t-flow-tab\.is-on::after\s*\{\s*top: 0;\s*bottom: auto;/)

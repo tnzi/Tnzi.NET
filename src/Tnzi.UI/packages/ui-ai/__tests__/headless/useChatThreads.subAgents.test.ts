@@ -123,6 +123,50 @@ describe('a background sub-agent', () => {
   });
 });
 
+describe('a run that ends while a task shows running', () => {
+  it('reads the transcript again, where the server settled the task the process took with it', async () => {
+    streamRunner = async (opts) => {
+      const onEvent = opts.onEvent as Cb<Record<string, unknown>>;
+      onEvent({ eventType: 'run_started', runId: 'r-1', userMessageId: 'srv-u', threadId: 't-1', sequence: 1 });
+      onEvent({ isToolCall: true, toolCallNames: ['Agent'], toolCalls: [dispatch({})] });
+      (opts.onDelta as Cb<string>)('Started.');
+      (opts.onDone as Cb<Record<string, unknown>>)({ assistantMessageId: 'srv-a1', runId: 'r-1', threadId: 't-1' });
+      return { text: 'Started.' };
+    };
+    const settled = [
+      { id: 'srv-u', role: 'User', content: 'go', creationTime: '2026-11-09T15:00:00Z' },
+      {
+        id: 'srv-a1', role: 'Assistant', content: 'Started.', creationTime: '2026-11-09T15:00:01Z',
+        toolCalls: JSON.stringify([{ Id: 'agent-1', Name: 'Agent', Status: 'completed', TextOffset: 0, Task: { Kind: 'agent', Status: 'stopped', Background: true, Steps: [] } }]),
+      },
+    ];
+    const d = deps(settled);
+    const chat = useChatThreads(d as never);
+
+    await chat.send('go');
+
+    await vi.waitFor(() => expect(d.threadApi.getMessages).toHaveBeenCalled());
+    await vi.waitFor(() => expect(chat.messages.value.find((m) => m.id === 'srv-a1')?.toolCalls?.[0]?.task?.status).toBe('stopped'));
+  });
+
+  it('does not read it again when no task is left running', async () => {
+    streamRunner = async (opts) => {
+      const onEvent = opts.onEvent as Cb<Record<string, unknown>>;
+      onEvent({ eventType: 'run_started', runId: 'r-1', userMessageId: 'srv-u', threadId: 't-1', sequence: 1 });
+      onEvent({ isToolCall: true, toolCallNames: ['Agent'], toolCalls: [dispatch({ status: 'completed' })] });
+      (opts.onDone as Cb<Record<string, unknown>>)({ assistantMessageId: 'srv-a1', runId: 'r-1', threadId: 't-1' });
+      return { text: '' };
+    };
+    const d = deps();
+    const chat = useChatThreads(d as never);
+
+    await chat.send('go');
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(d.threadApi.getMessages).not.toHaveBeenCalled();
+  });
+});
+
 describe('stopping a task', () => {
   it('asks the server for the open conversation, and reports a refusal', async () => {
     const d = deps([{ id: 'u-1', role: 'User', content: 'go', creationTime: '2026-11-09T15:00:00Z' }]);

@@ -73,13 +73,13 @@ const resolvedIcon = computed((): string => {
   align-items: center;
   gap: 8px;
   padding: 8px 14px;
-  border-radius: 999px;
-  font-size: 13px;
+  border-radius: var(--tnzi-ai-radius-pill);
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1;
   border: 1px solid transparent;
 }
 .t-status-banner__icon {
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   flex-shrink: 0;
 }
 /* Each variant is derived from one status token, so the banner follows the

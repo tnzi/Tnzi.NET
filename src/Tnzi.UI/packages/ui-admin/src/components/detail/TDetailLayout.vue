@@ -53,6 +53,7 @@
             :collapsed="isSm"
             :collapsed-width="60"
             :collapsed-icon-size="20"
+            :theme-overrides="NAV_THEME"
             class="t-detail-layout__nav"
             @update:value="onSection"
           />
@@ -209,6 +210,16 @@ function onSection(key: string): void {
   emit('update:activeSection', key)
 }
 
+/**
+ * Row height of the `side` section nav, read from the consumer token in
+ * styles/variables.css. It goes through naive's theme overrides rather than a
+ * stylesheet rule because naive writes `--n-item-height` inline on the menu
+ * root (the content area renders without `inline-theme-disabled`), and an
+ * inline declaration beats any selector. The row gap and the group caption
+ * height have no naive variable and are set in the scoped styles below.
+ */
+const NAV_THEME = { itemHeight: 'var(--tnzi-admin-section-nav-item-height, 34px)' } as const
+
 // Phone (<768px, isSm): the side menu collapses to a narrow icon rail (see
 // NMenu `:collapsed`) instead of stacking on top of the panel, so it reclaims
 // width without eating vertical space.
@@ -359,6 +370,18 @@ onMounted(revealActiveNavItem)
   width: 100%; flex: 1 1 auto; min-height: 0; overflow-y: auto;
   background: transparent; border: none; border-radius: 0; padding: 6px 0;
 }
+/* Section nav density. naive's vertical menu spaces rows for a primary app
+   sidebar (42px rows, 6px apart, 36px group captions); a section list inside a
+   content page reads as a denser index. The three consumer tokens live in
+   styles/variables.css; `.n-menu-item-group` is in the caption selector only
+   to outrank naive's own `.n-menu .n-menu-item-group .n-menu-item-group-title`. */
+.t-detail-layout__nav :deep(.n-menu-item) {
+  margin-top: var(--tnzi-admin-section-nav-item-gap, 2px);
+}
+.t-detail-layout__nav :deep(.n-menu-item-group .n-menu-item-group-title) {
+  margin-top: var(--tnzi-admin-section-nav-item-gap, 2px);
+  height: var(--tnzi-admin-section-nav-group-height, 28px);
+}
 /* The panel owns no scroll of its own - like BotDetail's `.panel`, it's a
    clipping flex column so the slotted section can pin a fixed header bar and
    let only its body scroll / a flex-height table fill the residual space.
@@ -398,8 +421,10 @@ onMounted(revealActiveNavItem)
   .t-detail-layout__nav { width: 60px; padding: 6px 0; }
   /* The 60px rail can't fit group titles like "Setup" / "Operations", so they
      clip to "Setu" / "Oper". Hide the text but keep a small gap so the group
-     boundary still reads as a subtle separation between icon clusters. */
-  .t-detail-layout__nav :deep(.n-menu-item-group-title) {
+     boundary still reads as a subtle separation between icon clusters.
+     Same selector shape as the density rule above so this one, coming later,
+     wins over its caption height. */
+  .t-detail-layout__nav :deep(.n-menu-item-group .n-menu-item-group-title) {
     height: 10px;
     min-height: 10px;
     padding: 0;

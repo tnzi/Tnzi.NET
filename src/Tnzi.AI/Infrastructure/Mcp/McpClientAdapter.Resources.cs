@@ -13,7 +13,7 @@ namespace Tnzi.AI.Infrastructure.Mcp;
 /// </para>
 /// <para>
 /// 服务器没有声明对应能力（<c>resources</c> / <c>prompts</c>）时不发请求、直接返回空。
-/// 其余异常照常抛出，由 <see cref="McpProviderBase{TSelf}"/> 按服务器记录警告并跳过。
+/// 其余异常照常抛出，由 <c>McpProviderBase</c> 按服务器记录警告并跳过。
 /// </para>
 /// </remarks>
 internal sealed partial class McpClientAdapter

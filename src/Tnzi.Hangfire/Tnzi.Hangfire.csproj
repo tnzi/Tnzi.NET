@@ -34,7 +34,7 @@
       (Npgsql.EntityFrameworkCore.PostgreSQL 10.0.2 -> Npgsql 10.0.3), so this raises the floor to
       where PostgreSQL consumers already are rather than pushing them past it.
     -->
-    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <PackageReference Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
 
 </Project>

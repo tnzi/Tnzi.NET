@@ -72,8 +72,8 @@ watch(() => [props.expression, props.display], render);
 }
 .t-math-block--inline { display: inline; }
 .t-math-block__fallback {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-family: monospace;
-  color: var(--tnzi-base-text-muted);
+  color: var(--tnzi-ai-text-secondary);
 }
 </style>

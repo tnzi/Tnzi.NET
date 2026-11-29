@@ -55,10 +55,5 @@ public static class ChatModelEfforts
     /// </summary>
     /// <remarks>内建路径的提供商载荷按枚举生成，所以只认这五个名字；其余原生值（<c>xhigh</c>、<c>on</c>）只对外部 CLI 运行时有意义。</remarks>
     public static ReasoningEffort? ToBuiltIn(string? value)
-        => !string.IsNullOrWhiteSpace(value)
-           && !value.Trim().All(char.IsDigit)
-           && Enum.TryParse<ReasoningEffort>(value.Trim(), ignoreCase: true, out var parsed)
-           && Enum.IsDefined(parsed)
-            ? parsed
-            : null;
+        => ReasoningEfforts.TryParse(value, out var parsed) ? parsed : null;
 }

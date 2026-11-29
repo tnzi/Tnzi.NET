@@ -17,5 +17,10 @@ public class AiUtilityOptionsValidator : OptionsValidatorBase<AiUtilityOptions>
         {
             errors.Add("Temperature must be between 0 and 2");
         }
+
+        if (!string.IsNullOrWhiteSpace(options.Effort) && !ReasoningEfforts.TryParse(options.Effort, out _))
+        {
+            errors.Add($"Effort '{options.Effort.Trim()}' is not a reasoning effort; use one of {string.Join(", ", ReasoningEfforts.Names)}, or leave it empty");
+        }
     }
 }

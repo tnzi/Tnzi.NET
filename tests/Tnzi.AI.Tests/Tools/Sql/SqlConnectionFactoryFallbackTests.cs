@@ -1,7 +1,7 @@
 using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-using Tnzi.AI.Tools.Sql;
+using Tnzi.AI.Engine.Tools.Sql;
 using Tnzi.Exceptions;
 using Tnzi.Modules;
 
@@ -26,15 +26,15 @@ public class SqlConnectionFactoryFallbackTests
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection([]).Build();
         var context = new ServiceConfigurationContext(services, configuration);
-        var module = new AIModule();
+        ITnziModule[] modules = [new AIModule(), new AIEngineModule()];
 
-        await module.PreConfigureServicesAsync(context);
-        await module.ConfigureServicesAsync(context);
+        foreach (var module in modules) await module.PreConfigureServicesAsync(context);
+        foreach (var module in modules) await module.ConfigureServicesAsync(context);
 
-        // 应用自己的注册发生在 Configure 阶段（业务模块的常规位置），早于 AIModule 的 Post 阶段回退。
+        // 应用自己的注册发生在 Configure 阶段（业务模块的常规位置），早于引擎在 Post 阶段的回退。
         applicationRegistrations?.Invoke(services);
 
-        await module.PostConfigureServicesAsync(context);
+        foreach (var module in modules) await module.PostConfigureServicesAsync(context);
 
         return services.BuildServiceProvider(new ServiceProviderOptions
         {

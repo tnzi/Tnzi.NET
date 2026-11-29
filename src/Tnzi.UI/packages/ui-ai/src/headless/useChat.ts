@@ -90,7 +90,7 @@ export interface ToolCallInfo {
   textOffset?: number | null;
   /**
    * The `id` of the sub-agent dispatch this call was made in: a call the sub-agent made, shown in the sub-agent's
-   * own view (`TSubAgentPanel`) rather than in the reply. Absent for the main agent's calls.
+   * own view (`TTaskPanel`) rather than in the reply. Absent for the main agent's calls.
    */
   parentId?: string | null;
   /**

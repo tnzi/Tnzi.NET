@@ -4,8 +4,9 @@ namespace Tnzi.AI.Tests.Infrastructure;
 /// 线路级断言：发往 Anthropic 的请求体里有没有 <c>temperature</c> / <c>top_p</c> / <c>top_k</c>。
 /// </summary>
 /// <remarks>
-/// 新一代 Claude 型号对带 <c>temperature</c> 的请求答 400（「`temperature` is deprecated for this model」），
-/// 所以这些断言读的是真实 SDK 适配器写出的 JSON，而不是我们传进去的 <see cref="ChatOptions"/>。
+/// SDK 13 起请求走 API 版本 <c>2026-10-21</c>，那一版删掉了三个采样参数，任何型号收到都答 400。
+/// 所以这些断言读的是真实 SDK 适配器写出的 JSON，而不是我们传进去的 <see cref="ChatOptions"/>：
+/// 原生 Anthropic 路径上，配了什么温度、发往哪个型号，请求体里都不能有它们。
 /// </remarks>
 public class AnthropicSamplingWireTests : IDisposable
 {
@@ -49,14 +50,15 @@ public class AnthropicSamplingWireTests : IDisposable
     }
 
     [Fact]
-    public async Task UtilityCall_ConfiguredTemperature_IsHonouredForAModelThatAcceptsIt()
+    public async Task UtilityCall_ConfiguredTemperature_IsNotSentEvenToAnOlderModel()
     {
+        // 4.x 在旧 API 版本下收温度；2026-10-21 下同样答 400
         var (service, handler) = Utility("claude-sonnet-4-5", new AiUtilityOptions { Temperature = 0.3 });
 
         await service.ExecuteForResponseAsync("Name this conversation.", "hello");
 
         using var doc = Body(handler);
-        doc.RootElement.GetProperty("temperature").GetSingle().ShouldBe(0.3f);
+        doc.RootElement.TryGetProperty("temperature", out _).ShouldBeFalse();
     }
 
     [Fact]
@@ -90,16 +92,17 @@ public class AnthropicSamplingWireTests : IDisposable
     }
 
     [Fact]
-    public async Task AgentStyleCall_SamplingParameters_ReachAModelThatAcceptsThem()
+    public async Task AgentStyleCall_SamplingParameters_AreDroppedEvenForAnOlderModel()
     {
         var (client, handler) = AnthropicWireHarness.CreateClient("claude-sonnet-4-5");
 
         await client.GetResponseAsync([new ChatMessage(ChatRole.User, "hi")],
-            new ChatOptions { Temperature = 0.7f, TopK = 40 });
+            new ChatOptions { Temperature = 0.7f, TopP = 0.9f, TopK = 40 });
 
         using var doc = Body(handler);
-        doc.RootElement.GetProperty("temperature").GetSingle().ShouldBe(0.7f);
-        doc.RootElement.GetProperty("top_k").GetInt32().ShouldBe(40);
+        doc.RootElement.TryGetProperty("temperature", out _).ShouldBeFalse();
+        doc.RootElement.TryGetProperty("top_p", out _).ShouldBeFalse();
+        doc.RootElement.TryGetProperty("top_k", out _).ShouldBeFalse();
     }
 
     [Fact]

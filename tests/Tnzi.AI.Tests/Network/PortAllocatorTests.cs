@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Sockets;
-using Tnzi.AI.Infrastructure.Network;
+using Tnzi.AI.Engine.Infrastructure.Network;
 
 namespace Tnzi.AI.Tests.Network;
 

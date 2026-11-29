@@ -376,4 +376,154 @@ public class AiUtilityServiceTests
         response!.FinishReason.ShouldBe(AiUtilityFinishReason.ToolCalls);
         (await service.ExecuteAsync("system", "user")).ShouldBeNull("ExecuteAsync still answers null for an answer without text");
     }
+
+    // ------------------------------------------------------------------
+    // ExecuteWithImagesAsync —— 与核心实现同一契约
+    // ------------------------------------------------------------------
+
+    private static readonly byte[] PngBytes = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4];
+    private static readonly byte[] LargeImageBytes = Enumerable.Range(0, 3000).Select(i => (byte)(i * 7 % 251)).ToArray();
+
+    [Fact]
+    public void SupportsImageInput_IsTrue()
+    {
+        new AiUtilityService(_mockFactory.Object, _mockOptions.Object).SupportsImageInput.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ExecuteWithImagesAsync_SendsOneUserMessage_TextThenDataContentPerImage_AndReportsUsage()
+    {
+        List<ChatMessage>? sent = null;
+        _mockChatClient
+            .Setup(x => x.GetResponseAsync(It.IsAny<IEnumerable<ChatMessage>>(), It.IsAny<ChatOptions?>(), It.IsAny<CancellationToken>()))
+            .Callback<IEnumerable<ChatMessage>, ChatOptions?, CancellationToken>((m, _, _) => sent = m.ToList())
+            .ReturnsAsync(new ChatResponse(new ChatMessage(ChatRole.Assistant, "Jane Doe"))
+            {
+                FinishReason = ChatFinishReason.Stop,
+                Usage = new UsageDetails { InputTokenCount = 1600, OutputTokenCount = 4 }
+            });
+        var service = new AiUtilityService(_mockFactory.Object, _mockOptions.Object);
+
+        var response = await service.ExecuteWithImagesAsync("Extract the people.", "Who is named here?",
+            [AiUtilityImage.Png(PngBytes), new AiUtilityImage(PngBytes, "Image/JPEG")]);
+
+        response!.Text.ShouldBe("Jane Doe");
+        response.FinishReason.ShouldBe(AiUtilityFinishReason.Stop);
+        response.InputTokens.ShouldBe(1600);
+
+        sent.ShouldNotBeNull();
+        sent.Count.ShouldBe(2);
+        sent[0].Role.ShouldBe(ChatRole.System);
+        sent[0].Text.ShouldBe("Extract the people.");
+        sent[1].Role.ShouldBe(ChatRole.User);
+        sent[1].Contents.Count.ShouldBe(3);
+        sent[1].Contents[0].ShouldBeOfType<TextContent>().Text.ShouldBe("Who is named here?");
+        var png = sent[1].Contents[1].ShouldBeOfType<DataContent>();
+        png.MediaType.ShouldBe("image/png");
+        png.Data.ToArray().ShouldBe(PngBytes);
+        sent[1].Contents[2].ShouldBeOfType<DataContent>().MediaType.ShouldBe("image/jpeg");
+    }
+
+    [Fact]
+    public async Task ExecuteWithImagesAsync_InvalidImages_Throw_WithoutCallingTheModel()
+    {
+        var service = new AiUtilityService(_mockFactory.Object, _mockOptions.Object);
+
+        await Should.ThrowAsync<ArgumentException>(() => service.ExecuteWithImagesAsync("system", "user", []));
+        await Should.ThrowAsync<ArgumentException>(() =>
+            service.ExecuteWithImagesAsync("system", "user", [new AiUtilityImage(PngBytes, "image/tiff")]));
+        _mockFactory.Verify(x => x.GetChatClient(It.IsAny<string?>(), It.IsAny<string?>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ExecuteWithImagesAsync_FailureEchoingTheImage_IsRedactedInLogs()
+    {
+        var base64 = Convert.ToBase64String(LargeImageBytes);
+        _mockChatClient
+            .Setup(x => x.GetResponseAsync(It.IsAny<IEnumerable<ChatMessage>>(), It.IsAny<ChatOptions?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException($"HTTP 400: bad image data:image/png;base64,{base64}"));
+        var logger = new CapturingLogger();
+        var service = new AiUtilityService(_mockFactory.Object, _mockOptions.Object, logger);
+
+        var result = await service.ExecuteWithImagesAsync("system", "user", [AiUtilityImage.Png(LargeImageBytes)]);
+
+        result.ShouldBeNull();
+        logger.Entries.ShouldContain(e => e.Level == LogLevel.Warning && e.Message.Contains("<redacted base64>"));
+        logger.AssertNeverContains(base64[..64]);
+    }
+
+    [Fact]
+    public async Task ExecuteWithImagesAsync_InlineFailureEchoingKeyAndImage_IsRedactedInLogs()
+    {
+        var base64 = Convert.ToBase64String(LargeImageBytes);
+        var (provider, _) = RecordingProvider();
+        _mockChatClient
+            .Setup(x => x.GetResponseAsync(It.IsAny<IEnumerable<ChatMessage>>(), It.IsAny<ChatOptions?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException($"HTTP 400: key {InlineKey} image {base64}"));
+        var logger = new CapturingLogger();
+        var service = new AiUtilityService(_mockFactory.Object, _mockOptions.Object, logger, [provider.Object]);
+
+        var result = await service.ExecuteWithImagesAsync("system", "user", [AiUtilityImage.Png(LargeImageBytes)],
+            new AiUtilityCallOptions { Provider = Inline() });
+
+        result.ShouldBeNull();
+        logger.AssertNeverContains(InlineKey);
+        logger.AssertNeverContains(base64[..64]);
+    }
+
+    /// <summary>
+    /// 线路级：经真实的 OpenAIChatClientProvider + SDK 发出去的请求体，用户消息是 text 部件加 image_url 数据 URL 部件 ——
+    /// 与核心实现发的形状相同，所以加载 Tnzi.AI 不改变自带提供商（例如 Anthropic 的 OpenAI 兼容端点）收到的请求。
+    /// </summary>
+    [Fact]
+    public async Task ExecuteWithImagesAsync_InlineRealOpenAiProvider_SendsImageUrlDataUrlParts()
+    {
+        var handler = new RecordingHandler();
+        var services = new ServiceCollection();
+        services.AddHttpClient(AiUtilityHttpClientNames.Inline).ConfigurePrimaryHttpMessageHandler(() => handler);
+        var httpClientFactory = services.BuildServiceProvider().GetRequiredService<IHttpClientFactory>();
+        var openAi = new OpenAIChatClientProvider(httpClientFactory, NullLogger<OpenAIChatClientProvider>.Instance);
+        var service = new AiUtilityService(_mockFactory.Object, _mockOptions.Object, chatClientProviders: [openAi]);
+
+        var response = await service.ExecuteWithImagesAsync("System prompt", "Who is named here?", [AiUtilityImage.Png(PngBytes)],
+            new AiUtilityCallOptions { Provider = Inline(baseUrl: "https://api.anthropic.com/v1", defaultModel: "claude-haiku-5-5") });
+
+        response!.Text.ShouldBe("inline answer");
+        response.FinishReason.ShouldBe(AiUtilityFinishReason.Stop);
+        var request = handler.Requests.ShouldHaveSingleItem();
+        request.Uri.ToString().ShouldBe("https://api.anthropic.com/v1/chat/completions");
+        using var body = JsonDocument.Parse(request.Body);
+        var user = body.RootElement.GetProperty("messages").EnumerateArray()
+            .Single(m => m.GetProperty("role").GetString() == "user");
+        var parts = user.GetProperty("content");
+        parts.GetArrayLength().ShouldBe(2);
+        parts[0].GetProperty("type").GetString().ShouldBe("text");
+        parts[0].GetProperty("text").GetString().ShouldBe("Who is named here?");
+        parts[1].GetProperty("type").GetString().ShouldBe("image_url");
+        parts[1].GetProperty("image_url").GetProperty("url").GetString()
+            .ShouldBe("data:image/png;base64," + Convert.ToBase64String(PngBytes));
+    }
+
+    /// <summary>线路级：原生 Anthropic 提供商把图片发成 base64 <c>image</c> 块，排在文本之后。</summary>
+    [Fact]
+    public async Task ExecuteWithImagesAsync_NativeAnthropicProvider_SendsBase64ImageBlocks()
+    {
+        var (client, handler) = Infrastructure.AnthropicWireHarness.CreateClient("claude-haiku-5-5");
+        _mockFactory.Setup(f => f.GetChatClient(It.IsAny<string?>(), It.IsAny<string?>())).Returns(client);
+        var service = new AiUtilityService(_mockFactory.Object, _mockOptions.Object);
+
+        var response = await service.ExecuteWithImagesAsync("Extract the people.", "Who is named here?", [AiUtilityImage.Png(PngBytes)]);
+
+        response!.Text.ShouldBe("ok");
+        response.FinishReason.ShouldBe(AiUtilityFinishReason.Stop);
+        response.InputTokens.ShouldBe(1);
+        using var body = JsonDocument.Parse(handler.LastRequestBody.ShouldNotBeNull());
+        var content = body.RootElement.GetProperty("messages")[0].GetProperty("content");
+        content[0].GetProperty("type").GetString().ShouldBe("text");
+        content[1].GetProperty("type").GetString().ShouldBe("image");
+        var source = content[1].GetProperty("source");
+        source.GetProperty("type").GetString().ShouldBe("base64");
+        source.GetProperty("media_type").GetString().ShouldBe("image/png");
+        source.GetProperty("data").GetString().ShouldBe(Convert.ToBase64String(PngBytes));
+    }
 }

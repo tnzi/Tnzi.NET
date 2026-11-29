@@ -226,6 +226,7 @@ vi.mock('vue-router', () => ({
 
 import AgentDetail from '../../../src/pages/ai/agents/AgentDetail.vue'
 import AgentExecutionPanel from '../../../src/pages/ai/agents/sections/AgentExecutionPanel.vue'
+import { useAdminRouteStore } from '../../../src/stores/useAdminRouteStore'
 
 describe('AgentDetail page (TDetailLayout tabs)', () => {
   beforeEach(() => {
@@ -554,5 +555,51 @@ describe('AgentDetail execution - a binding that could not be read', () => {
     ;(wrapper.vm as unknown as { setSection: (k: string) => void }).setSection('execution')
     await flushPromises()
     expect(wrapper.findComponent(AgentExecutionPanel).props('loadError')).toBeNull()
+  })
+})
+
+describe('AgentDetail on a host with the AI core and the external CLI only', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    fetchRunsMock.mockClear()
+    getToolGroupsMock.mockClear()
+    knowledgeFetchMock.mockClear()
+    skillsFetchMock.mockClear()
+    getMemoryMock.mockClear()
+    getVersionsMock.mockClear()
+  })
+
+  it('shows the core sections and execution, and never calls an engine, skills or knowledge endpoint', async () => {
+    useAdminRouteStore().setAvailableModules(new Set(['ai', 'ai-cli']))
+    const wrapper = mount(AgentDetail)
+    await flushPromises()
+
+    const vm = wrapper.vm as unknown as { sections: Array<{ key: string }>; setSection: (k: string) => void }
+    expect(vm.sections.map((s) => s.key)).toEqual(['basicInfo', 'persona', 'execution', 'versions'])
+    expect(fetchRunsMock).not.toHaveBeenCalled()
+    expect(getToolGroupsMock).not.toHaveBeenCalled()
+    expect(knowledgeFetchMock).not.toHaveBeenCalled()
+    expect(skillsFetchMock).not.toHaveBeenCalled()
+
+    // A deep link to an engine section loads nothing
+    vm.setSection('memory')
+    await flushPromises()
+    expect(getMemoryMock).not.toHaveBeenCalled()
+  })
+
+  it('loads the catalogs once a pending module probe settles with the modules present', async () => {
+    const store = useAdminRouteStore()
+    store.setModuleSignalPending(true)
+    mount(AgentDetail)
+    await flushPromises()
+    expect(getToolGroupsMock).not.toHaveBeenCalled()
+
+    store.setAvailableModules(new Set(['ai', 'ai-engine', 'ai-skills']))
+    store.setModuleSignalPending(false)
+    await flushPromises()
+    expect(getToolGroupsMock).toHaveBeenCalledTimes(1)
+    expect(skillsFetchMock).toHaveBeenCalled()
+    expect(fetchRunsMock).toHaveBeenCalledTimes(1)
+    expect(knowledgeFetchMock).not.toHaveBeenCalled()
   })
 })

@@ -255,7 +255,7 @@ function onConfirmKeydown(event: KeyboardEvent): void {
   box-sizing: border-box;
   padding: 0 8px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text);
   font-family: inherit;
@@ -298,13 +298,13 @@ function onConfirmKeydown(event: KeyboardEvent): void {
   width: 24px;
   height: 24px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   background: transparent;
   color: var(--tnzi-ai-text-tertiary);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   cursor: pointer;
 }
 .t-thread-title__chevron:hover,
@@ -318,7 +318,7 @@ function onConfirmKeydown(event: KeyboardEvent): void {
   gap: 6px;
   min-width: 0;
   padding: 0 4px 0 8px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
 }
 .t-thread-title__confirm-text {
   min-width: 0;
@@ -331,15 +331,15 @@ function onConfirmKeydown(event: KeyboardEvent): void {
   flex-shrink: 0;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 8px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-control);
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
 }
-.t-thread-title__confirm-btn:hover { background: var(--tnzi-ai-hover); }
+.t-thread-title__confirm-btn:hover { background: var(--tnzi-ai-fill-secondary-hover); }
 .t-thread-title__confirm-btn--danger {
   border-color: transparent;
   background: var(--tnzi-ai-danger);

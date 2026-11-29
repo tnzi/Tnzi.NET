@@ -89,7 +89,7 @@ onBeforeUnmount(() => source.value.release(self))
     <TNotice v-if="failure" tone="error" class="t-confirm__failure">{{ failure }}</TNotice>
     <template #footer>
       <TButton :disabled="busy" data-confirm-cancel @click="setOpen(false)">{{ request?.cancelText || text.cancel }}</TButton>
-      <TButton :variant="request?.danger ? 'danger' : 'primary'" :loading="busy" data-confirm-ok @click="confirm">
+      <TButton variant="primary" :tone="request?.danger ? 'danger' : 'default'" :loading="busy" data-confirm-ok @click="confirm">
         {{ request?.confirmText || text.confirm }}
       </TButton>
     </template>
@@ -100,7 +100,7 @@ onBeforeUnmount(() => source.value.release(self))
 .t-confirm__message {
   margin: 0;
   color: var(--tnzi-ai-text-secondary);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 1.6;
   white-space: pre-line;
   overflow-wrap: anywhere;

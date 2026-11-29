@@ -767,12 +767,12 @@ public class AgentDispatchFacade : IAgentDispatchFacade
             : null;
 
     /// <summary>
-    /// 交给 CLI 的提示文本：与内建路径同一口径取内容块里的文本（<c>UserTurn</c>），内容块里没有文本时退回 Message：
+    /// 交给 CLI 的提示文本：与内建路径同一口径取内容块里的文本（<see cref="UserTurnText"/>），内容块里没有文本时退回 Message：
     /// 用户写下的话绝不能因为它放错了字段就不见了。
     /// </summary>
     private static string PromptText(AgentRunRequest request)
     {
-        var text = UserTurn.TextOf(request.UserMessage, request.ContentParts);
+        var text = UserTurnText.TextOf(request.UserMessage, request.ContentParts);
         return string.IsNullOrWhiteSpace(text) ? request.UserMessage ?? string.Empty : text;
     }
 

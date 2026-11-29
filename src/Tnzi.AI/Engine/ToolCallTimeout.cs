@@ -1,7 +1,7 @@
 namespace Tnzi.AI.Engine;
 
 /// <summary>
-/// 一次工具调用的超时预算：<see cref="AgentExecutor"/> 调用工具时建立，到点取消交给工具的令牌。
+/// 一次工具调用的超时预算：<c>AgentExecutor</c> 调用工具时建立，到点取消交给工具的令牌。
 /// </summary>
 /// <remarks>
 /// <para>

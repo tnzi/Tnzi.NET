@@ -200,6 +200,42 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
         ended.Error.ShouldBe("This user has no workspace.");
     }
 
+    /// <summary>
+    /// 暂停认领时（§6.5「暂停认领」）不为排着的运行唤起目标，等待的时限走完也不结束它们：它们只是在等暂停结束。
+    /// </summary>
+    [Fact]
+    public async Task WhileClaimsAreHeld_QueuedRunsNeitherActivateTheirWorkspace_NorEndWhenTheWaitRunsOut()
+    {
+        var waitingId = await SeedRemoteRuntimeAsync(Alice, online: false, version: null);
+        var waiting = await SeedQueuedRunAsync(waitingId);
+        var timedOutId = await SeedRemoteRuntimeAsync(Bob, online: false, version: null,
+            activationStartedAt: DateTime.UtcNow.AddMinutes(-3), activationRequestedAt: DateTime.UtcNow.AddSeconds(-1));
+        var timedOut = await SeedQueuedRunAsync(timedOutId);
+
+        await CreateProcessor().ActivateWaitingTargetsAsync(includeQueuedRuns: false, CancellationToken.None);
+
+        _activator.VerifyNoOtherCalls();
+        (await ReloadAsync(waiting.Id)).Status.ShouldBe(CliRunStatus.Queued);
+        (await ReloadAsync(timedOut.Id)).Status.ShouldBe(CliRunStatus.Queued);
+    }
+
+    /// <summary>暂停认领时，等着接回进程的运行照常唤起它的目标：它是已经在执行的运行。</summary>
+    [Fact]
+    public async Task WhileClaimsAreHeld_ARunWaitingToBeReattached_StillActivatesItsWorkspace()
+    {
+        var runtimeId = await SeedRemoteRuntimeAsync(Alice, online: false, version: null);
+        var run = await SeedDetachedRunAsync(runtimeId, DateTime.UtcNow.AddMinutes(-1));
+        _activator.Setup(a => a.ActivateAsync(It.IsAny<CliActivationRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CliActivationResult.Started);
+
+        await CreateProcessor().ActivateWaitingTargetsAsync(includeQueuedRuns: false, CancellationToken.None);
+
+        _activator.Verify(a => a.ActivateAsync(
+            It.Is<CliActivationRequest>(r => r.TargetId == Alice && r.RuntimeId == runtimeId),
+            It.IsAny<CancellationToken>()), Times.Once);
+        (await ReloadAsync(run.Id)).Status.ShouldBe(CliRunStatus.Running);
+    }
+
     [Fact]
     public async Task AnOnlineWorkspace_IsNotActivated()
     {
@@ -717,7 +753,7 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
             new CliMcpConfigComposer(NullLogger<CliMcpConfigComposer>.Instance),
             new CliRunTokenService(runs, NullLogger<CliRunTokenService>.Instance),
             new CliLaunchEnvironmentComposer(new CliAuthStatusProbe(NullLogger<CliAuthStatusProbe>.Instance), NullLogger<CliLaunchEnvironmentComposer>.Instance),
-            Mock.Of<IAgentGrantService>(),
+            Mock.Of<IAgentSkillGrants>(),
             Mock.Of<ISkillService>(),
             new CliRunSignalHub(),
             options,

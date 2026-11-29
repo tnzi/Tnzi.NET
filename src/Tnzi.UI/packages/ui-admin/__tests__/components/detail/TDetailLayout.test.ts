@@ -176,6 +176,47 @@ describe('TDetailLayout', () => {
     })
   })
 
+  /**
+   * The side nav's density is a consumer knob: three `:root` tokens in
+   * styles/variables.css. Row height must reach naive through the menu's theme
+   * overrides (naive writes `--n-item-height` inline, which no stylesheet rule
+   * can beat); gap and caption height are scoped rules reading the tokens.
+   */
+  describe('section nav density tokens', () => {
+    const dir = path.resolve(__dirname, '../../../src')
+    const variables = fs.readFileSync(path.join(dir, 'styles/variables.css'), 'utf8')
+    const sfc = fs.readFileSync(path.join(dir, 'components/detail/TDetailLayout.vue'), 'utf8')
+    const scoped = sfc.slice(sfc.indexOf('<style scoped>'))
+
+    it('hands the row-height token to the menu as a theme override', () => {
+      const w = mount(TDetailLayout, {
+        props: { layout: 'side', sections, activeSection: 'basic' },
+        slots: { default: '<div class="body" />' },
+        global: { stubs: { ...stubs, Menu: { name: 'Menu', props: ['value', 'options', 'themeOverrides'], template: '<div class="n-menu-stub" />' } } },
+      })
+      const overrides = w.findComponent({ name: 'Menu' }).props('themeOverrides') as { itemHeight?: string }
+      expect(overrides?.itemHeight).toBe('var(--tnzi-admin-section-nav-item-height, 34px)')
+    })
+
+    it('reads the gap and caption tokens in the scoped styles', () => {
+      expect(scoped).toMatch(/margin-top:\s*var\(--tnzi-admin-section-nav-item-gap, 2px\)/)
+      expect(scoped).toMatch(/height:\s*var\(--tnzi-admin-section-nav-group-height, 28px\)/)
+    })
+
+    it('declares the tokens with the same defaults the component falls back to', () => {
+      expect(variables).toMatch(/--tnzi-admin-section-nav-item-height:\s*34px;/)
+      expect(variables).toMatch(/--tnzi-admin-section-nav-item-gap:\s*2px;/)
+      expect(variables).toMatch(/--tnzi-admin-section-nav-group-height:\s*28px;/)
+    })
+
+    it('steps the rows up to a 44px pitch on phones', () => {
+      const phone = variables.slice(variables.indexOf('@media (max-width: 767px)'))
+      const block = phone.slice(0, phone.indexOf('@media (max-width: 480px)'))
+      expect(block).toMatch(/--tnzi-admin-section-nav-item-height:\s*40px;/)
+      expect(block).toMatch(/--tnzi-admin-section-nav-item-gap:\s*4px;/)
+    })
+  })
+
   it('side layout renders the left NMenu', () => {
     const w = mount(TDetailLayout, {
       props: { layout: 'side', title: 'X', sections, activeSection: 'basic' },

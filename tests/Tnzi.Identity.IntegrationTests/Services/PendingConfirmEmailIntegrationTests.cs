@@ -37,7 +37,7 @@ public class PendingConfirmEmailIntegrationTests : RelationalIdentityIntegration
                 return true;
             });
         _authService
-            .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()))
+            .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .ReturnsAsync(Result<TokenResult>.Success(new TokenResult { AccessToken = "issued" }));
     }
 

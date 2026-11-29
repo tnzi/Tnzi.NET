@@ -60,7 +60,7 @@ public class AgentResourceGrantWiringTests : IDisposable
         var agentRepo = new EFCoreRepository<AgentGrantWiringDbContext, Agent, Guid>(_context);
         var versionRepo = new EFCoreRepository<AgentGrantWiringDbContext, AgentVersion, Guid>(_context);
 
-        _grantService = new AgentGrantService(
+        _grantService = TestHelpers.CreateGrantService(
             _serviceProvider,
             new EFCoreRepository<AgentGrantWiringDbContext, AgentToolGrant, Guid>(_context),
             new EFCoreRepository<AgentGrantWiringDbContext, AgentSkillGrant, Guid>(_context),

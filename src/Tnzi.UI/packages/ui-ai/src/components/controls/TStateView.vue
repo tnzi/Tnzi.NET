@@ -87,7 +87,7 @@ const canRetry = computed(() => props.onRetry !== undefined)
 }
 .t-state__skeleton {
   height: 64px;
-  border-radius: 14px;
+  border-radius: var(--tnzi-ai-radius-surface);
   background: var(--tnzi-ai-hover);
   animation: t-state-pulse 1.4s ease-in-out infinite;
 }
@@ -107,7 +107,7 @@ const canRetry = computed(() => props.onRetry !== undefined)
 }
 .is-compact .t-state__skeleton {
   height: 44px;
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
 }
 .t-state__skeleton:nth-child(3) {
   animation-delay: 0.15s;
@@ -142,25 +142,25 @@ const canRetry = computed(() => props.onRetry !== undefined)
   padding: 24px 12px;
 }
 .t-state__icon {
-  font-size: 32px;
+  font-size: var(--tnzi-ai-font-size-3xl);
   color: var(--tnzi-ai-text-tertiary);
 }
 .is-compact .t-state__icon {
-  font-size: 24px;
+  font-size: var(--tnzi-ai-font-size-2xl);
 }
 .t-state__icon--error {
   color: var(--tnzi-ai-danger);
 }
 .t-state__title {
   margin: 4px 0 0;
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   font-weight: 600;
   color: var(--tnzi-ai-text);
 }
 .t-state__text {
   max-width: 440px;
   margin: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.6;
   color: var(--tnzi-ai-text-secondary);
   overflow-wrap: anywhere;

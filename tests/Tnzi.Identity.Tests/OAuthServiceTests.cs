@@ -59,7 +59,7 @@ public class OAuthServiceTests
 
     private void SetupIssuedToken(string accessToken = "access_token")
         => _authServiceMock
-            .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()))
+            .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .ReturnsAsync(Result<TokenResult>.Success(new TokenResult
             {
                 AccessToken = accessToken,
@@ -118,7 +118,7 @@ public class OAuthServiceTests
 
         _userManagerMock.Setup(x => x.FindByLoginAsync(provider, providerKey)).ReturnsAsync(user);
         _authServiceMock
-            .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()))
+            .Setup(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()))
             .ReturnsAsync(Result<TokenResult>.Failure(
                 "Two-factor authentication required", 403, ErrorCodes.IDENTITY_2FA_REQUIRED, details));
 
@@ -213,7 +213,7 @@ public class OAuthServiceTests
         _userManagerMock.Verify(x => x.CreateAsync(It.IsAny<User>()), Times.Never);
         _userManagerMock.Verify(x => x.AddLoginAsync(It.IsAny<User>(), It.IsAny<UserLoginInfo>()), Times.Never);
         _authServiceMock.Verify(
-            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()), Times.Never);
+            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
     }
 
     /// <summary>开关只挡「新建」：已经关联过的外部身份照常登录（对照组，否则恒拒的实现也能过上一条）。</summary>
@@ -309,7 +309,7 @@ public class OAuthServiceTests
 
         // 关键在于「一枚令牌都没签出去」，而不只是返回了失败。
         _authServiceMock.Verify(
-            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()), Times.Never);
+            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
         _userManagerMock.Verify(
             x => x.AddLoginAsync(It.IsAny<User>(), It.IsAny<UserLoginInfo>()), Times.Never);
     }
@@ -345,7 +345,7 @@ public class OAuthServiceTests
         Assert.Equal(ErrorCodes.IDENTITY_OAUTH_LINK_CONFIRMATION_REQUIRED, result.ErrorCode);
         _userManagerMock.Verify(x => x.AddLoginAsync(It.IsAny<User>(), It.IsAny<UserLoginInfo>()), Times.Never);
         _authServiceMock.Verify(
-            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()), Times.Never);
+            x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
     }
 
     [Fact]
@@ -391,7 +391,7 @@ public class OAuthServiceTests
         Assert.True(result.Succeeded, result.Message);
         _userManagerMock.Verify(x => x.AddLoginAsync(user, It.Is<UserLoginInfo>(l => l.LoginProvider == "github" && l.ProviderKey == "gh_123")), Times.Once);
         _userManagerMock.Verify(x => x.CreateAsync(It.IsAny<User>()), Times.Never);
-        _authServiceMock.Verify(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>()), Times.Never);
+        _authServiceMock.Verify(x => x.IssueTokenAsync(It.IsAny<User>(), It.IsAny<LoginMethod>(), It.IsAny<TwoFactorType?>(), It.IsAny<SessionAbsoluteLifetime?>()), Times.Never);
     }
 
     /// <summary>provider key 已属于另一个账号 → 409，且不动任何一边。</summary>

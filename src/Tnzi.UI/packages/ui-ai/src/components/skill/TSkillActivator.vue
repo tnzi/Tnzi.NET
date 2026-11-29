@@ -78,15 +78,15 @@ function handleActivate(): void {
 </template>
 
 <style scoped>
-/* The package's card: surface, one hairline, the radius of TResourceCard. */
+/* The package's card: surface, one hairline, the radius of TCard. */
 .t-skill-activator {
   display: flex;
   flex-direction: column;
   gap: 16px;
   padding: 16px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 14px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-surface);
+  background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
 }
 .t-skill-activator__head {
@@ -101,11 +101,11 @@ function handleActivate(): void {
   color: var(--tnzi-ai-accent-text);
 }
 .t-skill-activator__name {
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-prose);
   font-weight: 500;
 }
 .t-skill-activator__desc {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
   color: var(--tnzi-ai-text-secondary);
 }

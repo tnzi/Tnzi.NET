@@ -3,7 +3,8 @@ namespace Tnzi.AI.Controllers.Admin;
 
 /// <summary>
 /// Agent 管理控制器
-/// 提供 Agent CRUD、运行等 API 端点，所有方法支持重写
+/// 提供 Agent CRUD、运行、版本与 A/B 测试等 API 端点，所有方法支持重写。
+/// 配置校验、健康摘要与工具组目录属于内建 agent 引擎，在 <c>DefaultAgentEngineAdminController</c>（同一路由前缀）。
 /// </summary>
 [DefaultController]
 [Route("admin/agents")]
@@ -11,17 +12,13 @@ namespace Tnzi.AI.Controllers.Admin;
 public class DefaultAgentAdminController : ApiAdminControllerBase
 {
     protected readonly IAgentService AgentService;
-    protected readonly IAgentValidationService ValidationService;
-    protected readonly IToolRegistry ToolRegistry;
 
     /// <summary>
     /// 初始化 Agent 管理控制器
     /// </summary>
-    public DefaultAgentAdminController(IAgentService agentService, IAgentValidationService validationService, IToolRegistry toolRegistry)
+    public DefaultAgentAdminController(IAgentService agentService)
     {
         AgentService = Check.NotNull(agentService);
-        ValidationService = Check.NotNull(validationService);
-        ToolRegistry = Check.NotNull(toolRegistry);
     }
 
     /// <summary>
@@ -165,47 +162,5 @@ public class DefaultAgentAdminController : ApiAdminControllerBase
         var format = StreamingResponseWriter.NegotiateFormat(Request);
         var stream = AgentService.RunStreamingAsync(id, request.Message, request.Content, request.ThreadId, userId, cancellationToken);
         await StreamingResponseWriter.WriteFullStreamAsync(Response, stream, format, cancellationToken);
-    }
-
-    /// <summary>
-    /// 验证 Agent 配置有效性
-    /// </summary>
-    [HttpPost("{id:guid}/validate")]
-    public virtual async Task<ApiResult<AgentValidationResultDto>> Validate(Guid id)
-    {
-        var result = await ValidationService.ValidateAsync(id);
-        return result.ToApiResult();
-    }
-
-    /// <summary>
-    /// 获取所有 Agent 健康摘要
-    /// </summary>
-    [HttpGet("health")]
-    public virtual async Task<ApiResult<AgentHealthSummaryDto>> GetHealth()
-    {
-        var result = await ValidationService.GetHealthSummaryAsync();
-        return result.ToApiResult();
-    }
-
-    /// <summary>
-    /// 获取可分配的工具组目录（供 Agent 配置的工具组多选选择器，替代自由文本）
-    /// </summary>
-    [HttpGet("tool-groups")]
-    public virtual ApiResult<List<ToolGroupDto>> GetToolGroups()
-    {
-        var groups = ToolRegistry.GetAllGroupNames()
-            .OrderBy(g => g, StringComparer.OrdinalIgnoreCase)
-            .Select(g =>
-            {
-                var tools = ToolRegistry.GetToolsByGroup(g);
-                return new ToolGroupDto
-                {
-                    Name = g,
-                    ToolCount = tools.Count,
-                    ToolNames = tools.Select(t => t.Name).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList()
-                };
-            })
-            .ToList();
-        return ApiResult<List<ToolGroupDto>>.Ok(groups);
     }
 }

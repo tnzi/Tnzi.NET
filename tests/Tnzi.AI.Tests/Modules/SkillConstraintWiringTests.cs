@@ -65,7 +65,7 @@ public class SkillConstraintWiringTests
                 ["AI:Providers:openai:DefaultModel"] = "gpt-4o"
             })
             .Build();
-        TestHelpers.ConfigureModules(services, configuration, [new AIModule(), new AISkillsModule()]);
+        TestHelpers.ConfigureModules(services, configuration, [new AIModule(), new AIEngineModule(), new AISkillsModule()]);
         return services;
     }
 }

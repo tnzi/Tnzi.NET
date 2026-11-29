@@ -18,7 +18,7 @@ defineEmits<{
 <template>
   <div class="t-wf-toolbar">
     <TIconButton icon="lucide:plus" :label="t.workflow.addNode" @click="$emit('add')" />
-    <TIconButton icon="lucide:trash-2" :label="t.workflow.deleteNode" danger @click="$emit('delete')" />
+    <TIconButton icon="lucide:trash-2" :label="t.workflow.deleteNode" tone="danger" @click="$emit('delete')" />
     <TIconButton icon="lucide:link" :label="t.workflow.connect" @click="$emit('connect')" />
     <TIconButton icon="lucide:play" :label="t.workflow.run" class="t-wf-toolbar__run" @click="$emit('run')" />
   </div>
@@ -31,9 +31,9 @@ defineEmits<{
   gap: 2px;
   padding: 3px;
   border: 1px solid var(--tnzi-ai-border);
-  border-radius: 10px;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   background: var(--tnzi-ai-surface);
-  box-shadow: var(--tnzi-ai-popover-shadow);
+  box-shadow: var(--tnzi-ai-shadow-md);
 }
 /* Run is the toolbar's main action: the accent, readable as an icon colour. */
 .t-wf-toolbar .t-wf-toolbar__run,

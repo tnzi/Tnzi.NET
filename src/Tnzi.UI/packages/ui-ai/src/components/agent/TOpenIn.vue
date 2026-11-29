@@ -46,7 +46,7 @@ function openPlatform(platform: ExternalPlatform): void {
 </script>
 
 <template>
-  <TDropdownMenu align="left" :min-width="200">
+  <TDropdownMenu align="left" width="md">
     <template #trigger="{ toggle, attrs }">
       <TButton icon="lucide:message-circle" v-bind="attrs" @click="toggle">
         <span class="t-open-in__label">
@@ -76,7 +76,7 @@ function openPlatform(platform: ExternalPlatform): void {
   gap: 4px;
 }
 .t-open-in__chevron {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   color: var(--tnzi-ai-text-secondary);
 }
 </style>

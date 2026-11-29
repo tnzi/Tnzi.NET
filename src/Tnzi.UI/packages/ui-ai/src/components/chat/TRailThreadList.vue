@@ -131,11 +131,11 @@ const iconOf = (thread: RailThreadItem): ThreadIcon | null => icons.value.get(th
   height: 34px;
   padding: 0 10px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: transparent;
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   text-align: left;
   cursor: pointer;
 }
@@ -177,13 +177,13 @@ const iconOf = (thread: RailThreadItem): ThreadIcon | null => icons.value.get(th
 .t-rail-thread-list__empty {
   margin: 0;
   padding: 8px 10px 10px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-rail-thread-list__view-all {
   margin-top: 2px;
   color: var(--tnzi-ai-text-secondary);
   border-top: 1px solid var(--tnzi-ai-divider);
-  border-radius: 0 0 8px 8px;
+  border-radius: 0 0 var(--tnzi-ai-radius-control) var(--tnzi-ai-radius-control);
 }
 </style>

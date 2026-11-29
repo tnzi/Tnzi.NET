@@ -1,5 +1,3 @@
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
 using Tnzi.Storage.Helpers;
 
 namespace Tnzi.Storage.Tests.Integration;
@@ -29,10 +27,7 @@ public class LegacyFileNameKeyTests : StorageIntegrationTestBase
 
     private static byte[] SolidPng(Rgba32 colour)
     {
-        using var image = new Image<Rgba32>(40, 40, colour);
-        using var buffer = new MemoryStream();
-        image.SaveAsPng(buffer);
-        return buffer.ToArray();
+        return ImageCodec.EncodePng(new RasterImage(40, 40, colour));
     }
 
     private static string Md5Of(byte[] content)
@@ -75,7 +70,7 @@ public class LegacyFileNameKeyTests : StorageIntegrationTestBase
         var thumbnail = await service.GetThumbnailAsync(id);
         Assert.True(thumbnail.Succeeded, thumbnail.Message);
         await using var stream = thumbnail.Data!;
-        using var image = await Image.LoadAsync<Rgba32>(stream);
+        var image = await ImageDecodeGuard.LoadAsync(stream);
         return image[image.Width / 2, image.Height / 2];
     }
 

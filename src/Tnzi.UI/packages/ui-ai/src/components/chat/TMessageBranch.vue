@@ -25,9 +25,9 @@ const t = useAiI18n();
 
 <template>
   <div v-if="totalBranches > 1" class="t-message-branch">
-    <TIconButton icon="lucide:chevron-left" size="xs" :label="t.chat.previousVersion" @click="emit('prev')" />
+    <TIconButton icon="lucide:chevron-left" size="sm" :label="t.chat.previousVersion" @click="emit('prev')" />
     <span class="t-message-branch__position">{{ currentBranch }}/{{ totalBranches }}</span>
-    <TIconButton icon="lucide:chevron-right" size="xs" :label="t.chat.nextVersion" @click="emit('next')" />
+    <TIconButton icon="lucide:chevron-right" size="sm" :label="t.chat.nextVersion" @click="emit('next')" />
   </div>
 </template>
 
@@ -36,7 +36,7 @@ const t = useAiI18n();
   display: flex;
   align-items: center;
   gap: 2px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-message-branch__position {

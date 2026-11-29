@@ -30,8 +30,8 @@ public class DistributedSessionService : ApplicationService, ISessionService
 
     // 锁超时时间
     private static readonly TimeSpan LockTimeout = TimeSpan.FromSeconds(5);
-    // 用户会话索引过期时间
-    private static readonly TimeSpan UserSessionsIndexExpiration = TimeSpan.FromDays(30);
+    /// <summary>用户会话索引滑动过期时长的下限（天）。实际取它与「刷新令牌周期 + 1 天」里更长的那个。</summary>
+    private const int MinUserSessionsIndexDays = 30;
 
     /// <summary>
     /// 撤销标记的存活时间。它只需要比任何一个「撤销之前读、撤销之后写」的在途请求活得久
@@ -72,15 +72,16 @@ public class DistributedSessionService : ApplicationService, ISessionService
     }
 
     /// <inheritdoc />
-    public Task<Guid> CreateSessionAsync(Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt = null)
-        => CreateSessionCoreAsync(userId, deviceInfo, ipAddress, userAgent, expiresAt, delegation: null);
+    public Task<Guid> CreateSessionAsync(
+        Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt = null, SessionAbsoluteLifetime? absoluteLifetime = null)
+        => CreateSessionCoreAsync(userId, deviceInfo, ipAddress, userAgent, expiresAt, delegation: null, absoluteLifetime);
 
     /// <inheritdoc />
     public Task<Guid> CreateDelegatedSessionAsync(DelegatedSessionCreation creation)
     {
         Check.NotNull(creation);
         return CreateSessionCoreAsync(
-            creation.UserId, creation.DeviceInfo, creation.IpAddress, creation.UserAgent, creation.ExpiresAt, creation.Delegation);
+            creation.UserId, creation.DeviceInfo, creation.IpAddress, creation.UserAgent, creation.ExpiresAt, creation.Delegation, absoluteLifetime: null);
     }
 
     /// <inheritdoc />
@@ -106,13 +107,14 @@ public class DistributedSessionService : ApplicationService, ISessionService
     }
 
     private async Task<Guid> CreateSessionCoreAsync(
-        Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt, DelegatedSessionInfo? delegation)
+        Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt, DelegatedSessionInfo? delegation,
+        SessionAbsoluteLifetime? absoluteLifetime)
     {
         var sessionId = Guid.NewGuid();
         var now = DateTime.UtcNow;
-        // 绝对上限在建立那一刻定死，任何续期都不会推动它（与数据库实现同口径）。
-        // 委派会话另有请求方给的到期时间，取两者里更早的那个。
-        var absoluteExpiresAt = SessionLifetime.ComputeAbsoluteExpiry(now, _sessionOptions.AbsoluteLifetimeHours);
+        // 绝对上限在建立那一刻定死，任何续期都不会推动它（与数据库实现同口径）。签发方按次指定了上限就用它，否则按部署配置。
+        // 委派会话另有请求方给的到期时间，取两者里更早的那个（委派会话不接受按次指定）。
+        var absoluteExpiresAt = SessionLifetime.ComputeAbsoluteExpiry(now, _sessionOptions.AbsoluteLifetimeHours, absoluteLifetime);
         if (delegation != null)
         {
             absoluteExpiresAt = SessionLifetime.ClampToAbsolute(delegation.AbsoluteExpiresAt, absoluteExpiresAt);
@@ -445,6 +447,11 @@ public class DistributedSessionService : ApplicationService, ISessionService
             return Ok();
         }
 
+        // ★ 用户会话索引有自己的过期时间。不在这里续上，一条靠刷新活得比索引久的会话
+        //   （按次指定不设上限或更长上限的设备会话、全局上限为 0 的部署）就从用户的会话列表里消失，
+        //   「撤销该用户全部会话」（改密码、停用账号）也撤不到它 —— 会话本身却照样有效。
+        await RenewUserSessionsIndexAsync(sessionData.UserId, sessionId);
+
         // 若启用数据库审计日志，同步更新。只写两列、只在行未撤销时写：整行写回会把并发的撤销抹掉
         // （与 DatabaseSessionService.RenewSessionAsync 同一理由）。
         if (_sessionOptions.KeepDatabaseAuditLog && _repository != null)
@@ -743,18 +750,56 @@ public class DistributedSessionService : ApplicationService, ISessionService
         return JsonSerializer.Deserialize<List<Guid>>(json, JsonOptions) ?? new List<Guid>();
     }
 
+    /// <summary>
+    /// 用户会话索引的滑动过期时长：30 天与「刷新令牌周期 + 1 天」里更长的那个。
+    /// </summary>
+    /// <remarks>
+    /// ★ 索引必须活得比它列出的任何一条还能被刷新救回来的会话久。一条会话离线不刷新，最多还能活一个刷新令牌周期
+    /// （会话记录的 TTL 跟着 <c>ExpiresAt</c> 走，而 <c>ExpiresAt</c> 是上一次刷新时的「现在 + 刷新周期」）；
+    /// 索引若先过期，这条会话在那段时间里不在用户的会话列表里，<see cref="RevokeAllSessionsAsync"/>
+    /// （改密、停用账号、登出其它设备）也撤不到它。刷新周期没有上限，所以索引的时长跟着它走，而不是一个固定的 30 天。
+    /// </remarks>
+    private TimeSpan UserSessionsIndexLifetime
+    {
+        get
+        {
+            var refreshDays = _identityOptions?.Value?.Jwt?.RefreshTokenExpirationDays ?? 0;
+            return TimeSpan.FromDays(Math.Max(MinUserSessionsIndexDays, refreshDays + 1));
+        }
+    }
+
     private async Task SetUserSessionsIndexAsync(Guid userId, List<Guid> sessionIds)
     {
         var key = GetUserSessionsIndexKey(userId);
         var json = JsonSerializer.Serialize(sessionIds, JsonOptions);
 
-        // 用户会话索引使用较长的过期时间
+        // 滑动过期：续期（RenewSessionAsync）只需 RefreshAsync 推后它，不必读改写整份索引。
         var options = new DistributedCacheEntryOptions
         {
-            AbsoluteExpirationRelativeToNow = UserSessionsIndexExpiration
+            SlidingExpiration = UserSessionsIndexLifetime
         };
 
         await _cache.SetStringAsync(key, json, options);
+    }
+
+    /// <summary>
+    /// 续期一条会话时顺带续上用户会话索引：会话已在索引里就只推后索引的滑动过期（<c>RefreshAsync</c>，不写值）；
+    /// 不在（索引已过期、或升级前写下的旧索引到期了）就把它加回去。
+    /// </summary>
+    /// <remarks>
+    /// ★ 刻意不读改写整份索引：没有分布式锁时，读改写会把同一时刻并发登录刚加进索引的会话覆盖掉，
+    /// 而续期在每次刷新上都会发生。<c>RefreshAsync</c> 不碰值，没有这个竞争，也不用取锁。
+    /// </remarks>
+    private async Task RenewUserSessionsIndexAsync(Guid userId, Guid sessionId)
+    {
+        var sessionIds = await GetUserSessionsIndexAsync(userId);
+        if (sessionIds.Contains(sessionId))
+        {
+            await _cache.RefreshAsync(GetUserSessionsIndexKey(userId));
+            return;
+        }
+
+        await AddToUserSessionsIndexAsync(userId, sessionId);
     }
 
     private async Task AddToUserSessionsIndexAsync(Guid userId, Guid sessionId)

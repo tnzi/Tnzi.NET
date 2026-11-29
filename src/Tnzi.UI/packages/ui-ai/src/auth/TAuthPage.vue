@@ -645,7 +645,7 @@ const subheadingText = computed(() => props.subheading || '');
 }
 
 .t-auth__brand-name {
-  font-size: 15px;
+  font-size: var(--tnzi-ai-font-size-prose);
   font-weight: 600;
   letter-spacing: 0.02em;
 }
@@ -666,7 +666,7 @@ const subheadingText = computed(() => props.subheading || '');
 
 .t-auth__heading {
   margin: 0;
-  font-size: 24px;
+  font-size: var(--tnzi-ai-font-size-2xl);
   font-weight: 500;
   line-height: 30px;
   text-align: center;
@@ -675,7 +675,7 @@ const subheadingText = computed(() => props.subheading || '');
 
 .t-auth__subheading {
   margin: 0 0 12px;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 400;
   line-height: 22px;
   text-align: center;
@@ -699,7 +699,7 @@ const subheadingText = computed(() => props.subheading || '');
   align-items: center;
   gap: 12px;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
 }
 
 .t-auth__divider::before,
@@ -713,10 +713,10 @@ const subheadingText = computed(() => props.subheading || '');
 .t-auth__primary {
   height: 40px;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-accent);
   color: var(--tnzi-ai-on-accent);
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   font-family: inherit;
   cursor: pointer;
@@ -734,7 +734,7 @@ const subheadingText = computed(() => props.subheading || '');
 
 .t-auth__account {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   line-height: 20px;
   text-align: center;
   color: var(--tnzi-ai-text-secondary);
@@ -753,7 +753,7 @@ const subheadingText = computed(() => props.subheading || '');
 
 .t-auth__captcha img {
   height: 40px;
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   border: 1px solid var(--tnzi-ai-border);
   flex-shrink: 0;
 }
@@ -771,7 +771,7 @@ const subheadingText = computed(() => props.subheading || '');
 
 .t-auth__captcha-error {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-danger, #d03050);
 }
 
@@ -786,7 +786,7 @@ const subheadingText = computed(() => props.subheading || '');
   border: none;
   background: none;
   padding: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-family: inherit;
   color: var(--tnzi-ai-accent-text);
   cursor: pointer;
@@ -808,7 +808,7 @@ const subheadingText = computed(() => props.subheading || '');
 
 .t-auth__error {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 18px;
   text-align: center;
   color: var(--tnzi-ai-danger);
@@ -816,7 +816,7 @@ const subheadingText = computed(() => props.subheading || '');
 
 .t-auth__notice {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 18px;
   text-align: center;
   color: var(--tnzi-ai-text-secondary);
@@ -825,9 +825,10 @@ const subheadingText = computed(() => props.subheading || '');
 .t-auth__session-notice {
   margin: 0 0 16px;
   padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid var(--tnzi-ai-border);
-  font-size: 13px;
+  border-radius: var(--tnzi-ai-radius-control);
+  border: none;
+  background: var(--tnzi-ai-fill-card);
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 18px;
   text-align: center;
   color: var(--tnzi-ai-text-secondary);
@@ -841,7 +842,7 @@ const subheadingText = computed(() => props.subheading || '');
 
 .t-auth__legal {
   margin: 24px 0 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: 18px;
   text-align: center;
   color: var(--tnzi-ai-text-tertiary);

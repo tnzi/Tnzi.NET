@@ -34,17 +34,14 @@ public static class FileTypeHelper
     ];
 
     /// <summary>
-    /// 本机图片解码器（ImageSharp 3.1）读不了的图片格式。
+    /// 本机图片解码器（<c>Tnzi.Imaging</c> 的引擎：JPEG、PNG、GIF、BMP、WebP、TIFF）读不了的图片格式。
     /// </summary>
     /// <remarks>
-    /// <c>.svg</c> 是矢量格式，ImageSharp 从来不支持；<c>.heic</c>/<c>.heif</c>/<c>.avif</c> 需要
-    /// 额外编解码器（框架刻意锁在 ImageSharp 3.1.x 免授权线上，见 <c>Tnzi.Imaging.csproj</c>）。
-    /// <para>
-    /// <c>.ico</c> <b>刻意不在此列</b>：它在 3.1 上能不能解码没有实测过，而它本来就走缩略图路径 ——
-    /// 列进来会改变一个与本表无关的既有行为。
-    /// </para>
+    /// <c>.svg</c> 是矢量格式；<c>.heic</c>/<c>.heif</c>/<c>.avif</c> 是基于视频编码的格式，需要另外的编解码器；
+    /// <c>.ico</c> 是图标容器，引擎不解它。列在这里的格式不尝试生成缩略图：尝试必然失败，
+    /// 而每次失败都会在日志里留一条谁也处理不了的警告。
     /// </remarks>
-    private static readonly string[] NonDecodableImageExtensions = [".svg", ".heic", ".heif", ".avif"];
+    private static readonly string[] NonDecodableImageExtensions = [".svg", ".heic", ".heif", ".avif", ".ico"];
 
     /// <summary>
     /// 判断这个图片格式是否<b>解得开</b>（可用于生成缩略图 / 二次编码）。

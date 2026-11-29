@@ -12,7 +12,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Tnzi.AI\Tnzi.AI.csproj" />
+    <ProjectReference Include="..\Tnzi.AI.Engine\Tnzi.AI.Engine.csproj" />
     <ProjectReference Include="..\Tnzi.AspNetCore\Tnzi.AspNetCore.csproj" />
     <ProjectReference Include="..\Tnzi.EFCore\Tnzi.EFCore.csproj" />
   </ItemGroup>

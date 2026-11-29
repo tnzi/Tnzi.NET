@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { effectScope, nextTick, ref } from 'vue'
 import {
   collectTasks,
+  countTasks,
   findToolCall,
   findToolCallOwner,
   formatTaskDuration,
@@ -12,8 +13,13 @@ import {
   mergeToolCall,
   replyToolCalls,
   subAgentSteps,
+  taskActivity,
+  taskCommand,
   taskElapsedMs,
+  taskExitCode,
+  taskKind,
   taskStatus,
+  taskTimeline,
   taskTitle,
   taskToolCount,
   upsertToolCalls,
@@ -229,5 +235,78 @@ describe('a conversation’s tasks', () => {
       ['b', 'm1', 'agent', 1, 'running'],
       ['c', 'm2', 'agent', 0, 'failed'],
     ])
+  })
+})
+
+describe('tasks the list used to miss', () => {
+  it('lists a background task of another kind than command, as a command', () => {
+    const shell: ToolCallInfo = {
+      id: 'ps', name: 'PowerShell', status: 'completed', textOffset: 0,
+      input: { command: 'dotnet test' },
+      task: { kind: 'local_powershell', background: true, status: 'running', description: 'Run the tests' },
+    }
+    expect(isBackgroundCommand(shell)).toBe(true)
+    expect(taskKind(shell)).toBe('command')
+    expect(collectTasks([message('m1', [shell])]).map((e) => [e.id, e.kind])).toEqual([['ps', 'command']])
+  })
+
+  it('lists a task whose call the CLI never streamed (a nameless entry with nothing named behind it)', () => {
+    // A sub-agent's own sub-agent started a background command: the backend has only the task's frames
+    const orphan: ToolCallInfo = {
+      id: 'toolu_deep', name: '', status: 'running', parentId: 'inner',
+      task: { kind: 'command', background: true, status: 'running', description: 'Build dependents and run architecture tests' },
+    }
+    const entries = collectTasks([
+      message('m1', [agent('outer', {}, { description: 'Worker' }), agent('inner', { parentId: 'outer' }, { description: 'Inner' }), orphan]),
+    ])
+    expect(entries.map((e) => [e.id, e.kind, e.depth])).toEqual([
+      ['outer', 'agent', 0],
+      ['inner', 'agent', 1],
+      ['toolu_deep', 'command', 2],
+    ])
+    expect(findToolCall([message('m1', [orphan])], 'toolu_deep')?.toolCall).toBe(orphan)
+  })
+
+  it('lists a stand-in whose own message is not loaded, but not one whose call is on screen', () => {
+    const standIn: ToolCallInfo = { id: 'c1', name: '', task: { kind: 'command', background: true, status: 'running', description: 'Wait for results' } }
+    expect(collectTasks([message('m2', [standIn])]).map((e) => e.id)).toEqual(['c1'])
+    expect(collectTasks([message('m1', [command('c1')]), message('m2', [standIn])]).map((e) => e.messageId)).toEqual(['m1'])
+    expect(findToolCall([message('m1', [command('c1')]), message('m2', [standIn])], 'c1')?.message.id).toBe('m1')
+  })
+
+  it('still leaves out commands run in place and stand-ins that only carry a state', () => {
+    const progressOnly: ToolCallInfo = { id: 'x', name: '', task: { status: 'stopped' } }
+    expect(collectTasks([message('m1', [command('fg', { background: false }), progressOnly])])).toEqual([])
+  })
+})
+
+describe('what a task shows', () => {
+  it('reads the command line and the exit code of a command', () => {
+    const done = command('c', { status: 'completed', result: 'Background command "Build" completed (exit code 0)' })
+    expect(taskCommand(done)).toBe('pnpm test')
+    expect(taskExitCode(done.task)).toBe(0)
+    expect(taskExitCode({ result: 'failed (exit code 137)' })).toBe(137)
+    expect(taskExitCode({ result: 'stream ended' })).toBeNull()
+    expect(taskCommand(command('c', {}, 'not an object'))).toBe('')
+  })
+
+  it('says what a running task does now: the CLI\'s activity, else its latest text, never for a finished one', () => {
+    expect(taskActivity(agent('a', {}, { activity: 'Running tests' }))).toBe('Running tests')
+    expect(taskActivity(agent('a', {}, { steps: [{ type: 'text', text: 'Looking at the build.\nMore.' }, { type: 'tool', toolCallId: 'r' }] }))).toBe('Looking at the build.')
+    expect(taskActivity(agent('a', {}, { status: 'completed', activity: 'Running tests' }))).toBe('')
+    expect(taskActivity(command('c'))).toBe('')
+  })
+
+  it('lays a sub-agent\'s work out one call per step', () => {
+    const dispatch = agent('a', {}, { steps: [{ type: 'text', text: 'Start' }, { type: 'tool', toolCallId: 'r1' }, { type: 'tool', toolCallId: 'r2' }, { type: 'tool', toolCallId: 'b' }] })
+    const calls = [dispatch, call('r1', 'a'), call('r2', 'a'), agent('b', { parentId: 'a' })]
+    expect(taskTimeline(dispatch, calls).map((s) => (s.kind === 'text' ? s.text : `${s.kind}:${s.toolCall.id}`))).toEqual([
+      'Start', 'tool:r1', 'tool:r2', 'sub-agent:b',
+    ])
+  })
+
+  it('counts running and finished tasks', () => {
+    const entries = collectTasks([message('m', [command('c1'), command('c2', { status: 'failed' }), agent('a')])])
+    expect(countTasks(entries)).toEqual({ running: 2, finished: 1 })
   })
 })

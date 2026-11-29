@@ -62,9 +62,9 @@ const link = computed(() => safeLinkHref(props.href))
   display: flex;
   gap: 10px;
   padding: 10px 12px;
-  background: var(--tnzi-ai-surface, #ffffff);
-  border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  border-radius: 10px;
+  background: var(--tnzi-ai-fill-secondary);
+  border: none;
+  border-radius: var(--tnzi-ai-control-radius-lg);
   text-decoration: none;
   color: inherit;
   transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1);
@@ -74,7 +74,7 @@ a.t-citation:hover {
 }
 .t-citation__icon {
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  font-size: 16px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   margin-top: 1px;
   flex-shrink: 0;
 }
@@ -85,12 +85,12 @@ a.t-citation:hover {
   min-width: 0;
 }
 .t-citation__title {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
 }
 .t-citation__snippet {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 </style>

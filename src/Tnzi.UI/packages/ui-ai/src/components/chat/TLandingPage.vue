@@ -26,6 +26,15 @@
  *   - plan       ........ content above the headline (plan badge, trial pill)
  *   - headline   ........ overrides the default serif greeting
  *   - subline    ........ optional subtitle beneath the headline
+ *   - composer-top ...... above the composer's input, as wide as it and in the
+ *                         flow (TThreadComposer's `#top`): items the message will
+ *                         carry, shown as chips. Part of the hero, so it moves it
+ *                         like the plan and subline do
+ *   - composer-attachments  inside the composer's box, in its attachment strip
+ *                         before the file chips (TThreadComposer's
+ *                         `#attachments`): the host's own items the message will
+ *                         carry, drawn with `TComposerChip`. Count them in
+ *                         `extraAttachmentCount`
  *   - composer-left  .... left cluster of the composer toolbar (before built-ins)
  *   - composer-right ..... right cluster of the composer toolbar (before send)
  *   - chips      ........ overrides the default chip row
@@ -73,6 +82,8 @@ const props = withDefaults(
     enableVoice?: boolean
     /** Built-in attachment button + drag/paste. Default false. */
     enableAttachments?: boolean
+    /** Items of the host's own in `#composer-attachments` (see TThreadComposer `extraAttachmentCount`). */
+    extraAttachmentCount?: number
     /** Accepted file types. */
     accept?: string
     /** Max attachment size in bytes. */
@@ -99,6 +110,7 @@ const props = withDefaults(
     composerActions: () => [],
     enableVoice: true,
     enableAttachments: false,
+    extraAttachmentCount: 0,
     accept: DEFAULT_COMPOSER_ACCEPT,
     maxFileSize: 10 * 1024 * 1024,
     voiceLang: 'en-US',
@@ -192,6 +204,7 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
         :composer-actions="composerActions"
         :enable-voice="enableVoice"
         :enable-attachments="enableAttachments"
+        :extra-attachment-count="extraAttachmentCount"
         :accept="accept"
         :max-file-size="maxFileSize"
         :voice-lang="voiceLang"
@@ -205,6 +218,12 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
       >
         <template v-if="$slots.suggestions" #suggestions="context">
           <slot name="suggestions" v-bind="context" />
+        </template>
+        <template v-if="$slots['composer-top']" #top>
+          <slot name="composer-top" />
+        </template>
+        <template v-if="$slots['composer-attachments']" #attachments>
+          <slot name="composer-attachments" />
         </template>
         <template v-if="$slots['composer-notice']" #notice>
           <slot name="composer-notice" />
@@ -308,7 +327,7 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
   margin: 0 0 28px;
   padding: 0;
   font-family: var(--tnzi-ai-font-display, 'Libre Baskerville', Georgia, serif);
-  font-size: 36px;
+  font-size: var(--tnzi-ai-font-size-4xl);
   line-height: 1.5;
   font-weight: 400;
   color: var(--tnzi-ai-text, #34322d);
@@ -317,7 +336,7 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
 }
 
 .t-landing__subline {
-  font-size: 16px;
+  font-size: var(--tnzi-ai-font-size-lg);
   line-height: 1.5;
   color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.48));
   margin: -16px 0 28px;
@@ -346,22 +365,21 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
   gap: 6px;
   height: 32px;
   padding: 0 14px;
-  border: 1px solid var(--tnzi-ai-border, rgba(0, 0, 0, 0.08));
-  background: var(--tnzi-ai-surface, #ffffff);
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text, #34322d);
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   cursor: pointer;
   transition: background 120ms var(--tnzi-ai-easing, ease), border-color 120ms var(--tnzi-ai-easing, ease);
 }
 .t-landing__suggestion:hover {
-  background: var(--tnzi-ai-hover, rgba(0, 0, 0, 0.04));
-  border-color: var(--tnzi-ai-accent, #0d9488);
+  background: var(--tnzi-ai-fill-secondary-hover);
 }
 .t-landing__suggestion > .iconify {
   color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
 }
 
 /* Compact (phone). At 36px a short greeting took two lines of a 390px
@@ -374,12 +392,12 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
 }
 .t-landing--compact .t-landing__plan { margin-bottom: 12px; }
 .t-landing--compact .t-landing__headline {
-  font-size: 26px;
+  font-size: var(--tnzi-ai-font-size-3xl);
   line-height: 1.3;
   margin-bottom: 16px;
 }
 .t-landing--compact .t-landing__subline {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   margin: -8px 0 16px;
 }
 .t-landing--compact .t-landing__chips { margin-top: 12px; }

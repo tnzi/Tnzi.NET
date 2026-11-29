@@ -1,5 +1,3 @@
-using Tnzi.Identity.Extensions;
-
 namespace Tnzi.Identity.Tests;
 
 public class AvatarImageInspectorTests

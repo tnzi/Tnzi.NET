@@ -22,28 +22,9 @@
   line-height: 1.5;
   color: var(--tnzi-ai-text);
 }
-.t-ai-display.lg { font-size: 36px; }
-.t-ai-display.md { font-size: 28px; }
-.t-ai-display.sm { font-size: 22px; }
-
-/* Responsive card grid for resource pages (Agents / Skills / Artifacts ...).
- * A plain class rather than a component: the only thing it carries is column
- * behaviour, and a wrapper component around one `display:grid` rule buys
- * nothing but an extra element in the tree. */
-.t-resource-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 16px;
-}
-/* Every card in a row is as tall as the row, also when the product wraps it
-   (a link, a context-menu trigger): a grid that turns ragged as soon as one
-   description runs long reads as broken. */
-.t-resource-grid .t-resource-card {
-  height: 100%;
-}
-.t-resource-grid--wide {
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
-}
+.t-ai-display.lg { font-size: var(--tnzi-ai-font-size-4xl); }
+.t-ai-display.md { font-size: var(--tnzi-ai-font-size-3xl); }
+.t-ai-display.sm { font-size: var(--tnzi-ai-font-size-2xl); }
 
 /* Shared reasoning indent helper */
 .t-reasoning-indent {
@@ -100,7 +81,7 @@
   100% { background-position: -200% 0; }
 }
 .t-ai-skeleton {
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   background: linear-gradient(
     90deg,
     var(--tnzi-ai-hover, rgba(0, 0, 0, 0.04)) 25%,
@@ -113,7 +94,7 @@
 .t-ai-chip-skeleton {
   width: 96px;
   height: 28px;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
 }
 
 /* ─── Title reveal (`vTitleReveal`, headless/title-reveal.ts) ─────────────
@@ -253,7 +234,7 @@
   margin-right: auto;
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--tnzi-ai-radius-inner);
   background: none;
   color: var(--tnzi-ai-sidebar-heading);
   font-family: inherit;

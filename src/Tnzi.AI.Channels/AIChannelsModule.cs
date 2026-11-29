@@ -3,7 +3,7 @@ namespace Tnzi.AI.Channels;
 /// <summary>
 /// IM Channel Bridge 模块 - 将 AI Agent 连接到 Telegram/Feishu/DingTalk 等 IM 平台
 /// </summary>
-[DependsOn(typeof(AIModule))]
+[DependsOn(typeof(AIEngineModule))]
 public class AIChannelsModule : TnziApplicationModule
 {
     public override int LoadOrder => 58;

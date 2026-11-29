@@ -59,10 +59,10 @@ onBeforeUnmount(() => {
         <TIconButton
           :icon="copied ? 'lucide:check' : 'lucide:copy'"
           :label="copied ? t.chat.copied : t.chat.copy"
-          size="xs"
+          size="sm"
           @click="copyCode"
         />
-        <TIconButton icon="lucide:download" :label="t.artifact.download" size="xs" @click="$emit('download')" />
+        <TIconButton icon="lucide:download" :label="t.artifact.download" size="sm" @click="$emit('download')" />
       </div>
     </div>
     <div class="t-ai-scroll relative flex-1 min-h-0 overflow-auto p-4 text-sm leading-[var(--tnzi-ai-code-line-height,1.5)] [&_pre]:!bg-transparent [&_code]:!bg-transparent" v-html="highlightedHtml" />
@@ -80,7 +80,7 @@ onBeforeUnmount(() => {
 }
 .t-artifact-code__name {
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;

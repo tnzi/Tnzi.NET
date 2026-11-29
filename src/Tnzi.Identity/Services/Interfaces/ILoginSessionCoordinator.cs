@@ -12,11 +12,15 @@ public interface ILoginSessionCoordinator
     /// 为一次成功的身份校验建立登录会话，返回新会话ID。
     /// </summary>
     /// <param name="userId">已通过身份校验的用户ID</param>
+    /// <param name="absoluteLifetime">
+    /// 本次签发为这条会话指定的绝对上限（<see cref="IAuthService.IssueTokenAsync"/> 的同名参数）；
+    /// <c>null</c> 表示按 <c>Identity:Session:AbsoluteLifetimeHours</c>。原样交给 <see cref="ISessionService.CreateSessionAsync"/>。
+    /// </param>
     /// <returns>
     /// 成功：新会话ID（会话服务缺失时为 <see cref="Guid.Empty"/>，表示不做会话绑定）。
     /// 失败：Reject 策略下已达上限时返回 403 失败结果（阻止本次登录）。
     /// </returns>
-    Task<Result<Guid>> EstablishAsync(Guid userId);
+    Task<Result<Guid>> EstablishAsync(Guid userId, SessionAbsoluteLifetime? absoluteLifetime = null);
 
     /// <summary>
     /// 为应用代码签发的委派会话建立会话记录（<see cref="IAuthService.IssueDelegatedSessionAsync"/>）。

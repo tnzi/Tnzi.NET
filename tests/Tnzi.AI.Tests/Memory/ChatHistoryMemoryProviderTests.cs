@@ -1,4 +1,4 @@
-using Tnzi.AI.Infrastructure.ContextProviders.Contributors;
+using Tnzi.AI.Engine.Infrastructure.ContextProviders.Contributors;
 
 namespace Tnzi.AI.Tests.Memory;
 

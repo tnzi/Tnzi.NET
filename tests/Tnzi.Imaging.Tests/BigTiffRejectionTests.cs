@@ -1,17 +1,14 @@
-using SixLabors.ImageSharp.Formats.Tiff;
-using SixLabors.ImageSharp.Formats.Tiff.Constants;
-
 namespace Tnzi.Imaging.Tests;
 
 /// <summary>
-/// BigTIFF 在交给 ImageSharp 之前就被拒绝；经典 TIFF 照常可解。
+/// BigTIFF 一律拒绝（不支持的变体）；经典 TIFF 照常可解。
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>被缓解的缺陷</b>（GHSA-wmxv-xphr-5c9g，ImageSharp 2.0.0 至 4.1.1）：BigTIFF 的 IFD 条目数是 64 位，
-/// 解码器对每个声明的条目循环一次，而剩余字节不足一个条目时那次读取不前进流。24 字节的输入
-/// 就能让一个线程空转几十秒。ImageSharp 按内容而不是扩展名嗅探格式，所以起名 <c>photo.jpg</c>
-/// 的上传照样走到这里。修复版带构建期授权校验，框架不升级，改为在每个解码入口前按文件头拒绝。
+/// <b>要防的缺陷形状</b>（公开披露为 GHSA-wmxv-xphr-5c9g）：BigTIFF 的 IFD 条目数是 64 位，
+/// 解码器若对每个声明的条目循环一次、而剩余字节不足一个条目时那次读取不前进，24 字节的输入
+/// 就能让一个线程空转几十秒。格式按内容而不是扩展名判定，所以起名 <c>photo.jpg</c>
+/// 的上传照样走到 TIFF 解码器。本包的解码器只读经典 TIFF，BigTIFF 按文件头直接拒绝。
 /// </para>
 /// <para>
 /// ★ 每条断言都带时限：未缓解时调用<b>不是失败而是不返回</b>。只断言异常类型的话，去掉拒绝逻辑后
@@ -30,21 +27,21 @@ public class BigTiffRejectionTests
     private static readonly QrCodeReader Reader = new();
 
     /// <summary>
-    /// 本模块把外来字节交给 ImageSharp 解码的每一个公开入口（<see cref="QrCodeReader"/> 的错误语义不同，单独测）。
+    /// 本模块把外来字节交给解码器的每一个公开入口（<see cref="QrCodeReader"/> 的错误语义不同，单独测）。
     /// </summary>
     private static readonly Dictionary<string, Func<byte[], Task>> DecodeEntryPoints = new()
     {
-        ["ImageDecodeGuard.Load(byte[])"] = bytes => Dispose(ImageDecodeGuard.Load(bytes)),
-        ["ImageDecodeGuard.Load(Stream)"] = bytes => Dispose(ImageDecodeGuard.Load(new MemoryStream(bytes))),
-        ["ImageDecodeGuard.Load(non-seekable Stream)"] = bytes => Dispose(ImageDecodeGuard.Load(new NonSeekableStream(bytes))),
-        ["ImageDecodeGuard.LoadAsync(byte[])"] = async bytes => (await ImageDecodeGuard.LoadAsync(bytes)).Dispose(),
-        ["ImageDecodeGuard.LoadAsync(Stream)"] = async bytes => (await ImageDecodeGuard.LoadAsync(new MemoryStream(bytes))).Dispose(),
-        ["ImageDecodeGuard.LoadAsync(non-seekable Stream)"] = async bytes => (await ImageDecodeGuard.LoadAsync(new NonSeekableStream(bytes))).Dispose(),
-        ["BitmapExtensions.LoadFromBytes"] = bytes => Dispose(BitmapExtensions.LoadFromBytes(bytes)),
-        ["BitmapExtensions.LoadFromStream"] = bytes => Dispose(BitmapExtensions.LoadFromStream(new MemoryStream(bytes))),
-        ["BitmapExtensions.LoadFromBytesAsync"] = async bytes => (await BitmapExtensions.LoadFromBytesAsync(bytes)).Dispose(),
-        ["BitmapExtensions.LoadFromStreamAsync"] = async bytes => (await BitmapExtensions.LoadFromStreamAsync(new MemoryStream(bytes))).Dispose(),
-        // 扩展名只决定 CanEdit 与输出格式，解码时 ImageSharp 照样按内容嗅探
+        ["ImageDecodeGuard.Load(byte[])"] = bytes => Run(() => ImageDecodeGuard.Load(bytes)),
+        ["ImageDecodeGuard.Load(Stream)"] = bytes => Run(() => ImageDecodeGuard.Load(new MemoryStream(bytes))),
+        ["ImageDecodeGuard.Load(non-seekable Stream)"] = bytes => Run(() => ImageDecodeGuard.Load(new NonSeekableStream(bytes))),
+        ["ImageDecodeGuard.LoadAsync(byte[])"] = bytes => ImageDecodeGuard.LoadAsync(bytes),
+        ["ImageDecodeGuard.LoadAsync(Stream)"] = bytes => ImageDecodeGuard.LoadAsync(new MemoryStream(bytes)),
+        ["ImageDecodeGuard.LoadAsync(non-seekable Stream)"] = bytes => ImageDecodeGuard.LoadAsync(new NonSeekableStream(bytes)),
+        ["BitmapExtensions.LoadFromBytes"] = bytes => Run(() => BitmapExtensions.LoadFromBytes(bytes)),
+        ["BitmapExtensions.LoadFromStream"] = bytes => Run(() => BitmapExtensions.LoadFromStream(new MemoryStream(bytes))),
+        ["BitmapExtensions.LoadFromBytesAsync"] = bytes => BitmapExtensions.LoadFromBytesAsync(bytes),
+        ["BitmapExtensions.LoadFromStreamAsync"] = bytes => BitmapExtensions.LoadFromStreamAsync(new MemoryStream(bytes)),
+        // 扩展名只决定 CanEdit 与输出格式，解码时照样按内容判定格式
         ["ImageEditor.EditAsync(.tif)"] = bytes => Editor.EditAsync(bytes, "scan.tif", new ImageEditRequest()),
         ["ImageEditor.EditAsync(.jpg)"] = bytes => Editor.EditAsync(bytes, "photo.jpg", new ImageEditRequest()),
     };
@@ -95,7 +92,7 @@ public class BigTiffRejectionTests
     [InlineData(true)]
     public void AClassicTiff_DecodesToTheExpectedPixels(bool bigEndian)
     {
-        using var image = ImageDecodeGuard.Load(TiffSamples.ClassicGrayscale(bigEndian, width: 3, height: 2));
+        var image = ImageDecodeGuard.Load(TiffSamples.ClassicGrayscale(bigEndian, width: 3, height: 2));
 
         image.Width.ShouldBe(3);
         image.Height.ShouldBe(2);
@@ -109,7 +106,7 @@ public class BigTiffRejectionTests
     }
 
     /// <summary>
-    /// 字节流开头不足四个字节时判定不越界，交给 ImageSharp 按原来的语义报「不认识」。
+    /// 字节流开头不足四个字节时判定不越界，按「不认识」报出。
     /// </summary>
     [Theory]
     [InlineData(new byte[] { 0x49 })]
@@ -121,8 +118,7 @@ public class BigTiffRejectionTests
     }
 
     /// <summary>
-    /// <see cref="QrCodeReader"/> 不经过 <see cref="ImageDecodeGuard"/> 的像素闸门（它按边长自判、解成 L8），
-    /// 所以它要自己在交给 ImageSharp 之前拒绝 BigTIFF，并沿用「这不是一张可读的图片」的既有语义。
+    /// <see cref="QrCodeReader"/> 把格式异常映射成「这不是一张可读的图片」，BigTIFF 也走这条语义。
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -162,19 +158,17 @@ public class BigTiffRejectionTests
         const string payload = "TNZI-CORR-000123";
         var png = new QrCodeGenerator().Generate(new QrCodeRequest { Payload = payload, PixelsPerModule = 8 });
 
-        using var code = Image.Load<L8>(png.Content);
-        using var tiff = new MemoryStream();
-        // 显式不压缩：CCITT 编码器正是被压制的两条告警所在，测试也不去碰它
-        code.SaveAsTiff(tiff, new TiffEncoder { BitsPerPixel = TiffBitsPerPixel.Bit8, Compression = TiffCompression.None });
+        var code = ImageCodec.Decode(png.Content);
+        var tiff = TiffSamples.ClassicGrayscale(bigEndian: false, code.Width, code.Height, RasterProcessing.ToLuminance(code));
 
-        var result = await Reader.ReadAsync(tiff.ToArray());
+        var result = await Reader.ReadAsync(tiff);
 
         result.Payload.ShouldBe(payload);
     }
 
-    private static Task Dispose(IDisposable image)
+    private static Task Run(Func<RasterImage> decode)
     {
-        image.Dispose();
+        decode();
         return Task.CompletedTask;
     }
 
@@ -182,7 +176,7 @@ public class BigTiffRejectionTests
     /// 在线程池上跑，超时即判失败。返回那个调用本身，由调用方断言它的结局。
     /// </summary>
     /// <remarks>
-    /// 必须放到另一个线程上：未缓解时卡住的是同步的解析循环，连 <c>async</c> 入口也是在
+    /// 必须放到另一个线程上：出问题时卡住的是同步的解析循环，连 <c>async</c> 入口也是在
     /// 第一次 <c>await</c> 之前就陷进去，在测试线程上直接调用的话计时器根本没有机会开始。
     /// </remarks>
     private static async Task<Task> RunWithinBudget(Func<Task> call, string what)

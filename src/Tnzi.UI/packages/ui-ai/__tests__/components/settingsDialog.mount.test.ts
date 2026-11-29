@@ -114,20 +114,20 @@ describe('TSettingsDialog layout', () => {
     expect(q('.t-settings__nav')?.getAttribute('aria-label')).toBe(en.settings.sections);
   });
 
-  it('marks the open section, shows its pane under its name, and moves on a click', async () => {
+  it('marks the open section, names its pane after it (no heading), and moves on a click', async () => {
     resizeTo(1024);
     mount(TSettingsDialog, () => ({ modelValue: true, sections }), slots);
     await settle();
     expect(item('account').getAttribute('aria-current')).toBe('page');
     expect(item('about').getAttribute('aria-current')).toBeNull();
-    expect(q('[data-section-heading]')?.tagName).toBe('H3');
-    expect(q('[data-section-heading]')?.textContent).toBe('Account');
+    expect(q('.t-settings__content h3')).toBeNull();
+    expect(q('[data-settings-pane]')?.getAttribute('aria-label')).toBe('Account');
     expect(q('.t-settings__content .probe')?.textContent).toBe('account pane');
 
     item('passes').click();
     await settle();
     expect(item('passes').getAttribute('aria-current')).toBe('page');
-    expect(q('[data-section-heading]')?.textContent).toBe('Passes');
+    expect(q('[data-settings-pane]')?.getAttribute('aria-label')).toBe('Passes');
     expect(q('.t-settings__content .probe')?.textContent).toBe('passes pane');
   });
 
@@ -156,15 +156,14 @@ describe('TSettingsDialog layout', () => {
     expect(item('account').querySelector('[data-section-badge]')).toBeNull();
   });
 
-  it('takes a heading of its own and something above it', async () => {
+  it('puts the #lead slot above the pane content', async () => {
     resizeTo(1024);
-    mount(TSettingsDialog, () => ({ modelValue: true, sections, heading: 'Your account' }), {
+    mount(TSettingsDialog, () => ({ modelValue: true, sections }), {
       ...slots,
       lead: () => h('div', { class: 'lead' }, 'Signed in as Ada'),
     });
     await settle();
     const content = q('.t-settings__content')!;
-    expect(content.querySelector('[data-section-heading]')?.textContent).toBe('Your account');
     expect(content.firstElementChild?.classList.contains('lead')).toBe(true);
   });
 
@@ -271,7 +270,7 @@ describe('TSettingsDialog flush', () => {
     expect(q('.t-settings')?.classList.contains('t-settings--flush')).toBe(false);
   });
 
-  it('puts the content in a body of its own under the lead and the section name, on a wide screen and the sheet', async () => {
+  it('puts the content in a body of its own under the lead, on a wide screen and the sheet', async () => {
     for (const width of [1024, 375]) {
       resizeTo(width);
       mount(TSettingsDialog, () => ({ modelValue: true, sections, flush: true }), {
@@ -283,7 +282,7 @@ describe('TSettingsDialog flush', () => {
       expect(root.classList.contains('t-settings--flush')).toBe(true);
       expect(root.classList.contains('t-settings--sheet')).toBe(width < 768);
       const content = q('.t-settings__content')!;
-      expect([...content.children].map((el) => el.className)).toEqual(['lead', 't-settings__heading', 't-settings__body']);
+      expect([...content.children].map((el) => el.className)).toEqual(['lead', 't-settings__body']);
       expect(q('.t-settings__body > .panel > .panel-actions')).not.toBeNull();
       app?.unmount();
       host?.remove();
@@ -452,7 +451,7 @@ describe('TChatApp settings', () => {
     await pick(en.account.accountLabel);
     expect(q('.t-settings--sheet')).not.toBeNull();
     expect(q('.t-settings__nav')).not.toBeNull();
-    expect(q('[data-section-heading]')?.textContent).toBe(en.account.accountLabel);
+    expect(document.querySelector('[data-settings-pane]')?.getAttribute('aria-label')).toBe(en.account.accountLabel);
     expect(q('.t-settings__item[aria-current="page"]')?.getAttribute('data-section-id')).toBe('account');
   });
 });

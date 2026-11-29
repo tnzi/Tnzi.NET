@@ -32,6 +32,8 @@ const pkgDir = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const LIBRARIES = [
   'naive-ui',
   'vant',
+  'framework7',
+  'framework7-vue',
   'element-plus',
   'ant-design-vue',
   'vuetify',

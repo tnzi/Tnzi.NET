@@ -730,9 +730,10 @@ function selectFile(path: string): void {
 .t-artifact-panel {
   position: relative;
   height: 100%;
-  background: var(--tnzi-ai-surface, #ffffff);
-  border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  border-radius: 12px;
+  background: var(--tnzi-ai-surface-popover);
+  border: none;
+  box-shadow: var(--tnzi-ai-shadow-md);
+  border-radius: var(--tnzi-ai-radius-surface);
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -755,7 +756,7 @@ function selectFile(path: string): void {
 }
 .t-artifact-panel__resize-pill {
   width: 4px;
-  border-radius: 999px;
+  border-radius: var(--tnzi-ai-radius-pill);
   background: transparent;
   transition: background 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }
@@ -786,9 +787,9 @@ function selectFile(path: string): void {
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   cursor: pointer;
 }
 .t-artifact-panel__tab:hover {
@@ -808,12 +809,12 @@ function selectFile(path: string): void {
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
 }
 .t-artifact-panel__tool:hover {
   background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
@@ -845,10 +846,10 @@ function selectFile(path: string): void {
   padding: 6px 8px;
   border: none;
   background: transparent;
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   cursor: pointer;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
   text-align: left;
   width: 100%;
@@ -862,7 +863,7 @@ function selectFile(path: string): void {
   color: var(--tnzi-ai-text, #1a1a1a);
 }
 .t-artifact-panel__file-icon {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   flex-shrink: 0;
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
 }
@@ -870,7 +871,7 @@ function selectFile(path: string): void {
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 .t-artifact-panel__file-chevron {
-  font-size: 12px;
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
   flex-shrink: 0;
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
   margin-right: -4px;
@@ -900,7 +901,7 @@ function selectFile(path: string): void {
   align-items: center;
   gap: 4px;
   padding: 10px 16px 6px;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
   border-bottom: 1px solid var(--tnzi-ai-divider, #ececec);
   flex-shrink: 0;
@@ -917,7 +918,7 @@ function selectFile(path: string): void {
   align-items: center;
   gap: 8px;
   padding: 12px 16px 8px;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
   flex-shrink: 0;
@@ -966,7 +967,7 @@ function selectFile(path: string): void {
   padding: 0 6px;
   background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
   border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  border-radius: 8px;
+  border-radius: var(--tnzi-ai-radius-control);
   min-width: 0;
 }
 .t-artifact-panel__chrome-url {
@@ -976,7 +977,7 @@ function selectFile(path: string): void {
   border: none;
   outline: none;
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   color: var(--tnzi-ai-text, #1a1a1a);
   padding: 0 6px;
 }
@@ -989,12 +990,12 @@ function selectFile(path: string): void {
   border: none;
   background: transparent;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  border-radius: 6px;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   flex-shrink: 0;
 }
 .t-artifact-panel__chrome-btn:hover {
@@ -1011,18 +1012,18 @@ function selectFile(path: string): void {
   gap: 6px;
   height: 28px;
   padding: 0 12px;
-  border: 1px solid var(--tnzi-ai-border, #e5e5e5);
-  background: var(--tnzi-ai-surface, #ffffff);
-  border-radius: 8px;
+  border: none;
+  background: var(--tnzi-ai-fill-secondary);
+  border-radius: var(--tnzi-ai-radius-control);
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
   cursor: pointer;
   flex-shrink: 0;
 }
 .t-artifact-panel__chrome-edit:hover {
-  background: var(--tnzi-ai-hover, rgba(55, 53, 47, 0.04));
+  background: var(--tnzi-ai-fill-secondary-hover);
 }
 .t-artifact-panel__iframe-wrap {
   flex: 1;
@@ -1050,16 +1051,16 @@ function selectFile(path: string): void {
   text-align: center;
 }
 .t-artifact-panel__empty-icon {
-  font-size: 28px;
+  font-size: var(--tnzi-ai-font-size-3xl);
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
 }
 .t-artifact-panel__empty-title {
-  font-size: 14px;
+  font-size: var(--tnzi-ai-font-size-md);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
 }
 .t-artifact-panel__empty-sub {
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   line-height: 1.5;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
@@ -1081,7 +1082,7 @@ function selectFile(path: string): void {
   padding: 12px 16px;
   background: transparent !important;
   font-family: var(--tnzi-ai-font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
-  font-size: 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
   line-height: var(--tnzi-ai-code-line-height, 1.5);
   white-space: pre;
   overflow-x: auto;

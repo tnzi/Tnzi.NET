@@ -61,15 +61,16 @@ public class DatabaseSessionService : ApplicationService, ISessionService
     private int IdleTimeoutMinutes => _identityOptionsMonitor?.CurrentValue.AccountSecurity.SessionTimeoutMinutes ?? 0;
 
     /// <inheritdoc />
-    public Task<Guid> CreateSessionAsync(Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt = null)
-        => InsertSessionAsync(userId, deviceInfo, ipAddress, userAgent, expiresAt, delegation: null);
+    public Task<Guid> CreateSessionAsync(
+        Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt = null, SessionAbsoluteLifetime? absoluteLifetime = null)
+        => InsertSessionAsync(userId, deviceInfo, ipAddress, userAgent, expiresAt, delegation: null, absoluteLifetime);
 
     /// <inheritdoc />
     public Task<Guid> CreateDelegatedSessionAsync(DelegatedSessionCreation creation)
     {
         Check.NotNull(creation);
         return InsertSessionAsync(
-            creation.UserId, creation.DeviceInfo, creation.IpAddress, creation.UserAgent, creation.ExpiresAt, creation.Delegation);
+            creation.UserId, creation.DeviceInfo, creation.IpAddress, creation.UserAgent, creation.ExpiresAt, creation.Delegation, absoluteLifetime: null);
     }
 
     /// <inheritdoc />
@@ -95,12 +96,13 @@ public class DatabaseSessionService : ApplicationService, ISessionService
     }
 
     private async Task<Guid> InsertSessionAsync(
-        Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt, DelegatedSessionInfo? delegation)
+        Guid userId, string? deviceInfo, string? ipAddress, string? userAgent, DateTime? expiresAt, DelegatedSessionInfo? delegation,
+        SessionAbsoluteLifetime? absoluteLifetime)
     {
         var now = DateTime.UtcNow;
-        // 绝对上限在建立那一刻就定死，后续任何续期都不会推动它。
-        // 委派会话另有请求方给的到期时间，取两者里更早的那个。
-        var absoluteExpiresAt = SessionLifetime.ComputeAbsoluteExpiry(now, SessionOptions.AbsoluteLifetimeHours);
+        // 绝对上限在建立那一刻就定死，后续任何续期都不会推动它。签发方按次指定了上限就用它，否则按部署配置。
+        // 委派会话另有请求方给的到期时间，取两者里更早的那个（委派会话不接受按次指定）。
+        var absoluteExpiresAt = SessionLifetime.ComputeAbsoluteExpiry(now, SessionOptions.AbsoluteLifetimeHours, absoluteLifetime);
         if (delegation != null)
         {
             absoluteExpiresAt = SessionLifetime.ClampToAbsolute(delegation.AbsoluteExpiresAt, absoluteExpiresAt);

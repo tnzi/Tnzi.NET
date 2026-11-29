@@ -1,6 +1,7 @@
+import { currentAiThemeCss } from '../../src/theme/apply';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { useGlobalAiTheme, AI_THEME_SCOPE } from '../../src/headless/useGlobalAiTheme';
-import { buildAiThemeSnapshot } from '../../src/theme/snapshot';
+import { applyAiThemeSnapshot, buildAiThemeSnapshot } from '../../src/theme/snapshot';
 import { createApp, defineComponent, h } from 'vue';
 import { THEME_CONTEXT_KEY, createThemeContext } from '@tnzi/ui/headless';
 import { mergeThemeSettings } from '@tnzi/ui/theme';
@@ -16,6 +17,10 @@ function client(overrides: Record<string, unknown> = {}) {
 }
 
 beforeEach(() => {
+  // What an earlier test applied lives in the page stylesheet (and the inline
+  // brand variables), not only on the root's style: clear both, so each test
+  // starts from an unthemed page whatever ran before it.
+  applyAiThemeSnapshot(null);
   document.documentElement.style.cssText = '';
 });
 
@@ -46,7 +51,7 @@ describe('useGlobalAiTheme', () => {
     await t.load();
 
     expect(t.remote.value?.ai.bg).toBe('#101014');
-    expect(document.documentElement.style.getPropertyValue('--tnzi-ai-bg')).toBe('#101014');
+    expect(currentAiThemeCss()).toContain('--tnzi-ai-bg: #101014;');
   });
 
   /**
@@ -119,7 +124,7 @@ describe('useGlobalAiTheme', () => {
 
     expect(await t.reset()).toBe(true);
     expect(t.remote.value).toBeNull();
-    expect(document.documentElement.style.getPropertyValue('--tnzi-ai-bg')).toBe('');
+    expect(currentAiThemeCss()).not.toContain('--tnzi-ai-bg');
   });
 
   /**
@@ -189,6 +194,6 @@ describe('useGlobalAiTheme', () => {
 
     await useGlobalAiTheme({ client: c, autoApply: false }).load();
 
-    expect(document.documentElement.style.getPropertyValue('--tnzi-ai-bg')).toBe('');
+    expect(currentAiThemeCss()).not.toContain('--tnzi-ai-bg');
   });
 });

@@ -2,8 +2,8 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Tnzi.AI.Infrastructure.Mcp;
-using Tnzi.AI.Infrastructure.Network;
-using Tnzi.AI.Infrastructure.Readability;
+using Tnzi.AI.Engine.Infrastructure.Network;
+using Tnzi.AI.Engine.Infrastructure.Readability;
 
 namespace Tnzi.AI.Tests.Modules;
 
@@ -241,7 +241,7 @@ public class AIModuleRegistrationTests
     [InlineData(typeof(DateTimeTools))]
     [InlineData(typeof(TextTools))]
     [InlineData(typeof(WebSearchTools))]
-    [InlineData(typeof(Tnzi.AI.Tools.BuiltIn.MemoryTools))]
+    [InlineData(typeof(Tnzi.AI.Engine.Tools.BuiltIn.MemoryTools))]
     [InlineData(typeof(A2ATools))]
     [InlineData(typeof(ClarificationTools))]
     [InlineData(typeof(TodoTools))]
@@ -534,7 +534,7 @@ public class AIModuleRegistrationTests
 
         // AIModule registers the engine implementations in Configure and the NoOp fallbacks in
         // PostConfigure. Bootstrap through the real phase semantics (Configure all → PostConfigure all).
-        TestHelpers.ConfigureModules(services, configuration, module);
+        TestHelpers.ConfigureModules(services, configuration, module, new AIEngineModule());
     }
 
     #endregion

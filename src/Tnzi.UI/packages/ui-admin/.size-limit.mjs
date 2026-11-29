@@ -246,10 +246,16 @@ export default [
     // (measured the same with its ui-admin and core changes reverted).
     // Re-measured 2026-11-09 at 74.80 kB with the login rules' move to
     // `IFormRule` (`useNaiveFormRules`), which adds no strings.
+    // 75.5 -> 76 kB (2026-11-22). Measured 75.59 kB at 1110750ff, already over:
+    // about 70 lines of strings landed without a size note between 11-09 and
+    // 11-17 (header and theme switch labels fc620eb4e, sub-agent cards
+    // 396c62467, password field messages 2daa0b44e, OIDC tiles 27c7ab706,
+    // per-model thinking efforts 33817089a, utility effort a87044f15). The
+    // dependency upgrade on top of it does not move this pack.
     name: 'locale pack - en (fetched only when the active locale is en)',
     path: 'dist/locales/en.js',
     ignore: [...CHART_RUNTIME, ...LAZY_CROPPER],
-    limit: '75.5 kB',
+    limit: '76 kB',
     gzip: true,
   },
   {

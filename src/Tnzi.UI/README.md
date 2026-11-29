@@ -10,7 +10,7 @@ Frontend component monorepo for Tnzi.NET framework.
 | @tnzi/ui | Common layer: theme context and tokens, login stack, overlay primitives, library-neutral components, optional Pinia stores. Depends on no component library | Stable |
 | @tnzi/ui-admin | Admin framework on Naive UI (shell, CRUD engine, built-in admin pages, the naive-rendered general components) | Stable |
 | @tnzi/ui-ai | AI product framework with its own controls (chat, workflow, agent, streaming); no Naive UI | Stable |
-| @tnzi/mobile | Mobile components (Vant 4, standalone) | Stable |
+| @tnzi/mobile | Phone app shell and components (Framework7 engine, wrapped; standalone) | Stable |
 
 ## Architecture
 
@@ -93,7 +93,7 @@ Per-package reference lives on the docs site:
 - [@tnzi/ui](https://tnzi.cc/docs/modules/ui) — common layer: theming, login stack, library-neutral components
 - [@tnzi/ui-admin](https://tnzi.cc/docs/modules/ui-admin) — shell, CRUD engine, built-in admin pages
 - [@tnzi/ui-ai](https://tnzi.cc/docs/modules/ui-ai) — chat, workflow, agent, streaming
-- [@tnzi/mobile](https://tnzi.cc/docs/modules/ui-mobile) — Vant 4 components
+- [@tnzi/mobile](https://tnzi.cc/docs/modules/ui-mobile) — phone app shell and components
 
 New to the framework? Start with [Getting started](https://tnzi.cc/docs/getting-started).
 

@@ -58,12 +58,12 @@ const emit = defineEmits<{
   gap: 6px;
   height: 30px;
   padding: 0 12px;
-  border: 1px solid var(--tnzi-ai-border);
-  border-radius: 999px;
-  background: var(--tnzi-ai-surface);
+  border: none;
+  border-radius: var(--tnzi-ai-radius-pill);
+  background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: 13px;
+  font-size: var(--tnzi-ai-font-size-sm);
   white-space: nowrap;
   cursor: pointer;
   animation: t-suggestions-in var(--tnzi-ai-duration-base) var(--tnzi-ai-easing) both;
@@ -72,7 +72,7 @@ const emit = defineEmits<{
     border-color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-suggestions__chip:hover {
-  background: var(--tnzi-ai-hover);
+  background: var(--tnzi-ai-fill-secondary-hover);
   border-color: var(--tnzi-ai-control-border-hover);
 }
 .t-suggestions__chip:focus-visible {
@@ -80,7 +80,7 @@ const emit = defineEmits<{
   outline-offset: 2px;
 }
 .t-suggestions__chip > .iconify {
-  font-size: 15px;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   color: var(--tnzi-ai-text-secondary);
 }
 @keyframes t-suggestions-in {

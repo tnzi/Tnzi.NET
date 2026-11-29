@@ -65,6 +65,8 @@ export default defineConfig({
         i18n: resolve(import.meta.dirname, 'src/i18n/index.ts'),
         locales: resolve(import.meta.dirname, 'src/locales/index.ts'),
         utils: resolve(import.meta.dirname, 'src/utils/index.ts'),
+        // UnoCSS rules over the design-system tokens, for consumers' own pieces.
+        uno: resolve(import.meta.dirname, 'src/uno/preset.ts'),
         // Generated icon manifest - see packages/ui/vite.config.ts for why it is
         // a separate entry.
         'icons/index': resolve(import.meta.dirname, 'src/icons/index.ts'),

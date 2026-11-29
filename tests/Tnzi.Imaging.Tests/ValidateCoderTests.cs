@@ -114,33 +114,30 @@ public class ValidateCoderTests
         // Regression: the glyph top used to be pinned at y = FontSize, pushing a
         // FontSize-tall glyph past the (1.5 * FontSize) image height and clipping
         // its bottom half. Glyphs must now be vertically centred and fully inside.
-        using var image = _coder.CreateImage("8888", ValidateCodeType.Number);
+        var image = _coder.CreateImage("8888", ValidateCodeType.Number);
         int h = image.Height;
         int w = image.Width;
-        var bg = _coder.BgColor.ToPixel<Rgba32>();
+        var bg = _coder.BgColor;
         int bgSum = bg.R + bg.G + bg.B;
 
         long inkTotal = 0;
         double weightedY = 0;
         long bottomRowInk = 0;
-        image.ProcessPixelRows(accessor =>
+        for (int y = 0; y < h; y++)
         {
-            for (int y = 0; y < h; y++)
+            var row = image.GetRowSpan(y);
+            for (int x = 0; x < w; x++)
             {
-                var row = accessor.GetRowSpan(y);
-                for (int x = 0; x < w; x++)
+                var p = row[x];
+                // "ink" = noticeably darker than the light background.
+                if (p.R + p.G + p.B < bgSum - 150)
                 {
-                    var p = row[x];
-                    // "ink" = noticeably darker than the light background.
-                    if (p.R + p.G + p.B < bgSum - 150)
-                    {
-                        inkTotal++;
-                        weightedY += y;
-                        if (y == h - 1) bottomRowInk++;
-                    }
+                    inkTotal++;
+                    weightedY += y;
+                    if (y == h - 1) bottomRowInk++;
                 }
             }
-        });
+        }
 
         inkTotal.ShouldBeGreaterThan(0);                 // the text was actually drawn
         (weightedY / inkTotal).ShouldBeInRange(h * 0.25, h * 0.75); // centred, not sunk to the bottom
@@ -194,7 +191,7 @@ public class ValidateCoderTests
     public void CreateImage_ReturnsImageWithCorrectDimensions()
     {
         var coder = new ValidateCoder { FontWidth = 20, Height = 40 };
-        using var image = coder.CreateImage("ABCD", ValidateCodeType.NumberAndLetter);
+        var image = coder.CreateImage("ABCD", ValidateCodeType.NumberAndLetter);
         image.Width.ShouldBe(20 * 4 + 20); // FontWidth * code.Length + FontWidth
         image.Height.ShouldBe(40);
     }
@@ -203,7 +200,7 @@ public class ValidateCoderTests
     public void CreateImage_AutoHeightCalculation()
     {
         var coder = new ValidateCoder { FontSize = 24, FontWidth = 24 };
-        using var image = coder.CreateImage("AB", ValidateCodeType.NumberAndLetter);
+        var image = coder.CreateImage("AB", ValidateCodeType.NumberAndLetter);
         // Height = FontSize + FontSize / 2 = 24 + 12 = 36
         image.Height.ShouldBe(36);
     }
@@ -220,7 +217,7 @@ public class ValidateCoderTests
             RandomLineCount = 3
         };
 
-        using var image = coder.CreateImage("1234", ValidateCodeType.Number);
+        var image = coder.CreateImage("1234", ValidateCodeType.Number);
         image.ShouldNotBeNull();
     }
 }

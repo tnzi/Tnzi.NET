@@ -93,7 +93,7 @@ public class FileTypeHelperTests
     [InlineData(".gif")]
     [InlineData(".bmp")]
     [InlineData(".webp")]
-    [InlineData(".tif")]      // ImageSharp 3.1 支持 TIFF —— 扫描件现在真的能出缩略图
+    [InlineData(".tif")]      // 扫描件真的能出缩略图：本包的解码器认 TIFF
     [InlineData(".tiff")]
     public void Decodable_image_formats_are_thumbnailable(string extension)
     {
@@ -102,8 +102,8 @@ public class FileTypeHelperTests
     }
 
     [Theory]
-    [InlineData(".svg")]      // 矢量，ImageSharp 从来不支持
-    [InlineData(".heic")]     // 需要额外编解码器（框架锁在 3.1.x 免授权线）
+    [InlineData(".svg")]      // 矢量，不是位图解码器的事
+    [InlineData(".heic")]     // 需要专利编解码器，本包不解
     [InlineData(".heif")]
     [InlineData(".avif")]
     public void Image_formats_the_decoder_cannot_read_are_not_thumbnailable(string extension)

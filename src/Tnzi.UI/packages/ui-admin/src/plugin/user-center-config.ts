@@ -41,8 +41,9 @@
  * renders the built-in sections exactly as before. `notifications` appears only
  * when the backend loaded the Notification module.
  */
-import type { App, Component, InjectionKey } from 'vue'
+import type { App, Component, InjectionKey, MaybeRefOrGetter } from 'vue'
 import { inject } from 'vue'
+import type { NavBadgeValue } from '../utils/nav-badge'
 
 /** Keys of the seven built-in sections - the values accepted by `hideSections`,
  *  `overrides`, `sectionGroups` and `sectionOrder`. */
@@ -125,6 +126,34 @@ export interface AdminUserCenterSection {
    *  hasn't loaded that module (e.g. `'storage'`). Fail-open when the module
    *  signal is unavailable. */
   module?: string
+  /**
+   * Live count or short marker on this section's nav entry - "something behind
+   * this door is waiting on you". A plain value, a `ref` / `computed`, or a
+   * getter; read with `toValue` on every render, so a value that changes after
+   * mount re-paints the nav without remounting the page or the section.
+   *
+   * Same rendering rule as `DetailSection.badge`: nullish, `0`, negative and
+   * blank render nothing; counts cap at `99+`; a non-blank string (`'NEW'`)
+   * renders verbatim.
+   *
+   * While the section is visible to the signed-in person (its `permission` /
+   * `roles` / `module` gates and `hideGroups` all pass), a badge also lights the
+   * header avatar menu: the `User Center` item carries the sum of the visible
+   * sections' numeric badges (or, when none is numeric, the first string one)
+   * and the avatar gets a dot, so the person finds it without opening the User
+   * Center first. A hidden section never lights it.
+   *
+   * The app owns the number: the framework never fetches, polls or interprets
+   * it. Keep the source app-wide (a store, or a module-level `ref` the app
+   * polls into), since the header reads it on every page, not only while the
+   * User Center is open.
+   *
+   * ```ts
+   * const reconnectCount = ref(0) // the app's poller writes it
+   * sections: [{ key: 'email', label: 'My Email', component: EmailSection, badge: reconnectCount }]
+   * ```
+   */
+  badge?: MaybeRefOrGetter<NavBadgeValue>
   /** Panel component - rendered in the right panel, owns its own data + save
    *  bar. Either a component object (incl. a `defineAsyncComponent(...)` result)
    *  or a plain loader (`() => import('./Section.vue')`). */
@@ -203,6 +232,38 @@ export interface AdminUserCenterConfig {
   overrides?: Partial<Record<UserCenterBuiltInSectionKey, Component | (() => Promise<unknown>)>>
   /** Field-level control for the built-in Profile section. */
   profile?: AdminUserCenterProfileConfig
+}
+
+/** The access checks a consumer section's visibility rests on (supplied by
+ *  `usePermissionGuard` / `useModuleAvailability` at the call site). */
+export interface UserCenterSectionGates {
+  can: (permission: string) => boolean
+  canAnyRole: (roles: readonly string[]) => boolean
+  hasModule: (module: string) => boolean
+}
+
+/** Whether the signed-in person passes a consumer section's own gates
+ *  (`permission`, `roles`, `module`; both of the first two must hold). The one
+ *  rule shared by the User Center nav and the header's attention signal, so a
+ *  section hidden in one is never counted in the other. `hideGroups` is
+ *  applied separately, on the resolved group key. */
+export function passesUserCenterSectionGates(
+  section: AdminUserCenterSection,
+  gates: UserCenterSectionGates,
+): boolean {
+  if (section.permission && !gates.can(section.permission)) return false
+  if (section.roles?.length && !gates.canAnyRole(section.roles)) return false
+  if (section.module && !gates.hasModule(section.module)) return false
+  return true
+}
+
+/** The group key a consumer section lands in: a `sectionGroups` reassignment,
+ *  else its own `group`, else `'App'`. This key is what `hideGroups` matches. */
+export function userCenterSectionGroupKey(
+  section: AdminUserCenterSection,
+  config: AdminUserCenterConfig,
+): string {
+  return config.sectionGroups?.[section.key] ?? section.group ?? 'App'
 }
 
 export const ADMIN_USER_CENTER_CONFIG_KEY: InjectionKey<AdminUserCenterConfig> = Symbol(

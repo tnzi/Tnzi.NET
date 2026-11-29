@@ -18,7 +18,7 @@ const path = computed(() =>
 
 <template>
   <template v-if="(variant ?? 'default') === 'default'">
-    <BaseEdge :id="id" :path="path" :style="{ stroke: 'var(--tnzi-border)', strokeDasharray: '5, 5', strokeWidth: 1.5 }" />
+    <BaseEdge :id="id" :path="path" :style="{ stroke: 'var(--tnzi-ai-border)', strokeDasharray: '5, 5', strokeWidth: 1.5 }" />
   </template>
   <template v-else>
     <BaseEdge :id="id" :path="path" :style="{ stroke: 'var(--tnzi-primary)', strokeWidth: 1.5 }" />

@@ -29,9 +29,9 @@ const props = withDefaults(defineProps<{
   display: inline-block;
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--tnzi-base-text) 60%, transparent) 0%,
-    var(--tnzi-base-text) 50%,
-    color-mix(in srgb, var(--tnzi-base-text) 60%, transparent) 100%
+    color-mix(in srgb, var(--tnzi-ai-text) 60%, transparent) 0%,
+    var(--tnzi-ai-text) 50%,
+    color-mix(in srgb, var(--tnzi-ai-text) 60%, transparent) 100%
   );
   background-size: 200% 100%;
   -webkit-background-clip: text;

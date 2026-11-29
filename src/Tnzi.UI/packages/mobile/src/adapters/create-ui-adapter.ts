@@ -1,18 +1,18 @@
 /**
  * @tnzi/mobile/adapters/create-ui-adapter
  *
- * Composite UI adapter factory for Vant.
+ * The composite UI adapter (`setActiveUiAdapter`): toasts, dialogs and the
+ * theme, all drawn by the shell.
  */
-
 import type { IUiAdapter } from '@tnzi/core/adapters';
-import { createVantMessageAdapter } from './message';
-import { createVantDialogAdapter } from './dialog';
-import { createVantThemeAdapter } from './theme';
+import { createMobileMessageAdapter } from './message';
+import { createMobileDialogAdapter } from './dialog';
+import { createMobileThemeAdapter } from './theme';
 
-export function createVantUiAdapter(): IUiAdapter {
+export function createMobileUiAdapter(): IUiAdapter {
   return {
-    message: createVantMessageAdapter(),
-    dialog: createVantDialogAdapter(),
-    theme: createVantThemeAdapter(),
+    message: createMobileMessageAdapter(),
+    dialog: createMobileDialogAdapter(),
+    theme: createMobileThemeAdapter(),
   };
 }
