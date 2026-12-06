@@ -313,16 +313,16 @@ describe('TTable', () => {
     { id: 'b', name: 'Beta', size: 5 },
   ];
 
-  it('selects all rows from the header and reports the keys', async () => {
-    const selected = ref<readonly string[]>([]);
+  it('checks all rows from the header and reports the keys', async () => {
+    const checked = ref<readonly string[]>([]);
     const el = await mount(() =>
-      h(TTable, { columns, rows, selectable: true, selected: selected.value, 'onUpdate:selected': (v: readonly string[]) => (selected.value = v) }),
+      h(TTable, { columns, rows, selectable: true, checked: checked.value, 'onUpdate:checked': (v: readonly string[]) => (checked.value = v) }),
     );
     const all = el.querySelector<HTMLInputElement>('[data-table-select-all]')!;
     all.checked = true;
     all.dispatchEvent(new Event('change'));
     await nextTick();
-    expect(selected.value).toEqual(['a', 'b']);
+    expect(checked.value).toEqual(['a', 'b']);
   });
 
   it('cycles a sortable column through ascending, descending and none, and marks it', async () => {

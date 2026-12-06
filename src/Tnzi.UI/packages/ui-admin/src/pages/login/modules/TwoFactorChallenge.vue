@@ -269,19 +269,26 @@ async function handlePasskey(): Promise<void> {
 
 async function handleResend(): Promise<void> {
   submitError.value = ''
-  await getCaptcha(async () => {
-    if (!callbacks.resendTwoFactor) {
-      submitError.value = translate(
-        'admin.login.errorMissingResend',
-        'Resending the code is not configured for this consumer.',
-      )
-      throw new Error('resendTwoFactor callback missing')
-    }
-    const res = await callbacks.resendTwoFactor({ challengeId: challenge.value?.challengeId, method: selectedMethod.value })
-    maskedAddress.value = res?.maskedAddress ?? maskedAddress.value
-    otp.value = []
-    infoHint.value = codeSentHint()
-  })
+  try {
+    await getCaptcha(async () => {
+      if (!callbacks.resendTwoFactor) {
+        throw new Error(
+          translate('admin.login.errorMissingResend', 'Resending the code is not configured for this consumer.'),
+        )
+      }
+      const res = await callbacks.resendTwoFactor({ challengeId: challenge.value?.challengeId, method: selectedMethod.value })
+      maskedAddress.value = res?.maskedAddress ?? maskedAddress.value
+      otp.value = []
+      infoHint.value = codeSentHint()
+    })
+  } catch (err) {
+    // getCaptcha re-throws so the countdown never starts on failure. The server's
+    // own words reach the user (429 "please wait N seconds" vs a delivery failure).
+    infoHint.value = ''
+    submitError.value = err instanceof Error && err.message
+      ? err.message
+      : translate('admin.login.errorGeneric', 'Failed to send the code')
+  }
 }
 
 function handleCancel(): void {

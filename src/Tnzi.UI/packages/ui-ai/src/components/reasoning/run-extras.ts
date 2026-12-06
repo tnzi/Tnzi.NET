@@ -28,13 +28,17 @@ export interface RunImage {
 /**
  * The images the run's steps returned, in order. `sourceOf` names the step each came from, by the call and its index in
  * `toolCalls` (the run passes the step's localized words); without it, or when it says nothing, the tool's readable name stands in.
+ * `include` says which calls' images count, by the call and its index (the run leaves out a step that shows its images
+ * itself); without it every call's do.
  */
 export function runImages(
   toolCalls: readonly ToolCallInfo[],
   sourceOf?: (call: ToolCallInfo, index: number) => string | null | undefined,
+  include?: (call: ToolCallInfo, index: number) => boolean,
 ): RunImage[] {
   const images: RunImage[] = []
   for (const [index, call] of toolCalls.entries()) {
+    if (include && !include(call, index)) continue
     for (const block of call.result ?? []) {
       if (block.type === 'image' && block.attachmentId) {
         images.push({

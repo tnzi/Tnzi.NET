@@ -19,6 +19,15 @@ export interface MobileSelectOption {
   disabled?: boolean;
 }
 
+/** One pill of a `TMobileChips`. */
+export interface MobileChipOption {
+  label: string;
+  value: string | number;
+  /** A number after the label (how many there are). */
+  count?: number;
+  disabled?: boolean;
+}
+
 /** One option of a `TMobileSegmented`. */
 export interface MobileSegmentedOption {
   label: string;

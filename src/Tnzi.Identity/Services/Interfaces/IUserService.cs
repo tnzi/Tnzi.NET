@@ -138,7 +138,8 @@ public interface IUserService
     /// </summary>
     /// <remarks>
     /// 手机号不唯一，在一些部署里还是共用的。结果为 <see cref="PhoneNumberMatch.Ambiguous"/> 时
-    /// 不带账号，调用方必须拒绝，不能替用户挑一个。判定规则见 <see cref="PhoneNumberAccountLookup"/>。
+    /// 不带账号，调用方必须拒绝，不能替用户挑一个。匿名路径上（来人还没证明收得到这个号码）
+    /// 拒绝要答得与查无此人逐字相同。判定规则见 <see cref="PhoneNumberAccountLookup"/>。
     /// </remarks>
     /// <param name="phoneNumber">手机号</param>
     Task<PhoneNumberAccountLookup> ResolveByPhoneNumberAsync(string phoneNumber);

@@ -322,7 +322,7 @@ public class ChatService : ApplicationService, IChatService
             ThreadId = request.ThreadId,
             ThreadOrigin = request.ThreadId is null ? origin.Data : null,
             UserId = request.UserId,
-            ReasoningEffort = request.ReasoningEffort ?? ChatModelEfforts.ToBuiltIn(effort),
+            ReasoningEffort = ChatModelEfforts.ToBuiltIn(effort),
             Effort = effort,
             RewoundTurns = rewound,
             TurnMetadata = turnMetadata.Count > 0 ? turnMetadata : null,

@@ -69,8 +69,15 @@ public class QrCodeReader : IQrCodeReader
 
     /// <inheritdoc />
     /// <remarks>
-    /// 解码与读码都是纯计算，在调用线程上同步完成；参数错误同步抛出，其余失败经返回的任务交出。
+    /// <para>解码与读码都是纯计算，在调用线程上同步完成；参数错误同步抛出，其余失败经返回的任务交出。</para>
+    /// <para>
+    /// 失败的口径与本包其余解码入口（<see cref="ImageDecodeGuard"/>、<see cref="IImageEditor"/>）相同：输入是外来的，
+    /// 读不了的图是一次被拒绝的请求（400），不是调用方的编程错误。只有 <c>null</c> 或空数组才是 <see cref="ArgumentException"/>。
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="image"/> 为 <c>null</c> 或空数组。</exception>
+    /// <exception cref="ImageFormatException">不是受支持格式的图片，或内容损坏（400）。</exception>
+    /// <exception cref="ImageDecodeLimitExceededException">任一边超过 10000 像素，或像素数超过读码的上限（400）。</exception>
     public Task<QrCodeScanResult> ReadAsync(byte[] image, CancellationToken ct = default)
     {
         Check.NotNullOrEmpty(image);
@@ -87,9 +94,9 @@ public class QrCodeReader : IQrCodeReader
 
     private static QrCodeScanResult Read(byte[] image, CancellationToken ct)
     {
-        var bitmap = Load(image, ct);
+        var luminance = LoadLuminance(image, ct);
 
-        var payload = DecodeSinglePass(bitmap);
+        var payload = DecodeSinglePass(luminance);
         if (payload is not null)
         {
             return new QrCodeScanResult(payload);
@@ -97,20 +104,25 @@ public class QrCodeReader : IQrCodeReader
 
         ct.ThrowIfCancellationRequested();
 
-        var upscaledPixels = (long)bitmap.Width * bitmap.Height * UpscaleFactor * UpscaleFactor;
+        var upscaledPixels = (long)luminance.Width * luminance.Height * UpscaleFactor * UpscaleFactor;
         if (upscaledPixels > MaxUpscaledPixels)
         {
             return QrCodeScanResult.NotFound;
         }
 
-        var upscaled = RasterProcessing.Resize(
-            bitmap,
-            bitmap.Width * UpscaleFactor,
-            bitmap.Height * UpscaleFactor,
-            ResamplingFilter.NearestNeighbor);
-
-        return new QrCodeScanResult(DecodeSinglePass(upscaled));
+        return new QrCodeScanResult(DecodeSinglePass(luminance.Upscale(UpscaleFactor, ct)));
     }
+
+    /// <summary>
+    /// 解码并只留下亮度平面。
+    /// </summary>
+    /// <remarks>
+    /// 解码出的 RGBA 图（每像素 4 字节）只活到亮度取完：它只在这个方法里被引用，返回后即可回收，
+    /// 读码与放大那一级只持有每像素 1 字节的亮度。读码允许的最大输入（7200 万像素）上，
+    /// 取亮度那一刻 RGBA 与亮度并存约 360 MB，之后降到亮度的约 72 MB。
+    /// </remarks>
+    private static BitmapLuminanceSource LoadLuminance(byte[] image, CancellationToken ct)
+        => BitmapLuminanceSource.FromImage(Load(image, ct));
 
     /// <summary>
     /// 按本实现的口径建一个解码器。
@@ -141,13 +153,7 @@ public class QrCodeReader : IQrCodeReader
     /// ★ 对测试开放，是为了让「放大这一级确实在救东西」这条断言写得出来：
     /// 一个从不触发的兜底级和没有这一级是一回事，而只断言「整体读得出来」区分不了两者。
     /// </remarks>
-    internal static string? DecodeSinglePass(RasterImage bitmap)
-    {
-        var luminances = RasterProcessing.ToLuminance(bitmap);
-
-        var source = new BitmapLuminanceSource(luminances, bitmap.Width, bitmap.Height);
-        return CreateReader().Decode(source)?.Text;
-    }
+    internal static string? DecodeSinglePass(LuminanceSource source) => CreateReader().Decode(source)?.Text;
 
     /// <summary>
     /// 解码（第一帧），先按文件头判尺寸。
@@ -166,30 +172,17 @@ public class QrCodeReader : IQrCodeReader
     /// </remarks>
     private static RasterImage Load(byte[] image, CancellationToken ct)
     {
-        try
+        var moduleLimit = ImageDecodeGuard.MaxDecodePixels;
+        var options = ImageDecodeGuard.CreateOptions(moduleLimit > 0 ? Math.Max(moduleLimit, MaxScanPixels) : 0);
+        var info = ImageCodec.Identify(image, options);
+        if (info.Width > MaxDimension || info.Height > MaxDimension)
         {
-            var moduleLimit = ImageDecodeGuard.MaxDecodePixels;
-            var options = ImageDecodeGuard.CreateOptions(moduleLimit > 0 ? Math.Max(moduleLimit, MaxScanPixels) : 0);
-            var info = ImageCodec.Identify(image, options);
-            if (info.Width > MaxDimension || info.Height > MaxDimension)
-            {
-                throw new ArgumentException(
-                    $"The image is {info.Width}x{info.Height}; neither side may exceed {MaxDimension} pixels.",
-                    nameof(image));
-            }
+            throw new ImageDecodeLimitExceededException(
+                info.Width,
+                info.Height,
+                $"The image is {info.Width}x{info.Height}; neither side may exceed {MaxDimension} pixels when reading a code from it.");
+        }
 
-            return ImageCodec.Decode(image, options, ct);
-        }
-        catch (ImageFormatException ex)
-        {
-            // 「这不是一张图片」是调用方的错，与「这张图里没有码」是两件事：
-            // 后者返回 NotFound，前者必须响亮地失败。
-            throw new ArgumentException("The supplied bytes are not a readable image.", nameof(image), ex);
-        }
-        catch (ImageDecodeLimitExceededException ex)
-        {
-            // 与「边长超限」同一个口径：契约说图片读不了时抛 ArgumentException。
-            throw new ArgumentException($"The image is too large to read a code from: {ex.Message}", nameof(image), ex);
-        }
+        return ImageCodec.Decode(image, options, ct);
     }
 }

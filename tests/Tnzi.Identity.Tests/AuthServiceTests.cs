@@ -821,6 +821,102 @@ public class AuthServiceTests
         Assert.Equal([TwoFactorType.Email], result.Data.SupportedTypes);
     }
 
+    /// <summary>
+    /// A real <see cref="TwoFactorService"/> behind the auth service: its resend throttle (in-memory cache,
+    /// 60 seconds) is what answers the second send, exactly as on a login page where two clients of the
+    /// same account ask for a code seconds apart.
+    /// </summary>
+    private TwoFactorService RealTwoFactorServiceForSends()
+    {
+        var options = new Mock<IOptionsSnapshot<IdentityOptions>>();
+        options.Setup(x => x.Value).Returns(new IdentityOptions
+        {
+            Otp = new OtpOptions { EnableSms = true, EnableEmail = true, CodeLength = 6, ExpirationMinutes = 5, ResendIntervalSeconds = 60 },
+        });
+        var cache = new MemoryCacheService(
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
+            new Mock<ILogger<MemoryCacheService>>().Object,
+            Microsoft.Extensions.Options.Options.Create(new CachingOptions()));
+        return new TwoFactorService(
+            new Mock<IRepository<TwoFactorCode, Guid>>().Object,
+            _userManagerMock.Object,
+            _serviceProviderMock.Object,
+            _eventBusMock.Object,
+            options.Object,
+            cache);
+    }
+
+    [Fact]
+    public async Task SendTwoFactorCodeAsync_InsideResendInterval_AnswersTheThrottleWithItsWaitTime()
+    {
+        var userId = Guid.NewGuid();
+        var tempToken = ChallengeToken(TwoFactorType.Sms);
+        var user = new User { Id = userId, UserName = "throttled", PhoneNumber = "+15555550123", PhoneNumberConfirmed = true };
+        _authTokenServiceMock.Setup(x => x.FindTokenByValueAsync(It.IsAny<string>(), It.IsAny<string>(), tempToken))
+            .ReturnsAsync(new AuthToken { UserId = userId, Value = tempToken });
+        _userManagerMock.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _twoFactorServiceMock.Setup(x => x.GetEnabledTwoFactorTypesAsync(user)).ReturnsAsync([TwoFactorType.Sms]);
+
+        var real = RealTwoFactorServiceForSends();
+        _twoFactorServiceMock
+            .Setup(x => x.SendSmsCodeAsync(userId, user.PhoneNumber, VerificationCodePurpose.TwoFactor))
+            .Returns((Guid id, string phone, VerificationCodePurpose purpose) => real.SendSmsCodeAsync(id, phone, purpose));
+
+        var input = new SendTwoFactorCodeDto { TempToken = tempToken, Type = TwoFactorType.Sms };
+        var first = await _authService.SendTwoFactorCodeAsync(input);
+        var second = await _authService.SendTwoFactorCodeAsync(input);
+
+        Assert.True(first.Succeeded);
+        Assert.False(second.Succeeded);
+        Assert.Equal(429, second.Code);
+        Assert.Equal(ErrorCodes.RATE_LIMIT_EXCEEDED, second.ErrorCode);
+        Assert.Matches(@"^Verification code sent too frequently, please wait \d+ seconds$", second.Message);
+        var retryAfter = (int)second.ErrorDetails!.GetType().GetProperty("RetryAfterSeconds")!.GetValue(second.ErrorDetails)!;
+        Assert.InRange(retryAfter, 1, 60);
+        Assert.Contains($"please wait {retryAfter} seconds", second.Message);
+    }
+
+    [Fact]
+    public async Task SendTwoFactorCodeAsync_DeliveryFailure_StillAnswersAServerError()
+    {
+        var userId = Guid.NewGuid();
+        var tempToken = ChallengeToken(TwoFactorType.Email);
+        var user = new User { Id = userId, UserName = "undelivered", Email = "u@example.com", EmailConfirmed = true };
+        _authTokenServiceMock.Setup(x => x.FindTokenByValueAsync(It.IsAny<string>(), It.IsAny<string>(), tempToken))
+            .ReturnsAsync(new AuthToken { UserId = userId, Value = tempToken });
+        _userManagerMock.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _twoFactorServiceMock.Setup(x => x.GetEnabledTwoFactorTypesAsync(user)).ReturnsAsync([TwoFactorType.Email]);
+        _twoFactorServiceMock.Setup(x => x.SendEmailCodeAsync(userId, user.Email!, VerificationCodePurpose.TwoFactor))
+            .ReturnsAsync(Result.Failure("Failed to send verification code", 500, ErrorCodes.INTERNAL_SERVER_ERROR));
+
+        var result = await _authService.SendTwoFactorCodeAsync(new SendTwoFactorCodeDto { TempToken = tempToken, Type = TwoFactorType.Email });
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(500, result.Code);
+        Assert.Equal(ErrorCodes.INTERNAL_SERVER_ERROR, result.ErrorCode);
+        Assert.Equal("Failed to send verification code", result.Message);
+    }
+
+    [Fact]
+    public async Task SendTwoFactorCodeAsync_ChannelSwitchedOff_AnswersTheConfigurationError()
+    {
+        var userId = Guid.NewGuid();
+        var tempToken = ChallengeToken(TwoFactorType.Sms);
+        var user = new User { Id = userId, UserName = "nosms", PhoneNumber = "+15555550199", PhoneNumberConfirmed = true };
+        _authTokenServiceMock.Setup(x => x.FindTokenByValueAsync(It.IsAny<string>(), It.IsAny<string>(), tempToken))
+            .ReturnsAsync(new AuthToken { UserId = userId, Value = tempToken });
+        _userManagerMock.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        _twoFactorServiceMock.Setup(x => x.GetEnabledTwoFactorTypesAsync(user)).ReturnsAsync([TwoFactorType.Sms]);
+        _twoFactorServiceMock.Setup(x => x.SendSmsCodeAsync(userId, user.PhoneNumber, VerificationCodePurpose.TwoFactor))
+            .ReturnsAsync(Result.Failure("SMS verification is not enabled", 400, ErrorCodes.CONFIGURATION_ERROR));
+
+        var result = await _authService.SendTwoFactorCodeAsync(new SendTwoFactorCodeDto { TempToken = tempToken, Type = TwoFactorType.Sms });
+
+        Assert.Equal(400, result.Code);
+        Assert.Equal(ErrorCodes.CONFIGURATION_ERROR, result.ErrorCode);
+        Assert.Equal("SMS verification is not enabled", result.Message);
+    }
+
     [Fact]
     public async Task VerifyTwoFactorAndLoginAsync_WithValidCode_ReturnsTokenResult()
     {
@@ -1931,6 +2027,20 @@ public class AuthServiceTests
     }
 
     /// <summary>
+    /// `/auth/config` 报出头像的字节上限，且按请求现读。前端在上传之前用它校验：
+    /// 前端以为的上限比服务端大，文件先上传、写头像时才被 400 拒绝，留下一份没人引用的文件；比服务端小，则挡掉服务端会收的图。
+    /// </summary>
+    [Fact]
+    public void GetAuthConfig_ReportsTheCurrentAvatarLimit()
+    {
+        _identityOptionsMock.Setup(x => x.CurrentValue).Returns(new IdentityOptions());
+        Assert.Equal(AvatarOptions.DefaultMaxBytes, _authService.GetAuthConfig().Data!.AvatarMaxBytes);
+
+        _identityOptionsMock.Setup(x => x.CurrentValue).Returns(new IdentityOptions { Avatar = new AvatarOptions { MaxBytes = 2 * 1024 * 1024 } });
+        Assert.Equal(2 * 1024 * 1024, _authService.GetAuthConfig().Data!.AvatarMaxBytes);
+    }
+
+    /// <summary>
     /// 2FA 第二步同样挡得住 —— 第一步之后账号才被停用的竞态。
     /// </summary>
     [Fact]
@@ -2847,6 +2957,27 @@ public class AuthServiceTests
         Assert.Equal(PhoneNumberAccountLookup.AmbiguousMessage, result.Message);
     }
 
+    /// <summary>A number nobody holds, for the uniform answer the shared number must not be told apart from.</summary>
+    private const string UnheldPhone = "+15550000";
+
+    /// <summary>
+    /// 两个回答对外逐字相同：成败、状态码、错误码、消息、数据与错误详情一个都不许不同，否则就是一个预言机。
+    /// </summary>
+    private static void AssertAnsweredAlike<T>(Result<T> expected, Result<T> actual)
+    {
+        Assert.Equal(expected.Succeeded, actual.Succeeded);
+        Assert.Equal(expected.Code, actual.Code);
+        Assert.Equal(expected.ErrorCode, actual.ErrorCode);
+        Assert.Equal(expected.Message, actual.Message);
+        Assert.Equal(expected.Data, actual.Data);
+        Assert.Equal(expected.ErrorDetails, actual.ErrorDetails);
+    }
+
+    private void AssertNoCodeWasSent()
+        => _twoFactorServiceMock.Verify(
+            x => x.SendCodeByAddressAsync(It.IsAny<string>(), It.IsAny<TwoFactorType>(), It.IsAny<VerificationCodePurpose>(), It.IsAny<Guid?>()),
+            Times.Never);
+
     [Fact]
     public async Task Resolver_CountsOnlyTheTierThatDecides()
     {
@@ -2874,18 +3005,32 @@ public class AuthServiceTests
 
     /// <summary>
     /// ★★★ 新员工的号码也登记在管理员账号上：用这个号码发验证码登录的码，此前会把码记在最早建的账号（管理员）名下。
+    /// 现在一枚都不发；而发码端点匿名可达，回答必须与「这个号码没人用」逐字相同，否则它在告诉任何人
+    /// 「这个号码登记在好几个账号上」。
     /// </summary>
-    [Fact]
-    public async Task SendCodeLoginCode_BySms_ToASharedNumber_IsRefusedAndSendsNothing()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SendCodeLoginCode_BySms_ToASharedNumber_SendsNothingAndAnswersAsForAnUnheldNumber(bool quickRegisterSms)
     {
-        GivenSmsCodeLoginIsOn();
+        _identityOptionsMock.Setup(x => x.CurrentValue).Returns(new IdentityOptions
+        {
+            SignIn = { AllowCodeLogin = true },
+            Otp = new OtpOptions { EnableSms = true },
+            Registration = { EnableQuickRegisterSms = quickRegisterSms },
+        });
         GivenTwoAccountsShareAVerifiedNumber();
+        _twoFactorServiceMock
+            .Setup(x => x.SendCodeByAddressAsync(UnheldPhone, TwoFactorType.Sms, VerificationCodePurpose.CodeLogin, null))
+            .ReturnsAsync(Result.Success());
 
-        var result = await _authService.SendCodeLoginCodeAsync(new SendCodeLoginCodeDto { PhoneNumber = SharedPhone, Type = TwoFactorType.Sms });
+        var unheld = await _authService.SendCodeLoginCodeAsync(new SendCodeLoginCodeDto { PhoneNumber = UnheldPhone, Type = TwoFactorType.Sms });
+        var shared = await _authService.SendCodeLoginCodeAsync(new SendCodeLoginCodeDto { PhoneNumber = SharedPhone, Type = TwoFactorType.Sms });
 
-        AssertRefusedAsAmbiguous(result);
+        Assert.True(unheld.Succeeded);
+        AssertAnsweredAlike(unheld, shared);
         _twoFactorServiceMock.Verify(
-            x => x.SendCodeByAddressAsync(It.IsAny<string>(), It.IsAny<TwoFactorType>(), It.IsAny<VerificationCodePurpose>(), It.IsAny<Guid?>()),
+            x => x.SendCodeByAddressAsync(SharedPhone, It.IsAny<TwoFactorType>(), It.IsAny<VerificationCodePurpose>(), It.IsAny<Guid?>()),
             Times.Never);
     }
 
@@ -2907,6 +3052,7 @@ public class AuthServiceTests
 
     /// <summary>
     /// 登录端也要挡：手里那枚码只证明收得到这个号码上的短信，证明不了是哪个账号的主人。
+    /// 码已验过，来人证明了自己收得到这个号码，所以这里可以把原因说清楚（409 + 专用错误码）。
     /// </summary>
     [Fact]
     public async Task CodeLogin_BySms_WithASharedNumber_IsRefusedAndIssuesNothing()
@@ -2948,16 +3094,19 @@ public class AuthServiceTests
 
     /// <summary>
     /// 密码表单里把手机号当账号名：号码共用时不挑账号，也不去试密码（试了就等于逐个账号猜密码）。
+    /// 这一步还没有任何凭据，所以回答与「查无此人」逐字相同，按一次登录失败计数。
     /// </summary>
     [Fact]
-    public async Task PasswordLogin_WithASharedPhoneAsIdentifier_IsRefusedWithoutCheckingAPassword()
+    public async Task PasswordLogin_WithASharedPhoneAsIdentifier_AnswersAsInvalidCredentialsWithoutCheckingAPassword()
     {
         _identityOptionsMock.Setup(x => x.CurrentValue).Returns(new IdentityOptions { SignIn = { AllowSmsLogin = true } });
         GivenTwoAccountsShareAVerifiedNumber();
 
-        var result = await _authService.LoginWithRefreshTokenAsync(new LoginDto { UserName = SharedPhone, Password = "Password123!" });
+        var unheld = await _authService.LoginWithRefreshTokenAsync(new LoginDto { UserName = UnheldPhone, Password = "Password123!" });
+        var shared = await _authService.LoginWithRefreshTokenAsync(new LoginDto { UserName = SharedPhone, Password = "Password123!" });
 
-        AssertRefusedAsAmbiguous(result);
+        Assert.Equal(InvalidCredentialsResponse.ErrorCode, unheld.ErrorCode);
+        AssertAnsweredAlike(unheld, shared);
         _signInManagerMock.Verify(x => x.CheckPasswordSignInAsync(It.IsAny<User>(), It.IsAny<string>(), It.IsAny<bool>()), Times.Never);
         AssertNothingWasIssued();
     }
@@ -2985,21 +3134,22 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public async Task SendRecoveryCode_BySms_ToASharedNumber_IsRefusedAndSendsNothing()
+    public async Task SendRecoveryCode_BySms_ToASharedNumber_SendsNothingAndAnswersAsForAnUnheldNumber()
     {
         GivenRecoverySwitches(byEmail: false, bySms: true);
         GivenTwoAccountsShareAVerifiedNumber();
 
-        var result = await _authService.SendPasswordRecoveryCodeAsync(new SendPasswordRecoveryCodeDto { Type = TwoFactorType.Sms, PhoneNumber = SharedPhone });
+        var unheld = await _authService.SendPasswordRecoveryCodeAsync(new SendPasswordRecoveryCodeDto { Type = TwoFactorType.Sms, PhoneNumber = UnheldPhone });
+        var shared = await _authService.SendPasswordRecoveryCodeAsync(new SendPasswordRecoveryCodeDto { Type = TwoFactorType.Sms, PhoneNumber = SharedPhone });
 
-        AssertRefusedAsAmbiguous(result);
-        _twoFactorServiceMock.Verify(
-            x => x.SendCodeByAddressAsync(It.IsAny<string>(), It.IsAny<TwoFactorType>(), It.IsAny<VerificationCodePurpose>(), It.IsAny<Guid?>()),
-            Times.Never);
+        Assert.True(unheld.Succeeded);
+        AssertAnsweredAlike(unheld, shared);
+        AssertNoCodeWasSent();
     }
 
     /// <summary>
     /// 重置端：码里没有记下账号（发码时账号还不存在等情况）时按号码去认，号码共用就拒绝，不替用户挑一个去改密码。
+    /// 码已验过，来人证明了自己收得到这个号码，所以这里可以把原因说清楚。
     /// </summary>
     [Fact]
     public async Task ResetByCode_BySms_WithASharedNumber_IsRefused()

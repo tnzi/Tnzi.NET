@@ -170,7 +170,7 @@ import { useAdminClient } from '../../plugin/client'
 import TFormSchemaRenderer from '../_shared/form-schema'
 import { notificationMessageColumns, notificationMessageFormSchema } from './message-config'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import {
   NotificationStatus,
   NotificationType,

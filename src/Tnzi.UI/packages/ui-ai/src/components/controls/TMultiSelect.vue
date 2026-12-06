@@ -27,6 +27,7 @@
  * value's and stays inside.
  */
 import { useControlSize, type ControlSize } from '../../headless/control-config'
+import { fieldWidthStyle, type FieldWidth } from './field-width'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { TMultiSelectOption } from './options'
@@ -49,8 +50,10 @@ const props = withDefaults(
     searchFrom?: number
     /** The field's tier (its scope's when unset); the chips sit 4px inside it. */
     size?: ControlSize
+    /** A named width (`sm`: the theme's `--tnzi-ai-width-sm`), a number of px or a CSS length. */
+    width?: FieldWidth
   }>(),
-  { placeholder: '', searchPlaceholder: '', emptyText: '', removeLabel: '{name}', disabled: false, searchFrom: 7, size: undefined },
+  { placeholder: '', searchPlaceholder: '', emptyText: '', removeLabel: '{name}', disabled: false, searchFrom: 7, size: undefined, width: undefined },
 )
 const resolvedSize = useControlSize(() => props.size)
 const emit = defineEmits<{ 'update:modelValue': [value: T[]] }>()
@@ -111,7 +114,14 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onOutside, tru
 </script>
 
 <template>
-  <div ref="root" class="t-multi-select" :class="{ 'is-open': open, 'is-disabled': disabled }" @keydown="onKeydown">
+  <div
+    ref="root"
+    class="t-multi-select"
+    :class="{ 'is-open': open, 'is-disabled': disabled }"
+    :style="fieldWidthStyle(width)"
+    :data-width="width === undefined ? undefined : ''"
+    @keydown="onKeydown"
+  >
     <div ref="field" class="t-input t-multi-select__field" :data-size="resolvedSize" data-multi-field @click="toggleOpen">
       <span v-if="chosen.length === 0" class="t-multi-select__placeholder">{{ placeholder }}</span>
       <span v-for="option in chosen" :key="option.value" class="t-multi-select__chip" data-multi-chip @click.stop>

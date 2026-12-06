@@ -36,6 +36,12 @@
  * ellipsis, so one long option cannot push the others out of the row; its
  * tooltip then shows it whole.
  *
+ * An option's `count` is a plain number after its label, in the option's
+ * quieter text (how many things it holds: "AI coding tools 5"), shown whenever
+ * it is set, 0 included, with `countLabel` the words a screen reader hears for
+ * it. It is not a call for attention and takes no colour; that is `badge`. On
+ * an icon-only option it is not drawn and joins the accessible name instead.
+ *
  * An option's `badge` is a count at its right (how many things there wait on
  * the person), shown only when above 0, with `badgeLabel` the words a screen
  * reader hears for it. An option's `dot` is a small warning (or `'danger'`)
@@ -59,7 +65,7 @@
  * `prefers-reduced-motion`. It scrolls with the options, since it lies among
  * them.
  */
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useControlsText } from '../controls/controls-text'
 import { vTooltip } from '../../headless/tooltip'
@@ -91,6 +97,7 @@ const thumb = ref<HTMLElement | null>(null)
 const text = useControlsText()
 
 const hasBadge = (option: SegmentedOption<T>) => !!option.badge && option.badge > 0
+const hasCount = (option: SegmentedOption<T>) => typeof option.count === 'number' && Number.isFinite(option.count)
 const hasDot = (option: SegmentedOption<T>) => !hasBadge(option) && !!option.dot
 const runningWords = (option: SegmentedOption<T>) => option.runningLabel || text.value.running
 
@@ -99,6 +106,7 @@ const runningWords = (option: SegmentedOption<T>) => option.runningLabel || text
 function iconName(option: SegmentedOption<T>): string {
   return [
     option.label,
+    hasCount(option) ? option.countLabel || String(option.count) : undefined,
     hasBadge(option) ? option.badgeLabel : undefined,
     hasDot(option) ? option.dotLabel : undefined,
     option.running ? runningWords(option) : undefined,
@@ -201,11 +209,23 @@ watch(
   { flush: 'post' },
 )
 
+/* The group's one tab stop: the chosen option, or the first that can be chosen
+   when the value is none of the options or its option is disabled. */
+const tabStop = computed(() => {
+  if (props.disabled) return props.modelValue
+  const chosen = props.options.find((o) => o.value === props.modelValue && !o.disabled)
+  return (chosen ?? props.options.find((o) => !o.disabled))?.value
+})
+
 function move(from: HTMLElement, step: number): void {
   const enabled = props.options.filter((o) => !o.disabled && !props.disabled)
   if (enabled.length === 0) return
-  const index = enabled.findIndex((o) => o.value === props.modelValue)
-  const next = enabled[(index + step + enabled.length) % enabled.length]!
+  /* From the chosen option; when none of the enabled ones is chosen, from the
+     focused one (the tab stop). */
+  const chosen = enabled.findIndex((o) => o.value === props.modelValue)
+  const focused = from.closest<HTMLElement>('[data-value]')?.dataset.value
+  const index = chosen >= 0 ? chosen : enabled.findIndex((o) => o.value === focused)
+  const next = index < 0 ? enabled[step > 0 ? 0 : enabled.length - 1]! : enabled[(index + step + enabled.length) % enabled.length]!
   emit('update:modelValue', next.value)
   const group = from.closest('.t-segmented')
   requestAnimationFrame(() => group?.querySelector<HTMLElement>(`[data-value="${CSS.escape(next.value)}"]`)?.focus())
@@ -252,13 +272,17 @@ function onKeydown(event: KeyboardEvent): void {
       :class="{ 'is-selected': option.value === modelValue, 'is-icon': iconOnly && !!option.icon }"
       :aria-checked="option.value === modelValue"
       :aria-label="iconOnly && option.icon ? iconName(option) : undefined"
-      :tabindex="option.value === modelValue ? 0 : -1"
+      :tabindex="option.value === tabStop ? 0 : -1"
       :disabled="disabled || option.disabled"
       :data-value="option.value"
       @click="emit('update:modelValue', option.value)"
     >
       <Icon v-if="option.icon" :icon="option.icon" aria-hidden="true" />
       <span v-if="!iconOnly || !option.icon" class="t-segmented__label">{{ option.label }}</span>
+      <span v-if="hasCount(option) && (!iconOnly || !option.icon)" class="t-segmented__count" data-segment-count>
+        <span :aria-hidden="option.countLabel ? 'true' : undefined">{{ option.count }}</span>
+        <span v-if="option.countLabel" class="sr-only">{{ option.countLabel }}</span>
+      </span>
       <span v-if="hasBadge(option)" class="t-segmented__badge" data-segment-badge>
         <span aria-hidden="true">{{ option.badge }}</span>
         <span v-if="option.badgeLabel" class="sr-only">{{ option.badgeLabel }}</span>
@@ -392,6 +416,17 @@ function onKeydown(event: KeyboardEvent): void {
   max-width: none;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* How many things an option holds: a number in the quieter text, no fill.
+   `position: relative` holds its screen reader words (see the badge). */
+.t-segmented__count {
+  position: relative;
+  flex: none;
+  color: var(--tnzi-ai-text-tertiary);
+  font-variant-numeric: tabular-nums;
+}
+.t-segmented__option.is-selected .t-segmented__count {
+  color: var(--tnzi-ai-text-secondary);
 }
 /* The count of what waits in an option. `position: relative` holds its screen
    reader words, which would otherwise widen the scrolling box around it. */

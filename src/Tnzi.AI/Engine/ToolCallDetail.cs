@@ -117,13 +117,20 @@ public class ToolTaskDetail
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Prompt { get; set; }
 
-    /// <summary>Whether it runs in the background (the dispatch returned at once; the CLI is told when it finishes).</summary>
-    public bool Background { get; set; }
+    /// <summary>
+    /// Whether it runs in the background (the dispatch returned at once; the CLI is told when it finishes). Null when not
+    /// known: a stand-in for a task started by an earlier run sees only its progress and outcome, which do not say.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Background { get; set; }
 
     /// <summary><c>running</c>, <c>completed</c>, <c>failed</c> or <c>stopped</c>.</summary>
     public string Status { get; set; } = "running";
 
-    /// <summary>When it started (UTC), for a client to show how long it has been running.</summary>
+    /// <summary>
+    /// When it started (UTC), for a client to show how long it has been running: when the call that started it began, or
+    /// when the CLI reported the task starting. Null when neither was seen (a stand-in for a task of an earlier run).
+    /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DateTime? StartedAt { get; set; }
 

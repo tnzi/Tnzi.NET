@@ -48,6 +48,61 @@ describe('validateAvatarFile', () => {
   });
 });
 
+describe('useAccountSettings - avatar size limit', () => {
+  function withConfig(config: unknown) {
+    const base = makeClient();
+    const get = vi.fn(async (url: string) => {
+      if (url === '/auth/config') {
+        if (config instanceof Error) throw config;
+        return { succeeded: true, data: config };
+      }
+      return base.get(url);
+    });
+    return { ...base, get };
+  }
+
+  it('takes the limit the deployment reports in /auth/config, so a file the server would refuse is never uploaded', async () => {
+    const client = withConfig({ avatarMaxBytes: 100 });
+    const a = useAccountSettings({ client: client as never, prepareAvatar: null });
+    expect(a.avatarMaxBytes.value).toBe(10 * 1024 * 1024);
+
+    await a.load();
+
+    expect(client.get).toHaveBeenCalledWith('/auth/config');
+    expect(a.avatarMaxBytes.value).toBe(100);
+    expect(await a.setAvatar(png(101))).toBe(false);
+    expect(a.avatarError.value?.reason).toBe('size');
+    expect(client.upload).not.toHaveBeenCalled();
+  });
+
+  it('lets a file through up to a limit larger than the default', async () => {
+    const client = withConfig({ avatarMaxBytes: 50 * 1024 * 1024 });
+    const a = useAccountSettings({ client: client as never, prepareAvatar: null });
+    await a.load();
+
+    expect(await a.setAvatar(png(11 * 1024 * 1024))).toBe(true);
+    expect(client.upload).toHaveBeenCalled();
+  });
+
+  it('keeps the default when the config cannot be read or does not carry the field', async () => {
+    for (const config of [new Error('offline'), {}, { avatarMaxBytes: 0 }]) {
+      const a = useAccountSettings({ client: withConfig(config) as never, prepareAvatar: null });
+      await a.load();
+      expect(a.avatarMaxBytes.value).toBe(10 * 1024 * 1024);
+      expect(a.profile.value?.id).toBe('u1');
+    }
+  });
+
+  it('an explicit avatarMaxBytes wins and the config is not asked', async () => {
+    const client = withConfig({ avatarMaxBytes: 100 });
+    const a = useAccountSettings({ client: client as never, avatarMaxBytes: 5000, prepareAvatar: null });
+    await a.load();
+
+    expect(a.avatarMaxBytes.value).toBe(5000);
+    expect(client.get).not.toHaveBeenCalledWith('/auth/config');
+  });
+});
+
 describe('useAccountSettings - profile photo', () => {
   it('uploads, then writes the new id over the imported link and keeps the rest of the profile', async () => {
     const client = makeClient();

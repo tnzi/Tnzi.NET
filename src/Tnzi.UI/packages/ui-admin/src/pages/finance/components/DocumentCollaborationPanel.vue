@@ -40,7 +40,7 @@ import TAttachmentPanel from '../../../components/data/TAttachmentPanel.vue'
 import TCommentThread from '../../../components/data/TCommentThread.vue'
 import { usePermissionGuard } from '../../../headless/usePermissionGuard'
 import { makePageTranslator } from '../../_shared/translate'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import { useAdminClient } from '../../../plugin/client'
 import { createStorageBridge } from '../../../services/bridges/storage-bridge'
 import {

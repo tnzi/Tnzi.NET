@@ -14,9 +14,11 @@ import {
   mobileTokenDefaultVariable,
   mobileTokenVariable,
 } from '../src/theme/tokens'
+import { ENGINE_TOKEN_VARIABLES } from '../src/engine/theme-tokens'
 
 const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '../src')
-const css = readFileSync(join(srcDir, 'theme/tokens.css'), 'utf8')
+const css = readFileSync(join(srcDir, 'engine/theme-tokens.css'), 'utf8')
+const engineOf = (name: string): string => ENGINE_TOKEN_VARIABLES[name]!
 
 function block(selector: string): string {
   const start = css.indexOf(`${selector} {`)
@@ -25,15 +27,16 @@ function block(selector: string): string {
 }
 
 describe('theme token mapping', () => {
-  it('has unique names and engine variables', () => {
+  it('has unique names, each with one engine variable of its own', () => {
     expect(new Set(MOBILE_THEME_TOKENS.map(t => t.name)).size).toBe(MOBILE_THEME_TOKENS.length)
-    expect(new Set(MOBILE_THEME_TOKENS.map(t => t.engine)).size).toBe(MOBILE_THEME_TOKENS.length)
+    expect(Object.keys(ENGINE_TOKEN_VARIABLES).sort()).toEqual(MOBILE_THEME_TOKENS.map(t => t.name).sort())
+    expect(new Set(Object.values(ENGINE_TOKEN_VARIABLES)).size).toBe(MOBILE_THEME_TOKENS.length)
   })
 
   it('captures every engine value on :root under the default variable', () => {
     const root = block(':root')
     for (const t of MOBILE_THEME_TOKENS) {
-      expect(root).toContain(`${mobileTokenDefaultVariable(t.name)}: var(${t.engine});`)
+      expect(root).toContain(`${mobileTokenDefaultVariable(t.name)}: var(${engineOf(t.name)});`)
     }
   })
 
@@ -41,13 +44,13 @@ describe('theme token mapping', () => {
     const shell = block('.tnzi-mobile-theme')
     expect(css).toContain('.tnzi-mobile-app,\n.tnzi-mobile-theme {')
     for (const t of MOBILE_THEME_TOKENS) {
-      expect(shell).toContain(`${t.engine}: var(${mobileTokenVariable(t.name)}, var(${mobileTokenDefaultVariable(t.name)}));`)
+      expect(shell).toContain(`${engineOf(t.name)}: var(${mobileTokenVariable(t.name)}, var(${mobileTokenDefaultVariable(t.name)}));`)
     }
   })
 
   it('maps nothing that is not in the list', () => {
     const declared = [...block('.tnzi-mobile-theme').matchAll(/(--f7-[a-z0-9-]+):/g)].map(m => m[1])
-    expect(declared.sort()).toEqual(MOBILE_THEME_TOKENS.map(t => t.engine).sort())
+    expect(declared.sort()).toEqual(Object.values(ENGINE_TOKEN_VARIABLES).sort())
   })
 
   it('no stylesheet of the package uses !important', () => {

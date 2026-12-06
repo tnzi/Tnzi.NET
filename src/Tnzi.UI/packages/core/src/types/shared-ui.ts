@@ -23,9 +23,9 @@ export type FormRuleResult = boolean | string;
  * A form validation rule that belongs to no component library.
  *
  * Shared code (the login stack in `@tnzi/ui`, for one) builds its rules in
- * this shape, and each package that renders forms translates them into its
- * library's own: `@tnzi/ui-admin` into Naive UI's `FormItemRule`, `@tnzi/mobile`
- * into Vant's `FieldRule`. A rule's checks are all applied: a missing value
+ * this shape, and a package that renders forms with a component library
+ * translates them into that library's own (`@tnzi/ui-admin` into Naive UI's
+ * `FormItemRule`). A rule's checks are all applied: a missing value
  * fails `required` first, then the length range, the pattern and the
  * validator each get their say.
  */

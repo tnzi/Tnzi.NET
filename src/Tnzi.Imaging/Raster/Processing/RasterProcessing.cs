@@ -192,15 +192,29 @@ public static class RasterProcessing
     {
         Check.NotNull(source);
 
+        var luminance = GC.AllocateUninitializedArray<byte>(source.Width * source.Height);
+        ToLuminance(source, luminance);
+        return luminance;
+    }
+
+    /// <summary>
+    /// 与 <see cref="ToLuminance(RasterImage)"/> 相同，写进调用方给的缓冲区（读码器直接写进 ZXing 亮度源自己的数组，省一份拷贝）。
+    /// </summary>
+    /// <param name="source">源图。</param>
+    /// <param name="destination">长度恰为宽 × 高。</param>
+    internal static void ToLuminance(RasterImage source, Span<byte> destination)
+    {
         var pixels = source.GetPixelSpan();
-        var luminance = GC.AllocateUninitializedArray<byte>(pixels.Length);
+        if (destination.Length != pixels.Length)
+        {
+            throw new ArgumentException($"The destination holds {destination.Length} bytes but the image has {pixels.Length} pixels.", nameof(destination));
+        }
+
         for (var i = 0; i < pixels.Length; i++)
         {
             var p = pixels[i];
-            luminance[i] = (byte)(((LumaRed * p.R) + (LumaGreen * p.G) + (LumaBlue * p.B) + (LumaScale / 2)) / LumaScale);
+            destination[i] = (byte)(((LumaRed * p.R) + (LumaGreen * p.G) + (LumaBlue * p.B) + (LumaScale / 2)) / LumaScale);
         }
-
-        return luminance;
     }
 
     /// <summary>

@@ -13,7 +13,9 @@
  *                     DefaultScheduledJobAdminController). Calls go through the
  *                     HttpClient directly because @tnzi/core/services/system has
  *                     not been regenerated since those endpoints shipped.
- *   - settingsCenter→ useAdminSettingsCenterApi (schema-driven module settings)
+ *   - settingsCenter→ useAdminSettingsCenterApi (schema-driven module settings),
+ *                     plus useAdminModelChoiceApi (@tnzi/core/services/ai) for the
+ *                     candidates of a model setting's picker
  *
  * Feature flags moved to `feature-bridge.ts` (`@tnzi/core/services/feature`)
  * once the module grew a values and a usage surface next to definitions.
@@ -35,6 +37,7 @@ import {
   useAdminScheduledJobApi,
   type ScheduledJobDto,
 } from '@tnzi/core/services/system'
+import { useAdminModelChoiceApi, type ModelChoicesDto } from '@tnzi/core/services/ai'
 import type { BridgeCrudContract, CrudPageQuery, CrudPageResult } from '../types'
 import { ensureOk, mapQueryToListRequest, pageArray, pagedResult, unwrapResult as unwrap, unwrapOk } from '../_mappers'
 
@@ -45,6 +48,7 @@ export interface SystemBridgeDeps {
   settingApi?: ReturnType<typeof useAdminSettingApi>
   accessLogApi?: ReturnType<typeof useAdminAccessLogApi>
   settingsCenterApi?: ReturnType<typeof useAdminSettingsCenterApi>
+  modelChoiceApi?: ReturnType<typeof useAdminModelChoiceApi>
   appearanceApi?: ReturnType<typeof useAppearanceApi>
   adminAppearanceApi?: ReturnType<typeof useAdminAppearanceApi>
 }
@@ -79,6 +83,12 @@ export interface SystemBridge {
     getDefinitions(): Promise<SettingsCenterGroupDto[]>
     saveGroup(groupKey: string, changedValues: Record<string, string | null>): Promise<SettingsCenterGroupDto>
     resetGroup(groupKey: string): Promise<SettingsCenterGroupDto>
+    /**
+     * The candidates of a model setting (`editor: 'ModelChoice'`), by its key.
+     * Throws when they cannot be had (no Tnzi.AI on the backend, no permission):
+     * the field then stays a text box.
+     */
+    getModelChoices(settingKey: string): Promise<ModelChoicesDto>
   }
   /**
    * Appearance - global admin theme snapshot. `getGlobal` reads the
@@ -132,6 +142,7 @@ export function createSystemBridge(deps: SystemBridgeDeps = {}): SystemBridge {
         getDefinitions: noOp as never,
         saveGroup: noOp as never,
         resetGroup: noOp as never,
+        getModelChoices: noOp as never,
       },
       appearance: {
         getGlobal: noOp as never,
@@ -140,6 +151,7 @@ export function createSystemBridge(deps: SystemBridgeDeps = {}): SystemBridge {
       },
     }
   }
+  const modelChoiceApi = deps.modelChoiceApi ?? (deps.client ? useAdminModelChoiceApi(deps.client) : null)
   const appearanceApi = deps.appearanceApi ?? (deps.client ? useAppearanceApi(deps.client) : null)
   const adminAppearanceApi = deps.adminAppearanceApi ?? (deps.client ? useAdminAppearanceApi(deps.client) : null)
 
@@ -207,6 +219,10 @@ export function createSystemBridge(deps: SystemBridgeDeps = {}): SystemBridge {
       unwrapOk<SettingsCenterGroupDto>(await settingsCenterApi.saveGroup(groupKey, changedValues)),
     resetGroup: async (groupKey) =>
       unwrapOk<SettingsCenterGroupDto>(await settingsCenterApi.resetGroup(groupKey)),
+    getModelChoices: async (settingKey) => {
+      if (!modelChoiceApi) throw new Error('getModelChoices: HttpClient (deps.client) is required')
+      return unwrapOk<ModelChoicesDto>(await modelChoiceApi.getForSetting(settingKey))
+    },
   }
 
   /**

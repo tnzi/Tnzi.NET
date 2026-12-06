@@ -31,4 +31,16 @@ public class FinanceCheckOptions
         Description = "Zero-pad the cheque number to this many digits on the cheque face and in the MICR serial field. "
             + "1 means no padding. Longer numbers are printed in full, never truncated.")]
     public int CheckNumberDigits { get; set; } = CheckNumberFormat.DefaultDigits;
+
+    /// <summary>出票方 logo 在支票上的画法：原色，或黑色剪影。</summary>
+    /// <remarks>
+    /// logo 本身取自 System General 的 <c>LogoUrl</c>，全系统共用一张；这里只决定它印在支票上的样子。
+    /// 每个出票方要不同画法时，替换 <see cref="Services.Internal.CheckIssuerResolver"/> 并按需设置
+    /// <see cref="Services.CheckIssuerInfo.LogoTone"/>。
+    /// </remarks>
+    [RuntimeSetting(Label = "Cheque Logo Tone", I18n = "admin.modules.system.settings.fields.checkLogoTone",
+        Type = SettingFieldType.Select, Required = false, Subsection = "Checks",
+        Options = "AsUploaded,Silhouette",
+        Description = "How the company logo is printed on cheques: in its uploaded colours, or as a black silhouette.")]
+    public CheckLogoTone CheckLogoTone { get; set; } = CheckLogoTone.AsUploaded;
 }

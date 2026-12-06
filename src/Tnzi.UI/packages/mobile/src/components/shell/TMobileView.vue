@@ -22,8 +22,8 @@
 import { computed, getCurrentInstance, onBeforeUnmount, provide, shallowRef } from 'vue';
 import { EngineView } from '../../engine/components';
 import { toEngineRoutes } from '../../engine/routes';
-import { gateViewNavigation, restoreViewStack, type GatedView } from '../../engine/navigation';
-import { pageFacts, setPanelSwipe } from '../../engine/shell';
+import { gateViewNavigation, restoreViewStack, whenViewLands, type GatedView } from '../../engine/navigation';
+import { currentPage, pageFacts, setPanelSwipe } from '../../engine/shell';
 import type { EngineObject } from '../../engine/framework7';
 import { connectRouterSync, sameMobileUrl, type ConnectableRouter } from '../../headless/router-sync';
 import { mobileParentChain, rootMatcherFromRoutes, sheetGroupOf, type MobileRoute } from '../../headless/mobile-routes';
@@ -82,6 +82,8 @@ const mainView = shallowRef<EngineObject | null>(null);
 let mainNav: GatedView | null = null;
 let sheetNav: GatedView | null = null;
 const cleanups: Array<() => void> = [];
+/** Drops the pending deep link's stack restore (see `openDeepLink`). */
+let dropLanding: (() => void) | null = null;
 
 // --- the main view and its sheets as one place ---------------------------
 
@@ -145,7 +147,7 @@ function onSheetClosed(key: number): void {
   sheetNav = null;
   sheet.value = null;
   stacks.sheetClosed();
-  const page = mainView.value?.router?.currentPageEl?.f7Page;
+  const page = currentPage(mainView.value);
   if (page) setPanelSwipe(props.panelSide, swipeRule(page));
 }
 
@@ -224,18 +226,19 @@ function openDeepLink(url: string): void {
     return;
   }
   const under = mobileParentChain(props.routes, url, { isRoot, home: props.home, within: u => sheetGroupOf(props.routes, u) === undefined });
-  const onLanded = (page: EngineObject) => {
-    if (!sameMobileUrl(String(page?.route?.url ?? ''), url)) return;
-    view.router.off('pageAfterIn', onLanded);
+  dropLanding?.();
+  dropLanding = whenViewLands(view, url, () => {
+    dropLanding = null;
     restoreViewStack(view, under);
-  };
-  view.router.on('pageAfterIn', onLanded);
+  });
   mainNav.navigate(url, { reloadAll: true, animate: false });
 }
 
 let unmounted = false;
 onBeforeUnmount(() => {
   unmounted = true;
+  dropLanding?.();
+  dropLanding = null;
   cleanups.splice(0).forEach(fn => fn());
   sheetNav?.dispose();
   sheetNav = null;

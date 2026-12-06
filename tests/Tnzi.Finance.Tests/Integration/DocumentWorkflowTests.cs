@@ -232,6 +232,115 @@ public class DocumentWorkflowTests : FinanceIntegrationTestBase
     }
 
     [Fact]
+    public async Task Invoice_ManualTaxOverride_DraftPostAndTaxSummaryUseOverriddenTax()
+    {
+        await SeedCoaAsync();
+        var customer = await CreateCustomerAsync();
+        var taxCodeId = await CreateTaxCodeAsync(13m);
+        var income = await AccountIdAsync("4100");
+
+        // 按率计算 20.05 × 13% = 2.61，单据上实际收的是 2.60 → 草稿、过账、税务汇总都用覆盖额
+        var draft = await InScopeAsync<IInvoiceService, Result<InvoiceDto>>(s => s.CreateDraftAsync(new CreateInvoiceDto
+        {
+            CustomerId = customer.Data!.Id,
+            DocDate = new DateTime(2026, 5, 10),
+            Lines = [new CreateInvoiceLineDto { Description = "Filing fee", AccountId = income, Quantity = 1, UnitPrice = 20.05m, TaxCodeId = taxCodeId, TaxAmount = 2.60m }]
+        }));
+        draft.Succeeded.ShouldBeTrue(draft.Message);
+        draft.Data!.TaxTotal.ShouldBe(2.60m);
+        draft.Data.Total.ShouldBe(22.65m);
+        draft.Data.Lines.Single().TaxAmount.ShouldBe(2.60m);
+
+        var posted = await InScopeAsync<IInvoiceService, Result<InvoiceDto>>(s => s.PostAsync(draft.Data.Id));
+        posted.Succeeded.ShouldBeTrue(posted.Message);
+        posted.Data!.TaxTotal.ShouldBe(2.60m);
+        posted.Data.Total.ShouldBe(22.65m);
+        posted.Data.BaseTotal.ShouldBe(22.65m);
+
+        var entry = await InScopeAsync<IJournalEntryService, Result<JournalEntryDto>>(s => s.GetAsync(posted.Data.JournalEntryId!.Value));
+        entry.Data!.TotalDebit.ShouldBe(22.65m);
+        entry.Data.TotalCredit.ShouldBe(22.65m);
+        entry.Data.Lines.Single(l => l.AccountId == income).Credit.ShouldBe(20.05m);
+        entry.Data.Lines.Where(l => l.AccountId != income && l.Credit > 0).Sum(l => l.Credit).ShouldBe(2.60m);
+
+        var summary = await InScopeAsync<IFinancialReportService, Result<TaxSummaryReportDto>>(s => s.GetTaxSummaryAsync(new DateTime(2026, 5, 1), new DateTime(2026, 5, 31)));
+        summary.Succeeded.ShouldBeTrue(summary.Message);
+        summary.Data!.TotalOutputTax.ShouldBe(2.60m);
+    }
+
+    [Fact]
+    public async Task Invoice_WithoutManualTax_StillUsesRate()
+    {
+        await SeedCoaAsync();
+        var customer = await CreateCustomerAsync();
+        var taxCodeId = await CreateTaxCodeAsync(13m);
+        var income = await AccountIdAsync("4100");
+
+        var draft = await InScopeAsync<IInvoiceService, Result<InvoiceDto>>(s => s.CreateDraftAsync(new CreateInvoiceDto
+        {
+            CustomerId = customer.Data!.Id,
+            DocDate = new DateTime(2026, 5, 11),
+            Lines = [new CreateInvoiceLineDto { AccountId = income, Quantity = 1, UnitPrice = 20.05m, TaxCodeId = taxCodeId }]
+        }));
+        draft.Succeeded.ShouldBeTrue(draft.Message);
+        draft.Data!.TaxTotal.ShouldBe(2.61m);
+        draft.Data.Lines.Single().TaxAmount.ShouldBeNull();
+
+        var posted = await InScopeAsync<IInvoiceService, Result<InvoiceDto>>(s => s.PostAsync(draft.Data.Id));
+        posted.Succeeded.ShouldBeTrue(posted.Message);
+        posted.Data!.TaxTotal.ShouldBe(2.61m);
+    }
+
+    [Fact]
+    public async Task Invoice_ManualTaxOverride_UpdateDraftAndInvalid()
+    {
+        await SeedCoaAsync();
+        var customer = await CreateCustomerAsync();
+        var taxCodeId = await CreateTaxCodeAsync(13m);
+        var income = await AccountIdAsync("4100");
+
+        var draft = await InScopeAsync<IInvoiceService, Result<InvoiceDto>>(s => s.CreateDraftAsync(new CreateInvoiceDto
+        {
+            CustomerId = customer.Data!.Id,
+            DocDate = new DateTime(2026, 5, 12),
+            Lines = [new CreateInvoiceLineDto { AccountId = income, Quantity = 1, UnitPrice = 100m, TaxCodeId = taxCodeId }]
+        }));
+        draft.Succeeded.ShouldBeTrue(draft.Message);
+        draft.Data!.TaxTotal.ShouldBe(13m);
+
+        // 更新草稿时给上覆盖额（0 = 该行确实不收税）
+        var updated = await InScopeAsync<IInvoiceService, Result<InvoiceDto>>(s => s.UpdateDraftAsync(draft.Data.Id, new CreateInvoiceDto
+        {
+            CustomerId = customer.Data!.Id,
+            DocDate = new DateTime(2026, 5, 12),
+            Lines = [new CreateInvoiceLineDto { AccountId = income, Quantity = 1, UnitPrice = 100m, TaxCodeId = taxCodeId, TaxAmount = 0m }]
+        }));
+        updated.Succeeded.ShouldBeTrue(updated.Message);
+        updated.Data!.TaxTotal.ShouldBe(0m);
+        updated.Data.Lines.Single().TaxAmount.ShouldBe(0m);
+
+        // 有覆盖额无税码 → 400
+        var noCode = await InScopeAsync<IInvoiceService, Result<InvoiceDto>>(s => s.UpdateDraftAsync(draft.Data.Id, new CreateInvoiceDto
+        {
+            CustomerId = customer.Data!.Id,
+            DocDate = new DateTime(2026, 5, 12),
+            Lines = [new CreateInvoiceLineDto { AccountId = income, Quantity = 1, UnitPrice = 100m, TaxAmount = 5m }]
+        }));
+        noCode.Succeeded.ShouldBeFalse();
+        noCode.Code.ShouldBe(400);
+
+        // 负覆盖额 → 400
+        var negative = await InScopeAsync<IInvoiceService, Result<InvoiceDto>>(s => s.CreateDraftAsync(new CreateInvoiceDto
+        {
+            CustomerId = customer.Data!.Id,
+            DocDate = new DateTime(2026, 5, 12),
+            Lines = [new CreateInvoiceLineDto { AccountId = income, Quantity = 1, UnitPrice = 100m, TaxCodeId = taxCodeId, TaxAmount = -0.01m }]
+        }));
+        negative.Succeeded.ShouldBeFalse();
+        negative.Code.ShouldBe(400);
+    }
+
+    [Fact]
     public async Task Expense_Post_CreditsPaidFromAccount()
     {
         await SeedCoaAsync();

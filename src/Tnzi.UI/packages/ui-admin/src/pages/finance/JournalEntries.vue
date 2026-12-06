@@ -84,7 +84,7 @@ import { createFinanceBridge, JournalEntryStatus, type AccountTreeDto, type Jour
 import { useAdminClient } from '../../plugin/client'
 import { makePageTranslator } from '../_shared/translate'
 import type { FormSchemaItem } from '../_shared/form-schema'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { buildJournalEntryColumns, ENTRY_STATUS_META, type JournalRow } from './journal-entry-config'
 import { amountCell, fmtAmount, fmtDate } from './money'
 import { useViewedRecord } from './viewed-record'

@@ -57,6 +57,7 @@ global using Tnzi.AI.Security;
 global using Tnzi.AI.Services;
 global using Tnzi.AI.Skills;
 global using Tnzi.AI.Skills.Models;
+global using Tnzi.AI.Tools;
 global using Tnzi.AI.Tools.Approval;
 global using Tnzi.AI.Workflow;
 global using Tnzi.Application;

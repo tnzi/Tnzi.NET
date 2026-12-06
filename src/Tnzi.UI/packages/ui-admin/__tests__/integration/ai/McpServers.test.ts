@@ -14,7 +14,7 @@ import { createPinia, setActivePinia } from 'pinia'
  * switching to the analytics tab loads the popularity ranking.
  */
 const messageError = vi.hoisted(() => vi.fn())
-vi.mock('../../../src/pages/_shared/safe-message', () => ({
+vi.mock('../../../src/headless/useSafeMessage', () => ({
   useSafeMessage: () => ({ success: vi.fn(), error: messageError, warning: vi.fn(), info: vi.fn() }),
 }))
 

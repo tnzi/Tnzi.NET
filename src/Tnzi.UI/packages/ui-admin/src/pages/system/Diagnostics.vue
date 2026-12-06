@@ -268,7 +268,7 @@ import {
   type SensitiveEndpointReportDto,
 } from '../../services/bridges/diagnostics-bridge'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { methodTone } from '../_shared/http-method'
 import TTabsPage, { type TabSection } from '../../components/layout/TTabsPage.vue'
 import { usePermissionGuard } from '../../headless/usePermissionGuard'

@@ -75,6 +75,11 @@ export function createAuthGuard(options: AuthGuardOptions = {}): NavigationGuard
  * reading of both fields - a route only declaring the plural form used to be
  * hidden from the menu yet still pass this guard.
  *
+ * The gate of EVERY record on `to.matched` must hold, not only the page's:
+ * `/identity/users` needs `identity.view` (the module node) and `user.view`
+ * (the page), as the sidebar does when it hides a module's whole subtree. See
+ * `usePermissionGuard().canReachLocation`.
+ *
  * It records no tab: a guard runs before the navigation is confirmed (a later
  * guard can still cancel or redirect it, its page chunk can still fail to
  * load) and for every route, including pages rendered outside the admin
@@ -84,25 +89,15 @@ export function createPermissionGuard(
   options: PermissionGuardOptions = {},
 ): NavigationGuard {
   return (to) => {
-    const required = (to.meta?.permission ?? '') as string
-    const requiredAny = (to.meta?.permissions ?? []) as string[]
-    // The Settings Center route sets `anySettingsPermission` instead of a single
-    // code: it's reachable with ANY per-group settings view code (see
-    // usePermissionGuard.canAnySettings). Backend filters the groups per-code.
-    const requiresAnySettings = to.meta?.anySettingsPermission === true
-    // Role gate (consumer routes only): a route may declare `meta.roles` instead
-    // of / alongside permission codes. Same fail-open + super-user bypass as the
-    // permission gate; mirrors the sidebar role filter so a hidden role-gated
-    // page can't be reached by direct URL / deep link.
-    const requiredRoles = (to.meta?.roles ?? []) as string[]
-    if (required || requiredAny.length > 0 || requiresAnySettings || requiredRoles.length > 0) {
-      // Fail-open while the permission list hasn't loaded yet (no user info):
-      // mirrors the menu layer and avoids bouncing a freshly-logged-in user to
-      // 403 before their permissions arrive (or in apps that never wire them).
-      // Real enforcement is the backend `[ApiAuthorize]`.
-      if (!usePermissionGuard().canReachRoute(to.meta)) {
-        return options.forbiddenPath ?? { name: 'forbidden' }
-      }
+    // Each record's gate: `permission`, `permissions` (ANY-of),
+    // `anySettingsPermission` (the Settings Center: ANY per-group settings view
+    // code, the backend filters the groups per-code) and `roles` (ANY-of).
+    // Fail-open while the permission list hasn't loaded yet (no user info):
+    // mirrors the menu layer and avoids bouncing a freshly-logged-in user to
+    // 403 before their permissions arrive (or in apps that never wire them).
+    // Real enforcement is the backend `[ApiAuthorize]`.
+    if (!usePermissionGuard().canReachLocation(to)) {
+      return options.forbiddenPath ?? { name: 'forbidden' }
     }
     return true
   }

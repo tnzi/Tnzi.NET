@@ -11,3 +11,10 @@ export const TWorkflowCanvas = {
   props: ['workflowId'],
   template: '<div data-test="canvas-stub-default" :data-workflow-id="workflowId" />',
 }
+
+/** The settings center's model settings load this one from `@tnzi/ui-ai/components`. */
+export const TModelPicker = {
+  name: 'ModelPickerStub',
+  props: ['models', 'modelValue', 'effort'],
+  template: '<div data-test="model-picker-stub-default" />',
+}

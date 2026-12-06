@@ -14,8 +14,16 @@
  *   </template>
  * </TField>
  * ```
+ *
+ * `tip` puts an "i" (`TInfoTip`) right after the label text, for what most
+ * people skip (why it is asked, what happens with it); the `#label-end` slot
+ * puts anything else there (a `TTag` "Optional", a link). Both sit beside the
+ * `<label>`, not inside it: a button inside a label would also focus or toggle
+ * the control when pressed.
  */
 import { computed, useId } from 'vue'
+import { fieldWidthStyle, type FieldWidth } from './field-width'
+import TInfoTip from './TInfoTip.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -24,8 +32,12 @@ const props = withDefaults(
     error?: string | null
     /** Marks the label with an asterisk. The control's own `required` is the caller's. */
     required?: boolean
+    /** The field's width (label, control and the line under it): a named width, px or a CSS length. */
+    width?: FieldWidth
+    /** Supplementary information behind an "i" right after the label. */
+    tip?: string
   }>(),
-  { hint: '', error: null, required: false },
+  { hint: '', error: null, required: false, width: undefined, tip: '' },
 )
 
 const id = useId()
@@ -33,8 +45,20 @@ const describedBy = computed(() => (props.error || props.hint ? `${id}-desc` : u
 </script>
 
 <template>
-  <div class="t-field" :class="{ 'is-invalid': !!error }">
-    <label class="t-field__label" :for="id">
+  <div
+    class="t-field"
+    :class="{ 'is-invalid': !!error }"
+    :style="fieldWidthStyle(width)"
+    :data-width="width === undefined ? undefined : ''"
+  >
+    <div v-if="tip || $slots['label-end']" class="t-field__label-row">
+      <label class="t-field__label" :for="id">
+        {{ label }}<span v-if="required" class="t-field__required" aria-hidden="true">*</span>
+      </label>
+      <TInfoTip v-if="tip" :text="tip" size="tiny" />
+      <slot name="label-end" />
+    </div>
+    <label v-else class="t-field__label" :for="id">
       {{ label }}<span v-if="required" class="t-field__required" aria-hidden="true">*</span>
     </label>
     <slot :id="id" :described-by="describedBy" :invalid="!!error" />
@@ -49,6 +73,17 @@ const describedBy = computed(() => (props.error || props.hint ? `${id}-desc` : u
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+}
+.t-field__label-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+/* The "i" (22px) does not make the label's line taller than the label alone. */
+.t-field__label-row :deep(.t-info-tip__button) {
+  margin-block: -4px;
 }
 .t-field__label {
   font-size: var(--tnzi-ai-font-size-sm);

@@ -94,7 +94,7 @@ public class AdminWriteEndpointPermissionConventionTests
         "Tnzi.Finance.Banking.Controllers.Admin.DefaultFinanceBankRuleAdminController.Test:POST",
         "Tnzi.AI.Controllers.Admin.DefaultAgentAdminController.GetList:POST",
         "Tnzi.AI.Controllers.Admin.DefaultAgentAdminController.GetVersions:POST",
-        "Tnzi.AI.Engine.Controllers.Admin.DefaultAgentEngineAdminController.Validate:POST",
+        "Tnzi.AI.Controllers.Admin.DefaultAgentAdminController.Validate:POST",
         "Tnzi.AI.Engine.Controllers.Admin.DefaultAgentMemoryAdminController.GetList:POST",
         "Tnzi.AI.Engine.Controllers.Admin.DefaultAgentRunAdminController.GetList:POST",
         "Tnzi.AI.Engine.Controllers.Admin.DefaultAgentRunAdminController.Wait:POST",

@@ -71,7 +71,7 @@ import { NAlert, NButton, NInput, NSpin, NTag } from 'naive-ui'
 import { TSvgIcon } from '@tnzi/ui'
 import { createAiBridge } from '../../../services/bridges/ai-bridge'
 import { useAdminClient } from '../../../plugin/client'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import { makePageTranslator } from '../../_shared/translate'
 import type { WorkflowInterruptDto } from '@tnzi/core/services/ai'
 

@@ -71,7 +71,7 @@ describe('@tnzi/ui-ai/controls', () => {
 
   it('walks the controls it serves', () => {
     const names = [...graph.files].map((f) => relative(pkgRoot, f).replace(/\\/g, '/'))
-    for (const file of ['src/components/controls/TSelect.vue', 'src/components/layout/TSettingRow.vue', 'src/components/layout/TSettingGroup.vue', 'src/theme/controls-theme.ts', 'src/components/overlay/TDropdownMenu.vue', 'src/headless/tooltip.ts', 'src/components/controls/TStateView.vue', 'src/components/controls/TToastHost.vue']) {
+    for (const file of ['src/components/controls/TSelect.vue', 'src/components/layout/TSettingRow.vue', 'src/components/layout/TSettingGroup.vue', 'src/theme/controls-theme.ts', 'src/components/overlay/TDropdownMenu.vue', 'src/headless/tooltip.ts', 'src/components/controls/TStateView.vue', 'src/components/controls/TToastHost.vue', 'src/components/layout/TCard.vue', 'src/components/layout/TCardGrid.vue', 'src/components/layout/TList.vue', 'src/components/layout/TListItem.vue', 'src/components/layout/TTable.vue']) {
       expect(names).toContain(file)
     }
   })

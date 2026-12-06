@@ -146,7 +146,7 @@ const avatarName = computed(
   () => props.controller.profile.value?.nickname || props.controller.profile.value?.userName || '',
 )
 const maxMb = computed(() => {
-  const mb = props.controller.avatarMaxBytes / (1024 * 1024)
+  const mb = props.controller.avatarMaxBytes.value / (1024 * 1024)
   return Number.isInteger(mb) ? String(mb) : mb.toFixed(1)
 })
 const avatarHint = computed(() => formatAiMessage(t.value.accountSettings.photoHint, { size: maxMb.value }))
@@ -246,7 +246,7 @@ async function onChangePassword(): Promise<void> {
     </TSettingRow>
     <p v-if="avatarErrorText" class="t-settings-field__error" role="alert">{{ avatarErrorText }}</p>
 
-    <TSettingRow :label="t.accountSettings.displayName" :description="t.accountSettings.displayNameHint">
+    <TSettingRow :label="t.accountSettings.displayName">
       <input
         v-model="draft.nickname"
         class="t-input t-settings-field__control"
@@ -257,7 +257,7 @@ async function onChangePassword(): Promise<void> {
       />
     </TSettingRow>
 
-    <TSettingRow :label="t.accountSettings.email" :description="t.accountSettings.emailHint">
+    <TSettingRow :label="t.accountSettings.email" :tip="t.accountSettings.emailHint">
       <span class="t-account__contact">
         <span class="t-settings-field__readonly">
           {{ draft.email || t.accountSettings.notSet }}
@@ -268,7 +268,7 @@ async function onChangePassword(): Promise<void> {
       </span>
     </TSettingRow>
 
-    <TSettingRow :label="t.accountSettings.phone" :description="t.accountSettings.phoneHint">
+    <TSettingRow :label="t.accountSettings.phone" :tip="t.accountSettings.phoneHint">
       <span class="t-account__contact">
         <span class="t-settings-field__readonly">
           {{ draft.phoneNumber || t.accountSettings.notSet }}

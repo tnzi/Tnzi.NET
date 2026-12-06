@@ -11,7 +11,7 @@ namespace Tnzi.AI.Services;
 public interface IThreadTitleService
 {
     /// <summary>
-    /// 新线程的第一条用户消息被接受：写回退标题；开了自动标题时发 <see cref="Events.ThreadTitleRequestedEvent"/>。
+    /// 新线程的第一条用户消息被接受：写回退标题；开了自动标题时发 <see cref="ThreadTitleRequestedEvent"/>。
     /// </summary>
     /// <remarks>不等回复、不调模型；失败只记日志不抛（标题不能让这一轮失败）。</remarks>
     Task StartAsync(ThreadTitleRequest request, CancellationToken cancellationToken = default);
@@ -20,7 +20,7 @@ public interface IThreadTitleService
     /// 生成 AI 标题并写入；模型失败、被截断、要调用工具或输出清洗后为空时保留回退标题。
     /// </summary>
     /// <returns>写下了 AI 标题时返回 true。</returns>
-    Task<bool> GenerateAsync(Events.ThreadTitleRequestedEvent request, CancellationToken cancellationToken = default);
+    Task<bool> GenerateAsync(ThreadTitleRequestedEvent request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>

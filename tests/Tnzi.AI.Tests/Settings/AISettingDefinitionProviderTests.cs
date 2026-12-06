@@ -48,6 +48,23 @@ public class AISettingDefinitionProviderTests
         Assert.Contains(g.Fields, f => f.Key == "AI:Thread:TitleModel");
     }
 
+    [Theory]
+    [InlineData(typeof(AiUtilityOptions), "AI:Utility:Model", "AI:Utility:Effort")]
+    [InlineData(typeof(ThreadOptions), "AI:Thread:TitleModel", "AI:Thread:TitleEffort")]
+    [InlineData(typeof(SuggestionOptions), "AI:Suggestions:ModelName", null)]
+    public void Utility_model_settings_render_as_model_choice_with_their_effort(Type optionsType, string modelKey, string? effortKey)
+    {
+        var g = RuntimeSettingMetadataExtractor.Extract(optionsType)!;
+
+        var model = g.Fields.Single(f => f.Key == modelKey);
+        Assert.Equal(SettingEditor.ModelChoice, model.Editor);
+        Assert.Equal(SettingModelCatalog.Utility, model.ModelCatalog);
+        if (effortKey != null)
+        {
+            Assert.Equal(modelKey, g.Fields.Single(f => f.Key == effortKey).EffortFor);
+        }
+    }
+
     [Fact]
     public void BudgetOptions_yields_ai_budget_group_with_expected_fields_and_defaults()
     {

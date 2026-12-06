@@ -157,7 +157,18 @@ export function createMobileStacks({ routes, main, presenter }: MobileStacksOpti
       const h = s.stack?.history() ?? [];
       return h.length > 1 ? h[h.length - 2] : main.currentUrl();
     },
-    navigate: (url, mode) => route(url, mode === 'root' ? { reloadAll: true, animate: false } : {}),
+    navigate: (url, mode) => {
+      if (mode === 'root') {
+        route(url, { reloadAll: true, animate: false });
+        return;
+      }
+      // A replace swaps the top page of the stack the address lands in. When
+      // it leaves the open sheet, the sheet closing is what removes the page
+      // being replaced, and the main view's own page stays.
+      const s = shown();
+      const leavesSheet = s !== null && groupOf(url) !== s.group;
+      route(url, mode === 'replace' && !leavesSheet ? { reloadCurrent: true } : {});
+    },
     back: () => stacks.back(),
   };
 

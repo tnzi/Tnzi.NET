@@ -26,5 +26,10 @@ public class ThreadOptionsValidator : OptionsValidatorBase<ThreadOptions>
         {
             errors.Add("TitleMaxInputBytes must be between 256 and 65536");
         }
+
+        if (!string.IsNullOrWhiteSpace(options.TitleEffort) && !ReasoningEfforts.TryParse(options.TitleEffort, out _))
+        {
+            errors.Add($"TitleEffort '{options.TitleEffort.Trim()}' is not a reasoning effort; use one of {string.Join(", ", ReasoningEfforts.Names)}, or leave it empty");
+        }
     }
 }

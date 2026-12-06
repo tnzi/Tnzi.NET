@@ -95,6 +95,7 @@ public class AuthService : ApplicationService, IAuthService
             CodeLoginViaEmail = signIn.AllowCodeLogin && otp.EnableEmail,
             // 现读 IOptionsMonitor.CurrentValue：运行时改了位数，下一次请求就反映出来。
             OtpCodeLength = otp.CodeLength,
+            AvatarMaxBytes = opt.Avatar.MaxBytes,
 
             // ★ 三个开关的并集，而不是只看两个 quick-register 标志。
             // 漏掉 EnableSelfRegistration 会让「配置说开着、页面说关着」——
@@ -525,24 +526,17 @@ public class AuthService : ApplicationService, IAuthService
 
         // 2. 查找用户
         var (user, phoneAmbiguous) = await FindUserByLoginInputAsync(input.UserName, signInOptions);
-        if (phoneAmbiguous)
-        {
-            // 号码被多个账号共用：不替用户挑一个，也不去逐个试密码。按一次失败计数，
-            // 自适应验证码与失败日志照常生效。
-            if (_captchaService != null)
-            {
-                await _captchaService.RecordLoginFailureAsync(loginIdentifier);
-            }
-            await PublishLoginFailedEventAsync(null, input.UserName, "Phone number matches more than one account", ipAddress, userAgent);
-            return Fail<(User, string)>(PhoneNumberAccountLookup.AmbiguousMessage, 409, ErrorCodes.IDENTITY_PHONE_NUMBER_AMBIGUOUS);
-        }
+        //    号码被多个账号共用时不替用户挑一个，也不去逐个试密码。★ 对外答「凭据无效」，与查无此人逐字相同：
+        //    这一步来人还没出示任何凭据，单独答一句「号码属于多个账号」就是在告诉任何人这个号码的登记情况。
+        //    真实原因只进登录失败事件（服务端日志）。
         if (user == null)
         {
             if (_captchaService != null)
             {
                 await _captchaService.RecordLoginFailureAsync(loginIdentifier);
             }
-            await PublishLoginFailedEventAsync(null, input.UserName, "User not found", ipAddress, userAgent);
+            var reason = phoneAmbiguous ? "Phone number matches more than one account" : "User not found";
+            await PublishLoginFailedEventAsync(null, input.UserName, reason, ipAddress, userAgent);
             return Fail<(User, string)>(InvalidCredentialsResponse.Message, InvalidCredentialsResponse.StatusCode, InvalidCredentialsResponse.ErrorCode);
         }
 
@@ -1019,16 +1013,15 @@ public class AuthService : ApplicationService, IAuthService
             return Fail<TwoFactorChallengeDto>("The selected two-factor method is not enabled", 400);
         }
 
-        bool sent = false;
-        string? maskedAddress = null;
+        Result sendResult;
+        string? maskedAddress;
         if (input.Type == TwoFactorType.Sms)
         {
             if (string.IsNullOrWhiteSpace(user.PhoneNumber))
             {
                 return Fail<TwoFactorChallengeDto>("Phone number is not set", 400);
             }
-            var smsResult = await _twoFactorService.SendSmsCodeAsync(userId, user.PhoneNumber, VerificationCodePurpose.TwoFactor);
-            sent = smsResult.Succeeded;
+            sendResult = await _twoFactorService.SendSmsCodeAsync(userId, user.PhoneNumber, VerificationCodePurpose.TwoFactor);
             maskedAddress = ContactAddressMasking.MaskPhone(user.PhoneNumber);
         }
         else if (input.Type == TwoFactorType.Email)
@@ -1037,8 +1030,7 @@ public class AuthService : ApplicationService, IAuthService
             {
                 return Fail<TwoFactorChallengeDto>("Email is not set", 400);
             }
-            var emailResult = await _twoFactorService.SendEmailCodeAsync(userId, user.Email, VerificationCodePurpose.TwoFactor);
-            sent = emailResult.Succeeded;
+            sendResult = await _twoFactorService.SendEmailCodeAsync(userId, user.Email, VerificationCodePurpose.TwoFactor);
             maskedAddress = ContactAddressMasking.MaskEmail(user.Email);
         }
         else if (input.Type == TwoFactorType.Passkey)
@@ -1050,9 +1042,16 @@ public class AuthService : ApplicationService, IAuthService
             return Fail<TwoFactorChallengeDto>("Invalid two-factor type", 400);
         }
 
-        if (!sent)
+        if (!sendResult.Succeeded)
         {
-            return Fail<TwoFactorChallengeDto>("Failed to send verification code", 500);
+            // ★ 原样转出内层的消息、状态码、错误码与详情：重发节流是 429「请等待 N 秒」，
+            //   渠道未开是 400 配置错误；一律答 500「发送失败」会让用户与客服把「稍等一分钟」
+            //   当成「短信坏了」，节流也被记成服务端错误。
+            return Fail<TwoFactorChallengeDto>(
+                sendResult.Message ?? "Failed to send verification code",
+                sendResult.Code ?? 500,
+                sendResult.ErrorCode,
+                sendResult.ErrorDetails);
         }
 
         // 回执里的可选方式与登录挑战保持同一口径：挑战提供过、且此刻仍然可用的那些。
@@ -1066,7 +1065,7 @@ public class AuthService : ApplicationService, IAuthService
             RequiresTwoFactor = true,
             SupportedTypes = supportedTypes,
             TempToken = input.TempToken,
-            CodeSent = sent,
+            CodeSent = true,
             MaskedAddress = maskedAddress
         });
     }
@@ -2001,10 +2000,14 @@ public class AuthService : ApplicationService, IAuthService
         else
         {
             // ★ 号码被多个账号共用时不发码：这枚码不管最后落到哪个账号，都是在替用户挑账号。
+            // ★ 回答与「发了」逐字相同（理由同下方查无此人那一支）：来人还没证明收得到这个号码，
+            //   单独答一句「号码属于多个账号」就是一个匿名可问的登记情况预言机。
+            //   快速注册开着也不发：码验过之后 CodeLoginAsync 照样会因号码共用而拒绝。
             var byPhone = await _userManager.ResolveByPhoneNumberAsync(address);
             if (byPhone.IsAmbiguous)
             {
-                return Fail<string>(PhoneNumberAccountLookup.AmbiguousMessage, 409, ErrorCodes.IDENTITY_PHONE_NUMBER_AMBIGUOUS);
+                LogInformation("Code-login code requested for a phone number held by more than one account; answering uniformly.");
+                return Result<string>.Success(CodeLoginCodeSentMessage);
             }
             existingUser = byPhone.User;
         }
@@ -2033,7 +2036,7 @@ public class AuthService : ApplicationService, IAuthService
         var result = await _twoFactorService.SendCodeByAddressAsync(deliverTo, input.Type, VerificationCodePurpose.CodeLogin, userId);
         if (!result.Succeeded)
         {
-            return Fail<string>(result.Message ?? "Failed to send verification code", result.Code ?? 500);
+            return Fail<string>(result.Message ?? "Failed to send verification code", result.Code ?? 500, result.ErrorCode, result.ErrorDetails);
         }
 
         return Result<string>.Success(CodeLoginCodeSentMessage);
@@ -2096,6 +2099,7 @@ public class AuthService : ApplicationService, IAuthService
         {
             // ★ 发码时已经挡过一次，这里还要再挡：发码之后号码可能又被登记到别的账号上，
             // 而手里这枚码证明的只是「收得到这个号码上的短信」，证明不了是哪一个账号的主人。
+            // 码已验过，来人证明了自己收得到这个号码，所以这里（且只在验过码的地方）答专用的 409。
             var byPhone = await _userManager.ResolveByPhoneNumberAsync(address);
             if (byPhone.IsAmbiguous)
             {
@@ -2421,11 +2425,13 @@ public class AuthService : ApplicationService, IAuthService
         {
             // ★ 找回密码只认**已验证**的号码。手机号无唯一约束，允许未验证的号码走这条路，
             // 等于让「把自己的号码填成别人的」变成一条重置他人密码的入口。
-            // ★ 号码被多个已验证账号共用时拒绝：寄出的码会把其中一个账号的密码交给收短信的人。
+            // ★ 号码被多个已验证账号共用时不发码：寄出的码会把其中一个账号的密码交给收短信的人。
+            //   回答与查无此人那一支逐字相同（理由见下方），真实原因只记日志。
             var byPhone = await _userManager.ResolveByPhoneNumberAsync(input.PhoneNumber, requireConfirmed: true);
             if (byPhone.IsAmbiguous)
             {
-                return Fail<string>(PhoneNumberAccountLookup.AmbiguousMessage, 409, ErrorCodes.IDENTITY_PHONE_NUMBER_AMBIGUOUS);
+                LogInformation("Password recovery requested for a phone number held by more than one account; answering uniformly.");
+                return Result<string>.Success(RecoveryCodeSentMessage);
             }
             user = byPhone.User;
         }
@@ -2462,7 +2468,7 @@ public class AuthService : ApplicationService, IAuthService
         {
             // 节流（429）等真实失败照常透出：那是本人也需要知道的信息，
             // 而且它只在账号存在时才可能发生 —— 不透出会让正常用户对着一个没反应的按钮。
-            return Fail<string>(result.Message ?? "Failed to send verification code", (int)(result.Code ?? 400));
+            return Fail<string>(result.Message ?? "Failed to send verification code", result.Code ?? 400, result.ErrorCode, result.ErrorDetails);
         }
 
         return Result<string>.Success(RecoveryCodeSentMessage);
@@ -2525,6 +2531,7 @@ public class AuthService : ApplicationService, IAuthService
         }
         else
         {
+            // 码已验过：来人证明了自己收得到这个号码，所以这里可以把「号码属于多个账号」说清楚。
             var byPhone = await _userManager.ResolveByPhoneNumberAsync(input.PhoneNumber, requireConfirmed: true);
             if (byPhone.IsAmbiguous)
             {

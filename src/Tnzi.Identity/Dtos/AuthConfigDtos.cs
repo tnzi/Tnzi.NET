@@ -46,6 +46,17 @@ public class AuthConfigDto
     /// </remarks>
     public int OtpCodeLength { get; set; } = 6;
 
+    // ── 账号资料 ──
+
+    /// <summary>
+    /// 头像文件的字节上限（<c>Identity:Avatar:MaxBytes</c>，默认 10 MB），每次请求现读。
+    /// </summary>
+    /// <remarks>
+    /// 前端在上传之前用它校验，与写头像时服务端的判定是同一个数。前端自己假定一个上限会两头出错：
+    /// 比服务端大，文件先上传、写头像时才被 400 拒绝，留下一份没人引用的文件；比服务端小，则挡掉服务端会收的图。
+    /// </remarks>
+    public long AvatarMaxBytes { get; set; } = AvatarOptions.DefaultMaxBytes;
+
     // ── 注册（快速注册：验证码 + 账号） ──
 
     /// <summary>是否启用注册入口（邮箱或短信快速注册任一启用即为 true）</summary>

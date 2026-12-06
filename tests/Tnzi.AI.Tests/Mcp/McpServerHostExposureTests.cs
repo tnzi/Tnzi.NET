@@ -11,7 +11,7 @@ namespace Tnzi.AI.Tests.Mcp;
 public class McpServerHostExposureTests
 {
     private readonly Mock<IAgentService> _agentService = new();
-    private readonly Mock<IAgentRuntime> _runtime = new();
+    private readonly Mock<IAgentDispatchFacade> _dispatch = new();
     private readonly List<Guid> _ranAgents = [];
     private readonly McpServerOptions _options = new() { Enabled = true, RequireAuthentication = false };
     private readonly McpServerHost _host;
@@ -21,7 +21,7 @@ public class McpServerHostExposureTests
         _agentService
             .Setup(s => s.GetByIdAsync(It.IsAny<Guid>()))
             .ReturnsAsync(Result<AgentDto>.Failure("Agent not found", 404));
-        _runtime
+        _dispatch
             .Setup(r => r.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>()))
             .Returns<AgentRunRequest, CancellationToken>((request, _) =>
             {
@@ -32,7 +32,7 @@ public class McpServerHostExposureTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddScoped(_ => _agentService.Object);
-        services.AddScoped(_ => _runtime.Object);
+        services.AddScoped(_ => _dispatch.Object);
 
         _host = new McpServerHost(
             services.BuildServiceProvider(),

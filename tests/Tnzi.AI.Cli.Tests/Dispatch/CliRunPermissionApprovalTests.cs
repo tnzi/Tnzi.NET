@@ -26,6 +26,8 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
     private const string Finished = """{"type":"result","subtype":"success","session_id":"sess-p","result":"Finished.","num_turns":2}""";
 
     private readonly string _configuredLocalRoot = TestScratch.NewPath("approval-cfg");
+    private readonly string _databaseDirectory = TestScratch.CreateDirectory("approval-db");
+    private readonly List<IServiceScope> _executorScopes = [];
     private Mock<IPermissionChecker>? _permissionChecker;
 
     public CliRunPermissionApprovalTests()
@@ -35,6 +37,15 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
 
     protected override void ConfigureServices(IServiceCollection services)
     {
+        // 执行器的主循环、批准通道的轮询与测试线程同时读写库。基类那一条共享的内存连接经不起并发：每个新作用域的 DbContext
+        // 在那条连接上注册函数，别的线程有语句在跑时 SQLite 答 Error 5，连接里的命令表也会被并发改乱，执行器随之失败、
+        // 测试干等请求到超时。换成文件库、每个作用域各自一条连接，写冲突按 SQLite 的忙等待排队
+        services.RemoveAll<DbContextOptions<CliBudgetDbContext>>();
+        services.RemoveAll<IDbContextOptionsConfiguration<CliBudgetDbContext>>();
+        services.AddDbContext<CliBudgetDbContext>(options => options
+            .UseSqlite($"Data Source={Path.Combine(_databaseDirectory, "approvals.sqlite")};Pooling=False")
+            .EnableSensitiveDataLogging());
+
         services.AddScoped<IRepository<CliRun, Guid>, EFCoreRepository<CliBudgetDbContext, CliRun, Guid>>();
         services.AddScoped<IRepository<CliRunMessage, Guid>, EFCoreRepository<CliBudgetDbContext, CliRunMessage, Guid>>();
         services.AddScoped<IRepository<CliRunPermissionRequest, Guid>, EFCoreRepository<CliBudgetDbContext, CliRunPermissionRequest, Guid>>();
@@ -48,8 +59,14 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
 
     public override void Dispose()
     {
+        foreach (var scope in _executorScopes)
+        {
+            scope.Dispose();
+        }
+
         TestScratch.Delete(_configuredLocalRoot);
         base.Dispose();
+        TestScratch.Delete(_databaseDirectory);
     }
 
     // ── 回答、超时、取消 ─────────────────────────────────────────────────────
@@ -625,9 +642,15 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
             ServiceProvider,
             permissionRepository: ServiceProvider.GetRequiredService<IRepository<CliRunPermissionRequest, Guid>>());
 
+    /// <remarks>
+    /// 执行器的仓储取自它自己的作用域（同生产上每条运行一个作用域）：取自根容器的话，它与测试线程轮询用的 <c>DbContext</c> 是同一个实例。
+    /// </remarks>
     private CliRunExecutor CreateExecutor(ICliHost host, TimeSpan? timeout = null)
     {
-        var runs = ServiceProvider.GetRequiredService<IRepository<CliRun, Guid>>();
+        var scope = ServiceProvider.CreateScope();
+        _executorScopes.Add(scope);
+        var services = scope.ServiceProvider;
+        var runs = services.GetRequiredService<IRepository<CliRun, Guid>>();
 
         var registry = new Mock<ICliProviderRegistry>();
         registry.Setup(r => r.Find("claude")).Returns(CliBuiltInProviders.All["claude"]);
@@ -639,9 +662,9 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
         var options = Options(timeout);
         return new CliRunExecutor(
             runs,
-            ServiceProvider.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliRuntime, Guid>>(),
+            services.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
+            services.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
+            services.GetRequiredService<IRepository<CliRuntime, Guid>>(),
             agents.Object,
             registry.Object,
             new CliProtocolAdapterFactory(ServiceProvider),
@@ -658,6 +681,6 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
             ServiceProvider.GetRequiredService<ICurrentTenant>(),
             NullLogger<CliRunExecutor>.Instance,
             ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
-            permissionRepository: ServiceProvider.GetRequiredService<IRepository<CliRunPermissionRequest, Guid>>());
+            permissionRepository: services.GetRequiredService<IRepository<CliRunPermissionRequest, Guid>>());
     }
 }

@@ -24,6 +24,7 @@
  * field (a `TField`'s slot gives it its `id`). A pick also fires a native `change` on the field.
  */
 import { useControlSize, type ControlSize } from '../../headless/control-config'
+import { fieldWidthStyle, type FieldWidth } from './field-width'
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, useAttrs, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import TPopoverMenu from '../overlay/TPopoverMenu.vue'
@@ -58,6 +59,8 @@ const props = withDefaults(
     size?: ControlSize
     /** Milliseconds between the last key and the loader's call. */
     debounce?: number
+    /** A named width (`sm`: the theme's `--tnzi-ai-width-sm`), a number of px or a CSS length. */
+    width?: FieldWidth
   }>(),
   {
     options: undefined,
@@ -69,6 +72,7 @@ const props = withDefaults(
     clearable: false,
     size: undefined,
     debounce: SEARCH_SELECT_DEBOUNCE_MS,
+    width: undefined,
   },
 )
 const emit = defineEmits<{
@@ -256,7 +260,12 @@ onBeforeUnmount(() => source.reset())
 </script>
 
 <template>
-  <div class="t-search-select" :class="attrs.class" :style="(attrs.style as string | undefined)">
+  <div
+    class="t-search-select"
+    :class="attrs.class"
+    :style="[fieldWidthStyle(width), attrs.style as string | undefined]"
+    :data-width="width === undefined ? undefined : ''"
+  >
     <button
       v-bind="fieldAttrs()"
       ref="trigger"

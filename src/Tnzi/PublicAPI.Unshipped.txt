@@ -1057,3 +1057,22 @@ static Tnzi.AI.Services.ModelCapabilities.UsesClaudeAdaptiveThinking(string? mod
 static Tnzi.AI.Services.ThinkingPayload.BuildFields(Tnzi.AI.Services.ThinkingPayloadFormat format, Tnzi.AI.Options.ReasoningEffort effort, int? budgetTokens, string? model) -> System.Text.Json.Nodes.JsonObject?
 static Tnzi.AI.Services.ThinkingPayload.FieldNames.get -> System.Collections.Generic.IReadOnlyList<string!>!
 static Tnzi.AI.Services.ThinkingPayloadFormats.Resolve(string? name, string? providerType, string? baseUrl, string? model) -> Tnzi.AI.Services.ThinkingPayloadFormat
+Tnzi.Settings.RuntimeSettingAttribute.Editor.get -> Tnzi.Settings.SettingEditor
+Tnzi.Settings.RuntimeSettingAttribute.Editor.init -> void
+Tnzi.Settings.RuntimeSettingAttribute.ModelCatalog.get -> Tnzi.Settings.SettingModelCatalog
+Tnzi.Settings.RuntimeSettingAttribute.ModelCatalog.init -> void
+Tnzi.Settings.RuntimeSettingAttribute.EffortFor.get -> string?
+Tnzi.Settings.RuntimeSettingAttribute.EffortFor.init -> void
+Tnzi.Settings.SettingEditor
+Tnzi.Settings.SettingEditor.Default = 0 -> Tnzi.Settings.SettingEditor
+Tnzi.Settings.SettingEditor.ModelChoice = 1 -> Tnzi.Settings.SettingEditor
+Tnzi.Settings.SettingModelCatalog
+Tnzi.Settings.SettingModelCatalog.None = 0 -> Tnzi.Settings.SettingModelCatalog
+Tnzi.Settings.SettingModelCatalog.Utility = 1 -> Tnzi.Settings.SettingModelCatalog
+Tnzi.Settings.SettingModelCatalog.Chat = 2 -> Tnzi.Settings.SettingModelCatalog
+Tnzi.Settings.SettingFieldDefinition.Editor.get -> Tnzi.Settings.SettingEditor
+Tnzi.Settings.SettingFieldDefinition.Editor.init -> void
+Tnzi.Settings.SettingFieldDefinition.ModelCatalog.get -> Tnzi.Settings.SettingModelCatalog
+Tnzi.Settings.SettingFieldDefinition.ModelCatalog.init -> void
+Tnzi.Settings.SettingFieldDefinition.EffortFor.get -> string?
+Tnzi.Settings.SettingFieldDefinition.EffortFor.init -> void

@@ -156,11 +156,16 @@ public sealed class CliReplyAccumulator
             existing.Call.Name = string.IsNullOrEmpty(evt.Tool) ? existing.Call.Name : evt.Tool;
             existing.Call.Input = input ?? existing.Call.Input;
             existing.StartedAt ??= evt.CreatedAt;
+            if (existing.Call.Task is { } placeholderTask)
+            {
+                placeholderTask.StartedAt ??= existing.StartedAt;
+            }
+
             MarkChanged(existing.Turn);
             return Changed(existing.Call);
         }
 
-        var parent = string.IsNullOrEmpty(evt.ParentCallId) ? null : Dispatch(evt.ParentCallId, null, evt.CreatedAt);
+        var parent = string.IsNullOrEmpty(evt.ParentCallId) ? null : Dispatch(evt.ParentCallId, null);
         var call = new ToolCallDetail
         {
             Id = evt.CallId,
@@ -194,7 +199,7 @@ public sealed class CliReplyAccumulator
         else
         {
             // 没见过发起事件的结果（中途接入、发起事件丢了）：照样成条，名字取结果自带的
-            parent = string.IsNullOrEmpty(evt.ParentCallId) ? null : Dispatch(evt.ParentCallId, null, evt.CreatedAt);
+            parent = string.IsNullOrEmpty(evt.ParentCallId) ? null : Dispatch(evt.ParentCallId, null);
             entry = Add(
                 new ToolCallDetail
                 {
@@ -228,7 +233,7 @@ public sealed class CliReplyAccumulator
         }
 
         // 前台任务随起它的调用返回而结束；结束通知没来（CLI 版本不发）时按调用的结局算。后台的调用当场返回，与任务的结局无关
-        if (call.Task is { Background: false, Status: CliTaskStatuses.Running } task)
+        if (call.Task is { Background: not true, Status: CliTaskStatuses.Running } task)
         {
             task.Status = failed ? CliTaskStatuses.Failed : CliTaskStatuses.Completed;
         }
@@ -244,7 +249,7 @@ public sealed class CliReplyAccumulator
             return CliReplyUpdate.None;
         }
 
-        var parent = Dispatch(evt.ParentCallId!, null, evt.CreatedAt);
+        var parent = Dispatch(evt.ParentCallId!, null);
         var steps = TaskOf(parent).Steps;
         if (steps.Count > 0 && steps[^1].Type == ToolTaskStep.TextType)
         {
@@ -266,7 +271,7 @@ public sealed class CliReplyAccumulator
             return CliReplyUpdate.None;
         }
 
-        var entry = Dispatch(evt.CallId, evt.ParentCallId, evt.CreatedAt);
+        var entry = Dispatch(evt.CallId, evt.ParentCallId);
         var task = TaskOf(entry);
         task.TaskId = update.TaskId ?? task.TaskId;
         task.Kind = update.Kind ?? task.Kind;
@@ -280,7 +285,10 @@ public sealed class CliReplyAccumulator
         task.DurationMs = update.DurationMs ?? task.DurationMs;
         task.Activity = update.Activity ?? task.Activity;
         task.Result = update.Summary ?? task.Result;
-        task.StartedAt ??= evt.CreatedAt;
+        if (IsStartReport(update))
+        {
+            task.StartedAt ??= evt.CreatedAt;
+        }
 
         // 没说状态的事件不改状态；结局不被晚到的进展改回进行中
         if (update.Status is { } status && !(CliTaskStatuses.IsFinished(task.Status) && status == CliTaskStatuses.Running))
@@ -293,10 +301,18 @@ public sealed class CliReplyAccumulator
     }
 
     /// <summary>
-    /// 派出子 agent 的那次调用。还没见过它（子 agent 的事件先到，或它在交出进程之前的另一次运行里）时占一个位：
-    /// 有上一层时挂在上一层下面，否则放在这一轮。
+    /// 报任务开始的那条事件（claude 的 <c>task_started</c>）：只有它带种类且说在跑，进展只说在跑、结局不说种类。
+    /// 起任务的调用没被流出来（子 agent 派出的子 agent）时，任务从哪一刻开始只有它说得出。
     /// </summary>
-    private Entry Dispatch(string callId, string? parentCallId, DateTime? at)
+    private static bool IsStartReport(CliTask update)
+        => update.Kind is not null && update.Status == CliTaskStatuses.Running;
+
+    /// <summary>
+    /// 派出子 agent 的那次调用。还没见过它（子 agent 的事件先到，或它在交出进程之前的另一次运行里）时占一个位：
+    /// 有上一层时挂在上一层下面，否则放在这一轮。占位只记看到的：没见过调用开始就没有开始时间，
+    /// 也不说任务在不在后台（进展与结局帧不带这两样），免得后来的运行里的占位把起它的那一轮里已知的事实盖掉。
+    /// </summary>
+    private Entry Dispatch(string callId, string? parentCallId)
     {
         if (_byId.TryGetValue(callId, out var existing))
         {
@@ -308,16 +324,16 @@ public sealed class CliReplyAccumulator
             return existing;
         }
 
-        var parent = !string.IsNullOrEmpty(parentCallId) && parentCallId != callId ? Dispatch(parentCallId, null, at) : null;
+        var parent = !string.IsNullOrEmpty(parentCallId) && parentCallId != callId ? Dispatch(parentCallId, null) : null;
         var call = new ToolCallDetail
         {
             Id = callId,
             Status = ToolCallStatuses.Running,
             ParentId = parent?.Call.Id,
             TextOffset = parent is null ? Current.Text.Length : null,
-            Task = new ToolTaskDetail { StartedAt = at }
+            Task = new ToolTaskDetail()
         };
-        var entry = Add(call, at, parent?.Turn ?? CurrentIndex);
+        var entry = Add(call, null, parent?.Turn ?? CurrentIndex);
         if (parent is not null)
         {
             TaskOf(parent).Steps.Add(new ToolTaskStep { Type = ToolTaskStep.ToolType, ToolCallId = callId });

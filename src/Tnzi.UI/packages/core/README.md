@@ -135,6 +135,17 @@ Vite 7 与 Vite 8 的项目都能直接放进 `plugins` 通过类型检查，本
 | `services/system` | Tnzi.System |
 | `services/template` | Tnzi.Template |
 
+### 前端校验读部署的数，不写死
+
+后端可配置的约束经匿名的 `GET /auth/config`（`useAuthApi(client).getConfig()`）报给前端，前端校验读它，字段缺失（较旧的后端）或取值不合理时回退后端默认值：
+
+| 读取 | 字段 | 来源配置 | 回退 |
+| ---- | ---- | -------- | ---- |
+| `resolveOtpCodeLength(config)` | `otpCodeLength` | `Identity:Otp:CodeLength` | 6 |
+| `resolveAvatarMaxBytes(config)` | `avatarMaxBytes` | `Identity:Avatar:MaxBytes` | `DEFAULT_AVATAR_MAX_BYTES`（10 MB） |
+
+头像上限必须与服务端一致：前端的数比服务端大，文件先上传、写进资料时才被拒绝，留下一份没人引用的文件；比服务端小，则挡掉服务端会收的图。
+
 ## Service 层是手写的
 
 `src/services` 下的类型与调用**不是生成的**，这是有意的选择而非欠账。

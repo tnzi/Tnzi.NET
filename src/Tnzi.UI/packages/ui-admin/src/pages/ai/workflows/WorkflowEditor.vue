@@ -560,7 +560,7 @@ import { usePermissionGuard } from '../../../headless/usePermissionGuard'
 import { useBreakpoint } from '../../../headless/useBreakpoint'
 import { createAiBridge } from '../../../services/bridges/ai-bridge'
 import { useAdminClient } from '../../../plugin/client'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import { translatePageKey, interpolate } from '../../_shared/translate'
 import {
   workflowNodeTypes,

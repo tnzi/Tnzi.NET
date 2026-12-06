@@ -302,6 +302,17 @@ export interface SettingsCenterFieldDto {
    * render in the default area above the sections.
    */
   subsection?: string | null;
+  /**
+   * Which editor renders the field: `Default` (by `type`), or `ModelChoice`:
+   * the value is an AI model id, rendered as a model picker whose candidates
+   * come from `GET admin/ai/model-choices?settingKey=` (a text box when they
+   * cannot be had). Absent on backends that predate it.
+   */
+  editor?: 'Default' | 'ModelChoice' | null;
+  /** Where a `ModelChoice` field's candidates come from: `Utility` or `Chat`. */
+  modelCatalog?: 'Utility' | 'Chat' | null;
+  /** The key of the model field (same group) this field is the reasoning effort of; it joins that field's row. */
+  effortFor?: string | null;
   value?: string | null;
   defaultValue?: string | null;
   isOverridden: boolean;

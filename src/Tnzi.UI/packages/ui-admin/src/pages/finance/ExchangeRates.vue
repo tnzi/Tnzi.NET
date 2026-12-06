@@ -32,7 +32,7 @@ import { createFinanceBridge, type UpsertExchangeRateDto } from '../../services/
 import { useAdminClient } from '../../plugin/client'
 import TFormSchemaRenderer, { type FieldRenderContext } from '../_shared/form-schema'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { exchangeRateColumns, exchangeRateFormSchema, RATE_KEY_LOCKED_TYPE, type RateRow } from './exchange-rate-config'
 import { fmtDate, tsToIsoDate } from './money'
 

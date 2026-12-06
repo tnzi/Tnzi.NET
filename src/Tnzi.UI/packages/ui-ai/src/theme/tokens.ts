@@ -1,33 +1,26 @@
 /**
- * AI theme token overrides.
+ * The flat token keys of an appearance snapshot (`AiThemeSnapshotV1.ai`).
  *
- * `packages/ui-ai/src/styles/index.css` is the single source of truth for the
- * default palette: it declares every `--tnzi-ai-*` variable for light mode on
- * `:root` and the dark counterparts under `.dark` / `[data-theme='dark']`.
- * Switching between light and dark is therefore a class toggle, not a token
- * copy, and this module never duplicates that palette.
+ * `styles/tokens.css` holds the defaults: every `--tnzi-ai-*` variable, light
+ * on `:root` and dark under `.dark` / `[data-theme='dark']`. A theme object
+ * (`defineAiTheme`, `theme/compile.ts`) is how code changes them; its `common`
+ * keys are the stylesheet's own token names in camelCase, so there is no map
+ * to keep.
  *
- * What this module provides is the *override* path: a typed map from friendly
- * key names to the real CSS variables, so an application can recolour the AI
- * surface at runtime without hand-writing variable names.
- *
- * ```ts
- * import { applyAiTheme, resetAiTheme } from '@tnzi/ui-ai/theme'
- *
- * applyAiTheme({ accent: '#7c3aed', codeBg: '#101014' })
- * resetAiTheme() // drop the overrides, fall back to the stylesheet
- * ```
+ * This file is the older, flat format: friendly keys (`userBubble`,
+ * `modalRadius`) for some 70 of those variables. `TAppearanceAdmin` still
+ * saves its fields in it and snapshots saved earlier carry it, so
+ * `applyAiThemeSnapshot` reads it through `legacyTokensToCommon`, which turns
+ * each key into its `common` token. It is not a second way to theme an app:
+ * `applyAiTheme` takes a theme object only.
  *
  * Values are full CSS values (`#7c3aed`, `rgb(0 0 0 / 8%)`, a `color-mix(...)`
- * expression, a font stack, a length) - never a bare HSL triplet. That caveat
- * is aimed at one specific habit: shadcn stores `262.1 83.3% 57.8%` and wraps
- * it in `hsl(...)` at each use site, so a value copied from a shadcn theme
- * would be handed to `setProperty` here and silently dropped as invalid.
+ * expression, a font stack, a length), never a bare HSL triplet.
  */
 
 /**
- * Every `--tnzi-ai-*` variable that is safe to override, keyed by a friendly
- * name. All keys are optional: pass only what you want to change.
+ * The flat snapshot keys, each named after the variable it sets. All keys are
+ * optional: a snapshot records only what an operator changed.
  */
 export interface AiThemeTokens {
   // -- Surfaces ------------------------------------------------------------
@@ -146,11 +139,8 @@ export interface AiThemeTokens {
   readonly contentWidth?: string;
 
   // -- Shape / motion ------------------------------------------------------
-  // Structural rather than chromatic: these are the "interface detail" knobs an
-  // operator reaches for after the colours are settled. They were declared in
-  // the stylesheet from the start but were missing from this map, so the only
-  // way to reach them was `applyThemeVars` with a hand-written variable name -
-  // which is exactly the raw-name API this typed map exists to avoid.
+  // Structural rather than chromatic: the "interface detail" knobs an operator
+  // reaches for after the colours are settled.
   /** `--tnzi-ai-brand-mark-glyph-size` size of the glyph in the brand tile, sidebar header and rail (CSS length). */
   readonly brandMarkGlyphSize?: string;
   /** `--tnzi-ai-focus-border` border colour of a focused form control. */
@@ -272,15 +262,10 @@ export interface AiThemeTokens {
 }
 
 /**
- * Friendly key to real CSS variable. These names must stay in lockstep with
- * `src/styles/index.css`; anything not listed here is not overridable through
- * the typed API (use `applyThemeVars` for one-off raw names).
- */
-/**
- * Typed keys to the CSS variables they write.
+ * Each flat key to the variable it named when it was saved.
  *
- * Exported for the conformance test that checks every entry names a variable
- * `styles/index.css` actually declares. Deliberately NOT re-exported from
+ * Exported for `__tests__/theme/token-map.test.ts`, which checks every entry
+ * against `styles/tokens.css` (or a successor below). Not re-exported from
  * `theme/index.ts`: it is an internal table, not public API.
  */
 export const TOKEN_TO_VAR: Record<keyof AiThemeTokens, string> = {
@@ -400,11 +385,10 @@ export const TOKEN_TO_VAR: Record<keyof AiThemeTokens, string> = {
 
 
 /**
- * The flat keys above are the format of appearance snapshots saved before the
- * theme object existed (`AiThemeSnapshotV1.ai`). They are read, never written:
- * `legacyTokensToCommon` turns them into a theme's `common` block. A key whose
- * token was replaced by the design-system tokens maps to its successor; one
- * with no successor keeps its name (a variable nothing reads any more).
+ * `legacyTokensToCommon` turns the flat keys into a theme's `common` block. A
+ * key whose token was replaced by the design-system tokens maps to its
+ * successor; one with no successor keeps its name (a variable nothing reads
+ * any more).
  */
 const SUCCESSOR: Readonly<Record<string, string>> = {
   '--tnzi-ai-radius-xs': 'radiusInner',

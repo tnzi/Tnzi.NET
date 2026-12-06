@@ -647,6 +647,26 @@ public class InvitationServiceTests
 
         Assert.True(result.Data!.Completed);
         Assert.False(fixture.CreatedUser.EmailConfirmed);
+        fixture.AssertLoggedOnce(LogLevel.Warning, "is not the address the link was sent to");
+    }
+
+    /// <summary>
+    /// 邀请发出时还没有「发往地址」这条记录（更早的版本签发的链接）：邮箱同样保持未验证，但这不是地址被改过，
+    /// 不报 Warning，记一条 Information 建议重发。
+    /// </summary>
+    [Fact]
+    public async Task Accept_OfAnInvitationWithoutADeliveryRecord_LeavesTheEmailUnconfirmedWithoutAWarning()
+    {
+        var fixture = new Fixture();
+        var token = fixture.ExtractToken((await fixture.Service.InviteAsync(NewInvitation())).Data!.AcceptUrl);
+        fixture.ForgetStoredTokens(DeliveredEmailTokenName);
+
+        var result = await fixture.Service.AcceptAsync(new AcceptInvitationDto { Token = token, Password = "P@ssw0rd!" });
+
+        Assert.True(result.Data!.Completed);
+        Assert.False(fixture.CreatedUser!.EmailConfirmed);
+        fixture.AssertNothingLoggedAt(LogLevel.Warning);
+        fixture.AssertLoggedOnce(LogLevel.Information, "no record of the address");
     }
 
     /// <summary>对照：改了邮箱之后重发，新链接发到了新地址，接受它就验证新地址。</summary>
@@ -740,6 +760,23 @@ public class InvitationServiceTests
         public Result? DeleteResult { get; set; }
 
         public bool HasStoredToken(string name) => _tokens.Any(t => t.Name == name);
+
+        /// <summary>Drops every stored token with this name (an invitation issued before that record existed).</summary>
+        public void ForgetStoredTokens(string name) => _tokens.RemoveAll(t => t.Name == name);
+
+        public Mock<ILogger> Logger { get; } = new();
+
+        public void AssertLoggedOnce(LogLevel level, string fragment)
+            => Logger.Verify(
+                l => l.Log(level, It.IsAny<EventId>(), It.Is<It.IsAnyType>((v, _) => v != null && v.ToString()!.Contains(fragment)),
+                    It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+
+        public void AssertNothingLoggedAt(LogLevel level)
+            => Logger.Verify(
+                l => l.Log(level, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
+                    It.IsAny<Exception?>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Never);
 
         /// <summary>服务每次读到的身份配置；测试可以在调用前改它。</summary>
         public TnziIdentityOptions Options { get; } = new();
@@ -898,7 +935,7 @@ public class InvitationServiceTests
             options.Setup(x => x.CurrentValue).Returns(() => Options);
 
             Service = new InvitationService(
-                BuildServiceProvider(actorId, EventBus.Object),
+                BuildServiceProvider(actorId, EventBus.Object, Logger.Object),
                 userManager.Object,
                 userService.Object,
                 authTokenService.Object,
@@ -920,10 +957,10 @@ public class InvitationServiceTests
             }
         }
 
-        private static IServiceProvider BuildServiceProvider(Guid? actorId, IEventBus eventBus)
+        private static IServiceProvider BuildServiceProvider(Guid? actorId, IEventBus eventBus, ILogger logger)
         {
             var loggerFactory = new Mock<ILoggerFactory>();
-            loggerFactory.Setup(x => x.CreateLogger(It.IsAny<string>())).Returns(new Mock<ILogger>().Object);
+            loggerFactory.Setup(x => x.CreateLogger(It.IsAny<string>())).Returns(logger);
 
             var serviceProvider = new Mock<IServiceProvider>();
             serviceProvider.Setup(x => x.GetService(typeof(ILoggerFactory))).Returns(loggerFactory.Object);

@@ -57,7 +57,7 @@ const element = computed(() => (props.href ? 'a' : props.clickable ? 'button' : 
       :href="href"
       :type="element === 'button' ? 'button' : undefined"
       class="t-list-item__main"
-      :class="{ 'is-interactive': element !== 'div' }"
+      :class="{ 'is-interactive': element !== 'div', 'has-description': description || $slots.description }"
       :aria-current="selected ? 'true' : undefined"
       @click="clickable && emit('select')"
     >
@@ -78,7 +78,7 @@ const element = computed(() => (props.href ? 'a' : props.clickable ? 'button' : 
 
 <style scoped>
 .t-list-item {
-  --t-list-row: 52px;
+  --t-list-row: var(--tnzi-ai-row-height-md);
   position: relative;
   display: flex;
   align-items: center;
@@ -86,8 +86,8 @@ const element = computed(() => (props.href ? 'a' : props.clickable ? 'button' : 
   min-height: var(--t-list-row);
   border-radius: var(--tnzi-ai-radius-control);
 }
-.t-list-item--sm { --t-list-row: var(--tnzi-ai-row-height-md); }
-.t-list-item--lg { --t-list-row: 64px; }
+.t-list-item--sm { --t-list-row: var(--tnzi-ai-row-height-sm); }
+.t-list-item--lg { --t-list-row: var(--tnzi-ai-row-height-lg); }
 .t-list-item.is-selected,
 .t-list-item.is-checked {
   background: var(--tnzi-ai-fill-ghost-selected);
@@ -114,11 +114,8 @@ const element = computed(() => (props.href ? 'a' : props.clickable ? 'button' : 
   gap: var(--tnzi-ai-gap-md);
   min-width: 0;
   min-height: var(--t-list-row);
-  /* Room above and below what is taller than the tier (a title and a line of
-     description in a small row): the breathing room of the default row. A
-     single line stays the tier's height. */
   box-sizing: border-box;
-  padding: var(--tnzi-ai-space-xs) var(--tnzi-ai-pad-sm);
+  padding: 0 var(--tnzi-ai-pad-sm);
   border: none;
   border-radius: inherit;
   background: none;
@@ -129,6 +126,12 @@ const element = computed(() => (props.href ? 'a' : props.clickable ? 'button' : 
 }
 .t-list-item__main.is-interactive {
   cursor: pointer;
+}
+/* Room above and below a title with a line of description (52px in any tier
+   up to lg). A single line has none: it is centred in the tier's height, so a
+   one-line small row is exactly row-height-sm. */
+.t-list-item__main.has-description {
+  padding-block: var(--tnzi-ai-space-xs);
 }
 /* The whole row takes the hover fill, its actions and checkbox included (they
    show on the row's hover too). Not `:has(... :hover)`: a `:hover` inside

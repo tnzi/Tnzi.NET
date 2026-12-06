@@ -3,6 +3,8 @@ namespace Tnzi.Identity.Services;
 /// <summary>
 /// 按手机号找账号的结果：查无 / 恰好一个 / 不止一个。
 /// </summary>
+// 无 [ExperimentalApi]：该 attribute 的 AttributeUsage 不含 Enum（CS0592）；
+// 实验性边界由携带它的 PhoneNumberAccountLookup 标注承载。
 public enum PhoneNumberMatch
 {
     /// <summary>没有符合条件的账号。</summary>
@@ -29,6 +31,13 @@ public enum PhoneNumberMatch
 /// 调用方拿不到一个可以「先凑合用」的结果。
 /// </para>
 /// <para>
+/// ★★ <strong>拒绝的方式取决于来人有没有证明自己收得到这个号码。</strong>匿名路径在出示任何凭据之前
+/// （发验证码、发找回码、把号码当账号名的密码登录）必须答得与「查无此人」逐字相同：发码端点答「已发送」而一枚不发，
+/// 密码登录答「凭据无效」。单独答一句「号码属于多个账号」就是一个任何人都能问的登记情况预言机。
+/// <see cref="AmbiguousMessage"/> 与 409 <c>IDENTITY_PHONE_NUMBER_AMBIGUOUS</c> 只用在码已验过之后
+/// （验证码登录、验证码重置密码），那时来人已经证明了号码在自己手里。
+/// </para>
+/// <para>
 /// ★ <strong>「不止一个」按分档计数：已验证的号码一档，未验证的一档，只在决定结果的那一档里数。</strong>
 /// 已验证的账号证明过自己收得到这个号码上的码；未验证的只是有人把号码填了进去。
 /// 若把未验证的也算进来，任何能给某个账号写一个未验证号码的人（管理端录入、导入、注册）
@@ -42,10 +51,11 @@ public enum PhoneNumberMatch
 /// 而那个账号会被登录守卫自己拒绝，不需要在这里替它让位。
 /// </para>
 /// </remarks>
+[ExperimentalApi(Reason = "按手机号认账号的三分结果刚落地，歧义时的回答形态可能调整")]
 public sealed record PhoneNumberAccountLookup
 {
     /// <summary>
-    /// 歧义时回给用户的话：说清楚为什么不行、该怎么办。
+    /// 歧义时回给用户的话：说清楚为什么不行、该怎么办。只回给已经证明收得到这个号码的人（见类型说明）。
     /// </summary>
     public const string AmbiguousMessage =
         "This phone number is registered to more than one account, so it cannot identify yours. Use your email address or username instead.";

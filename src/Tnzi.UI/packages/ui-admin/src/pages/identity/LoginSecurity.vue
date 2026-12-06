@@ -142,7 +142,7 @@ import {
   type UserFailedLoginSummaryDto,
 } from '../../services/bridges/login-security-bridge'
 import { createIdentityBridge } from '../../services/bridges/identity-bridge'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { makePageTranslator } from '../_shared/translate'
 
 const client = useAdminClient()

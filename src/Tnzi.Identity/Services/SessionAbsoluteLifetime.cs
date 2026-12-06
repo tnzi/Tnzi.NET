@@ -27,6 +27,7 @@ namespace Tnzi.Identity.Services;
 /// 委派会话（<see cref="IAuthService.IssueDelegatedSessionAsync"/>）不受它影响，仍取请求的到期时间与全局上限里更早的那个。
 /// </para>
 /// </remarks>
+[ExperimentalApi(Reason = "交接签发与按次指定的会话上限刚落地，参数形态可能调整")]
 public sealed record SessionAbsoluteLifetime
 {
     /// <summary>

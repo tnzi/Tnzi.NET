@@ -572,6 +572,7 @@ public class InvitationService : ApplicationService, IInvitationService
     /// <remarks>
     /// ★ 比对的是「发往的地址」而不是「账号上的地址」：管理员在发出邀请后改了邮箱却没有重发，
     /// 旧链接仍能接受，而新地址从没收到过它。拿账号上的地址直接置位，等于替一个没人证明过的地址盖章。
+    /// 地址不符记 Warning；没有发往地址的记录（记录出现之前签发的邀请）同样不置位，只记 Information。
     /// </remarks>
     private async Task<bool> ShouldConfirmEmailAsync(User user)
     {
@@ -586,6 +587,17 @@ public class InvitationService : ApplicationService, IInvitationService
         if (string.Equals(deliveredTo, user.Email, StringComparison.OrdinalIgnoreCase))
         {
             return true;
+        }
+
+        // 没有记录不等于地址被改过：记录之前签发的邀请（或记录写入失败）走到这里，账号上的地址多半就是收信的那个。
+        // 结果相同（不置位），但这不是需要有人去查的异常；重发一次邀请就会记下地址。
+        if (string.IsNullOrWhiteSpace(deliveredTo))
+        {
+            LogInformation(
+                "Invitation for user {UserId} was accepted, but there is no record of the address the link was sent to; "
+                + "the email stays unconfirmed. Re-send the invitation (or confirm the address another way) to confirm it.",
+                user.Id);
+            return false;
         }
 
         LogWarning(

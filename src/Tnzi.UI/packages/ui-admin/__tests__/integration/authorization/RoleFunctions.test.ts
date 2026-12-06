@@ -28,7 +28,7 @@ const messageApi = vi.hoisted(() => ({
   success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(),
   loading: vi.fn(), create: vi.fn(), destroyAll: vi.fn(),
 }))
-vi.mock('../../../src/pages/_shared/safe-message', () => ({ useSafeMessage: () => messageApi }))
+vi.mock('../../../src/headless/useSafeMessage', () => ({ useSafeMessage: () => messageApi }))
 
 // The page is gated by `authorization.roleFunction.view` alone. Its role list
 // and catalogue come from the role-functions surface; the module management

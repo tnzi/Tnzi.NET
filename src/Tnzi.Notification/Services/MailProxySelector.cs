@@ -29,8 +29,14 @@ namespace Tnzi.Notification.Services;
 /// </para>
 /// <para>
 /// ★★ <b>TLS 仍然对真正的 SMTP 服务器握</b>：代理只负责把 TCP 连到 <c>主机:端口</c>，主机名交给代理去解析
-/// （HTTP <c>CONNECT</c> 与 SOCKS5 都带主机名过去），MailKit 随后在隧道里按原主机名做 STARTTLS / 隐式 TLS，
+/// （HTTP <c>CONNECT</c>、SOCKS4a 与 SOCKS5 都带主机名过去），MailKit 随后在隧道里按原主机名做 STARTTLS / 隐式 TLS，
 /// 证书校验与直连时完全相同。代理看到的只有密文。
+/// </para>
+/// <para>
+/// ★ <b><c>socks4://</c> 是例外：SOCKS4 协议只能传 IPv4 地址</b>，MailKit 的 <c>Socks4Client</c> 先在本机解析主机名再交给代理
+/// （与 curl 的 <c>socks4://</c> 同义）。没有 DNS 的宿主上它在发信时报解析失败，应当写 <c>socks4a://</c> 或 <c>socks5://</c>。
+/// 刻意不在校验时拒收它：环境变量里解析不了的代理按「没有代理」处理，拒收会把一个写成 <c>socks4://</c> 的
+/// <c>ALL_PROXY</c> 静默变成直连。
 /// </para>
 /// <para>
 /// 环境变量里的值解析不了时当作没有（与 <c>HttpClient</c> 一致）；配置里的 <c>Proxy</c> 解析不了是配置错误，

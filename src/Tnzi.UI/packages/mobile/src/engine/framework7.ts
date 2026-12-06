@@ -4,8 +4,12 @@
  * Everything else in this package (and every consuming app) talks to the
  * engine through the small, library-neutral surface below and through the
  * `TMobile*` components. Swapping the underlying library means rewriting this
- * folder, not the apps. A convention test keeps `framework7` / `framework7-vue`
- * imports inside `src/engine/`.
+ * folder, not the apps. That covers styling too: the engine's stylesheets,
+ * the theme token mapping onto its variables (`theme-tokens.css`) and every
+ * component rule that reaches into its markup or variables
+ * (`components.css`) live here. A convention test keeps `framework7` /
+ * `framework7-vue` imports and `--f7-*` variables inside `src/engine/`, and
+ * component stylesheets on this package's own `tnzi-mobile-*` classes.
  *
  * Framework7 is installed lazily, the first time a shell or an adapter needs
  * it, and the Framework7 app is created once per page (Framework7 refuses a
@@ -90,13 +94,25 @@ export function whenEngineReady(callback: (app: EngineObject) => void): void {
  */
 export const EXTERNAL_LINKS_SELECTOR = '.external, a:not(.framework7-root a)';
 
-/** Parameters every app gets, whatever the consumer passes. */
-export function baseAppParams(): Record<string, unknown> {
+/**
+ * The app parameters with the ones every app needs merged in, whatever the
+ * consumer passes (`TMobileApp`'s `engineOptions` included): the consumer's
+ * `clicks` options are kept, and its `externalLinks` selector is joined to
+ * the shell's instead of replacing it.
+ *
+ * Not here on purpose: the shell writes the visual viewport into its own
+ * root (see usePinnedViewport), so Framework7 must not size `html` / `body`
+ * itself; dark mode is the document's `dark` class, written by whoever owns
+ * the theme (see `keepDocumentDarkClass` for why this is not `darkMode: false`).
+ */
+export function withBaseAppParams(params: Record<string, unknown>): Record<string, unknown> {
+  const given = (params.clicks ?? {}) as Record<string, unknown>;
+  const theirs = typeof given.externalLinks === 'string' && given.externalLinks.trim() ? given.externalLinks : undefined;
   return {
-    clicks: { externalLinks: EXTERNAL_LINKS_SELECTOR },
-    // The shell writes the visual viewport into its own root (see
-    // usePinnedViewport); Framework7 must not size `html` / `body` itself.
-    // Dark mode is the document's `dark` class, written by whoever owns the
-    // theme; see `TMobileApp` for why this is not `darkMode: false`.
+    ...params,
+    clicks: {
+      ...given,
+      externalLinks: theirs ? `${EXTERNAL_LINKS_SELECTOR}, ${theirs}` : EXTERNAL_LINKS_SELECTOR,
+    },
   };
 }

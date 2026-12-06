@@ -216,6 +216,35 @@ describe('TSegmented thumb', () => {
     expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['0', '-1', '-1'])
   })
 
+  it('keeps one tab stop when the value is none of the options: the first that can be chosen', async () => {
+    const root = mount(() =>
+      h(TSegmented, { modelValue: 'gone', options: options.map((o, i) => ({ ...o, disabled: i === 0 })), label: 'Mode' }),
+    )
+    await settle()
+    const radios = Array.from(root.querySelectorAll('[role="radio"]'))
+    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '0', '-1'])
+  })
+
+  it('moves from the tab stop with the arrow keys when the value is none of the options', async () => {
+    const value = ref('gone')
+    const root = mount(() =>
+      h(TSegmented, { modelValue: value.value, options, label: 'Mode', 'onUpdate:modelValue': (v: string) => (value.value = v) }),
+    )
+    await settle()
+    root.querySelector<HTMLElement>('[data-value="chat"]')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await settle()
+    expect(value.value).toBe('code')
+  })
+
+  it('keeps one tab stop when the chosen option is disabled', async () => {
+    const root = mount(() =>
+      h(TSegmented, { modelValue: 'chat', options: options.map((o) => ({ ...o, disabled: o.value === 'chat' })), label: 'Mode' }),
+    )
+    await settle()
+    const radios = Array.from(root.querySelectorAll('[role="radio"]'))
+    expect(radios.map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '0', '-1'])
+  })
+
   it('keeps the selected fill on the thumb only, transitions only while sliding, and not under reduced motion', () => {
     const sfc = readFileSync(resolve(__dirname, '../../src/components/layout/TSegmented.vue'), 'utf8')
     const style = (/<style[^>]*>([\s\S]*?)<\/style>/.exec(sfc)?.[1] ?? '').replace(/\/\*[\s\S]*?\*\//g, '')

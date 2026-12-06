@@ -1,0 +1,93 @@
+/*
+ * What the TMobile* components need from the engine's markup and variables.
+ *
+ * The components' own stylesheets name only their `tnzi-mobile-*` classes
+ * and `--tnzi-mobile-*` variables (a convention test checks it); every rule
+ * that reaches into the engine's DOM (`.navbar-inner`, `.sheet-modal-inner`,
+ * `.page-content`, `.searchbar`) or reads its variables (`--f7-*`) is here,
+ * so replacing the engine means rewriting this folder.
+ */
+
+/* TMobileNavbar: an empty side stays in the row with no width (not display:
+   none). The engine centres the title assuming the row is left / title /
+   right spread apart, and a missing third item would put the title at the
+   far end. */
+.tnzi-mobile-navbar--no-left > .navbar-inner > .left,
+.tnzi-mobile-navbar--no-right > .navbar-inner > .right {
+  visibility: hidden;
+  flex: none;
+  width: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+/* TMobilePage: the "loading more" row clears the home indicator. */
+.tnzi-mobile-page__more {
+  padding-bottom: calc(16px + var(--f7-safe-area-bottom));
+}
+
+/* TMobilePanel */
+.tnzi-mobile-panel--solid {
+  background-color: var(--tnzi-mobile-panel-bg, var(--f7-page-bg-color));
+}
+.tnzi-mobile-panel__content {
+  padding-top: var(--f7-safe-area-top);
+  padding-bottom: var(--f7-safe-area-bottom);
+}
+
+/* TMobileSendButton */
+.tnzi-mobile-send-button {
+  background: var(--f7-theme-color);
+}
+
+/* TMobileSearchbar: in the page's content (not a bar), it takes the page's
+   background. */
+.page-content:not(.tnzi-mobile-sheet__body) > .tnzi-mobile-searchbar,
+.tnzi-mobile-searchbar.tnzi-mobile-searchbar--static {
+  --f7-searchbar-bg-color: transparent;
+  --f7-searchbar-border-color: transparent;
+  position: relative;
+}
+
+/* TMobileSheet */
+.tnzi-mobile-sheet {
+  border-top-left-radius: var(--f7-sheet-border-radius);
+  border-top-right-radius: var(--f7-sheet-border-radius);
+}
+.tnzi-mobile-sheet .sheet-modal-inner {
+  display: flex;
+  flex-direction: column;
+}
+.tnzi-mobile-sheet__body {
+  padding-bottom: var(--f7-safe-area-bottom);
+}
+/*
+ * The engine's `page-content` class is on the body only for its touch
+ * handling (see `bodyScrolls` in TMobileSheet); its page layout does not
+ * apply in a sheet: no full height, page padding, stacking or positioning,
+ * and a searchbar in the body keeps its bar look instead of the in-page card
+ * look.
+ */
+.tnzi-mobile-sheet__body.page-content {
+  height: auto;
+  padding-top: 0;
+  padding-bottom: var(--f7-safe-area-bottom);
+  position: static;
+  z-index: auto;
+}
+.tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) {
+  margin: 0;
+  width: 100%;
+  border-radius: 0;
+  box-shadow: none;
+}
+.tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) .searchbar-inner {
+  border-radius: 0;
+}
+.tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) input[type='search'],
+.tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) input[type='text'] {
+  border-radius: var(--f7-searchbar-input-border-radius);
+}

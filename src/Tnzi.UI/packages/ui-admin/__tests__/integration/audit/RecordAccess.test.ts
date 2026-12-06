@@ -24,7 +24,7 @@ vi.mock('../../../src/plugin/client', () => ({ useAdminClient: () => ({}) }))
 
 const successMock = vi.fn()
 const errorMock = vi.fn()
-vi.mock('../../../src/pages/_shared/safe-message', () => ({
+vi.mock('../../../src/headless/useSafeMessage', () => ({
   useSafeMessage: () => ({ success: successMock, error: errorMock, warning: vi.fn(), info: vi.fn() }),
 }))
 

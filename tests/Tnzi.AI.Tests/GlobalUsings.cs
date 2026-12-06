@@ -52,6 +52,7 @@ global using Tnzi.AI.Engine.Infrastructure.Tools;
 global using Tnzi.Utilities;
 global using Tnzi.AI.Memory;
 global using Tnzi.AI.Engine.Memory;
+global using Tnzi.AI.Engine.Metadata;
 global using Tnzi.AI.Engine.Middleware;
 global using Tnzi.AI.Options;
 global using Tnzi.AI.Engine.Options;

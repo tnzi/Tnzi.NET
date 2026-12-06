@@ -43,6 +43,8 @@ export { default as TDataGrid } from './TDataGrid.vue';
 export { nextDataGridSort, sortDataGridRows, DATA_GRID_MIN_COLUMN_WIDTH, DATA_GRID_KEY_STEP } from './data-grid';
 export type { DataGridColumn, DataGridSort, DataGridSortDirection, DataGridCell } from './data-grid';
 export type { TSelectOption, TMultiSelectOption } from './options';
+export { FIELD_WIDTHS } from './field-width';
+export type { FieldWidth, FieldWidthName } from './field-width';
 
 /* States and feedback: a list's loading / error / empty states, an empty
    page's drawing and its templates, and short-lived notes. */
@@ -78,3 +80,16 @@ export { default as TDateBadge } from './TDateBadge.vue';
 export type { DateBadgeTone } from './TDateBadge.vue';
 export { dateBadgeParts, toCalendarDate } from './date-badge';
 export type { DateBadgeParts } from './date-badge';
+
+/* Form pieces found missing while building a content page: words typed into
+   tags, a number with - and +, a colour from a palette, and a picture that
+   may need the signed-in session to load. */
+export { default as TTagInput } from './TTagInput.vue';
+export { addTags, checkTag, splitTagText, hasTagSeparator, TAG_INPUT_SEPARATORS } from './tag-input';
+export type { TagRefusal, TagRejection, TagRules, TagValidator, TagAddResult } from './tag-input';
+export { default as TInputNumber } from './TInputNumber.vue';
+export { normalizeNumber, stepNumber, parseNumberText, decimalsOf } from './input-number';
+export type { NumberRange } from './input-number';
+export { default as TSwatchPicker } from './TSwatchPicker.vue';
+export type { SwatchOption } from './TSwatchPicker.vue';
+export { default as TImage } from './TImage.vue';

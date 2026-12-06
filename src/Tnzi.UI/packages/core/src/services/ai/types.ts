@@ -448,11 +448,10 @@ export interface ChatRequestDto {
   model?: string | null;
   toolGroups?: string[] | null;
   userId?: string | null;
-  /** Built-in agents only, not checked against the model list; clients offering a choice per model send `effort`. */
-  reasoningEffort?: ReasoningEffort | null;
   /**
-   * This turn's reasoning effort: a runtime-native value from the turn's model (`ChatModelDto.efforts`). One the model
-   * does not offer is refused with 403 `AI_EFFORT_NOT_ALLOWED`; null keeps the agent's own setting.
+   * This turn's reasoning effort, the request's only one: a runtime-native value from the turn's model
+   * (`ChatModelDto.efforts`). One the model does not offer is refused with 403 `AI_EFFORT_NOT_ALLOWED`, and so is one a
+   * built-in agent cannot use (it takes none / low / medium / high / max); null keeps the agent's own setting.
    */
   effort?: string | null;
   /**
@@ -556,10 +555,17 @@ export interface ToolTaskDetailDto {
   description?: string | null;
   /** The task a sub-agent was given. */
   prompt?: string | null;
+  /**
+   * Runs in the background (the call that started it returned at once). Absent when not known: a stand-in from a
+   * later run sees only the task's progress and outcome, which do not say.
+   */
   background?: boolean | null;
-  /** `running`, `completed`, `failed` or `stopped`. */
+  /** `running`, `completed`, `failed` or `stopped` (`CliTaskStatus`). */
   status?: string | null;
-  /** When it started (ISO), to show how long a running one has taken. */
+  /**
+   * When it started (ISO), to show how long a running one has taken: when the call that started it began, or when the
+   * CLI reported it starting. Absent when neither was seen (a stand-in from a later run).
+   */
   startedAt?: string | null;
   /** How long it ran (ms), as last reported. */
   durationMs?: number | null;
@@ -905,7 +911,6 @@ export interface ThreadListQueryDto extends PagedQueryDto {
   sort?: ThreadListSort;
 }
 
-/** Update thread title request */
 /** Which of the current user's threads need them (`threadApi.getAttention`). */
 export interface ThreadAttentionQueryDto {
   /** Only threads of these agents, as `ThreadListQueryDto.agentIds`; omitted or empty = no filter. */
@@ -929,6 +934,7 @@ export interface ThreadAttentionDto {
   unreadThreadIds: string[];
 }
 
+/** Update thread title request */
 export interface UpdateThreadTitleDto {
   title: string;
 }

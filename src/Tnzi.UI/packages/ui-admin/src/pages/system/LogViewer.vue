@@ -243,7 +243,7 @@ import type {
   LogSearchResultDto,
 } from '@tnzi/core/services/logging'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import TContentPage from '../../components/layout/TContentPage.vue'
 import TMasterDetailLayout from '../../components/layout/TMasterDetailLayout.vue'
 

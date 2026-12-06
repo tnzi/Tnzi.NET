@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Npgsql;
 using Tnzi.TestBase;
 
@@ -87,6 +88,54 @@ public class PostgreSqlNulCharacterTests
         {
             await context.Database.EnsureDeletedAsync();
         }
+    }
+
+    /// <summary>不继承框架基类的上下文经 <c>AddTnziInterceptors()</c> 拿到同样的处理。</summary>
+    [PostgreSqlFact]
+    public async Task AContextOutsideTheFrameworkBases_WithAddTnziInterceptors_StoresTheReplacementCharacter()
+    {
+        await using var context = await CreatePostgreSqlAsync();
+        try
+        {
+            await using var plain = new PlainProbeContext(
+                new DbContextOptionsBuilder<PlainProbeContext>()
+                    .UseNpgsql(context.Database.GetConnectionString())
+                    .AddTnziInterceptors()
+                    .Options);
+            var probe = new NulProbe { Text = WithNul };
+            plain.Probes.Add(probe);
+            await plain.SaveChangesAsync();
+
+            Assert.Equal(Stored, (await context.Probes.AsNoTracking().SingleAsync(p => p.Id == probe.Id)).Text);
+        }
+        finally
+        {
+            await context.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact]
+    public void AddTnziInterceptors_RegistersTheNulInterceptorOnce()
+    {
+        var options = new DbContextOptionsBuilder<PlainProbeContext>()
+            .UseSqlite("Data Source=:memory:")
+            .AddTnziInterceptors()
+            .AddTnziInterceptors()
+            .Options;
+
+        var interceptors = options.FindExtension<CoreOptionsExtension>()?.Interceptors ?? [];
+        Assert.Single(interceptors, i => i.GetType().Name == "PostgreSqlNulCharacterInterceptor");
+    }
+
+    /// <summary>派生类在基类之外再调一次也只挂一个：基类的 <c>OnConfiguring</c> 走的是同一个入口。</summary>
+    [Fact]
+    public void AFrameworkContext_WhoseOptionsAlreadyCarryTheInterceptors_StillHasOne()
+    {
+        using var context = new NulProbeContext(
+            new DbContextOptionsBuilder<NulProbeContext>().UseSqlite("Data Source=:memory:").AddTnziInterceptors().Options);
+
+        var interceptors = context.GetService<IDbContextOptions>().FindExtension<CoreOptionsExtension>()?.Interceptors ?? [];
+        Assert.Single(interceptors, i => i.GetType().Name == "PostgreSqlNulCharacterInterceptor");
     }
 
     /// <summary>别的数据库装得下 NUL，原样存、原样读回。</summary>

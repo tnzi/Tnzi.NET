@@ -285,7 +285,7 @@ public class PdfSharpCheckRenderer : ICheckDocumentRenderer
         var bold = Sans(9, XFontStyleEx.Bold);
 
         gfx.DrawString(label, bold, XBrushes.Gray, new XPoint(left, top));
-        gfx.DrawString($"No. {CheckNumberFormat.Format(item.CheckNumber, request.CheckNumberDigits)}   Date {item.IssueDate:yyyy-MM-dd}",
+        gfx.DrawString($"No. {CheckNumberFormat.Format(item.CheckNumber, request.CheckNumberDigits)}   Date {CheckDocumentModelFactory.FormatStubDate(item.IssueDate)}",
             small, XBrushes.Black, new XPoint(left, top + 16));
         gfx.DrawString($"Payee: {item.PayeeName}", small, XBrushes.Black, new XPoint(left, top + 30));
         gfx.DrawString($"Amount: {item.Amount.ToString("N2", CultureInfo.InvariantCulture)} {item.Currency}", small, XBrushes.Black, new XPoint(left, top + 44));

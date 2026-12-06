@@ -91,7 +91,7 @@ import { TEmpty, TSvgIcon } from '@tnzi/ui'
 import THint from '../../components/display/THint.vue'
 import type { StoredPaymentMethodDto, SubscriptionDto } from '@tnzi/core/services/payment'
 import TDetailBlock from '../../components/detail/TDetailBlock.vue'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import BillingCardSetupModal from './BillingCardSetupModal.vue'
 import { billingT as t, isPending, useBillingBridge } from './billing-context'
 

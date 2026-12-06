@@ -89,6 +89,36 @@ public class SettingsCenterServiceTests
     };
 
     [Fact]
+    public async Task GetDefinitions_Carries_model_choice_editor_catalog_and_effort_pairing()
+    {
+        _providers.Add(new FakeProvider(DemoGroup(
+            new SettingFieldDefinition
+            {
+                Key = "Demo:Model", Label = "Model", Editor = SettingEditor.ModelChoice, ModelCatalog = SettingModelCatalog.Utility,
+            },
+            new SettingFieldDefinition { Key = "Demo:Effort", Label = "Effort", EffortFor = "Demo:Model" },
+            new SettingFieldDefinition { Key = "Demo:Plain", Label = "Plain" })));
+
+        var result = await CreateService().GetDefinitionsAsync();
+
+        var fields = result.Data!.Single().Fields;
+        var model = fields.Single(f => f.Key == "Demo:Model");
+        model.Editor.ShouldBe("ModelChoice");
+        model.ModelCatalog.ShouldBe("Utility");
+        model.EffortFor.ShouldBeNull();
+
+        var effort = fields.Single(f => f.Key == "Demo:Effort");
+        effort.Editor.ShouldBe("Default");
+        effort.ModelCatalog.ShouldBeNull();
+        effort.EffortFor.ShouldBe("Demo:Model");
+
+        var plain = fields.Single(f => f.Key == "Demo:Plain");
+        plain.Editor.ShouldBe("Default");
+        plain.ModelCatalog.ShouldBeNull();
+        plain.EffortFor.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task GetDefinitions_Should_Aggregate_Providers_Ordered()
     {
         _providers.Add(new FakeProvider(new SettingDefinitionGroup

@@ -144,8 +144,12 @@ public class ChatServiceTurnRulesTests
         request.ReasoningEffort.ShouldBe(ReasoningEffort.High);
     }
 
+    /// <summary>
+    /// The effort is the request's only reasoning effort: a validated value without a built-in name goes on as it is, with no
+    /// built-in effort beside it (the dispatch facade refuses it on a built-in agent; an external CLI runtime takes it).
+    /// </summary>
     [Fact]
-    public async Task AnExplicitBuiltInEffort_WinsOverTheNamedOne()
+    public async Task AnEffortWithNoBuiltInName_GoesOnAlone_ForTheRuntimeToTakeOrRefuse()
     {
         var policy = new Mock<IUsagePolicyService> { CallBase = true };
         policy.Setup(p => p.ResolveChatTurnAsync(UserId, AgentId, null, null, "xhigh", It.IsAny<CancellationToken>()))
@@ -153,14 +157,11 @@ public class ChatServiceTurnRulesTests
         var facade = new RecordingFacade();
         var service = CreateService(facade, usagePolicy: policy.Object);
 
-        await service.ChatAsync(new ChatRequestDto
-        {
-            AgentId = AgentId, Message = "hi", UserId = UserId, Effort = "xhigh", ReasoningEffort = ReasoningEffort.Low
-        });
+        await service.ChatAsync(new ChatRequestDto { AgentId = AgentId, Message = "hi", UserId = UserId, Effort = "xhigh" });
 
         var request = facade.Requests.ShouldHaveSingleItem();
         request.Effort.ShouldBe("xhigh");
-        request.ReasoningEffort.ShouldBe(ReasoningEffort.Low);
+        request.ReasoningEffort.ShouldBeNull();
     }
 
     [Fact]

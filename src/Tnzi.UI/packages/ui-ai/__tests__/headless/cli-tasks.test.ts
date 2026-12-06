@@ -216,6 +216,47 @@ describe('merging reports', () => {
   })
 })
 
+describe('a background command that reports progress in a later run', () => {
+  // The real call, as the run that started the command stored it
+  const started = (): ToolCallInfo => command('toolu_srv', {
+    taskId: 'srv', description: 'npm run dev', startedAt: '2026-11-09T15:00:00Z', steps: [],
+  }, { command: 'npm run dev', run_in_background: true })
+
+  it('stays a background command, started when it started, whatever a stand-in says', () => {
+    // A stand-in stored by an older backend, which wrote what it did not know as `background: false` and the progress frame's time
+    const standIn: ToolCallInfo = {
+      id: 'toolu_srv', name: '', status: 'running', textOffset: 0,
+      task: { taskId: 'srv', background: false, status: 'running', startedAt: '2026-11-09T16:30:00Z', activity: 'Compiling', steps: [] },
+    }
+
+    const merged = mergeToolCall(started(), standIn)
+
+    expect(merged.task).toMatchObject({ background: true, startedAt: '2026-11-09T15:00:00Z', activity: 'Compiling' })
+    expect(isBackgroundCommand(merged)).toBe(true)
+  })
+
+  it('stays listed and stoppable after the stand-in is folded in (the stand-in as the backend writes it now)', () => {
+    // Unknown facts are absent on the wire: no `background`, no `startedAt`
+    const standIn: ToolCallInfo = {
+      id: 'toolu_srv', name: '', status: 'running', textOffset: 0,
+      task: { taskId: 'srv', status: 'running', activity: 'Compiling', durationMs: 61000, steps: [] },
+    }
+    const messages = [message('m1', [started()]), message('m2', [call('main'), standIn])]
+
+    const tasks = collectTasks(mergeTaskCalls(messages))
+
+    expect(tasks.map((t) => [t.id, t.messageId, t.kind, t.status])).toEqual([['toolu_srv', 'm1', 'command', 'running']])
+    expect(tasks[0]!.detail).toMatchObject({ taskId: 'srv', background: true, startedAt: '2026-11-09T15:00:00Z', activity: 'Compiling' })
+  })
+
+  it('keeps the earliest start of two reports, and a known start over none', () => {
+    expect(mergeTaskDetail({ startedAt: '2026-11-09T15:00:00Z' }, { startedAt: '2026-11-09T16:30:00Z' })?.startedAt).toBe('2026-11-09T15:00:00Z')
+    expect(mergeTaskDetail({ startedAt: '2026-11-09T16:30:00Z' }, { startedAt: '2026-11-09T15:00:00Z' })?.startedAt).toBe('2026-11-09T15:00:00Z')
+    expect(mergeTaskDetail({}, { startedAt: '2026-11-09T16:30:00Z' })?.startedAt).toBe('2026-11-09T16:30:00Z')
+    expect(mergeTaskDetail({ background: false }, { background: true })?.background).toBe(true)
+  })
+})
+
 describe('a conversation’s tasks', () => {
   it('lists sub-agents and background commands in order, nested ones after the one that dispatched them', () => {
     const messages = [

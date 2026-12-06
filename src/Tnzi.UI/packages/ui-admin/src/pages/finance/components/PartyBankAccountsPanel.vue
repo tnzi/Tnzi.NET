@@ -47,7 +47,7 @@ import TModalShell from '../../../components/overlay/TModalShell.vue'
 import TStatusBadge from '../../../components/display/TStatusBadge.vue'
 import TFormSchemaRenderer from '../../_shared/form-schema'
 import type { FormSchemaItem } from '../../_shared/form-schema'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import {
   BankNumberScheme,
   BankAccountType,

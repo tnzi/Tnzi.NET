@@ -227,6 +227,28 @@ describe('useAdminRouteStore', () => {
     expect(denied.has('public')).toBe(false) // no requirement → never denied
   })
 
+  it('deniedRouteNames: a page under a module node the user cannot open is denied with it', () => {
+    const store = useAdminRouteStore()
+    store.setAuthRoutes([
+      {
+        name: 'identity',
+        path: '/identity',
+        meta: { title: 'Identity', permission: 'identity.view' },
+        children: [
+          { name: 'identity.users', path: 'users', meta: { title: 'Users', permission: 'user.view' } },
+          { name: 'identity.users.detail', path: 'users/:id', meta: { title: 'User', permission: 'user.view', hideInMenu: true } },
+        ],
+      },
+    ])
+    login(['user.view'])
+    expect(store.deniedRouteNames.has('identity')).toBe(true)
+    expect(store.deniedRouteNames.has('identity.users')).toBe(true)
+    expect(store.deniedRouteNames.has('identity.users.detail')).toBe(true)
+
+    login(['identity.view', 'user.view'])
+    expect(store.deniedRouteNames.size).toBe(0)
+  })
+
   it('deniedRouteNames: includes hidden (hideInMenu) routes, unlike menus', () => {
     const store = useAdminRouteStore()
     store.setAuthRoutes([

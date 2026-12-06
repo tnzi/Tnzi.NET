@@ -112,6 +112,7 @@ global using Tnzi.AI.Engine.Infrastructure.Stores;
 global using Tnzi.AI.Engine.Infrastructure.Tools;
 global using Tnzi.AI.Engine.Infrastructure.WebSearch;
 global using Tnzi.AI.Engine.Memory;
+global using Tnzi.AI.Engine.Metadata;
 global using Tnzi.AI.Engine.Options;
 global using Tnzi.AI.Engine.Permissions;
 global using Tnzi.AI.Engine.Prompt;

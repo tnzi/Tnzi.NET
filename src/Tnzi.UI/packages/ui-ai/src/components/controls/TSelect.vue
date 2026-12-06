@@ -34,6 +34,7 @@ import TPopoverMenu from '../overlay/TPopoverMenu.vue'
 import TMenuItem from '../overlay/TMenuItem.vue'
 import type { TSelectOption } from './options'
 import { useControlSize, type ControlSize } from '../../headless/control-config'
+import { fieldWidthStyle, type FieldWidth } from './field-width'
 
 const props = withDefaults(
   defineProps<{
@@ -46,8 +47,10 @@ const props = withDefaults(
     size?: ControlSize
     /** No box of its own: a field written on a line (in a `TInlineField`). */
     bare?: boolean
+    /** A named width (`sm`: the theme's `--tnzi-ai-width-sm`), a number of px or a CSS length. */
+    width?: FieldWidth
   }>(),
-  { disabled: false, placeholder: '', size: undefined, bare: false },
+  { disabled: false, placeholder: '', size: undefined, bare: false, width: undefined },
 )
 const emit = defineEmits<{ 'update:modelValue': [value: T] }>()
 const resolvedSize = useControlSize(() => props.size)
@@ -190,7 +193,12 @@ onBeforeUnmount(() => clearTimeout(typingTimer))
 </script>
 
 <template>
-  <div class="t-select-field" :class="attrs.class" :style="(attrs.style as string | undefined)">
+  <div
+    class="t-select-field"
+    :class="attrs.class"
+    :style="[fieldWidthStyle(width), attrs.style as string | undefined]"
+    :data-width="width === undefined ? undefined : ''"
+  >
     <button
       v-bind="fieldAttrs()"
       ref="trigger"

@@ -59,4 +59,60 @@ public class AuthorizationStartupTaskFailureTests
         thrown.InnerExceptions.ShouldHaveSingleItem().Message.ShouldContain("PermissionDbSeeder failed");
         task.RequiredForReadiness.ShouldBeFalse("a missing catalogue row denies; it does not grant");
     }
+
+    private static ServiceProvider ServicesWithCatalogue(Mock<IRepository<FunctionModule, Guid>> modules)
+    {
+        var functions = new Mock<IRepository<ModuleFunction, Guid>>();
+        var services = new ServiceCollection();
+        services.AddSingleton(typeof(ILogger<>), typeof(NullLogger<>));
+        services.AddSingleton<IPermissionDefinitionProvider, Provider>();
+        services.AddSingleton(modules.Object);
+        services.AddSingleton(functions.Object);
+        services.AddScoped<PermissionDbSeeder>();
+        services.AddSingleton(MsOptions.Create(new AuthOptions { SuperAdminRoles = [], SeedBuiltInAdminRoles = false }));
+        return services.BuildServiceProvider();
+    }
+
+    /// <summary>
+    /// 启动任务失败后在后台重试，应用停机时运行器取消它。取消必须真的到达任务：
+    /// 不看令牌的任务在停机时照样去连数据库，停机要等它超时。
+    /// </summary>
+    [Fact]
+    public async Task ACancelledRun_StopsBeforeTouchingTheDatabase()
+    {
+        var modules = new Mock<IRepository<FunctionModule, Guid>>();
+        modules.Setup(r => r.AsQueryable(It.IsAny<bool>())).Throws(new TimeoutException("Timeout during connecting"));
+        modules.Setup(r => r.AsQueryable()).Throws(new TimeoutException("Timeout during connecting"));
+        await using var provider = ServicesWithCatalogue(modules);
+        var task = await RegisteredTaskAsync(provider);
+
+        await Should.ThrowAsync<OperationCanceledException>(() => task.ExecuteAsync(provider, new CancellationToken(canceled: true)));
+
+        modules.Verify(r => r.AsQueryable(It.IsAny<bool>()), Times.Never);
+        modules.Verify(r => r.AsQueryable(), Times.Never);
+    }
+
+    /// <summary>
+    /// 停机发生在播种中途：取消原样抛出，不被当成一次播种失败收进 <see cref="AggregateException"/>
+    /// （那样运行器会把它当作失败记一条错误、并安排下一次重试）。
+    /// </summary>
+    [Fact]
+    public async Task ACancellationDuringTheSeed_IsReportedAsCancellation_NotAsAFailure()
+    {
+        using var stopping = new CancellationTokenSource();
+        var modules = new Mock<IRepository<FunctionModule, Guid>>();
+        Exception CancelHere()
+        {
+            stopping.Cancel();
+            return new OperationCanceledException(stopping.Token);
+        }
+        modules.Setup(r => r.AsQueryable(It.IsAny<bool>())).Throws(CancelHere);
+        modules.Setup(r => r.AsQueryable()).Throws(CancelHere);
+        await using var provider = ServicesWithCatalogue(modules);
+        var task = await RegisteredTaskAsync(provider);
+
+        var thrown = await Should.ThrowAsync<Exception>(() => task.ExecuteAsync(provider, stopping.Token));
+
+        thrown.ShouldBeAssignableTo<OperationCanceledException>();
+    }
 }

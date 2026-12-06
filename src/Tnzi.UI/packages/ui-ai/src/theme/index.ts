@@ -41,6 +41,7 @@ export {
   type ScopedAiTheme,
 } from './apply';
 
+/* The flat key format of `AiThemeSnapshotV1.ai`, which the snapshot types name. */
 export type { AiThemeTokens } from './tokens';
 
 export {

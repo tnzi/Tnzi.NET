@@ -35,7 +35,7 @@ import TDetailSection from '../../components/detail/TDetailSection.vue'
 import TResponsiveTable from '../../components/data/TResponsiveTable.vue'
 import TStatusBadge from '../../components/display/TStatusBadge.vue'
 import { EMPTY_DASH } from '../../utils/placeholders'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { billingT as t, documentAmount, useBillingBridge } from './billing-context'
 import BillingContactsBlock from './BillingContactsBlock.vue'
 

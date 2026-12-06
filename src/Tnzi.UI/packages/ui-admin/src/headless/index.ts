@@ -31,6 +31,7 @@ export * from './useAdminLocale'
 export * from './useFileUrl'
 export * from './useChatSound'
 export * from './chat-sounds'
+export * from './settings-model-choice'
 export * from './useChatRealtime'
 // 0.2.72+ (B5): exposed for advanced consumers who want the layout-mode
 // derivations without mounting TAdminShell (e.g. building a custom

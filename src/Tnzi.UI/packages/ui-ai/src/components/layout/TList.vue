@@ -3,8 +3,9 @@
  * TList - a list of rows (`TListItem`): things read one per line, with a
  * hairline between them. `variant="card"` puts the rows on one tinted surface
  * (a list inside a page of cards); `plain` (the default) keeps the page's
- * background. `size` sets the rows' height through the list (`sm` 40, `md` 52
- * by default, `lg` 64).
+ * background. `size` is the rows' least height, a row-height tier (`sm` 32,
+ * `md` 40 by default, `lg` 52, from the theme's `row-height` tokens); a row
+ * with a line of description is 52 in every tier.
  */
 import { computed, provide } from 'vue'
 import { LIST_SIZE_KEY, type ListSize } from './list-context'

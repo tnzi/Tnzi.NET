@@ -85,11 +85,13 @@ public class SessionsRevokedEvent : EventBase
     /// 同样发这条事件，从 <see cref="SessionCount"/> 与 <see cref="Reason"/> 上分不出来。
     /// 默认 <see cref="Services.SessionRevocationScope.Unspecified"/>（不是由撤销出口发布的事件）。
     /// </summary>
+    [ExperimentalApi(Reason = "撤销范围与会话清单刚落地，分组撤销的形态可能调整")]
     public SessionRevocationScope Scope { get; set; }
 
     /// <summary>
     /// 单条撤销时被撤销的会话（<see cref="Services.SessionRevocationScope.Session"/>），其余范围为 null。
     /// </summary>
+    [ExperimentalApi(Reason = "撤销范围与会话清单刚落地，分组撤销的形态可能调整")]
     public Guid? SessionId { get; set; }
 
     /// <summary>
@@ -97,6 +99,7 @@ public class SessionsRevokedEvent : EventBase
     /// 撤销全部会话（<see cref="Services.SessionRevocationScope.User"/>）时为空：那一次撤掉的是撤销那一刻该用户名下的所有会话
     /// （<see cref="ExcludedSessionId"/> 除外），事先列出的清单会漏掉列举之后才建出来的那一条。
     /// </summary>
+    [ExperimentalApi(Reason = "撤销范围与会话清单刚落地，分组撤销的形态可能调整")]
     public List<Guid> SessionIds { get; set; } = new();
 
     /// <summary>被撤销的会话数</summary>

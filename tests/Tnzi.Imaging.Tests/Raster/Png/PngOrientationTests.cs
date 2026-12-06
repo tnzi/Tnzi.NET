@@ -84,7 +84,7 @@ public class PngOrientationTests
 
         (info.Width, info.Height).ShouldBe((image.Width, image.Height));
         (image.Width, image.Height).ShouldBe(OrientationTransform.SwapsDimensions(orientation) ? (Height, Width) : (Width, Height));
-        PngTestFiles.ToRgba(image).ShouldBe(PngTestFiles.ToRgba(OrientationTransform.Apply(Unrotated, orientation)));
+        PngTestFiles.ToRgba(image).ShouldBe(PngTestFiles.ToRgba(OrientationTransform.Apply(Unrotated, orientation, CancellationToken.None)));
     }
 
     [Fact]
@@ -204,7 +204,7 @@ public class PngOrientationTests
         var unrotated = Decode(file, autoOrient: false);
 
         (image.Width, image.Height).ShouldBe((5, 4));
-        PngTestFiles.ToRgba(image).ShouldBe(PngTestFiles.ToRgba(OrientationTransform.Apply(unrotated, 6)));
+        PngTestFiles.ToRgba(image).ShouldBe(PngTestFiles.ToRgba(OrientationTransform.Apply(unrotated, 6, CancellationToken.None)));
         unrotated[1, 1].ShouldBe(new Rgba32(0, 0, 255));
     }
 }

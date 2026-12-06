@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore.Infrastructure;
 using Tnzi.EFCore.DocumentNumbering;
 using Tnzi.EFCore.Extensions;
 
@@ -69,24 +68,6 @@ public sealed class DocumentSequenceHostScopeUniquenessTests : IDisposable
         Assert.True(ex.IsUniqueConstraintViolation(), ex.InnerException?.Message ?? ex.Message);
     }
 
-    /// <summary>
-    /// MySQL 没有部分索引：Pomelo 生成索引时丢掉过滤条件，宿主索引落到库里就是 <c>Scope</c> 上的全局唯一索引，
-    /// 第二个租户为同一 scope 首次取号就撞约束、重试耗尽后失败。MySQL 上不能建这条索引。
-    /// </summary>
-    [Fact]
-    public void MySqlModel_DoesNotDeclareTheHostScopeIndex()
-    {
-        var options = new DbContextOptionsBuilder<DocumentSequenceMySqlProbeDbContext>();
-        ((IDbContextOptionsBuilderInfrastructure)options).AddOrUpdateExtension(new FakeMySqlProviderMarkerExtension());
-        options.UseSqlite(_connection).UseTnziMultiTenancy(true);
-
-        using var context = new DocumentSequenceMySqlProbeDbContext(options.Options, new MockCurrentUser(), new MockCurrentTenant());
-        var indexes = context.Model.FindEntityType(typeof(DocumentSequence))!.GetIndexes().ToList();
-
-        Assert.DoesNotContain(indexes, i => i.GetDatabaseName() == "IX_DocumentSequence_Host_Scope");
-        Assert.Contains(indexes, i => i.IsUnique && i.Properties.Select(p => p.Name).SequenceEqual(["TenantId", "Scope"]));
-    }
-
     private async Task InsertAsync(Guid? tenantId)
     {
         await using var context = CreateContext(tenantId);
@@ -123,7 +104,7 @@ public class DocumentSequenceProbeDbContext : TnziDbContext<DocumentSequenceProb
     }
 }
 
-/// <summary>同上，单独一个类型：模型缓存按上下文类型分，不能与 SQLite 那份共用。</summary>
+/// <summary>同上，单独一个类型，给 MySQL 提供程序上的建模断言（<c>MySqlDesignTimeFactoryTests</c>）用。</summary>
 public class DocumentSequenceMySqlProbeDbContext : TnziDbContext<DocumentSequenceMySqlProbeDbContext>
 {
     public DocumentSequenceMySqlProbeDbContext(DbContextOptions<DocumentSequenceMySqlProbeDbContext> options, ICurrentUser currentUser, ICurrentTenant? currentTenant = null)
@@ -135,39 +116,5 @@ public class DocumentSequenceMySqlProbeDbContext : TnziDbContext<DocumentSequenc
     {
         new DocumentSequenceConfiguration().RegisterTo(modelBuilder, this);
         base.OnModelCreating(modelBuilder);
-    }
-}
-
-/// <summary>
-/// 让实体配置期的 provider 识别把上下文认成 MySQL：识别按 options 扩展的类型名，排在 SQLite 扩展之前即先命中。
-/// 测试只读模型元数据，不连库。
-/// </summary>
-public sealed class FakeMySqlProviderMarkerExtension : IDbContextOptionsExtension
-{
-    private DbContextOptionsExtensionInfo? _info;
-
-    public DbContextOptionsExtensionInfo Info => _info ??= new ExtensionInfo(this);
-
-    public void ApplyServices(IServiceCollection services)
-    {
-    }
-
-    public void Validate(IDbContextOptions options)
-    {
-    }
-
-    private sealed class ExtensionInfo(IDbContextOptionsExtension extension) : DbContextOptionsExtensionInfo(extension)
-    {
-        public override bool IsDatabaseProvider => false;
-
-        public override string LogFragment => string.Empty;
-
-        public override int GetServiceProviderHashCode() => 0;
-
-        public override bool ShouldUseSameServiceProvider(DbContextOptionsExtensionInfo other) => other is ExtensionInfo;
-
-        public override void PopulateDebugInfo(IDictionary<string, string> debugInfo)
-        {
-        }
     }
 }

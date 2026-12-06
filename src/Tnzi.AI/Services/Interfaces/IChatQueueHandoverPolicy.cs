@@ -7,8 +7,10 @@ namespace Tnzi.AI.Services;
 /// <para>
 /// 交给正在跑的一轮的消息只是一句话：这一轮的模型、权限档、工具与每轮元数据在进程起来时就定了，消息自己选的模型与带的每轮元数据
 /// 在这一轮里都不起作用，消费方的 <c>ICliAgentTurnHandler</c> 也不会为它再跑一次。所以框架的默认判断是：带着
-/// <c>AI:Chat:Queue:StrictestValues</c> 里任何一个键的消息（那些键是「这一轮按什么规矩跑」）不交，选了与这一轮不同的推理强度的消息
-/// （<see cref="ChatQueueHandoverRequest.Effort"/> 与 <see cref="ChatQueueHandoverRequest.RunEffort"/>）也不交，等新的一轮；其余的交。
+/// <c>AI:Chat:Queue:StrictestValues</c> 里任何一个键的消息（那些键是「这一轮按什么规矩跑」）不交，选了与这一轮不同的模型
+/// （<see cref="ChatQueueHandoverRequest.Model"/> 与 <see cref="ChatQueueHandoverRequest.RunModel"/>）或推理强度
+/// （<see cref="ChatQueueHandoverRequest.Effort"/> 与 <see cref="ChatQueueHandoverRequest.RunEffort"/>）的消息也不交，等新的一轮
+/// 以自己选的模型与强度发出；其余的交。
 /// 消费方的每轮元数据还有别的只有新一轮才用得上的值（例如这条消息点名的几台设备、要随它带上的上下文）时，注册本接口自己判断。
 /// </para>
 /// <para>
@@ -36,7 +38,7 @@ public interface IChatQueueHandoverPolicy
 /// <param name="MessageId">排队消息。</param>
 /// <param name="Text">正文。</param>
 /// <param name="Metadata">消息带的每轮元数据；没有时为 null。</param>
-/// <param name="Model">消息选的模型；null = 线程默认。</param>
+/// <param name="Model">消息选的模型；null = 不选（随这一轮的）。</param>
 /// <param name="DefaultDecision">框架的默认判断（见 <see cref="IChatQueueHandoverPolicy"/>）。</param>
 public sealed record ChatQueueHandoverRequest(
     Guid ThreadId,
@@ -52,7 +54,14 @@ public sealed record ChatQueueHandoverRequest(
     /// <summary>消息选的推理强度；null = 不带（随这一轮的）。</summary>
     public string? Effort { get; init; }
 
-    /// <summary>正在跑的这一轮用的推理强度（这一轮选的，没选时是绑定上的）；null = 没给。</summary>
+    /// <summary>正在跑的这一轮的进程用的模型（这一轮选的，没选时是绑定上的）；null = provider 的缺省，或说不出来。</summary>
+    /// <remarks>
+    /// 模型钉在这一轮的进程上（<c>--model</c>），一轮进行中交进去的消息由这个模型回答。默认判断对 <see cref="ChatQueueHandoverRequest.Model"/>
+    /// 不为 null 且与它不同（不分大小写）的消息为不交。
+    /// </remarks>
+    public string? RunModel { get; init; }
+
+    /// <summary>正在跑的这一轮的进程用的推理强度（这一轮选的，没选时是绑定上的）；null = 没给，或说不出来。</summary>
     /// <remarks>
     /// 强度钉在这一轮的进程上（stream-json 的 <c>--effort</c>），一轮进行中交进去的消息按这一轮的强度回答。
     /// 默认判断对 <see cref="Effort"/> 不为 null 且与它不同的消息为不交：它等这一轮结束、作为新的一轮以自己的强度发出。

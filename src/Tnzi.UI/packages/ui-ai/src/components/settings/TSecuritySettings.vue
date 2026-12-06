@@ -110,7 +110,7 @@ function formatWhen(value: Date | string | undefined | null): string {
   <TSettingGroup :title="t.securitySettings.twoFactorTitle" :separator="false">
     <TSettingRow
       :label="t.securitySettings.authenticator"
-      :description="t.securitySettings.authenticatorHint"
+      :tip="t.securitySettings.authenticatorHint"
     >
       <TTag :tone="controller.twoFactor.value?.isTotpEnabled ? 'success' : 'neutral'">
         {{ controller.twoFactor.value?.isTotpEnabled ? t.securitySettings.on : t.securitySettings.off }}
@@ -199,7 +199,8 @@ function formatWhen(value: Date | string | undefined | null): string {
     <TSettingRow
       v-if="emailMethod"
       :label="t.securitySettings.emailCode"
-      :description="emailMethod.requiresAddress ? t.securitySettings.emailNeedsAddress : t.securitySettings.emailCodeHint"
+      :tip="t.securitySettings.emailCodeHint"
+      :description="emailMethod.requiresAddress ? t.securitySettings.emailNeedsAddress : undefined"
     >
       <span class="t-security__method-control">
         <TTag :tone="emailMethod.enabled ? 'success' : 'neutral'">
@@ -217,7 +218,7 @@ function formatWhen(value: Date | string | undefined | null): string {
     </TSettingRow>
 
     <template v-if="passkeyMethod">
-      <TSettingRow :label="t.securitySettings.passkey" :description="t.securitySettings.passkeyHint">
+      <TSettingRow :label="t.securitySettings.passkey" :tip="t.securitySettings.passkeyHint">
         <span class="t-security__method-control">
           <TTag :tone="passkeyMethod.enabled ? 'success' : 'neutral'">
             {{ passkeyMethod.enabled ? t.securitySettings.on : t.securitySettings.off }}

@@ -12,7 +12,7 @@ vi.mock('@tnzi/core', async (importOriginal) => ({
 }))
 
 const message = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }))
-vi.mock('../../../src/pages/_shared/safe-message', () => ({ useSafeMessage: () => message }))
+vi.mock('../../../src/headless/useSafeMessage', () => ({ useSafeMessage: () => message }))
 
 // Same plumbing mock as Chunks / ScheduledJob: useAdminClient is
 // called by the page but the bridge is mocked below, so any truthy value works.

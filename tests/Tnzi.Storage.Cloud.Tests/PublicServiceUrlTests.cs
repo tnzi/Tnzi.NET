@@ -103,6 +103,27 @@ public class PublicServiceUrlTests
         Assert.Equal(SigningRegionOf(privateUrl), SigningRegionOf(publicUrl));
     }
 
+    /// <summary>
+    /// 私网端点的各种形态：主机名里带区域的、不带的（SDK 回退到环境的默认区域）、配置的 <c>Region</c> 与主机名不符的。
+    /// 公开链接都签成私网那一路实际签的区域，而公开主机名里写着的区域不参与。
+    /// </summary>
+    [Theory]
+    [InlineData("http://10.200.7.2:3900", "us-east-1")]
+    [InlineData("http://10.200.7.2:3900", "eu-west-1")]
+    [InlineData("https://s3.eu-central-1.example.com:9000", "us-east-1")]
+    [InlineData("https://minio.internal", "ap-south-1")]
+    public async Task S3_PublicLink_FollowsWhateverRegionThePrivateEndpointSignsFor(string serviceUrl, string region)
+    {
+        using var publicStorage = CreateS3("https://s3.ap-northeast-2.example.com", serviceUrl, region);
+        using var privateStorage = CreateS3(publicServiceUrl: null, serviceUrl, region);
+
+        var publicUrl = new Uri((await publicStorage.GetPresignedUrlAsync("photo.png", 3600, "PUT"))!);
+        var privateUrl = new Uri((await privateStorage.GetPresignedUrlAsync("photo.png", 3600, "PUT"))!);
+
+        Assert.Equal("s3.ap-northeast-2.example.com", publicUrl.Host);
+        Assert.Equal(SigningRegionOf(privateUrl), SigningRegionOf(publicUrl));
+    }
+
     [Fact]
     public async Task S3_OnTheAwsEndpoint_PublicLink_KeepsTheConfiguredRegion()
     {

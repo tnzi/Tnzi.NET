@@ -1,126 +1,64 @@
-
 namespace Tnzi.EFCore.Providers;
 
 /// <summary>
-/// MySQL 数据库提供者配置器
-/// 使用 Pomelo.EntityFrameworkCore.MySql
-/// 支持 Pomelo 7.0+ (需要 ServerVersion 参数) 和旧版本
+/// MySQL 数据库提供者配置器：按应用引用的 MySQL 提供程序包选配置器。
 /// </summary>
-public class MySqlConfigurator : DatabaseProviderConfiguratorBase
+/// <remarks>
+/// <list type="bullet">
+/// <item><description>引用了 <c>MySql.EntityFrameworkCore</c>（Oracle，EF Core 10 线）：<see cref="OracleMySqlConfigurator"/>。</description></item>
+/// <item><description>引用了 <c>Pomelo.EntityFrameworkCore.MySql</c>：<see cref="PomeloMySqlConfigurator"/>。</description></item>
+/// <item><description>两个都没有：抛出并指明要安装的包。</description></item>
+/// <item><description>两个都有：抛出而不替应用选一个；要用其中一个，删掉另一个包，或经
+/// <see cref="DatabaseProviderFactory.RegisterConfigurator"/> 为 <see cref="DatabaseProvider.MySql"/> 注册对应的配置器。</description></item>
+/// </list>
+/// 「引用了」指已加载或能从应用的依赖清单加载（结果按进程缓存），不会去别处找一份应用没有引用的包。
+/// </remarks>
+public class MySqlConfigurator : IDatabaseProviderConfigurator
 {
-    // ServerVersion.AutoDetect 会开一条连接查一次服务器版本。配置器在每个作用域构建 DbContextOptions 时都会被调用，
-    // 不缓存就是每个请求多一次数据库往返。按连接串缓存成功结果；探测失败（库还没起来）不入缓存，下次再探。
-    private static readonly ConcurrentDictionary<(Type ServerVersionType, string ConnectionString), object> _serverVersions = new();
+    internal const string OracleAssemblyName = "MySql.EntityFrameworkCore";
+    internal const string PomeloAssemblyName = "Pomelo.EntityFrameworkCore.MySql";
 
-    public override DatabaseProvider Provider => DatabaseProvider.MySql;
+    private readonly IDatabaseProviderConfigurator _oracle;
+    private readonly IDatabaseProviderConfigurator _pomelo;
 
-    protected override string AssemblyName => "Pomelo.EntityFrameworkCore.MySql";
-
-    protected override string ExtensionMethodName => "UseMySql";
-
-    /// <summary>
-    /// MySQL 的 UseMySql 方法查找逻辑
-    /// Pomelo 7.0+ 签名: UseMySql(builder, connectionString, serverVersion, action?)
-    /// Pomelo 旧版签名: UseMySql(builder, connectionString, action?)
-    /// </summary>
-    protected override MethodInfo? FindExtensionMethod(Assembly assembly, string methodName)
+    public MySqlConfigurator()
+        : this(new OracleMySqlConfigurator(), new PomeloMySqlConfigurator())
     {
-        var extensionType = assembly.GetTypes()
-            .FirstOrDefault(t => t.Name.Contains("DbContextOptionsBuilderExtensions", StringComparison.OrdinalIgnoreCase));
-
-        if (extensionType == null)
-        {
-            return null;
-        }
-
-        var methods = extensionType.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Where(m => m.Name == "UseMySql" && m.GetParameters().Length >= 2)
-            .ToList();
-
-        // 优先查找 Pomelo 7.0+ 签名: (DbContextOptionsBuilder, string, ServerVersion, Action<>?)
-        // ServerVersion 类型名包含 "ServerVersion"
-        var pomeloV7Method = methods.FirstOrDefault(m =>
-        {
-            var parameters = m.GetParameters();
-            return parameters.Length >= 3 &&
-                   parameters[0].ParameterType == typeof(DbContextOptionsBuilder) &&
-                   parameters[1].ParameterType == typeof(string) &&
-                   parameters[2].ParameterType.Name == "ServerVersion";
-        });
-
-        if (pomeloV7Method != null)
-            return pomeloV7Method;
-
-        // 回退到旧版签名: (DbContextOptionsBuilder, string) 或 (DbContextOptionsBuilder, string, Action<>)
-        var legacyMethod = methods.FirstOrDefault(m =>
-        {
-            var parameters = m.GetParameters();
-            return parameters[0].ParameterType == typeof(DbContextOptionsBuilder) &&
-                   parameters[1].ParameterType == typeof(string) &&
-                   (parameters.Length == 2 || (parameters.Length == 3 && parameters[2].ParameterType.IsGenericType));
-        });
-
-        return legacyMethod;
     }
 
-    /// <summary>
-    /// MySQL 的调用方式
-    /// Pomelo 7.0+ 需要通过 ServerVersion.AutoDetect(connectionString) 获取版本
-    /// </summary>
-    protected override void InvokeExtensionMethod(MethodInfo method, DbContextOptionsBuilder builder, string connectionString, DbProviderConfigureOptions? options)
+    /// <summary>用给定的两个配置器（Oracle、Pomelo）构造；选择规则不变。</summary>
+    protected MySqlConfigurator(IDatabaseProviderConfigurator oracle, IDatabaseProviderConfigurator pomelo)
     {
-        var parameters = method.GetParameters();
+        _oracle = Check.NotNull(oracle);
+        _pomelo = Check.NotNull(pomelo);
+    }
 
-        // Pomelo 7.0+: UseMySql(builder, connectionString, serverVersion, action?)
-        if (parameters.Length >= 3 && parameters[2].ParameterType.Name == "ServerVersion")
+    public DatabaseProvider Provider => DatabaseProvider.MySql;
+
+    public void Configure(DbContextOptionsBuilder builder, string connectionString, DbProviderConfigureOptions? options = null)
+        => SelectInstalledProvider().Configure(builder, connectionString, options);
+
+    /// <summary>应用是否引用了这个提供程序程序集。</summary>
+    protected virtual bool IsPackageInstalled(string assemblyName) => ProviderAssemblyLocator.IsInstalled(assemblyName);
+
+    private IDatabaseProviderConfigurator SelectInstalledProvider()
+    {
+        var oracle = IsPackageInstalled(OracleAssemblyName);
+        var pomelo = IsPackageInstalled(PomeloAssemblyName);
+
+        return (oracle, pomelo) switch
         {
-            var serverVersionType = parameters[2].ParameterType;
-
-            // 调用 ServerVersion.AutoDetect(connectionString) 静态方法
-            var autoDetectMethod = serverVersionType.GetMethod("AutoDetect",
-                BindingFlags.Public | BindingFlags.Static,
-                null, [typeof(string)], null);
-
-            if (autoDetectMethod == null)
-            {
-                throw new InvalidOperationException(
-                    "ServerVersion.AutoDetect method not found. " +
-                    "Please ensure your Pomelo.EntityFrameworkCore.MySql version is compatible.");
-            }
-
-            var serverVersion = _serverVersions.GetOrAdd(
-                (serverVersionType, connectionString),
-                key => autoDetectMethod.Invoke(null, [key.ConnectionString])
-                    ?? throw new InvalidOperationException("ServerVersion.AutoDetect returned null."));
-
-            if (parameters.Length == 3)
-            {
-                method.Invoke(null, [builder, connectionString, serverVersion]);
-            }
-            else
-            {
-                // 第四个参数是 Action<MySqlDbContextOptionsBuilder>：应用重试/超时选项
-                var optionsBuilderType = parameters[3].ParameterType.GetGenericArguments()[0];
-                var action = BuildProviderOptionsAction(optionsBuilderType, options, extraAction: null);
-                method.Invoke(null, [builder, connectionString, serverVersion, action]);
-            }
-        }
-        else if (parameters.Length == 2)
-        {
-            // 旧版: UseMySql(builder, connectionString)
-            method.Invoke(null, [builder, connectionString]);
-        }
-        else if (parameters.Length == 3)
-        {
-            // 旧版: UseMySql(builder, connectionString, action)：应用重试/超时选项
-            var optionsBuilderType = parameters[2].ParameterType.GetGenericArguments()[0];
-            var action = BuildProviderOptionsAction(optionsBuilderType, options, extraAction: null);
-            method.Invoke(null, [builder, connectionString, action]);
-        }
-        else
-        {
-            throw new InvalidOperationException(
-                $"UseMySql method with {parameters.Length} parameters is not supported.");
-        }
+            (true, false) => _oracle,
+            (false, true) => _pomelo,
+            (true, true) => throw new InvalidOperationException(
+                $"Both MySQL EF Core providers are referenced ({OracleAssemblyName} and {PomeloAssemblyName}). " +
+                $"Remove the one you do not use, or register the configurator you want with " +
+                $"DatabaseProviderFactory.RegisterConfigurator(DatabaseProvider.MySql, new {nameof(OracleMySqlConfigurator)}()) " +
+                $"or new {nameof(PomeloMySqlConfigurator)}()."),
+            _ => throw new InvalidOperationException(
+                $"No MySQL EF Core provider is installed. Add the {OracleAssemblyName} package (10.x, the EF Core 10 line) " +
+                $"to the startup project, e.g. 'dotnet add package {OracleAssemblyName} --version 10.*'. " +
+                $"{PomeloAssemblyName} is also supported when it has a release for the framework's EF Core version."),
+        };
     }
 }

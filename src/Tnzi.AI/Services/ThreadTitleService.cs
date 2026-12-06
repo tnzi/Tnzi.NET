@@ -153,6 +153,8 @@ public class ThreadTitleService : IThreadTitleService
         var callOptions = new AiUtilityCallOptions
         {
             Model = string.IsNullOrWhiteSpace(options.TitleModel) ? null : options.TitleModel.Trim(),
+            // 空 = 不覆盖，AI:Utility:Effort 照常生效
+            Effort = string.IsNullOrWhiteSpace(options.TitleEffort) ? null : options.TitleEffort.Trim(),
             // 每个字符按最坏情况算一个 token、再翻一倍留开销，另加标签与一句复述的余量
             MaxTokens = Math.Clamp(options.TitleMaxLength * 2 + TitleEnvelopeTokens, MinTitleMaxTokens, MaxTitleMaxTokens)
         };

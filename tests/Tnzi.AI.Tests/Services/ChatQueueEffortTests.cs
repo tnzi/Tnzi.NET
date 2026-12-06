@@ -1,7 +1,7 @@
 namespace Tnzi.AI.Tests.Services;
 
 /// <summary>
-/// 排队消息的推理强度：合成一轮时取哪一条的，以及一轮进行中能不能把它交给正在跑的那一轮。
+/// 排队消息的模型与推理强度：合成一轮时取哪一条的强度，以及一轮进行中能不能把它交给正在跑的那一轮（两者都钉在那一轮的进程上）。
 /// </summary>
 public class ChatQueueEffortTests
 {
@@ -32,13 +32,42 @@ public class ChatQueueEffortTests
     public async Task AMessageWithAnotherEffort_WaitsForTheTurnToEnd(string? effort, string? runEffort, bool goes)
     {
         var goesMidTurn = await ChatQueueHandover.CanGoMidTurnAsync(
-            Message(effort: effort), hasFiles: false, Guid.NewGuid(), runEffort, new ChatQueueOptions(), [], CancellationToken.None);
+            Message(effort: effort), hasFiles: false, Guid.NewGuid(), new ChatTurnModel("claude-opus-5-5", runEffort), new ChatQueueOptions(), [],
+            CancellationToken.None);
+
+        goesMidTurn.ShouldBe(goes);
+    }
+
+    [Theory]
+    [InlineData(null, "claude-opus-5-5", true)]
+    [InlineData("claude-opus-5-5", "claude-opus-5-5", true)]
+    [InlineData(" Claude-Opus-5-5 ", "claude-opus-5-5", true)]
+    [InlineData("claude-sonnet-5-5", "claude-opus-5-5", false)]
+    [InlineData("claude-sonnet-5-5", null, false)]
+    public async Task AMessageWithAnotherModel_WaitsForTheTurnToEnd(string? model, string? runModel, bool goes)
+    {
+        var goesMidTurn = await ChatQueueHandover.CanGoMidTurnAsync(
+            Message(model: model), hasFiles: false, Guid.NewGuid(), new ChatTurnModel(runModel, null), new ChatQueueOptions(), [],
+            CancellationToken.None);
 
         goesMidTurn.ShouldBe(goes);
     }
 
     [Fact]
-    public async Task ThePolicy_SeesBothEfforts_AndDecides()
+    public async Task WhenTheRunsTurnIsUnknown_OnlyAMessageThatChoosesNothingGoes()
+    {
+        var runId = Guid.NewGuid();
+        var options = new ChatQueueOptions();
+
+        (await ChatQueueHandover.CanGoMidTurnAsync(Message(), false, runId, null, options, [], CancellationToken.None)).ShouldBeTrue();
+        (await ChatQueueHandover.CanGoMidTurnAsync(Message(model: "claude-opus-5-5"), false, runId, null, options, [], CancellationToken.None))
+            .ShouldBeFalse();
+        (await ChatQueueHandover.CanGoMidTurnAsync(Message(effort: "high"), false, runId, null, options, [], CancellationToken.None))
+            .ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ThePolicy_SeesBothModelsAndEfforts_AndDecides()
     {
         ChatQueueHandoverRequest? seen = null;
         var policy = new Mock<IChatQueueHandoverPolicy>();
@@ -47,10 +76,13 @@ public class ChatQueueEffortTests
             .ReturnsAsync(true);
 
         var goes = await ChatQueueHandover.CanGoMidTurnAsync(
-            Message(effort: " low "), hasFiles: false, Guid.NewGuid(), "high", new ChatQueueOptions(), [policy.Object], CancellationToken.None);
+            Message(model: "claude-sonnet-5-5", effort: " low "), hasFiles: false, Guid.NewGuid(), new ChatTurnModel("claude-opus-5-5", "high"),
+            new ChatQueueOptions(), [policy.Object], CancellationToken.None);
 
-        goes.ShouldBeTrue("an application may hand it over anyway; it is then answered at the turn's effort");
+        goes.ShouldBeTrue("an application may hand it over anyway; it is then answered by the turn's model at the turn's effort");
         seen.ShouldNotBeNull();
+        seen.Model.ShouldBe("claude-sonnet-5-5");
+        seen.RunModel.ShouldBe("claude-opus-5-5");
         seen.Effort.ShouldBe("low");
         seen.RunEffort.ShouldBe("high");
         seen.DefaultDecision.ShouldBeFalse();

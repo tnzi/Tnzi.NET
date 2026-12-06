@@ -99,7 +99,7 @@ public class CliSubAgentReplyTests : CliChatTurnTestBase
         var calls = CallsOf(replies[0]);
         calls.Select(c => (c.Name, c.ParentId)).ShouldBe([("Agent", null), ("Read", BackgroundCall)]);
         var subAgent = calls[0].Task.ShouldNotBeNull();
-        subAgent.Background.ShouldBeTrue();
+        subAgent.Background.ShouldBe(true);
         subAgent.Status.ShouldBe(CliTaskStatuses.Completed, "rewritten when the later turn was stored");
         subAgent.Result.ShouldNotBeNull().ShouldContain("This file is alpha.");
         subAgent.Steps.Select(s => s.Type).ShouldBe([ToolTaskStep.ToolType, ToolTaskStep.TextType]);

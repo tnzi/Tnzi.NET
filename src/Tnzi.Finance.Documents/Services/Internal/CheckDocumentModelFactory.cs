@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Tnzi.Finance.Documents.Services.Internal;
 
 /// <summary>
@@ -8,7 +10,7 @@ namespace Tnzi.Finance.Documents.Services.Internal;
 /// 金额大写用 <c>*</c> 填满行尾）与 MICR 拼装（复用 Finance 核心 internal 的
 /// <c>MicrLineComposer</c>，经 InternalsVisibleTo 可见）。
 /// </remarks>
-internal static class CheckDocumentModelFactory
+internal static partial class CheckDocumentModelFactory
 {
     /// <summary>金额大写行的目标字符宽度（不足部分以 <c>*</c> 填满，防止行尾被加写）。</summary>
     private const int LegalAmountWidth = 90;
@@ -18,9 +20,31 @@ internal static class CheckDocumentModelFactory
 
     /// <summary>预印票纸下预印元素的 CSS class（屏幕可见、打印隐藏但保留占位）。</summary>
     private const string NoPrintClass = "noprint";
+    private const string SilhouetteLogoClass = "logo-silhouette";
 
     /// <summary>请求未指定时的不可流通标记文案。</summary>
     private const string DefaultPreviewLabel = "PREVIEW - NOT NEGOTIABLE";
+
+    /// <summary>
+    /// 存根日期的格式（<c>Dec 1, 2026</c>）。票面日期不用它：票面走 CPA-006 的 <c>yyyy MM dd</c>。
+    /// </summary>
+    /// <remarks>
+    /// 存根是给人读的凭据，与消费应用写进附加行的日期（"Nov 24, 2026 to Nov 30, 2026"）同处一张表；
+    /// ISO 形态夹在其中读起来像机器字段。月份名取英文缩写（InvariantCulture），与出厂模板的英文字样一致。
+    /// </remarks>
+    internal const string StubDateFormat = "MMM d, yyyy";
+
+    /// <summary>
+    /// 「这是一个金额」的判据：可选正负号 / <c>$</c> / 括号负数，千分位，<b>必须带小数部分</b>。
+    /// </summary>
+    /// <remarks>
+    /// 要求小数部分是刻意的：案卷号 <c>2026-0042</c>、年份、工时 <c>40</c> 这类整数标识
+    /// 不该被当成金额挪到右对齐列里；钱在存根上总是带分位的。
+    /// </remarks>
+    [GeneratedRegex(
+        @"^(?:\(\$?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{1,4}\)|[-+\u2212]?\$?[-+\u2212]?(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{1,4})$",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex AmountPattern();
 
     /// <param name="request">渲染请求（已含生效的版式 / 票纸 / 偏移 / 模板名）。</param>
     /// <param name="resolution">
@@ -32,6 +56,7 @@ internal static class CheckDocumentModelFactory
         Check.NotNull(request);
 
         var effective = resolution ?? BuiltInCheckTemplates.Resolve(request.TemplateName, request.Layout);
+        var issuer = request.Issuer ?? new CheckIssuerInfo();
         var isPrePrinted = request.StockType == CheckStockType.PrePrinted;
         // MICR 只在白纸票纸现打；预印票纸上已印，重复打会让磁码读头拒读。
         var showMicr = !isPrePrinted && !string.IsNullOrWhiteSpace(request.AccountNumberPlain);
@@ -53,7 +78,8 @@ internal static class CheckDocumentModelFactory
             PrePrintedClass = isPrePrinted ? NoPrintClass : string.Empty,
             ShowMicr = showMicr,
             OffsetStyle = BuildOffsetStyle(request.OffsetXMm, request.OffsetYMm),
-            Issuer = request.Issuer ?? new CheckIssuerInfo(),
+            Issuer = issuer,
+            IssuerLogoClass = issuer.LogoTone == CheckLogoTone.Silhouette ? SilhouetteLogoClass : string.Empty,
             Bank = new CheckBankView
             {
                 Name = request.BankName,
@@ -110,6 +136,7 @@ internal static class CheckDocumentModelFactory
             CurrencyLabel = CurrencyLabel(item.Currency),
             IssueDateText = item.IssueDate.ToString("yyyy MM dd", CultureInfo.InvariantCulture),
             IssueDateIso = item.IssueDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            IssueDateStubText = FormatStubDate(item.IssueDate),
             Memo = item.Memo,
             PaymentNumber = item.PaymentNumber,
             Reference = item.Reference,
@@ -118,10 +145,23 @@ internal static class CheckDocumentModelFactory
             // 纯搬运：条数与长度已在银行域按物理空间归一化过，这里再限制一次只会产生
             // 两个都自称权威的上限。模板只负责把它们排出来。
             StubLines = item.StubLines
-                .Select(line => new CheckDocumentStubLine { Label = line.Label, Value = line.Value })
+                .Select(line => new CheckDocumentStubLine
+                {
+                    Label = line.Label,
+                    Value = line.Value,
+                    IsAmount = IsAmountText(line.Value)
+                })
                 .ToList()
         };
     }
+
+    /// <summary>存根上的日期（<see cref="StubDateFormat"/>）；模板路径与 PdfSharp 路径共用这一处。</summary>
+    internal static string FormatStubDate(DateTime date)
+        => date.ToString(StubDateFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>附加行的值是否是一个金额（见 <see cref="AmountPattern"/>）。</summary>
+    internal static bool IsAmountText(string? value)
+        => !string.IsNullOrWhiteSpace(value) && AmountPattern().IsMatch(value.Trim());
 
     /// <summary>金额大写行尾以 <c>*</c> 填满到固定宽度，防止在空白处加写文字。</summary>
     private static string FillLegalAmount(string amountInWords)

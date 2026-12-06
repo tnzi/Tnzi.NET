@@ -578,6 +578,15 @@ export interface AuthConfigDto {
    * through `resolveOtpCodeLength()`, which defaults to 6.
    */
   otpCodeLength?: number;
+  // Account profile
+  /**
+   * Byte limit for a profile photo (`Identity:Avatar:MaxBytes`, default 10 MB;
+   * read per request). The backend enforces it when the file id is written
+   * into the profile; check a picked file against it before uploading.
+   * Optional because older backends omit it; read it through
+   * `resolveAvatarMaxBytes()`, which defaults to 10 MB.
+   */
+  avatarMaxBytes?: number;
   // Registration
   /** Any registration path is open (self-registration OR either quick-register channel). */
   enableRegistration: boolean;

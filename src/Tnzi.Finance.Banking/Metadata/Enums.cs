@@ -259,3 +259,18 @@ public enum BankRuleDirection
     /// <summary>支出（流水金额为负）</summary>
     MoneyOut = 2
 }
+
+/// <summary>
+/// 支票上出票方 logo 的画法
+/// </summary>
+/// <remarks>
+/// 只管纸面：不改上传的图片，模板按它给 logo 加样式。预览与打印出自同一份 HTML，两者一致。
+/// </remarks>
+public enum CheckLogoTone
+{
+    /// <summary>按上传的原色打印（默认）</summary>
+    AsUploaded = 1,
+
+    /// <summary>压成黑色剪影（单色品牌规范、只出黑色的打印机）</summary>
+    Silhouette = 2
+}

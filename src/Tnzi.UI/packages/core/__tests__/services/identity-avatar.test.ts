@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { profileAvatarUrl } from '../../src/services/identity/avatar';
+import { DEFAULT_AVATAR_MAX_BYTES, profileAvatarUrl, resolveAvatarMaxBytes } from '../../src/services/identity/avatar';
 
 const client = { resolveUrl: (url: string) => `/app/api${url}` };
 
@@ -28,5 +28,21 @@ describe('profileAvatarUrl', () => {
     expect(profileAvatarUrl(null, { avatarId: 'f1', avatar: 'https://cdn.example/a.png' })).toBe(
       'https://cdn.example/a.png',
     );
+  });
+});
+
+describe('resolveAvatarMaxBytes', () => {
+  it('takes the limit the deployment reports in /auth/config', () => {
+    expect(resolveAvatarMaxBytes({ avatarMaxBytes: 2 * 1024 * 1024 })).toBe(2 * 1024 * 1024);
+    expect(resolveAvatarMaxBytes(50 * 1024 * 1024)).toBe(50 * 1024 * 1024);
+  });
+
+  it('falls back to the backend default when the config is missing or the value is not a positive integer', () => {
+    expect(resolveAvatarMaxBytes(null)).toBe(DEFAULT_AVATAR_MAX_BYTES);
+    expect(resolveAvatarMaxBytes({})).toBe(DEFAULT_AVATAR_MAX_BYTES);
+    expect(resolveAvatarMaxBytes({ avatarMaxBytes: 0 })).toBe(DEFAULT_AVATAR_MAX_BYTES);
+    expect(resolveAvatarMaxBytes({ avatarMaxBytes: -1 })).toBe(DEFAULT_AVATAR_MAX_BYTES);
+    expect(resolveAvatarMaxBytes({ avatarMaxBytes: 1.5 })).toBe(DEFAULT_AVATAR_MAX_BYTES);
+    expect(resolveAvatarMaxBytes({ avatarMaxBytes: '5' as unknown as number })).toBe(DEFAULT_AVATAR_MAX_BYTES);
   });
 });

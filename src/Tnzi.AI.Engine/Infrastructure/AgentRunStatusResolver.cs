@@ -1,0 +1,28 @@
+namespace Tnzi.AI.Engine.Infrastructure;
+
+public static class AgentRunStatusResolver
+{
+    public static AgentRunStatus Resolve(string? finishReason, AgentRunStatus defaultStatus = AgentRunStatus.Completed)
+    {
+        return finishReason switch
+        {
+            FinishReasons.AwaitingApproval => AgentRunStatus.AwaitingApproval,
+            FinishReasons.RequiresClarification => AgentRunStatus.RequiresClarification,
+            FinishReasons.Cancelled => AgentRunStatus.Cancelled,
+            FinishReasons.Error or
+            FinishReasons.Failed or
+            FinishReasons.GuardrailRejected or
+            FinishReasons.QuotaExceeded or
+            FinishReasons.Rejected or
+            FinishReasons.MaxHandoffs => AgentRunStatus.Failed,
+            _ => defaultStatus
+        };
+    }
+
+    public static AgentRunResult EnsureStatus(AgentRunResult result, AgentRunStatus defaultStatus = AgentRunStatus.Completed)
+    {
+        return result.Status.HasValue
+            ? result
+            : result.CloneWith(status: Resolve(result.FinishReason, defaultStatus));
+    }
+}

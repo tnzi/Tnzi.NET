@@ -221,6 +221,34 @@ public class JpegDecoderRobustnessTests
         image.Height.ShouldBe(info.Height);
     }
 
+    // ---- 颜色空间标记 ----
+
+    /// <summary>JFIF 的 APP0 段（版本 1.01，无缩略图）。</summary>
+    private static byte[] JfifSegment => JpegTestData.Segment(0xE0, [.. "JFIF\0"u8, 1, 1, 0, 0, 1, 0, 1, 0, 0]);
+
+    /// <summary>Adobe 的 APP14 段，颜色变换为 <paramref name="transform"/>。</summary>
+    private static byte[] AdobeSegment(byte transform) => JpegTestData.Segment(0xEE, [.. "Adobe"u8, 0, 100, 0, 0, 0, 0, transform]);
+
+    [Theory]
+    [InlineData("rgb-ids.jpg", -1)] // 无标记、按分量标识符是 RGB；后来的 JFIF 会把它变成 YCbCr
+    [InlineData("rgb-ids.jpg", 1)] // 后来的 Adobe 变换 1 会把它变成 YCbCr
+    [InlineData("rgb-adobe.jpg", -1)] // Adobe 变换 0 是 RGB；后来的 JFIF 优先级更高
+    [InlineData("cmyk.jpg", 2)] // Adobe 变换 0 是 CMYK；后来的变换 2 会把它变成 YCCK
+    public void ColorSpaceMarkersAfterTheFirstScanHeader_AreIgnored(string sample, int adobeTransform)
+    {
+        // 浏览器（libjpeg-turbo）在读到第一个扫描头时就定下颜色空间，之后的 APP0 / APP14 不再起作用。
+        // 照用的话，同一个文件在服务端解出来的颜色与用户在页面上看到的不一样。
+        var original = JpegTestData.Asset(sample);
+        var marker = adobeTransform < 0 ? JfifSegment : AdobeSegment((byte)adobeTransform);
+        var expected = Decode(original).GetPixelSpan().ToArray();
+
+        // 对照：同一段放在第一个扫描头之前确实会改变颜色，否则这条测试证明不了任何事。
+        Decode(BeforeFirstScan(sample, marker)).GetPixelSpan().ToArray().ShouldNotBe(expected);
+
+        var afterScan = JpegTestData.Insert(original, original.Length - 2, marker);
+        Decode(afterScan).GetPixelSpan().ToArray().ShouldBe(expected);
+    }
+
     /// <summary>24×16 的样本，原有的 Exif 段换成 <paramref name="tiff"/>。</summary>
     private static byte[] WithExif(byte[] tiff)
     {

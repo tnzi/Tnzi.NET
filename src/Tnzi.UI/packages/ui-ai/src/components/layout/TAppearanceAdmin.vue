@@ -41,11 +41,11 @@ const t = (key: string, fallback: string) =>
   props.translate ? props.translate(key, fallback) : fallback;
 
 /**
- * Which tokens an operator gets. Deliberately NOT the full 40-key map: a colour
+ * Which tokens an operator gets. Deliberately NOT every token: a colour
  * picker per token is a paint program, not a settings pane. These are the ones
  * that change the product's character; everything else follows from them or is
- * better left to the designed defaults. `applyThemeVars` remains the escape
- * hatch for a consumer that genuinely needs a specific token.
+ * better left to the designed defaults. An app that needs another token sets it
+ * in its own theme object (`applyAiTheme`).
  */
 const COLOR_FIELDS = [
   { key: 'bg', labelKey: 'appearance.token.bg', label: 'Canvas' },

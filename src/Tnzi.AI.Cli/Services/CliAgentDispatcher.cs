@@ -1044,36 +1044,63 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
 
     /// <inheritdoc />
     /// <remarks>
-    /// 执行器开始读进程输出时写下的 <see cref="CliRun.TakesMessagesMidTurn"/> 为准；还没写（排队中、刚派发）时按运行时的 provider 预计：
-    /// 协议是 stream-json、provider 实测过（<see cref="CliProviderDescriptor.TakesMessagesMidTurn"/>）、运行有线程。
-    /// 运行时在哪里不影响：远程宿主交出重新附着句柄的进程同样收（执行器记下每条写在哪里，接回时重放对得上）。
+    /// 运行自己选的模型与强度为准；没选的那一项按绑定（绑定上的 CLI 与这条运行的是同一家时才适用，落点把运行换到别家时绑定上按那家写的值不用）。
     /// </remarks>
-    public async Task<string?> GetRunEffortAsSystemAsync(Guid runId, CancellationToken cancellationToken = default)
+    public async Task<ChatTurnModel?> GetRunTurnAsSystemAsync(Guid runId, CancellationToken cancellationToken = default)
     {
         var run = await _runRepository.AcrossTenants()
             .Where(r => r.Id == runId)
-            .Select(r => new { r.Effort, r.AgentId })
+            .Select(r => new { r.Model, r.Effort, r.AgentId, r.CliRuntimeId })
             .FirstOrDefaultAsync(cancellationToken);
         if (run is null)
         {
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(run.Effort))
+        var model = string.IsNullOrWhiteSpace(run.Model) ? null : run.Model.Trim();
+        var effort = string.IsNullOrWhiteSpace(run.Effort) ? null : run.Effort.Trim();
+        if (model is not null && effort is not null)
         {
-            return run.Effort;
+            return new ChatTurnModel(model, effort);
         }
 
         // 后台作用域里没有租户上下文：按运行的 Agent 跨租户找它的绑定（运行与绑定同属一个租户）
         var bound = await _bindingRepository.AsQueryable()
             .IgnoreQueryFilters()
             .Where(b => b.AgentId == run.AgentId && !b.IsDeleted)
-            .Select(b => b.ThinkingLevel)
+            .Select(b => new { b.CliRuntimeId, b.Model, b.ThinkingLevel })
             .FirstOrDefaultAsync(cancellationToken);
-        return string.IsNullOrWhiteSpace(bound) ? null : bound;
+        if (bound is not null && await SameProviderAsync(bound.CliRuntimeId, run.CliRuntimeId, cancellationToken))
+        {
+            model ??= string.IsNullOrWhiteSpace(bound.Model) ? null : bound.Model.Trim();
+            effort ??= string.IsNullOrWhiteSpace(bound.ThinkingLevel) ? null : bound.ThinkingLevel.Trim();
+        }
+
+        return new ChatTurnModel(model, effort);
+    }
+
+    /// <summary>两个运行时是不是同一家 CLI（同一个运行时，或 provider 相同）。</summary>
+    private async Task<bool> SameProviderAsync(Guid first, Guid second, CancellationToken cancellationToken)
+    {
+        if (first == second)
+        {
+            return true;
+        }
+
+        var providers = await _runtimeRepository.AsQueryable()
+            .IgnoreQueryFilters()
+            .Where(r => r.Id == first || r.Id == second)
+            .Select(r => r.ProviderKey)
+            .ToListAsync(cancellationToken);
+        return providers.Count == 2 && string.Equals(providers[0], providers[1], StringComparison.OrdinalIgnoreCase);
     }
 
     /// <inheritdoc />
+    /// <remarks>
+    /// 执行器开始读进程输出时写下的 <see cref="CliRun.TakesMessagesMidTurn"/> 为准；还没写（排队中、刚派发）时按运行时的 provider 预计：
+    /// 协议是 stream-json、provider 实测过（<see cref="CliProviderDescriptor.TakesMessagesMidTurn"/>）、运行有线程。
+    /// 运行时在哪里不影响：远程宿主交出重新附着句柄的进程同样收（执行器记下每条写在哪里，接回时重放对得上）。
+    /// </remarks>
     public async Task<bool?> TakesMessagesWhileRunningAsSystemAsync(Guid runId, CancellationToken cancellationToken = default)
     {
         var run = await _runRepository.AcrossTenants()

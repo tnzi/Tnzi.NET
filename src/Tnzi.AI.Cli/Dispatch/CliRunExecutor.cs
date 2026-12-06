@@ -1632,9 +1632,10 @@ public class CliRunExecutor
                     // 序号与停机前那一次逐个对得上（同一份输入、同一个起点），到已落库的为止不再写。
                     // 批准通道写结局也从同一个序号里取号，所以取号与落库都在闸门里
                     await sequence.Gate.WaitAsync(CancellationToken.None);
+                    int slot;
                     try
                     {
-                        var slot = ++sequence.Current;
+                        slot = ++sequence.Current;
                         var named = NameToolResult(evt, toolNames);
                         if (approvals is not null && named.Type == CliAgentEventType.PermissionRequest)
                         {
@@ -1667,6 +1668,9 @@ public class CliRunExecutor
                     {
                         sequence.Gate.Release();
                     }
+
+                    // 线程消息队列按处理完的事件判断是不是停在两轮之间：同一个 result 帧带出的「收下」与这一轮的回答此刻都已写进线程
+                    queuedInput?.Observe(evt.Type, continuable?.IsAwaitingFollowUp == true, replayed: slot < persistedThrough);
 
                     // 这一轮的回答已经在线程里，CLI 在等后台任务：同线程的下一条消息不必排在等待后面，可以来取这个进程
                     if (mayHandOff && _waiting is null && evt.Type == CliAgentEventType.TurnCompleted && continuable!.IsAwaitingFollowUp)

@@ -60,6 +60,11 @@ interface Hsl { h: number; s: number; l: number }
 
 const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
+/** Whether `color` is a `#rgb` or `#rrggbb` colour, the form the accent arithmetic takes. */
+export function isHexColor(color: string): boolean {
+  return HEX.test(color.trim());
+}
+
 function parseHex(color: string): Rgb {
   const match = HEX.exec(color.trim());
   if (!match) throw new Error(`applyControlsTheme: "${color}" is not a hex colour (#rgb or #rrggbb)`);

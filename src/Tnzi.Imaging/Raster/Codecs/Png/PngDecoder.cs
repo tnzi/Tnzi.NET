@@ -41,7 +41,7 @@ namespace Tnzi.Imaging.Raster.Codecs.Png;
 /// 不顺便检查不显示的默认图像（IDAT）：浏览器从不解它，它截断了浏览器照样显示第一帧，按它拒绝会拒掉浏览器能显示的文件，
 /// 而且挡不住什么：一个数据完整、一百多 KB 的普通 PNG 同样能换来满上限的画布。</item>
 /// <item>一行扫描行（不含滤波字节）最多 64 MiB：两个行缓冲区与它成正比，而极扁的图（高度 1）里它们比像素缓冲区本身还大，
-/// 像素上限管不到它们。超过的按像素上限异常拒绝。</item>
+/// 像素上限管不到它们。超过的以 <see cref="ImageDecodeLimitExceededException"/> 拒绝，消息说明是行宽超限（<c>Limit</c> 为 null，不冒充像素上限）。</item>
 /// <item>IHDR 必须是第一个块且只能有一个：第二个 IHDR 可以在解析中途换掉尺寸，让已经按旧尺寸分配的缓冲区与新的行长对不上
 /// （ImageSharp 3.2.0 回补的「重复 IHDR」）。</item>
 /// <item>解压时只读<b>恰好</b>需要的字节数（各遍 行数 ×（1 + 行字节数）之和），一个字节都不多读：
@@ -124,8 +124,10 @@ internal sealed class PngDecoder : IImageDecoder
         var rowBytes = frame.RowBytes(frame.Width);
         if (rowBytes > MaxRowBytes)
         {
-            var maxWidth = MaxRowBytes * 8 / header.BitsPerPixel;
-            throw new ImageDecodeLimitExceededException(header.Width, header.Height, (long)header.Width * header.Height, maxWidth * header.Height);
+            throw new ImageDecodeLimitExceededException(
+                header.Width,
+                header.Height,
+                $"The image is {header.Width}x{header.Height}; one row of it is {rowBytes} bytes, above the {MaxRowBytes}-byte PNG row limit.");
         }
 
         var required = ScanlineBytes(frame);
@@ -138,7 +140,7 @@ internal sealed class PngDecoder : IImageDecoder
         var pixels = new Rgba32[(long)header.Width * header.Height];
         DecodeFrame(frame, converter, chunks.ImageData, (int)rowBytes, pixels, header.Width, region, cancellationToken);
         var image = new RasterImage(header.Width, header.Height, pixels);
-        return options.AutoOrient ? OrientationTransform.Apply(image, orientation) : image;
+        return options.AutoOrient ? OrientationTransform.Apply(image, orientation, cancellationToken) : image;
     }
 
     /// <summary>

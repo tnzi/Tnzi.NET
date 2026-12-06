@@ -40,6 +40,9 @@ public class InvoiceLineDto
     public decimal UnitPrice { get; set; }
     public decimal Amount { get; set; }
     public Guid? TaxCodeId { get; set; }
+
+    /// <summary>手动税额覆盖（null = 按税率计算）</summary>
+    public decimal? TaxAmount { get; set; }
 }
 
 /// <summary>
@@ -74,6 +77,9 @@ public class CreateInvoiceLineDto
     public decimal Quantity { get; set; } = 1m;
     public decimal UnitPrice { get; set; }
     public Guid? TaxCodeId { get; set; }
+
+    /// <summary>手动税额覆盖（null = 按税率计算；须有税码且 >= 0）</summary>
+    public decimal? TaxAmount { get; set; }
 }
 
 /// <summary>

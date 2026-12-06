@@ -40,10 +40,12 @@
  *      easing). Until it grows one, they stay literal here. When it does, this
  *      group is the first batch to migrate.
  *
- * Overridability is what makes B tolerable: every token an operator should be
- * able to change is reachable through `theme/tokens.ts` (`applyAiTheme`), and
- * `__tests__/theme/token-map.test.ts` fails if that map drifts from this file.
- * Adding a token that an operator should control means adding it there too.
+ * Overridability is what makes B tolerable: every token declared on `:root`
+ * here is a `common` key of a theme object (`defineAiTheme`, camelCase of the
+ * name), listed in `theme/token-names.ts`; `__tests__/theme/design-tokens.test.ts`
+ * fails if that list drifts from this file. A token composed from other
+ * tokens is also listed in `DERIVED_TOKENS` (`theme/compile.ts`), so a scoped
+ * theme that changes an input declares it again.
  * ========================================================================= */
 :root,
 [data-tnzi-ai-unthemed] {
@@ -212,7 +214,7 @@
      options): a 2px line in the accent as text, so a light brand colour still
      shows on a light surface (the raw accent, a yellow, is about 1.3:1 on
      white). Text fields focus with the border and ring above instead. */
-  --tnzi-ai-focus-outline: 2px solid var(--tnzi-ai-accent-text);
+  --tnzi-ai-focus-outline: var(--tnzi-ai-focus-outline-width) solid var(--tnzi-ai-accent-text);
 
   /* The knob of a switch (`TSwitch`) while off; on, it takes
      `--tnzi-ai-on-accent`. Class B: white in both modes. */
@@ -639,7 +641,6 @@
     --tnzi-ai-fill-secondary: rgba(25, 25, 24, 0.10);
     --tnzi-ai-fill-card:      rgba(25, 25, 24, 0.06);
     --tnzi-ai-focus-outline-width: 3px;
-    --tnzi-ai-focus-outline: 3px solid var(--tnzi-ai-accent-text);
   }
   .dark,
   [data-theme='dark'] {

@@ -159,13 +159,15 @@ public interface ICliAgentDispatcher
         => Task.FromResult<bool?>(null);
 
     /// <summary>
-    /// 一条运行用的推理强度（运行时原生值）：这一轮选的（<c>CliRunRequestDto.Effort</c>），没选时是绑定上的 <c>ThinkingLevel</c>；
-    /// 都没有、运行不存在时为 null。不做归属判定（线程的消息队列在后台判断一条消息能不能交给正在跑的一轮时用）。默认实现返回 null。
+    /// 一条运行的进程用的模型（<c>--model</c>）与推理强度（运行时原生值）：这一轮选的（<c>CliRunRequestDto.Model</c> / <c>Effort</c>），
+    /// 没选的那一项是绑定上的 <c>Model</c> / <c>ThinkingLevel</c>，都没有时那一项为 null（provider 的缺省）。运行不存在、或者说不出来时为 null。
+    /// 不做归属判定（线程的消息队列在后台判断一条消息能不能交给正在跑的一轮时用：两者都钉在进程上，选了别的模型或强度的消息要等新的一轮）。
+    /// 默认实现返回 null，调用方按「不知道」处理（选了模型或强度的消息不交）。
     /// </summary>
     /// <param name="runId">运行。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    Task<string?> GetRunEffortAsSystemAsync(Guid runId, CancellationToken cancellationToken = default)
-        => Task.FromResult<string?>(null);
+    Task<ChatTurnModel?> GetRunTurnAsSystemAsync(Guid runId, CancellationToken cancellationToken = default)
+        => Task.FromResult<ChatTurnModel?>(null);
 
     /// <summary>
     /// 停下一次运行里的单个任务（子 agent、后台命令；<paramref name="taskId"/> 是 CLI 给的任务 id），不停整条运行。

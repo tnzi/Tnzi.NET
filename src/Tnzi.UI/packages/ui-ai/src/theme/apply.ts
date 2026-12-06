@@ -26,12 +26,17 @@ function render(): void {
       document.head.appendChild(styleElement);
     }
   }
-  styleElement.textContent = [...rules.values()].join('\n');
+  const text = [...rules.values()].join('\n');
+  if (styleElement.textContent !== text) styleElement.textContent = text;
 }
 
+/* Rewriting the element restyles the whole page, so an owner whose rules did
+   not change leaves it alone. */
 function setRules(owner: string, css: string): () => void {
-  rules.set(owner, css);
-  render();
+  if (rules.get(owner) !== css) {
+    rules.set(owner, css);
+    render();
+  }
   return () => {
     if (rules.get(owner) !== css) return;
     rules.delete(owner);
@@ -93,10 +98,11 @@ export function createScopedAiTheme(theme: AiTheme, options: CompileAiThemeOptio
   const className = `t-cfg-${++nextScope}`;
   const owner = `scope:${className}`;
   let remove: () => void = () => undefined;
+  /* Replaces the rules in place (one write), and not at all when the theme
+     compiles to the same text: a theme written inline in a template is a new
+     object on every render of its parent. */
   const update = (next: AiTheme): void => {
-    const css = aiThemeCss(compileAiTheme(next, options), `.${className}`);
-    remove();
-    remove = setRules(owner, css);
+    remove = setRules(owner, aiThemeCss(compileAiTheme(next, options), `.${className}`));
   };
   update(theme);
   return { className, update, dispose: () => remove() };

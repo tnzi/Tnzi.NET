@@ -12,7 +12,6 @@ namespace Tnzi.EFCore.Providers;
 /// </remarks>
 public abstract class DatabaseProviderConfiguratorBase : IDatabaseProviderConfigurator
 {
-    private static readonly ConcurrentDictionary<string, Assembly?> _assemblyCache = new();
     private static readonly ConcurrentDictionary<(Type Configurator, Assembly Assembly, string Method), MethodInfo?> _methodCache = new();
     private static readonly ConcurrentDictionary<Type, MethodInfo> _typedOptionsActionFactories = new();
 
@@ -60,33 +59,8 @@ public abstract class DatabaseProviderConfiguratorBase : IDatabaseProviderConfig
     /// <summary>
     /// 查找程序集
     /// </summary>
-    protected static Assembly? FindAssembly(string assemblyName)
-    {
-        return _assemblyCache.GetOrAdd(assemblyName, name =>
-        {
-            // 先从已加载的程序集中查找（精确匹配）
-            var assembly = AppDomain.CurrentDomain.GetAssemblies()
-                .FirstOrDefault(a => a.GetName().Name == name);
+    protected static Assembly? FindAssembly(string assemblyName) => ProviderAssemblyLocator.Find(assemblyName);
 
-            if (assembly != null)
-                return assembly;
-
-            // 尝试动态加载程序集
-            try
-            {
-                return Assembly.Load(new AssemblyName(name));
-            }
-            catch (Exception)
-            {
-                // 加载失败，尝试通过 FullName 前缀匹配（处理版本差异）
-                var matchingAssembly = AppDomain.CurrentDomain.GetAssemblies()
-                    .FirstOrDefault(a =>
-                        a.FullName?.StartsWith(name + ",", StringComparison.OrdinalIgnoreCase) == true);
-                return matchingAssembly;
-            }
-        });
-    }
-    
     /// <summary>
     /// 查找扩展方法（结果由 <see cref="Configure"/> 按配置器类型缓存，覆写不必自己缓存）
     /// </summary>

@@ -76,6 +76,7 @@ body {
 
 .issuer { left: 10mm; top: 4mm; width: 92mm; }
 .issuer-logo { max-height: 9mm; max-width: 38mm; display: block; margin-bottom: .8mm; }
+.issuer-logo.logo-silhouette { filter: brightness(0); }
 .issuer-name { font-size: 10pt; font-weight: 700; letter-spacing: .2mm; }
 .issuer-line { font-size: 6.5pt; line-height: 1.3; color: #222; }
 
@@ -199,7 +200,7 @@ body {
                     <div class="abs issuer @Model.PrePrintedClass">
                         @if (!string.IsNullOrWhiteSpace(Model.Issuer.LogoUrl))
                         {
-                            <img class="issuer-logo" src="@Model.Issuer.LogoUrl" alt="" />
+                            <img class="issuer-logo @Model.IssuerLogoClass" src="@Model.Issuer.LogoUrl" alt="" />
                         }
                         <div class="issuer-name">@Model.Issuer.Name</div>
                         @foreach (var line in Model.Issuer.AddressLines)

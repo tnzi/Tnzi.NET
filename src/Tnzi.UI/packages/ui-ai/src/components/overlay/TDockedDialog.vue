@@ -413,9 +413,10 @@ const scopeAttrs = useConfigScopeAttrs()
   outline-offset: -2px;
 }
 .t-docked-dialog__body {
-  padding-top: var(--t-dialog-pad);
+  --t-content-page-dialog-top: var(--t-dialog-pad);
 }
 .t-docked-dialog__body.t-dialog__body--flush {
+  --t-content-page-dialog-top: 0px;
   padding: 0;
 }
 

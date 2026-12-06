@@ -17,7 +17,7 @@ namespace Tnzi.Imaging;
 /// ★ <b>「没找到」不是错误。</b>一张没有码的纸是完全正常的输入（人回传了错的一页、
 /// 码被订书钉压住、扫描时那一角折了）。实现必须返回
 /// <see cref="QrCodeScanResult.NotFound"/> 而不是抛异常 —— 只有「这根本不是一张图片」
-/// 才抛。把两者混为一谈会逼调用方用 try/catch 做正常分支。
+/// 或「图大到不值得读」才抛。把两者混为一谈会逼调用方用 try/catch 做正常分支。
 /// </para>
 /// </remarks>
 [ExperimentalApi(Reason = "QR primitives are still shaped by their first consumers")]
@@ -38,7 +38,15 @@ public interface IQrCodeReader
     /// 一张图里有多个码时只返回其中一个，且<b>不保证是哪一个</b>。要在多码场景下区分，
     /// 调用方应当先按版面裁切再逐块读。
     /// </para>
-    /// <para><paramref name="image"/> 不是可识别的图片格式、或者大到不值得读码（实现自定的边长与像素上限）时抛 <see cref="ArgumentException"/>。</para>
+    /// <para>
+    /// <paramref name="image"/> 是外来的（对方扫描或拍照回传），读不了的图是一次被拒绝的请求而不是编程错误：
+    /// 不是可识别的图片、内容损坏、或者大到不值得读码（实现自定的边长与像素上限）时，
+    /// 抛 400 的 <see cref="BusinessException"/>，与其余图片入口（上传、编辑）同一个口径。
+    /// 默认实现抛的是 <c>Tnzi.Imaging.Raster</c> 的 <c>ImageFormatException</c>（认不出、损坏）与
+    /// <c>ImageDecodeLimitExceededException</c>（太大）。
+    /// </para>
     /// </remarks>
+    /// <exception cref="ArgumentException"><paramref name="image"/> 为 <c>null</c> 或空数组（调用方的编程错误）。</exception>
+    /// <exception cref="BusinessException">图片读不了或太大（400）。</exception>
     Task<QrCodeScanResult> ReadAsync(byte[] image, CancellationToken ct = default);
 }

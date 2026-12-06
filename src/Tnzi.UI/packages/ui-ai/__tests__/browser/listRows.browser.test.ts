@@ -153,7 +153,8 @@ describe.skipIf(!browser)(`TList rows${skipReason ? ` (skipped: ${skipReason})` 
     expect(measured.smTwo.below).toBeGreaterThanOrEqual(6)
     // The same room as a two-line row of the default size.
     expect(Math.abs(measured.smTwo.above - measured.mdTwo.above)).toBeLessThanOrEqual(1)
-    expect(measured.smOne.height).toBe(40)
+    // The tiers are the row-height tokens: a one-line small row is row-height-sm.
+    expect(measured.smOne.height).toBe(32)
     expect(measured.mdTwo.height).toBe(52)
     await page.close()
   }, 30_000)

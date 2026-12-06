@@ -3,8 +3,9 @@
  *
  * The form controls, status pieces, list states (`TStateView`, `TEmptyState`,
  * `TTemplateRow`) and notes (`useToast`, `TToastHost`) of `components/controls`, plus the
- * structural pieces they are used with: the segmented control, the popover and
- * dropdown menus with their entries, and the tooltip directive. Everything
+ * structural pieces they are used with: the segmented control, the setting
+ * rows, cards, lists and tables, the popover and dropdown menus with their
+ * entries, and the tooltip directive. Everything
  * reachable from here imports only `vue` and `@iconify/vue` (and `uqr`, this
  * package's own dependency, which `TQrCode` loads on demand): no naive-ui, no
  * `@tnzi/ui`, no `@tnzi/core` (gate: `__tests__/conventions/controls-entry.test.ts`),
@@ -16,6 +17,11 @@
 export * from './components/controls/index';
 export { default as TSegmented } from './components/layout/TSegmented.vue';
 export type { SegmentedOption, ElementAttrs } from './components/layout/page-toolbar';
+export { default as TCarousel } from './components/layout/TCarousel.vue';
+export { clampSlide, swipeTarget, followFinger, carouselKeyTarget, CAROUSEL_SWIPE_SHARE, CAROUSEL_FLICK_SPEED } from './components/layout/carousel';
+export { createImageCache, IMAGE_CACHE_CONCURRENCY, IMAGE_CACHE_KEEP_UNUSED } from './headless/image-cache';
+export type { ImageCache, ImageCacheOptions, ImageHandle, ImageLoader } from './headless/image-cache';
+export { provideImageCache, IMAGE_CACHE_KEY } from './headless/image-cache-context';
 export { default as TPopoverMenu } from './components/overlay/TPopoverMenu.vue';
 export { default as TMenuPanel } from './components/overlay/TMenuPanel.vue';
 export { default as TDropdownMenu } from './components/overlay/TDropdownMenu.vue';
@@ -29,6 +35,13 @@ export type { ElementSize, UseElementSizeOptions } from './headless/useElementSi
 export type { TooltipOptions, TooltipValue, TooltipController } from './headless/tooltip';
 export { default as TSettingGroup } from './components/layout/TSettingGroup.vue';
 export { default as TSettingRow } from './components/layout/TSettingRow.vue';
+export { default as TCard } from './components/layout/TCard.vue';
+export { default as TCardGrid } from './components/layout/TCardGrid.vue';
+export { default as TList } from './components/layout/TList.vue';
+export { default as TListItem } from './components/layout/TListItem.vue';
+export type { ListSize } from './components/layout/list-context';
+export { default as TTable } from './components/layout/TTable.vue';
+export type { TableColumn, TableSort } from './components/layout/TTable.vue';
 export { applyControlsTheme, controlsAccentVars, CONTROLS_ACCENT_VARS } from './theme/controls-theme';
 export type { ControlsThemeMode, ControlsThemeOptions } from './theme/controls-theme';
 export { CONTROLS_ICON_NAMES, disableRemoteIcons } from './controls-icons';

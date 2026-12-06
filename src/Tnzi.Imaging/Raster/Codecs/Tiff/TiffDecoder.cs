@@ -59,6 +59,6 @@ internal sealed class TiffDecoder : IImageDecoder
         options.EnsureWithinLimit(layout.Width, layout.Height);
 
         var image = TiffRasterReader.Read(data, layout, cancellationToken);
-        return options.AutoOrient ? OrientationTransform.Apply(image, layout.Orientation) : image;
+        return options.AutoOrient ? OrientationTransform.Apply(image, layout.Orientation, cancellationToken) : image;
     }
 }

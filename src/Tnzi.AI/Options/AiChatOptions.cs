@@ -83,7 +83,8 @@ public class ChatModelOption
     /// </summary>
     /// <remarks>
     /// 各家 CLI 的词表不同，框架刻意不做归一化。外部 CLI 运行时上，stream-json 运行时以 <c>--effort</c> 收下，
-    /// ACP 运行时以 <c>thought_level</c> 会话选项收下；内建 Agent 上，能按名字读成 <c>ReasoningEffort</c>（none / low / medium / high / max）的值才生效。
+    /// ACP 运行时以 <c>thought_level</c> 会话选项收下；内建 Agent 只收能按名字读成 <c>ReasoningEffort</c>（none / low / medium / high / max）的值，
+    /// 别的值在内建 Agent 上答 403 <c>AI_EFFORT_NOT_ALLOWED</c>：给内建 Agent 用的模型只列这五个名字里的档位。
     /// </remarks>
     public List<string> Efforts { get; set; } = [];
 

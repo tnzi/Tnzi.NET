@@ -29,17 +29,17 @@ internal static class ChatQueueHandover
 
     /// <summary>
     /// 这条消息能不能交给运行 <paramref name="runId"/>：带文件的不能（运行中途没有放文件的地方）；其余按默认判断
-    /// （带着 <c>StrictestValues</c> 里的键的不交，选了与这一轮不同的推理强度的不交），注册了 <see cref="IChatQueueHandoverPolicy"/> 时由它们全部同意才交。
+    /// （带着 <c>StrictestValues</c> 里的键的不交，选了与这一轮不同的模型或推理强度的不交），注册了 <see cref="IChatQueueHandoverPolicy"/> 时由它们全部同意才交。
     /// </summary>
     /// <param name="message">排队消息。</param>
     /// <param name="hasFiles">它带着不是图片或 PDF 的附件。</param>
     /// <param name="runId">要交给的那一轮。</param>
-    /// <param name="runEffort">那一轮用的推理强度；null = 没给。</param>
+    /// <param name="runTurn">那一轮的进程用的模型与推理强度；null = 说不出来（选了模型或强度的消息不交）。</param>
     /// <param name="options">队列选项（<c>StrictestValues</c>）。</param>
     /// <param name="policies">应用的判断。</param>
     /// <param name="cancellationToken">取消令牌。</param>
     public static async Task<bool> CanGoMidTurnAsync(
-        QueuedThreadMessage message, bool hasFiles, Guid runId, string? runEffort, ChatQueueOptions options,
+        QueuedThreadMessage message, bool hasFiles, Guid runId, ChatTurnModel? runTurn, ChatQueueOptions options,
         IEnumerable<IChatQueueHandoverPolicy> policies, CancellationToken cancellationToken)
     {
         if (hasFiles)
@@ -49,15 +49,20 @@ internal static class ChatQueueHandover
 
         var metadata = ChatTurnMetadata.Parse(message.MetadataJson);
         var carriesTurnRules = metadata is not null && metadata.Keys.Any(options.StrictestValues.ContainsKey);
-        // 强度钉在这一轮的进程上：选了别的强度的消息交进去会按这一轮的强度回答，所以等这一轮结束、自己作为一轮发出
-        var otherEffort = !string.IsNullOrWhiteSpace(message.Effort)
-                          && !string.Equals(message.Effort.Trim(), runEffort?.Trim(), StringComparison.OrdinalIgnoreCase);
+        // 模型与强度都钉在这一轮的进程上：选了别的模型或强度的消息交进去会按这一轮的回答，所以等这一轮结束、自己作为一轮发出
+        var model = Chosen(message.Model);
+        var effort = Chosen(message.Effort);
+        var runModel = Chosen(runTurn?.Model);
+        var runEffort = Chosen(runTurn?.Effort);
+        var otherModel = model is not null && !string.Equals(model, runModel, StringComparison.OrdinalIgnoreCase);
+        var otherEffort = effort is not null && !string.Equals(effort, runEffort, StringComparison.OrdinalIgnoreCase);
         var request = new ChatQueueHandoverRequest(
-            message.ThreadId, message.UserId, message.AgentId, runId, message.Id, message.Text, metadata, message.Model,
-            DefaultDecision: !carriesTurnRules && !otherEffort)
+            message.ThreadId, message.UserId, message.AgentId, runId, message.Id, message.Text, metadata, model,
+            DefaultDecision: !carriesTurnRules && !otherModel && !otherEffort)
         {
-            Effort = string.IsNullOrWhiteSpace(message.Effort) ? null : message.Effort.Trim(),
-            RunEffort = string.IsNullOrWhiteSpace(runEffort) ? null : runEffort.Trim()
+            Effort = effort,
+            RunModel = runModel,
+            RunEffort = runEffort
         };
 
         var asked = false;
@@ -72,6 +77,13 @@ internal static class ChatQueueHandover
 
         return asked || request.DefaultDecision;
     }
+
+    /// <summary>这一轮选了的值（去掉首尾空白）；没选为 null。</summary>
+    private static string? Chosen(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    /// <summary>消息选了模型或推理强度：要问那一轮的进程用的是什么才判断得了。</summary>
+    public static bool ChoosesModelOrEffort(QueuedThreadMessage message)
+        => Chosen(message.Model) is not null || Chosen(message.Effort) is not null;
 
     /// <summary>附件的媒体类型里有没有文件（不是随提示交给模型的图片与 PDF）。</summary>
     public static bool HasFiles(IEnumerable<string> mediaTypes) => mediaTypes.Any(t => !ChatAttachmentRules.IsInlineMediaType(t));

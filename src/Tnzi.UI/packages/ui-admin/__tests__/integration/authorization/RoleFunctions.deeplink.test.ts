@@ -38,7 +38,7 @@ const messageApi = vi.hoisted(() => ({
   success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(),
   loading: vi.fn(), create: vi.fn(), destroyAll: vi.fn(),
 }))
-vi.mock('../../../src/pages/_shared/safe-message', () => ({ useSafeMessage: () => messageApi }))
+vi.mock('../../../src/headless/useSafeMessage', () => ({ useSafeMessage: () => messageApi }))
 
 // The page reads its role list and permission catalogue from the role-functions
 // surface, under the page's own gate.

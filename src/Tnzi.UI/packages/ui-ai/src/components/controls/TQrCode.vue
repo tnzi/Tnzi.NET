@@ -32,14 +32,17 @@ const props = withDefaults(
     value: string
     /** Accessible name of the image ("QR code for your authenticator app"). */
     label: string
-    /** Side in px (default 152). */
-    size?: number
+    /**
+     * Side in CSS px (default 152). Not `size`: in this package `size` is a
+     * control's tier (`tiny` to `lg`).
+     */
+    pixels?: number
     /** Error correction level (default `M`). */
     ecc?: QrEcc
     /** Quiet zone in modules (default 4, as the QR spec asks). */
     margin?: number
   }>(),
-  { size: 152, ecc: 'M', margin: 4 },
+  { pixels: 152, ecc: 'M', margin: 4 },
 )
 
 const code = shallowRef<{ modules: number; path: string } | null>(null)
@@ -68,8 +71,8 @@ watch(
 <template>
   <svg
     class="t-qr-code"
-    :width="size"
-    :height="size"
+    :width="pixels"
+    :height="pixels"
     :viewBox="code ? `0 0 ${code.modules} ${code.modules}` : '0 0 1 1'"
     role="img"
     :aria-label="label"

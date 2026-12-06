@@ -90,7 +90,7 @@ import { NButton, NDatePicker, NInput, NInputNumber, NSelect } from 'naive-ui'
 import { TSvgIcon } from '@tnzi/ui'
 import type { CreateJournalEntryDto, FinanceBridge, JournalEntryDto } from '../../../services/bridges/finance-bridge'
 import { makePageTranslator } from '../../_shared/translate'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import { fmtAmount, isoDateToLocalTs, tsToIsoDate } from '../money'
 
 interface EditableLine {

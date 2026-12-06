@@ -43,6 +43,21 @@ public sealed class SettingFieldDefinition
     /// </summary>
     public string? Subsection { get; init; }
 
+    /// <summary>
+    /// 设置中心用哪种编辑器渲染（默认按 <see cref="Type"/>）。<see cref="SettingEditor.ModelChoice"/> 时
+    /// <see cref="ModelCatalog"/> 必须不是 <see cref="SettingModelCatalog.None"/>。
+    /// </summary>
+    public SettingEditor Editor { get; init; } = SettingEditor.Default;
+
+    /// <summary><see cref="SettingEditor.ModelChoice"/> 字段的候选模型来源。</summary>
+    public SettingModelCatalog ModelCatalog { get; init; } = SettingModelCatalog.None;
+
+    /// <summary>
+    /// 这个字段是哪个模型字段的推理强度：那个字段的完整 <see cref="Key"/>（同一组内，
+    /// 其 <see cref="Editor"/> 为 <see cref="SettingEditor.ModelChoice"/>）。null = 不是推理强度字段。
+    /// </summary>
+    public string? EffortFor { get; init; }
+
     /// <summary>编译期默认值访问器（如 () => new BudgetOptions().CacheTtlSeconds.ToString()）。
     /// 仅当 appsettings 未配置该键时作为 defaultValue 兜底。</summary>
     public Func<string?>? DefaultValueAccessor { get; init; }

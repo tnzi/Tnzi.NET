@@ -66,6 +66,7 @@ public class AgentDispatchFacade : IAgentDispatchFacade
         var binding = await ResolveBindingAsync(request, cancellationToken);
         if (binding is null)
         {
+            RefuseEffortTheEngineCannotHonour(request);
             return await _runtime.RunAsync(request, cancellationToken);
         }
 
@@ -104,6 +105,8 @@ public class AgentDispatchFacade : IAgentDispatchFacade
         var binding = await ResolveBindingAsync(request, cancellationToken);
         if (binding is null)
         {
+            // 在第一个块之前抛出：流式端点的响应头尚未提交，客户端拿到带状态码与错误码的普通 HTTP 错误
+            RefuseEffortTheEngineCannotHonour(request);
             await foreach (var chunk in _runtime.RunStreamingAsync(request, cancellationToken)
                                .WithCancellation(cancellationToken))
             {
@@ -761,6 +764,24 @@ public class AgentDispatchFacade : IAgentDispatchFacade
     /// 现行定义，结果却记在用例钉住的版本名下。provider / model 覆盖不在此列：模型在模型清单里时交给 CLI（<c>--model</c>），
     /// 不在时由绑定决定，拒绝它会让每条带模型的聊天都失败。
     /// </remarks>
+    /// <summary>
+    /// 内建 Agent 的一轮带着引擎做不到的推理强度时拒绝（403 <c>AI_EFFORT_NOT_ALLOWED</c>）。
+    /// </summary>
+    /// <remarks>
+    /// <see cref="AgentRunRequest.Effort"/> 是运行时原生值，已按模型清单校验过；内建引擎按 <see cref="ReasoningEffort"/> 生成提供商载荷，
+    /// 只认 none / low / medium / high / max。模型清单给同一个模型列出了只有外部 CLI 认得的档位（<c>xhigh</c>、<c>on</c>）时，
+    /// 悄悄按 Agent 自己的设置跑会让用户以为选的生效了，所以说清楚。
+    /// </remarks>
+    private static void RefuseEffortTheEngineCannotHonour(AgentRunRequest request)
+    {
+        if (request.Effort is { } effort && !string.IsNullOrWhiteSpace(effort) && ChatModelEfforts.ToBuiltIn(effort) is null)
+        {
+            throw new BusinessException(
+                $"The reasoning effort '{effort.Trim()}' cannot be used by this agent; it takes one of {string.Join(", ", ReasoningEfforts.Names)}.",
+                ErrorCodes.EffortNotAllowed, 403);
+        }
+    }
+
     private static string? RefuseUnsupportedRequest(AgentRunRequest request)
         => request.AgentVersionNumber.HasValue
             ? "This agent runs on an external CLI runtime, which cannot run a pinned agent version."

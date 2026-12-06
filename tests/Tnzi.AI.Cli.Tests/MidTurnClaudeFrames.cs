@@ -66,6 +66,28 @@ internal static class MidTurnClaudeFrames
         return frame.ToJsonString();
     }
 
+    /// <summary>The background tasks the CLI has running (<c>background_tasks_changed</c>); none = they all ended.</summary>
+    public static string BackgroundTasks(params string[] ids) => JsonSerializer.Serialize(new
+    {
+        type = "system", subtype = "background_tasks_changed", session_id = Session,
+        tasks = ids.Select(id => new { task_id = id, task_type = "local_bash", description = "npm run dev" })
+    });
+
+    /// <summary>A background task ended (<c>task_notification</c>): the CLI starts a turn of its own to answer it.</summary>
+    public static string TaskNotification(string taskId) => JsonSerializer.Serialize(new
+    {
+        type = "system", subtype = "task_notification", task_id = taskId, status = "completed",
+        summary = "Background command \"npm run dev\" completed (exit code 0)", session_id = Session
+    });
+
+    /// <summary>The result of the turn a task notification started (<c>origin.kind = task-notification</c>).</summary>
+    public static string TaskNotificationResult(string text)
+    {
+        var frame = JsonNode.Parse(Result(text))!.AsObject();
+        frame["origin"] = new JsonObject { ["kind"] = "task-notification" };
+        return frame.ToJsonString();
+    }
+
     /// <summary>The uuid of a user frame written to stdin, or null when it has none (the turn's prompt).</summary>
     public static string? UuidOf(string written)
     {

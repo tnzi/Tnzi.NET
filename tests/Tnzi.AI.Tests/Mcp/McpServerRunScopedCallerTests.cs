@@ -19,7 +19,7 @@ public class McpServerRunScopedCallerTests
     private static readonly Guid TenantX = Guid.Parse("bbbbbbbb-0000-0000-0000-000000000002");
 
     private readonly Mock<IAgentService> _agentService = new();
-    private readonly Mock<IAgentRuntime> _runtime = new();
+    private readonly Mock<IAgentDispatchFacade> _dispatch = new();
     private readonly RecordingCurrentTenant _tenant = new();
     private readonly HttpContextAccessorStub _accessor = new();
     private readonly McpServerHost _host;
@@ -29,7 +29,7 @@ public class McpServerRunScopedCallerTests
         _agentService
             .Setup(s => s.GetByIdAsync(AgentA))
             .ReturnsAsync(Result<AgentDto>.Success(new AgentDto { Id = AgentA, Name = "agent-a", Description = "A" }));
-        _runtime
+        _dispatch
             .Setup(r => r.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>()))
             .Returns<AgentRunRequest, CancellationToken>((_, _) =>
                 Task.FromResult(new AgentRunResult { Response = $"tenant={_tenant.Id?.ToString() ?? "none"}" }));
@@ -37,7 +37,7 @@ public class McpServerRunScopedCallerTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddScoped(_ => _agentService.Object);
-        services.AddScoped(_ => _runtime.Object);
+        services.AddScoped(_ => _dispatch.Object);
         services.AddSingleton<ICurrentTenant>(_tenant);
         var serviceProvider = services.BuildServiceProvider();
 
@@ -90,7 +90,7 @@ public class McpServerRunScopedCallerTests
 
         agentCall.IsError.ShouldBe(true);
         customCall.IsError.ShouldBe(true);
-        _runtime.Verify(r => r.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        _dispatch.Verify(r => r.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

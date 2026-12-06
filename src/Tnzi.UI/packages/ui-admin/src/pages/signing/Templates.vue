@@ -97,7 +97,7 @@ import { createSigningBridge } from '../../services/bridges/signing-bridge'
 import { useAdminClient } from '../../plugin/client'
 import TFormSchemaRenderer, { type FieldRenderer } from '../_shared/form-schema'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { templateFormSchema, templateFormSections, templateColumns } from './signing-config'
 import {
   TemplateSource,

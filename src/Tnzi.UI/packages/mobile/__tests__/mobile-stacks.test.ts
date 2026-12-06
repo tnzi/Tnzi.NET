@@ -22,6 +22,7 @@ function fakeStack(start: string[], onChange: (url: string) => void): MobileStac
     history: () => [...h],
     navigate(url, options) {
       if (options?.reloadAll) h.splice(0, h.length, url)
+      else if (options?.reloadCurrent) h.splice(h.length - 1, 1, url)
       else h.push(url)
       onChange(url)
     },
@@ -137,6 +138,27 @@ describe('createMobileStacks', () => {
     t.stacks.route('/compose')
     expect(t.events).toEqual(['open settings /settings under ', 'close', 'open compose /compose under '])
     expect(t.stacks.sheetGroup).toBe('compose')
+  })
+
+  it('a replace swaps the page on top of the stack it lands in', () => {
+    const t = setup()
+    t.stacks.view.navigate('/chats/1', 'push')
+    t.stacks.view.navigate('/chats/2', 'replace')
+    expect(t.main.h).toEqual(['/', '/chats/2'])
+
+    t.stacks.route('/settings')
+    t.stacks.route('/settings/profile')
+    t.stacks.view.navigate('/settings/profile/avatar', 'replace')
+    expect(t.sheet()!.h).toEqual(['/settings', '/settings/profile/avatar'])
+  })
+
+  it('a replace by an address outside the open sheet closes it and leaves the main stack whole', () => {
+    const t = setup()
+    t.stacks.view.navigate('/chats/1', 'push')
+    t.stacks.route('/settings')
+    t.stacks.view.navigate('/chats/2', 'replace')
+    expect(t.events).toContain('close')
+    expect(t.main.h).toEqual(['/', '/chats/1', '/chats/2'])
   })
 
   it('a deep link builds the stack inside the sheet', () => {

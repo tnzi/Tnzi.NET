@@ -60,7 +60,7 @@ const messageApi = {
   destroyAll: vi.fn(),
 }
 
-vi.mock('../../../src/pages/_shared/safe-message', () => ({
+vi.mock('../../../src/headless/useSafeMessage', () => ({
   useSafeMessage: () => messageApi,
 }))
 vi.mock('../../../src/plugin/client', () => ({

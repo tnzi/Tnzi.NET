@@ -202,6 +202,8 @@ public partial class AIModule
 
         // 提供商（数据库登记、凭据加密存储）与嵌入
         services.AddScoped<IProviderService, ProviderService>();
+        // 设置中心模型选择器的候选（工具调用的默认提供商模型 / 聊天模型清单）
+        services.AddScoped<IModelChoiceCatalogService, ModelChoiceCatalogService>();
         services.AddScoped<IEmbeddingService, EmbeddingService>();
         // 结构化输出：直接调模型；UseAgent 那条路由引擎的子类接管（引擎在后加载，后注册者胜）
         services.AddScoped<IStructuredOutputService, StructuredOutputService>();

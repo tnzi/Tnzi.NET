@@ -22,7 +22,7 @@ public class McpServerTenantResolutionTests
     private static readonly Guid TenantY = Guid.Parse("bbbbbbbb-0000-0000-0000-00000000000b");
 
     private readonly Mock<IAgentService> _agentService = new();
-    private readonly Mock<IAgentRuntime> _runtime = new();
+    private readonly Mock<IAgentDispatchFacade> _dispatch = new();
     private readonly SwitchableCurrentTenant _tenant = new();
     private readonly HttpContextAccessorStub _accessor = new();
     private readonly List<Guid?> _runTenants = [];
@@ -41,7 +41,7 @@ public class McpServerTenantResolutionTests
             .ReturnsAsync(() => _tenant.Id is null
                 ? Result<AgentDto>.Success(new AgentDto { Id = HostAgent, Name = "host-agent", Description = "host only" })
                 : Result<AgentDto>.Failure("Agent not found", 404));
-        _runtime
+        _dispatch
             .Setup(r => r.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>()))
             .Returns<AgentRunRequest, CancellationToken>((_, _) =>
             {
@@ -52,7 +52,7 @@ public class McpServerTenantResolutionTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddScoped(_ => _agentService.Object);
-        services.AddScoped(_ => _runtime.Object);
+        services.AddScoped(_ => _dispatch.Object);
         services.AddSingleton<ICurrentTenant>(_tenant);
         var serviceProvider = services.BuildServiceProvider();
 

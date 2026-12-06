@@ -48,6 +48,10 @@ describe('images of a run', () => {
       '读取了文件',
       'Screenshot',
     ])
+    // A call the run leaves out keeps its images to itself; the others' still count, in order
+    expect(runImages(calls, undefined, (call) => call.id !== 'r1').map((image) => image.attachmentId)).toEqual(['img-2'])
+    expect(runImages(calls, undefined, (_, index) => index === 0).map((image) => image.attachmentId)).toEqual(['img-1'])
+    expect(runImages(calls, undefined, () => false)).toEqual([])
   })
 })
 

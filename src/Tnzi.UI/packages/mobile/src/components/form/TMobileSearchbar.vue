@@ -80,13 +80,3 @@ defineExpose({
     @blur="(e: FocusEvent) => emit('blur', e)"
   />
 </template>
-
-<style>
-/* In the page's content (not a bar): it takes the page's background. */
-.page-content:not(.tnzi-mobile-sheet__body) > .tnzi-mobile-searchbar,
-.tnzi-mobile-searchbar.tnzi-mobile-searchbar--static {
-  --f7-searchbar-bg-color: transparent;
-  --f7-searchbar-border-color: transparent;
-  position: relative;
-}
-</style>

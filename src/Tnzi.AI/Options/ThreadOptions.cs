@@ -60,6 +60,21 @@ public class ThreadOptions
     /// 生成标题用的模型；为空时用 <c>AI:Utility:Model</c>（再为空则用提供商默认模型）。
     /// </summary>
     [RuntimeSetting(Label = "Title Model", I18n = "admin.modules.system.settings.fields.titleModel",
-        Description = "Model that names conversations; empty uses the utility model")]
+        Description = "Model that names conversations; empty uses the utility model",
+        Editor = SettingEditor.ModelChoice, ModelCatalog = SettingModelCatalog.Utility)]
     public string? TitleModel { get; set; }
+
+    /// <summary>
+    /// 生成标题用的推理强度：<c>none</c> / <c>low</c> / <c>medium</c> / <c>high</c> / <c>max</c>（不分大小写）；
+    /// 为空时用 <c>AI:Utility:Effort</c>，再为空则请求不带推理参数、模型按它自己的默认思考。
+    /// </summary>
+    /// <remarks>
+    /// 作为 <see cref="AiUtilityCallOptions.Effort"/> 交给标题调用，映射与不收推理强度的模型的处理都与它相同。
+    /// 标题是一句短话，多数部署填 <c>none</c> 或 <c>low</c> 就够，省下思考的时间与 token。
+    /// 认不出的名字在启动与配置中心保存时被校验拒绝（<see cref="ThreadOptionsValidator"/>）。
+    /// </remarks>
+    [RuntimeSetting(Label = "Title Reasoning Effort", I18n = "admin.modules.system.settings.fields.titleEffort",
+        Description = "Reasoning effort for naming conversations: none, low, medium, high or max. Empty uses the utility effort",
+        Pattern = "none|low|medium|high|max", EffortFor = nameof(TitleModel))]
+    public string? TitleEffort { get; set; }
 }

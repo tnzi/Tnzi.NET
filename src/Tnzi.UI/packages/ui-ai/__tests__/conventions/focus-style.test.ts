@@ -103,6 +103,6 @@ describe('one keyboard focus line', () => {
 
   it('the token is the accent as text', () => {
     const sheet = readFileSync(join(srcRoot, 'styles/tokens.css'), 'utf8');
-    expect(/--tnzi-ai-focus-outline:\s*([^;]+);/.exec(sheet)?.[1]?.trim()).toBe('2px solid var(--tnzi-ai-accent-text)');
+    expect(/--tnzi-ai-focus-outline:\s*([^;]+);/.exec(sheet)?.[1]?.trim()).toBe('var(--tnzi-ai-focus-outline-width) solid var(--tnzi-ai-accent-text)');
   });
 });

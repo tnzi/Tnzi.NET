@@ -34,7 +34,7 @@ import { EMPTY_DASH } from '../../../utils/placeholders'
 import { createStorageBridge } from '../../../services/bridges/storage-bridge'
 import { useAdminClient } from '../../../plugin/client'
 import { usePermissionGuard } from '../../../headless/usePermissionGuard'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 
 const props = defineProps<{
   file: FileRecordDto

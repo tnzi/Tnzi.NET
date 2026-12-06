@@ -40,16 +40,16 @@ afterEach(() => {
 const all = (root: HTMLElement, selector: string) => Array.from(root.querySelectorAll<HTMLElement>(selector))
 
 describe('TChip', () => {
-  it('toggles its own selected model and says so with aria-pressed', async () => {
-    const selected = ref(false)
-    const root = mount(() => h(TChip, { label: 'Unread', selected: selected.value, 'onUpdate:selected': (v: boolean) => (selected.value = v) }))
+  it('toggles its own checked model and says so with aria-pressed', async () => {
+    const checked = ref(false)
+    const root = mount(() => h(TChip, { label: 'Unread', checked: checked.value, 'onUpdate:checked': (v: boolean) => (checked.value = v) }))
     const main = root.querySelector<HTMLButtonElement>('.t-chip__main')!
     expect(main.getAttribute('aria-pressed')).toBe('false')
     main.click()
     await nextTick()
-    expect(selected.value).toBe(true)
+    expect(checked.value).toBe(true)
     expect(main.getAttribute('aria-pressed')).toBe('true')
-    expect(root.querySelector('[data-chip]')!.classList.contains('is-selected')).toBe(true)
+    expect(root.querySelector('[data-chip]')!.classList.contains('is-checked')).toBe(true)
   })
 
   it('removes with its button and with Backspace, named after its label', async () => {
@@ -65,12 +65,12 @@ describe('TChip', () => {
   })
 
   it('takes a tier and does nothing when disabled', async () => {
-    const selected = ref(false)
-    const root = mount(() => h(TChip, { label: 'A', size: 'lg', disabled: true, selected: selected.value, 'onUpdate:selected': (v: boolean) => (selected.value = v) }))
+    const checked = ref(false)
+    const root = mount(() => h(TChip, { label: 'A', size: 'lg', disabled: true, checked: checked.value, 'onUpdate:checked': (v: boolean) => (checked.value = v) }))
     expect(root.querySelector('[data-chip]')!.getAttribute('data-size')).toBe('lg')
     root.querySelector<HTMLButtonElement>('.t-chip__main')!.click()
     await nextTick()
-    expect(selected.value).toBe(false)
+    expect(checked.value).toBe(false)
   })
 })
 
@@ -102,6 +102,59 @@ describe('TChipGroup', () => {
     mains[2]!.click()
     await nextTick()
     expect(model.value).toBe('images')
+  })
+
+  it('single choice: one tab stop, the checked chip, and arrow keys move and choose', async () => {
+    const model = ref<string | null>('docs')
+    const root = mount(() =>
+      h(TChipGroup, { label: 'Kind', modelValue: model.value, 'onUpdate:modelValue': (v: string | null) => (model.value = v) }, chips),
+    )
+    const mains = () => all(root, '.t-chip__main')
+    await nextTick()
+    expect(mains().map((m) => m.tabIndex)).toEqual([-1, 0, -1])
+    mains()[1]!.focus()
+    mains()[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await nextTick()
+    expect(model.value).toBe('images')
+    expect(document.activeElement).toBe(mains()[2])
+    expect(mains().map((m) => m.tabIndex)).toEqual([-1, -1, 0])
+    mains()[2]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await nextTick()
+    expect(model.value).toBe('all')
+    mains()[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }))
+    await nextTick()
+    expect(model.value).toBe('images')
+  })
+
+  it('single choice with nothing checked: the first chip that can be pressed is the tab stop', async () => {
+    const root = mount(() =>
+      h(TChipGroup, { label: 'Kind', modelValue: null }, () => [
+        h(TChip, { value: 'a', label: 'a', disabled: true }),
+        h(TChip, { value: 'b', label: 'b' }),
+        h(TChip, { value: 'c', label: 'c' }),
+      ]),
+    )
+    await nextTick()
+    expect(all(root, '.t-chip__main').map((m) => m.tabIndex)).toEqual([-1, 0, -1])
+  })
+
+  it('single choice: arrow keys skip a disabled chip', async () => {
+    const model = ref<string | null>('a')
+    const root = mount(() =>
+      h(TChipGroup, { label: 'Kind', modelValue: model.value, 'onUpdate:modelValue': (v: string | null) => (model.value = v) }, () => [
+        h(TChip, { value: 'a', label: 'a' }),
+        h(TChip, { value: 'b', label: 'b', disabled: true }),
+        h(TChip, { value: 'c', label: 'c' }),
+      ]),
+    )
+    all(root, '.t-chip__main')[0]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
+    await nextTick()
+    expect(model.value).toBe('c')
+  })
+
+  it('multiple choice: every chip stays its own tab stop', () => {
+    const root = mount(() => h(TChipGroup, { label: 'Kind', multiple: true, modelValue: [] }, chips))
+    expect(all(root, '.t-chip__main').map((m) => m.tabIndex)).toEqual([0, 0, 0])
   })
 
   it('multiple choice: a group of pressed buttons, the model a list', async () => {

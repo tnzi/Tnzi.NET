@@ -73,7 +73,7 @@ public class UserDetailAvatarGuardTests : IntegrationTestBase
             UnscopedUserTenantScope.Create(),
             probe,
             fileContent: content,
-            options: Microsoft.Extensions.Options.Options.Create(new Tnzi.Identity.Options.IdentityOptions
+            options: Mock.Of<IOptionsMonitor<Tnzi.Identity.Options.IdentityOptions>>(m => m.CurrentValue == new Tnzi.Identity.Options.IdentityOptions
             {
                 Avatar = new AvatarOptions { MaxBytes = maxBytes ?? AvatarOptions.DefaultMaxBytes },
             }));

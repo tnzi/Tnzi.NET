@@ -12,6 +12,31 @@ const WEEK = 7 * DAY;
 const MONTH = 30 * DAY;
 const YEAR = 365 * DAY;
 
+/* Building an `Intl` formatter loads its locale's data and costs far more than formatting
+   with it; a transcript formats one time per message, so formatters are kept per locale. */
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
+const fullFormats = new Map<string, Intl.DateTimeFormat>();
+
+function relativeFormat(locale: string | undefined): Intl.RelativeTimeFormat {
+  const key = locale ?? '';
+  let format = relativeFormats.get(key);
+  if (!format) {
+    format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+    relativeFormats.set(key, format);
+  }
+  return format;
+}
+
+function fullFormat(locale: string | undefined): Intl.DateTimeFormat {
+  const key = locale ?? '';
+  let format = fullFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' });
+    fullFormats.set(key, format);
+  }
+  return format;
+}
+
 function toDate(value: string | number | Date): Date | null {
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
@@ -26,7 +51,7 @@ export function formatRelativeTime(value: string | number | Date, now: number, l
   if (!date) return '';
   const diff = date.getTime() - now;
   const abs = Math.abs(diff);
-  const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
+  const format = relativeFormat(locale);
   if (abs < MINUTE) return format.format(0, 'second');
   const [unit, size]: [Intl.RelativeTimeFormatUnit, number] =
     abs < HOUR ? ['minute', MINUTE]
@@ -42,7 +67,7 @@ export function formatRelativeTime(value: string | number | Date, now: number, l
 export function formatFullDateTime(value: string | number | Date, locale?: string): string {
   const date = toDate(value);
   if (!date) return '';
-  return new Intl.DateTimeFormat(locale, { dateStyle: 'long', timeStyle: 'short' }).format(date);
+  return fullFormat(locale).format(date);
 }
 
 const TICK_MS = 30_000;

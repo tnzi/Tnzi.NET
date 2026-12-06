@@ -368,7 +368,7 @@ import { useModuleAvailability } from '../../../headless/useModuleAvailability'
 import { createAiBridge } from '../../../services/bridges/ai-bridge'
 import { useAdminClient } from '../../../plugin/client'
 import { makePageTranslator } from '../../_shared/translate'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import {
   mcpServerFormSchema,
   mcpServerColumns,

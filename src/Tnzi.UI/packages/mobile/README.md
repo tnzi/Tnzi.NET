@@ -10,6 +10,7 @@ pnpm add @tnzi/core @tnzi/mobile vue-router
 ```
 
 `framework7` / `framework7-vue` 是本包的依赖（锁定 9.3.0），应用不需要也不应该直接依赖它们。
+`pinia` 是可选的对等依赖：只有从 `@tnzi/mobile/stores` 引入 store 的应用才需要安装它，只用外壳与组件的应用不需要。
 
 ## 最小接线
 
@@ -112,7 +113,7 @@ import { TMobilePage, TMobileList, TMobileListItem, TMobileNavbarButton } from '
 
 | 组件 | 要点 |
 |---|---|
-| `TMobileApp` | 根。props：`active`（false 时渲染 `#outside`）、`theme`（`auto` / `ios` / `md`）、`primaryColor`、`pinViewport`、`keyboardThreshold`、`engineOptions`（直传引擎、非稳定）。事件 `ready` |
+| `TMobileApp` | 根。props：`active`（false 时渲染 `#outside`）、`theme`（`auto` / `ios` / `md`）、`primaryColor`、`pinViewport`、`keyboardThreshold`、`engineOptions`（直传引擎、非稳定；外壳必需的参数不会被它覆盖，例如 `clicks.externalLinks` 会与外壳自己的选择器合并）。事件 `ready` |
 | `TMobileView` | 主视图（页面栈）与其上的页面面板（见「页面面板」）。props：`routes`、`router`（默认取应用的 `$router`，`false` 关同步）、`isRoot`、`home`（深链接时没有 `parent` 的页面与页面面板下面的页）、`url`、`swipeBack`、`panelSide`。事件 `navigated(url)`（主视图或页面面板里的页面变了） |
 | `TMobilePanel` | 抽屉。`side`、`effect`（`cover` / `reveal` / `push` / `floating`）、`swipe`、`visibleBreakpoint`、`v-model:opened`、`surface`（`glass` 默认：主题的半透明表面并把后面的页面模糊掉，不会透出后面的文字；`solid`：不透明）。颜色是 `--tnzi-mobile-panel-bg`（未设时 glass 用主题的抽屉色、solid 用页面背景色），模糊程度 `--tnzi-mobile-panel-blur`（默认 24px）；class 钩子 `tnzi-mobile-panel--glass` / `--solid` |
 | `TMobilePage` | 页面。`title` / `subtitle` / `largeTitle` / `backLink`（默认：非根页面显示）、`menuButton`（`true` / `'left'` / `'right'`：没有返回链接和 `#navbar-left` 时，左边放一个打开该侧抽屉的菜单按钮，经 `NavbarButton` 部件渲染）、`pullToRefresh` + `@refresh(done)` 或受控 `refreshing`、`infinite` + `loadingMore` / `hasMore` + `@load-more`、`messages`、`noSwipeBack`、`closeButton`（页面面板的根页面右上角的关闭按钮：默认在那里且没有 `#navbar-right` 时显示，文字默认本地化的「完成」；`false` 不显示，字符串换文字）。事件 `enter` / `reenter` / `leave` / `transition`。插槽 `navbar` / `navbar-left` / `navbar-right` / `fixed` / 默认 |
@@ -187,6 +188,8 @@ const routes: MobileRoute[] = [
 | `TMobileSelect` | 选择行（iOS 滚轮），`v-model` 是选项的 `value`（数字原样回来），`options: MobileSelectOption[]` |
 | `TMobileToggle` | 开关，`v-model` |
 | `TMobileSegmented` | 分段控件，`v-model`、`options`、`strong` / `round`，`#option` 插槽 |
+| `TMobileChips` | 横向滚动的一排筛选胶囊（iOS 样式：新闻列表上方的话题、订单列表上方的状态）。`options: MobileChipOption[]`（`label`、`value`、`count` 标签后面较淡的数字、`disabled`）、`label`（整排的名字，读屏用）、`v-model`（单选是值；`multiple` 时是值的数组，每个胶囊切换）、`inset`（首尾留白，对齐页面边距，默认 16）。每个胶囊是带 `aria-pressed` 的按钮。整排不换行，放不下就在手指下横向滚动（不显示滚动条）；在它上面竖着滑照常滚动页面（只用浏览器自己的横向滚动，不挂触摸处理）；选中的胶囊在视野外时滚进来，只滚这一排。选中的是强调色，其余是灰底；class 钩子 `--tnzi-mobile-chip-bg`、`--tnzi-mobile-chip-text`、`--tnzi-mobile-chip-active-bg`、`--tnzi-mobile-chip-active-text` |
+| `TMobileModelPicker` | 选 AI 模型与思考强度，与 `@tnzi/ui-ai` 的 `TModelPicker` 同一套选项与规则。`models`（`MobileModelOption[]`，即 `@tnzi/core/services/ai` 的 `ModelChoiceOption`：`id`、`displayName`、`description`、`efforts`、`defaultEffort`）、`v-model`（模型 id）、`v-model:effort`、`variant`（`row` 列表行，默认，放进 `TMobileList`，插槽 `#media` 是行首图标，与带图标的相邻行对齐；`chip` 胶囊）、`defaultModelLabel` / `defaultModelId`（模型列表最前面的默认项，代表 `null`）、`effortDefault`（档位列表最前面的「Model default」，代表 `null`；字符串替换文字）、`label`、`disabled`。触发处写「模型 · 档位」（没选档位、选了模型默认或模型不提供档位时只写模型）。点开是底部面板：第一层是模型（每行 44px、描述一行、当前项打勾），下面单独一组一行「Thinking effort」显示当前档位；点它进入第二层档位列表（返回按钮回到模型），名称旁标出默认档，下面一行写这一档做什么。模型提供至少一档就有档位行（`offersEffortChoice`）。只有一个模型、没有默认模型项时直接打开档位层。选中即关闭；选默认项发 `null`。`row` 的面板渲染在这一行自己的 `<li>` 里，列表的子元素只有行，最后一行不多画分隔线 |
 | `TMobileButton` | `fill` / `tonal` / `outline` / `round` / `large` / `small` / `loading` / `color` |
 | `TMobileSearchbar` | iOS 搜索栏：圆角输入框带放大镜与清除按钮，使用时右边滑出「取消」（清空、收起键盘、发 `cancel`）。`v-model`、`placeholder`（默认本地化的「搜索」）、`cancel`（默认 true）/ `cancelText`、`clearButton`；事件 `search(text)`（键盘的搜索键）/ `cancel` / `focus` / `blur`；暴露 `focus()`。放在 `TMobilePage` 内容的最前面，就在（大）标题下面、随页面滚动，和 iOS 设置一样。过滤由应用做，它不会自己隐藏行 |
 | `TMobileSheet` | 底部面板：`v-model:opened`、`height`、`breakpoints`、`backdropBreakpoint`、`swipeToClose`、`handle`、`push`（打开时后面的页面缩小下沉，iOS 效果）/ `pushBreakpoint`；插槽 `header`（把手下面、不随正文滚动；头部与正文一起占满面板高度，正文滚动）/ 默认；事件 `breakpoint` / `closed`。触摸时：正文还能滚就滚正文，正文在顶端时下拉移动（关闭）面板，头部与把手始终拖动面板；有停靠点时只在最高一档（或全开）滚正文，低档上拉正文把面板升到下一档。高度与停靠点见下。要在面板里推入页面，用「页面面板」 |
@@ -221,11 +224,11 @@ const routes: MobileRoute[] = [
 - `createMobileUiAdapter()`：`message`（toast）、`dialog`（alert / confirm / prompt）、`theme`；插件默认注册。外壳还没建起来时（登录页），toast 用一个普通元素、对话框用浏览器自带的，确认框从不自作主张地回答「是」。
 - `createMobileThemeAdapter()`：深浅色就是 `<html>` 上的 `dark` 类。
 - `createMobileRuntimeAdapter({ router })`：vue-router + localStorage。
-- `stores/`（`useAuthStore` / `useUserStore` / `useAppStore`）：见 Known Issues。
+- `@tnzi/mobile/stores`（`useAuthStore` / `useUserStore` / `useAppStore`）：只从这个子路径导出，根入口不导出，所以只用外壳的应用不需要 Pinia。见 Known Issues。
 
 ### 主题（`@tnzi/mobile/theme`）
 
-`MOBILE_THEME_TOKENS`、`mobileThemeStyle(tokens)`、`MOBILE_APP_CLASS`、`NATIVE_ISLAND_CLASS`。
+`MOBILE_THEME_TOKENS`（`{ name, description }`，不含引擎的变量名）、`mobileThemeStyle(tokens)`、`MOBILE_APP_CLASS`、`NATIVE_ISLAND_CLASS`。
 
 ## 四种自定义方式
 
@@ -313,8 +316,13 @@ provideMobileComponents({ ListItem: CompactRow });
 1. **两套路由**。外壳的主视图有自己的页面栈（原生转场与侧滑返回靠它），登录、守卫与页面里的 `router.push` 属于 vue-router。两套都留，地址双向同步（`TMobileView` 内置，逻辑在 `createRouterSync`）：
    - 视图导航了（点链接、侧滑返回）→ `router.replace` 告诉 vue-router（不增长浏览器历史，返回由视图负责）；
    - vue-router 自己导航了 → 视图跟随：地址正好是视图上一页就后退，是根页面（`root: true` 或 `isRoot`）就替换整个栈，否则推入；
-   - 每一侧都跳过对方刚做的那一次，不会循环；vue-router 拒绝了视图发起的导航（守卫拦截）时，视图退回 vue-router 停留的地址。
-     视图连续发起的几次导航在 vue-router 落定前都记着，晚到的落定仍算回声；被后一次取代的那次被拒，不算要撤回。
+   - 每一侧都跳过对方刚做的那一次，不会循环。视图发起的导航在 vue-router 那边的几种结局：
+     - **守卫重定向**（未登录被送去 `/login`）：vue-router 只报告最终地址（带 `redirectedFrom`）。视图把为原地址推入的那一页**换成**最终地址，
+       受保护的页不会留在栈里，从登录页返回不会回到它再被重定向一次；最终地址正好是下面那一页时视图后退。
+     - **守卫拒绝**（返回 `false`）：视图退回 vue-router 停留的地址。
+     - **被更新的导航取消**（守卫还在等待时应用又 `router.push` 了别处）：视图先不动，等那次导航有结果：落定了，vue-router 没到过的那一页被落定的地址换掉；
+       也被拒绝了，视图退回 vue-router 停留的地址。不会先退一步再推入。
+     - 视图连续发起的几次导航在 vue-router 落定前都记着，晚到的落定仍算回声；被视图自己后一次取代的那次不算要撤回。
    - **地址按含义比较，不按字符串**：链接里的 `?in=tan%40x.com&id=a%2Fb%3D%3D` 回到 vue-router 是 `?in=tan@x.com&id=a/b==`，
      `/library/drive/%E6%96%87` 与 `/library/drive/文` 也是同一个地址。路径逐段解码、查询参数解析后按名字排序再比较
      （`sameMobileUrl`）；否则同步把 vue-router 的写法当成一次新导航，同一页会被推两次。
@@ -323,7 +331,8 @@ provideMobileComponents({ ListItem: CompactRow });
 2. **懒加载页面用 `load: () => import(...)`**，不要用 `defineAsyncComponent`：视图在挂载页面的那一刻就要找到页面的根元素，而异步组件在 chunk 回来前什么都不渲染。作为 `component` 传进来的 `defineAsyncComponent` 会被自动拆回加载函数。
 3. **不需要 `registerComponents`**：本包内部只局部注册引擎的组件，framework7-vue 的 bundle 类型里缺这个函数的问题不再出现。
 4. **引擎一页只能初始化一次**：`TMobileApp` 在第一次 `active` 时创建引擎，之后根元素一直留在页面里（未激活时隐藏），每次重新激活把抽屉和视图整个重建，所以登出再登录时页面栈是干净的，上一个会话的页面不会残留，**不需要整页刷新**。登录前引擎根本不创建。
-5. **引擎的全局样式重置已限定作用域**：构建时把引擎对 `a` / `button` / `input` / `p` / `*` 等裸元素的规则限定到外壳根内（`:where()`，不提高优先级），针对 `html` / `body` 的规则直接去掉。所以 `#outside` 里的登录页、外壳外的任何东西都不受影响。外壳**里面**要放一段保持浏览器原样的网页控件（从桌面包复用的组件）时，给它的容器加 `class="tnzi-mobile-native"`。仍需注意：引擎有一些通用的类名（`.button`、`.list`、`.link`、`.page`、`.disabled`、`.block`……）是全局的，自己的组件别用这些类名。另外，引擎会接管外壳里所有 `<a>` 的点击（按 href 在视图里导航）；外壳外的链接和带 `external` 类的链接不受影响。
+5. **引擎的全局样式重置已限定作用域**：构建时把引擎对 `a` / `button` / `input` / `p` / `*` 等裸元素的规则限定到外壳根内（`:where()`，不提高优先级），针对 `html` / `body` 的规则直接去掉。所以 `#outside` 里的登录页、外壳外的任何东西都不受影响。外壳**里面**要放一段保持浏览器原样的网页控件（从桌面包复用的组件）时，给它的容器加 `class="tnzi-mobile-native"`。仍需注意：引擎有一些通用的类名（`.button`、`.list`、`.link`、`.page`、`.disabled`、`.block`……）是全局的，自己的组件别用这些类名。
+   本包自己的组件样式同样不碰引擎：组件的样式只选 `tnzi-mobile-*` 类，凡是要伸进引擎结构（`.navbar-inner`、`.page-content`、`.searchbar`）或读引擎变量（`--f7-*`）的规则都在 `src/engine/components.css`，主题变量的映射在 `src/engine/theme-tokens.css`；换引擎只重写 `src/engine/`。另外，引擎会接管外壳里所有 `<a>` 的点击（按 href 在视图里导航）；外壳外的链接和带 `external` 类的链接不受影响。
 6. **键盘**：外壳根 `position: fixed`，top 与 height 跟随 `visualViewport`（`usePinnedViewport`），否则 iOS 弹出键盘时会把整个页面往上推，导航栏被推出屏幕。键盘打开（窗口高度比可见高度多出 `keyboardThreshold`，默认 150px）时外壳根加 `tnzi-mobile-app--keyboard`，底部不再留安全区空白。
 7. **左边缘归属**：抽屉的滑动和 iOS 的右滑返回都从左边缘开始。根页面上抽屉占左边缘，推入页上把抽屉的滑动关掉、左边缘留给返回（`TMobileView` 在页面进入时切换；推入页开始进入时就关，根页面完全进入后才开，所以取消的返回手势不会误开）。推入页上抽屉仍可用按钮打开（`<TMobileNavbarButton open-panel>` 或 `useMobileShell().openPanel()`）。
 8. **重新进入时刷新数据放在 `onPageReenter`（转场结束后）**，不要放在页面开始进入时：侧滑返回时手指一按下去，上一页就已经在"进入"了，这时刷新会让列表在手指下重排，看起来就是跳动。生命周期由路由包装层提供，页面组件自己的 `setup` 里就能用。
@@ -348,14 +357,15 @@ pnpm -C packages/mobile typecheck
 单元测试覆盖：部件替换与自定义（`customization.test.ts`）、地址同步不循环与根页面 / 推入页划分（`router-sync.test.ts`）、
 地址按含义比较（`router-sync-encoding.test.ts`）、导航闸门（`navigation-gate.test.ts`）、`parent` 链（`mobile-parent-chain.test.ts`）、
 主视图与页面面板（`mobile-stacks.test.ts`）、导航栏后出现的按钮与重新排版、面板头部、属性透传（`iphone-gaps.test.ts`）、主题变量映射（`theme-tokens.test.ts`）、
-样式作用域（`scope-engine-css.test.ts`）、生命周期与快照、视口与键盘、路由包装、适配器，以及「只有 `src/engine/` 能 import 引擎」的约定门禁（`conventions/engine-boundary.test.ts`）。
+与真实 vue-router 的地址同步：守卫重定向、取消的导航（`router-sync-vue-router.test.ts`）、外壳根的引擎参数与卸载清理、深链接落地（`shell-lifecycle.test.ts`）、
+样式作用域（`scope-engine-css.test.ts`）、生命周期与快照、视口与键盘、路由包装、适配器，以及引擎边界的约定门禁（`conventions/engine-boundary.test.ts`：只有 `src/engine/` 能 import 引擎、写 `--f7-*` 变量，组件样式只选 `tnzi-mobile-*` 类）。
 引擎组件在单测里是桩；真实的转场、侧滑、键盘只有浏览器与真机能验证。
 
 ## Known Issues
 
 - framework7-vue 的消息栏在开发模式下会打一条 Vue 警告（`Non-function value encountered for default slot`，来自它自己的 `ToolbarPane` 调用），生产构建不出现。
 - `TMobileListItem` 的 `link` 为字符串时由引擎在视图里导航（随后同步到 vue-router）；需要守卫先跑的导航，用 `link` + `@click` 调 `router.push`。
-- Pinia store 层（`stores/`）与 `@tnzi/ui` 的同名 store 已有漂移，在框架内无人使用，去留未定；在那之前别往这一层加新能力。
+- Pinia store 层（`@tnzi/mobile/stores`）与 `@tnzi/ui` 的同名 store 已有漂移，在框架内无人使用，去留未定；在那之前别往这一层加新能力。
 - SSR 不可用：模块级单例（store 运行时、引擎实例）。
 
 ## License

@@ -18,9 +18,10 @@ namespace Tnzi.AI.Services;
 /// <para>
 /// <b>发出</b>是先认领再发：每一行以「还在等待」为条件改成 <see cref="QueuedMessageState.Delivering"/>，认领到的一方才发，
 /// 事件、扫描、别的副本同时处理同一条线程时不会发两遍。发出走 <see cref="IChatService.ChatStreamingAsync"/>、以排队的用户的身份，
-/// 读到这一轮的 <c>run_started</c> 就放手（外部运行已经入队，自己跑下去）；内建 Agent 的一轮挂在请求上，要读到流尽它才跑完。
-/// 发出成功删行（附件此时已作为新一轮的附件另存一份，排队的那份随之删掉）；被拒（Agent 策略、用量上限、模型不允许、元数据不合规、
-/// 附件不合规、线程不在了）扣住并写下原因。
+/// 读到这一轮的 <c>run_started</c> 就放手（外部运行已经入队，自己跑下去）；内建 Agent 的一轮挂在请求上，要读到流尽它才跑完，
+/// 期间每隔 <c>DeliveringTimeout</c> 的三分之一续上认领，扫描不会把它当成中断。
+/// 发出成功删掉还在发出中的行（附件此时已作为新一轮的附件另存一份，排队的那份随之删掉）；被拒（Agent 策略、用量上限、模型不允许、元数据不合规、
+/// 附件不合规，以及内建 Agent 在写下用户消息之前于流里给出的拒绝：输入护栏、配额）扣住并写下原因；线程不在了时删掉。
 /// </para>
 /// <para>
 /// ★ <b>运行归属</b>：后台没有登录用户，入队靠 <c>ChatRequestDto.UserId</c> 把运行记到排队的用户名下（调度器在没有登录用户时
@@ -246,13 +247,46 @@ public class ChatQueueDelivery : IChatQueueDelivery
 
             var request = await BuildRequestAsync(services, claimed);
             var chat = services.GetRequiredService<IChatService>();
-            var runId = await StartTurnAsync(chat, request);
+            TurnStart start;
+            using (var renewing = new CancellationTokenSource())
+            {
+                var renewal = RenewClaimAsync(ids, renewing.Token);
+                try
+                {
+                    start = await StartTurnAsync(chat, request);
+                }
+                finally
+                {
+                    await renewing.CancelAsync();
+                    await renewal;
+                }
+            }
 
-            await _queue.AsQueryable().Where(m => ids.Contains(m.Id)).ExecuteDeleteAsync(CancellationToken.None);
-            await DeleteQueuedAttachmentsAsync(claimed, CancellationToken.None);
+            if (start.Refusal is { } refusal)
+            {
+                // 这一轮在流里拒绝了（内建 Agent 的输入护栏、配额在写下用户消息之前以错误结束）：消息没有进线程，扣住，不能丢
+                _logger.LogInformation(
+                    "Queued messages of thread {ThreadId} were refused ({Code}); holding them: {Message}", threadId, refusal.Code, refusal.Message);
+                await HoldAsync(claimed, refusal.Message, refusal.Code ?? ErrorCodes.ChatFailed, CancellationToken.None);
+                return new Delivery(false, null);
+            }
+
+            // 只删还在发出中的行：扫描已经把它当成中断扣住的，留给用户决定（它也许已经被再次发出）
+            await _queue.AsQueryable()
+                .Where(m => ids.Contains(m.Id) && m.State == QueuedMessageState.Delivering)
+                .ExecuteDeleteAsync(CancellationToken.None);
+            var kept = await _queue.AsQueryable().Where(m => ids.Contains(m.Id)).Select(m => m.Id).ToListAsync(CancellationToken.None);
+            await DeleteQueuedAttachmentsAsync(claimed.Where(m => !kept.Contains(m.Id)).ToList(), CancellationToken.None);
+            if (kept.Count > 0)
+            {
+                _logger.LogWarning(
+                    "{Count} queued messages of thread {ThreadId} went out in run {RunId} after they had stopped being delivered; " +
+                    "they stay in the queue", kept.Count, threadId, start.RunId);
+            }
+
             _logger.LogInformation(
-                "Sent {Count} queued messages of thread {ThreadId} as one turn (run {RunId})", ids.Count, threadId, runId);
-            return new Delivery(true, runId);
+                "Sent {Count} queued messages of thread {ThreadId} as one turn (run {RunId})", ids.Count, threadId, start.RunId);
+            return new Delivery(true, start.RunId);
         }
         catch (BusinessException ex)
         {
@@ -269,25 +303,72 @@ public class ChatQueueDelivery : IChatQueueDelivery
         }
     }
 
+    /// <summary>开始一轮的结果：外部运行的 id（内建 Agent 的一轮没有），或这一轮在流里给出的拒绝。</summary>
+    private readonly record struct TurnStart(Guid? RunId, StreamRefusal? Refusal);
+
+    /// <summary>一轮在流里给出的拒绝：说明与错误码。</summary>
+    private sealed record StreamRefusal(string Message, string? Code);
+
     /// <summary>
     /// 开始这一轮：外部运行读到 <c>run_started</c> 就放手（运行已经入队、自己跑下去），内建 Agent 的一轮读到流尽。
-    /// 准备阶段的拒绝（策略、用量上限、模型、元数据、入队失败）以 <see cref="BusinessException"/> 在第一个事件之前抛出。
+    /// 准备阶段的拒绝（策略、用量上限、模型、元数据、入队失败）以 <see cref="BusinessException"/> 在第一个事件之前抛出；
+    /// 管线里的拒绝（内建 Agent 的输入护栏、配额）是流里的错误事件，那时用户消息没有写进线程（没有 <see cref="StreamEvent.UserMessageId"/>），
+    /// 作为拒绝返回。
     /// </summary>
     /// <remarks>
     /// 用 <see cref="CancellationToken.None"/>：认领之后半途放弃会让行停在 <see cref="QueuedMessageState.Delivering"/>，
     /// 而一轮也许已经开始；与其那样，不如把这一步做完（外部运行只到入队为止，很快）。
     /// </remarks>
-    private static async Task<Guid?> StartTurnAsync(IChatService chat, ChatRequestDto request)
+    private static async Task<TurnStart> StartTurnAsync(IChatService chat, ChatRequestDto request)
     {
+        StreamEvent? error = null;
+        var written = false;
         await foreach (var evt in chat.ChatStreamingAsync(request, CancellationToken.None))
         {
             if (evt.EventType == RunStreamEventTypes.RunStarted && evt.RunId is { } runId)
             {
-                return runId;
+                return new TurnStart(runId, null);
+            }
+
+            written |= evt.UserMessageId.HasValue;
+            if (evt.IsError)
+            {
+                error = evt;
             }
         }
 
-        return null;
+        return error is not null && !written
+            ? new TurnStart(null, new StreamRefusal(error.ErrorMessage ?? "The message could not be sent.", error.ErrorCode))
+            : new TurnStart(null, null);
+    }
+
+    /// <summary>
+    /// 发出途中续上认领：内建 Agent 的一轮要读到流尽，可能比 <c>DeliveringTimeout</c> 还长；每隔它的三分之一把还在发出中的行的
+    /// <see cref="QueuedThreadMessage.DeliveringSince"/> 拨到现在，扫描就不会把一次还在进行的发出当成中断扣住。
+    /// </summary>
+    private async Task RenewClaimAsync(IReadOnlyCollection<Guid> ids, CancellationToken stop)
+    {
+        var every = _chatOptions.CurrentValue.Queue.DeliveringTimeout / 3;
+        try
+        {
+            while (true)
+            {
+                await Task.Delay(every, stop);
+                var now = DateTime.UtcNow;
+                await _queue.AsQueryable()
+                    .Where(m => ids.Contains(m.Id) && m.State == QueuedMessageState.Delivering)
+                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.DeliveringSince, (DateTime?)now), stop);
+            }
+        }
+        catch (OperationCanceledException) when (stop.IsCancellationRequested)
+        {
+            // 这一轮已经开始或结束：不用再续
+        }
+        catch (Exception ex)
+        {
+            // 续不上只意味着扫描可能把它扣住（交给用户决定）；发出本身照常进行
+            _logger.LogWarning(ex, "Could not renew the claim on queued messages {MessageIds} while they were being sent", ids);
+        }
     }
 
     /// <summary>
@@ -421,9 +502,9 @@ public class ChatQueueDelivery : IChatQueueDelivery
         }
 
         var options = _chatOptions.CurrentValue.Queue;
-        // 这一轮的强度只在有消息选了强度时才要比
-        var runEffort = waiting.Any(m => !string.IsNullOrWhiteSpace(m.Effort))
-            ? await _dispatcher.GetRunEffortAsSystemAsync(runId, ct)
+        // 这一轮的模型与强度只在有消息选了模型或强度时才要比
+        var runTurn = waiting.Any(ChatQueueHandover.ChoosesModelOrEffort)
+            ? await _dispatcher.GetRunTurnAsSystemAsync(runId, ct)
             : null;
         var claimed = new List<QueuedHandover>();
         var now = DateTime.UtcNow;
@@ -432,7 +513,7 @@ public class ChatQueueDelivery : IChatQueueDelivery
             var attachments = await LoadAttachmentsAsync([message], ct);
             var goes = (acceptsAttachments || attachments.Count == 0)
                        && await ChatQueueHandover.CanGoMidTurnAsync(
-                           message, ChatQueueHandover.HasFiles(attachments.Select(a => a.MediaType)), runId, runEffort, options, _handoverPolicies, ct);
+                           message, ChatQueueHandover.HasFiles(attachments.Select(a => a.MediaType)), runId, runTurn, options, _handoverPolicies, ct);
             if (!goes)
             {
                 // 次序不乱：它与它后面的消息一起等这一轮结束

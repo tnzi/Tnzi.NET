@@ -18,7 +18,8 @@ public class AvatarOptions
     /// 头像文件的字节上限，默认 10 MB。超过即拒绝写入（400 <c>IDENTITY_AVATAR_INVALID</c>）。
     /// </summary>
     /// <remarks>
-    /// 前端在上传前用同一个数做客户端校验；两边不一致时以服务端为准，前端那一道只是让用户少等一次往返。
+    /// <c>GET /auth/config</c> 以 <c>avatarMaxBytes</c> 报出这个数，前端在上传前用它做客户端校验，
+    /// 让用户少等一次往返、也不留下一份上传了却写不进头像的文件。判定以写头像那一刻为准，每次现读。
     /// </remarks>
     public long MaxBytes { get; set; } = DefaultMaxBytes;
 }

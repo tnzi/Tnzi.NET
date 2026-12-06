@@ -121,7 +121,7 @@ import { deleteAction, type RowAction } from '../../headless/row-actions'
 import { createChatBridge } from '../../services/bridges/chat-bridge'
 import { useAdminClient } from '../../plugin/client'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { conversationColumns, conversationSearchFields, typeKey, buildMemberColumns } from './conversations-config'
 import {
   MessageContentType,

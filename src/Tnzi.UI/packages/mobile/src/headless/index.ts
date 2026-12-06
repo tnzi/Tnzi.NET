@@ -17,3 +17,4 @@ export { usePageScroll, providePageScroll, createPageScroll, scrollEdges, MOBILE
 export { createNavigationGate, type NavigationGate, type NavigationGateHost, type NavigationGateOutcome, type MobileNavigationRequest } from './navigation-gate'
 export { createMobileStacks, type MobileStacks, type MobileStack, type MobileSheetPresenter, type MobileStacksOptions } from './mobile-stacks'
 export { moveItem } from './move-item'
+export { isChipChosen, chipsAfterPress, scrollLeftToShow, type ChipValue, type ChipModel } from './chips'

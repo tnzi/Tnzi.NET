@@ -149,6 +149,8 @@ public class AgentGrantService : IAgentGrantService
     private async Task<IReadOnlyList<AgentGrantUsageDto>> AgentsUsingAsync(GrantResourceType type, string key, CancellationToken ct)
         => Find(type) is { } kind ? await kind.GetAgentsUsingAsync(key, ct) : [];
 
+    public bool HasKind(GrantResourceType resourceType) => Find(resourceType) != null;
+
     private IAgentGrantKind? Find(GrantResourceType type) => _kinds.FirstOrDefault(k => k.ResourceType == type);
 
     private static string ProvidingModule(GrantResourceType type) => type switch

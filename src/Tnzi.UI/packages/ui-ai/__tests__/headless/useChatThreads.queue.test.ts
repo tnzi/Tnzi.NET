@@ -183,6 +183,29 @@ describe('useChatThreads message queue', () => {
     turn.release();
   });
 
+  it('a message queued while its files are read goes to the conversation it was written in, not the one opened meanwhile', async () => {
+    const d = deps();
+    const turn = holdTurn('r-1');
+    const chat = useChatThreads({ ...(d as never), inlineFiles: true, messageQueuePollMs: 0 });
+    void chat.send('first');
+    await vi.waitFor(() => expect(chat.messageQueue.available.value).toBe(true));
+    let fileRead = () => {};
+    const slow = new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], 'shot.png', { type: 'image/png' });
+    const bytes = slow.arrayBuffer.bind(slow);
+    slow.arrayBuffer = () => new Promise<ArrayBuffer>((resolve) => (fileRead = () => void bytes().then(resolve)));
+
+    const queueing = chat.send('look at this', [slow]);
+    await chat.selectThread('t-2');
+    expect(chat.activeThreadId.value).toBe('t-2');
+    fileRead();
+    await queueing;
+
+    expect(d.chatApi.queueMessage).toHaveBeenCalledTimes(1);
+    expect(d.chatApi.queueMessage.mock.calls[0]![0]).toBe('t-1');
+    expect(chat.messageQueue.items.value).toEqual([]);
+    turn.release();
+  });
+
   it('nothing is queued behind a built-in turn', async () => {
     const d = deps();
     const turn = holdTurn(null);

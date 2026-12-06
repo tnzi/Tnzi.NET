@@ -75,7 +75,7 @@ export function useSettingsEntry(options?: { enabled?: () => boolean }): Setting
   const desktop = useAdminDesktopStore()
   const router = safeRouter()
   const route = safeRoute()
-  const { canReachRoute } = usePermissionGuard()
+  const { canReachLocation } = usePermissionGuard()
 
   /**
    * Mirrors `AdminShellRoot`'s rule rather than importing `useAdminShellLayout`,
@@ -86,20 +86,23 @@ export function useSettingsEntry(options?: { enabled?: () => boolean }): Setting
     () => themeStore.layoutMode === 'desktop' && !appStore.isMobile,
   )
 
-  const settingsMeta = computed(() => {
+  const settingsLocation = computed(() => {
     if (!router || typeof router.resolve !== 'function') return null
     try {
-      return (router.resolve({ name: 'settings' }).meta ?? {}) as {
-        title?: unknown
-        icon?: unknown
-      } & Readonly<Record<string, unknown>>
+      return router.resolve({ name: 'settings' })
     } catch {
       return null
     }
   })
 
+  const settingsMeta = computed(() =>
+    settingsLocation.value
+      ? ((settingsLocation.value.meta ?? {}) as { title?: unknown; icon?: unknown } & Readonly<Record<string, unknown>>)
+      : null,
+  )
+
   /**
-   * The reachability the guard enforces (`canReachRoute`, same fail-open): the
+   * The reachability the guard enforces (`canReachLocation`, same fail-open): the
    * bundled route uses `meta.anySettingsPermission`, older custom routes a plain
    * `permission` / `permissions`, and a route that declares none is public.
    */
@@ -107,7 +110,7 @@ export function useSettingsEntry(options?: { enabled?: () => boolean }): Setting
     if (options?.enabled && !options.enabled()) return false
     if (typeof router?.hasRoute !== 'function' || !router.hasRoute('settings')) return false
     if (routeStore.unavailableRouteNames.has('settings')) return false
-    return canReachRoute(settingsMeta.value ?? undefined)
+    return canReachLocation(settingsLocation.value ?? undefined)
   })
 
   const label = computed(() => resolveLabel('admin.common.settings'))

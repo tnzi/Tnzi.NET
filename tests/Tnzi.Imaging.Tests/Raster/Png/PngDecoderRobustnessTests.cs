@@ -70,6 +70,24 @@ public class PngDecoderRobustnessTests
     }
 
     [Fact]
+    public void RowWiderThan64MiB_ReportsTheRowLimit_NotThePixelLimit()
+    {
+        // 20000000×2 RGBA 是 4000 万像素，没超默认的像素上限；超的是单行 8000 万字节。
+        // 消息若写成「超过某某像素上限」，那个数字既不是配置的上限，也不是这张图被拒的原因。
+        var file = PngTestFiles.File(Ihdr(20_000_000, 2, colorType: 6), Idat([0, 0, 0, 0]), Iend);
+
+        var ex = Should.Throw<ImageDecodeLimitExceededException>(() => Decode(file));
+
+        ex.Message.ShouldContain("row");
+        ex.Message.ShouldContain("80000000");
+        ex.Message.ShouldContain("67108864");
+        ex.Message.ShouldNotContain("pixel decode limit");
+        ex.Limit.ShouldBeNull();
+        ex.Width.ShouldBe(20_000_000);
+        ex.Height.ShouldBe(2);
+    }
+
+    [Fact]
     public void HighlyCompressibleImage_IsNotMistakenForTruncatedData()
     {
         // 全黑图接近 deflate 的极限压缩比，不能被「数据太短」的预检误伤

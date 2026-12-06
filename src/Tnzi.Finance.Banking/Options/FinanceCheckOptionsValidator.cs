@@ -17,5 +17,8 @@ public class FinanceCheckOptionsValidator : OptionsValidatorBase<FinanceCheckOpt
             errors.Add($"CheckNumberDigits must be between {CheckNumberFormat.MinDigits} and {CheckNumberFormat.MaxDigits} "
                 + $"({CheckNumberFormat.MinDigits} means no zero padding).");
         }
+
+        if (!Enum.IsDefined(options.CheckLogoTone))
+            errors.Add($"CheckLogoTone must be one of: {string.Join(", ", Enum.GetNames<CheckLogoTone>())}.");
     }
 }

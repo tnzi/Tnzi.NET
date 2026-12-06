@@ -10,6 +10,7 @@
  * through, as before.
  */
 import { createNavigationGate, type MobileNavigationRequest } from '../headless/navigation-gate';
+import { sameMobileUrl } from '../headless/router-sync';
 import type { EngineObject } from './framework7';
 import { pageLoadsInFlight } from './routes';
 
@@ -180,4 +181,34 @@ export function restoreViewStack(view: EngineObject, under: readonly string[]): 
     router.back({ preload: true });
   };
   attempt();
+}
+
+/**
+ * Run `landed` once the view has brought `url` fully on screen. A request
+ * made while a transition runs waits in the gate, so the running page may
+ * come in first; that is skipped. When the view goes anywhere else first
+ * (the request was superseded in the gate), `landed` is dropped, so a later
+ * ordinary visit to the same address does not run it. Returns the function
+ * that drops it.
+ */
+export function whenViewLands(view: EngineObject, url: string, landed: () => void): () => void {
+  const router = view.router;
+  let done = false;
+  const stop = () => {
+    if (done) return;
+    done = true;
+    router.off('routeChange', onRouteChange);
+    router.off('pageAfterIn', onAfterIn);
+  };
+  const onRouteChange = (route: EngineObject) => {
+    if (!sameMobileUrl(String(route?.url ?? ''), url)) stop();
+  };
+  const onAfterIn = (page: EngineObject) => {
+    if (!sameMobileUrl(String(page?.route?.url ?? ''), url)) return;
+    stop();
+    landed();
+  };
+  router.on('routeChange', onRouteChange);
+  router.on('pageAfterIn', onAfterIn);
+  return stop;
 }

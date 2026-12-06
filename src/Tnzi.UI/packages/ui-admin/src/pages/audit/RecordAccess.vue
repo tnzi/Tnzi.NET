@@ -54,7 +54,7 @@ import { EMPTY_DASH, TDescriptions, TEmpty, TSvgIcon } from '@tnzi/ui'
 import TModalShell from '../../components/overlay/TModalShell.vue'
 import TCrudPage from '../../components/crud/TCrudPage.vue'
 import { useCrudPage } from '../../headless/useCrudPage'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { makePageTranslator } from '../../i18n/translate'
 import { useAdminClient } from '../../plugin/client'
 import {

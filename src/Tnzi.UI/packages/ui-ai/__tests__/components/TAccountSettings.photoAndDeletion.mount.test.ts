@@ -28,7 +28,7 @@ function fakeController(over: { avatarUrl?: string | null; target?: string; dele
     avatarUrl: computed(() => over.avatarUrl ?? null),
     avatarBusy: ref(false),
     avatarError: ref(null),
-    avatarMaxBytes: 10 * 1024 * 1024,
+    avatarMaxBytes: ref(10 * 1024 * 1024),
     setAvatar: vi.fn(async () => true),
     removeAvatar: vi.fn(async () => true),
     deleteConfirmationTarget: computed(() => over.target ?? 'ada@example.com'),
@@ -90,6 +90,14 @@ describe('TAccountSettings - profile photo', () => {
     expect(root.textContent).toContain('PNG, JPEG, or WebP, up to 10 MB.');
     const input = root.querySelector('input[type="file"]') as HTMLInputElement;
     expect(input.accept).toBe('image/png,image/jpeg,image/webp');
+  });
+
+  it('the size limit follows the controller once the deployment has reported its own', async () => {
+    const ctrl = fakeController();
+    const root = await mount(ctrl);
+    ctrl.avatarMaxBytes.value = 2.5 * 1024 * 1024;
+    await nextTick();
+    expect(root.textContent).toContain('PNG, JPEG, or WebP, up to 2.5 MB.');
   });
 
   it('the avatar is a labelled button that opens the picker; a picked file goes to the controller', async () => {

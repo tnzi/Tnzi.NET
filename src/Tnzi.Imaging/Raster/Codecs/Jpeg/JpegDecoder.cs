@@ -105,7 +105,7 @@ internal sealed class JpegDecoder : IImageDecoder
         }
 
         var image = JpegColorConverter.ToImage(frame, context.ResolveColorSpace(frame), cancellationToken);
-        return options.AutoOrient ? OrientationTransform.Apply(image, context.Orientation) : image;
+        return options.AutoOrient ? OrientationTransform.Apply(image, context.Orientation, cancellationToken) : image;
     }
 
     /// <summary>

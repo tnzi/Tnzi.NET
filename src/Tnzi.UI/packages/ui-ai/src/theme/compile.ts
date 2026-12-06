@@ -25,6 +25,15 @@
  *   widths). Both are worked out here and written as literals: a `calc()` on
  *   `:root` would be resolved there, and a scope that changed the base would
  *   not reach the tokens derived from it.
+ * - `common.accent` brings its family with it: the washes, the accent as
+ *   readable text in each mode and what goes on the accent fill are worked out
+ *   here (`ACCENT_FAMILY`), the way the `@tnzi/ui` theme works them out for
+ *   the brand colour. A member the theme sets itself wins.
+ * - A token the stylesheet composes from other tokens (the focus ring reads
+ *   the accent text and wash) is declared again, as the same template,
+ *   wherever a theme sets one of its inputs (`DERIVED_TOKENS`): a `var()`
+ *   resolves on the element that declares it, so without this a scoped theme
+ *   would change the accent and leave the focus ring in the page's colour.
  *
  * The common keys are checked by their types (derived from the token list),
  * and at run time only for their shape: shipping the list of some 270 names in
@@ -32,11 +41,13 @@
  * unknown common key compiles to a variable nothing reads. Component blocks
  * and their keys are checked at run time (their lists are short).
  *
- * This module imports nothing but the component list, so `@tnzi/ui-ai/controls`
- * can carry it (gate: conventions/controls-entry.test.ts).
+ * This module imports nothing but the component list and the colour arithmetic
+ * of `controls-theme.ts`, so `@tnzi/ui-ai/controls` can carry it (gate:
+ * conventions/controls-entry.test.ts).
  */
 import type { AiTokenName } from './token-names';
 import { AI_COMPONENT_TOKENS, type AiComponentName } from './component-tokens';
+import { controlsAccentVars, isHexColor } from './controls-theme';
 
 type CamelCase<S extends string> = S extends `${infer Head}-${infer Tail}` ? `${Head}${Capitalize<CamelCase<Tail>>}` : S;
 
@@ -170,6 +181,113 @@ function checkValue(key: string, value: unknown): string {
   return text;
 }
 
+const ACCENT = `${PREFIX}accent`;
+
+/** The tokens that follow `common.accent`: worked out from it unless the theme sets them. */
+export const ACCENT_FAMILY = ['accent-soft', 'accent-glow', 'accent-border', 'accent-text', 'on-accent'] as const;
+
+/* The stylesheet's washes: the soft wash is stronger in dark mode, where a 12%
+   tint of most colours disappears into the canvas. */
+const ACCENT_WASH = { soft: { light: 0.12, dark: 0.18 }, glow: 0.32, border: 0.32 } as const;
+
+/**
+ * An accent's family for one mode. A hex colour gets all of it, computed the
+ * way the `@tnzi/ui` theme computes the brand's (`controlsAccentVars`); any
+ * other CSS colour gets the washes by `color-mix`, and the theme has to give
+ * `accentText` and `onAccent` itself, since no stylesheet can work out a
+ * readable colour.
+ */
+function accentFamily(accent: string, mode: 'light' | 'dark', where: string, own: CssVarMap): CssVarMap {
+  const soft = ACCENT_WASH.soft[mode];
+  if (!isHexColor(accent)) {
+    const missing = ['accent-text', 'on-accent'].filter((name) => !own[`${PREFIX}${name}`]);
+    if (mode === 'light' && missing.length) {
+      throw new TypeError(
+        `Theme "${where}common.accent" is not a hex colour, so its text and on-accent colours cannot be worked out: `
+        + 'give a hex colour, or set accentText and onAccent beside it.',
+      );
+    }
+    const mix = (amount: number): string => `color-mix(in srgb, ${accent} ${amount * 100}%, transparent)`;
+    return {
+      [`${PREFIX}accent-soft`]: mix(soft),
+      [`${PREFIX}accent-glow`]: mix(ACCENT_WASH.glow),
+      [`${PREFIX}accent-border`]: mix(ACCENT_WASH.border),
+    };
+  }
+  const vars = controlsAccentVars(accent);
+  const rgb = vars['--tnzi-primary-rgb'];
+  return {
+    [ACCENT]: vars['--tnzi-primary'],
+    [`${PREFIX}accent-soft`]: `rgb(${rgb} / ${soft})`,
+    [`${PREFIX}accent-glow`]: `rgb(${rgb} / ${ACCENT_WASH.glow})`,
+    [`${PREFIX}accent-border`]: `rgb(${rgb} / ${ACCENT_WASH.border})`,
+    [`${PREFIX}accent-text`]: mode === 'light' ? vars['--tnzi-primary-text-on-light'] : vars['--tnzi-primary-text-on-dark'],
+    [`${PREFIX}on-accent`]: vars['--tnzi-on-primary'],
+  };
+}
+
+/**
+ * The tokens `styles/tokens.css` composes from other tokens, with the same
+ * template; a pair is [light, dark] where the dark block composes it
+ * differently. `__tests__/theme/design-tokens.test.ts` holds this to the
+ * stylesheet. (The accent family reads `@tnzi/ui`'s brand variables instead,
+ * and is worked out by `accentFamily`.)
+ */
+export const DERIVED_TOKENS: Readonly<Record<string, string | readonly [string, string]>> = {
+  'focus-border': 'var(--tnzi-ai-accent-text)',
+  'focus-ring-color': 'var(--tnzi-ai-accent-soft)',
+  'focus-ring': '0 0 0 var(--tnzi-ai-focus-ring-width) var(--tnzi-ai-focus-ring-color)',
+  'focus-border-error': 'var(--tnzi-ai-danger)',
+  'focus-ring-error': '0 0 0 var(--tnzi-ai-focus-ring-width) var(--tnzi-ai-danger-soft)',
+  'focus-border-warning': 'var(--tnzi-ai-warning)',
+  'focus-ring-warning': '0 0 0 var(--tnzi-ai-focus-ring-width) color-mix(in srgb, var(--tnzi-ai-warning) 18%, transparent)',
+  'control-border-hover': 'var(--tnzi-ai-text-tertiary)',
+  'focus-outline': 'var(--tnzi-ai-focus-outline-width) solid var(--tnzi-ai-accent-text)',
+  'chat-user-text': 'var(--tnzi-ai-text)',
+  'chat-assistant-bg': 'var(--tnzi-ai-surface)',
+  'chat-assistant-text': 'var(--tnzi-ai-text)',
+  'chat-system-bg': 'var(--tnzi-ai-hover)',
+  'chat-system-text': 'var(--tnzi-ai-text-secondary)',
+  'reasoning-border': 'var(--tnzi-ai-border)',
+  'reasoning-bg': [
+    'color-mix(in srgb, var(--tnzi-ai-warning) 6%, transparent)',
+    'color-mix(in srgb, var(--tnzi-ai-warning) 10%, transparent)',
+  ],
+  'tool-call-bg': 'var(--tnzi-ai-bg)',
+  'streaming-cursor': 'var(--tnzi-ai-text)',
+  'code-inline-text': 'var(--tnzi-ai-text)',
+  'node-active': 'var(--tnzi-ai-info)',
+  'node-completed': 'var(--tnzi-ai-success)',
+  'node-failed': 'var(--tnzi-ai-danger)',
+};
+
+/**
+ * The composed tokens a theme reaches: each one that reads (directly or
+ * through another composed token) a token some layer sets, and that no layer
+ * sets itself.
+ */
+function derivedTokens(layers: readonly CssVarMap[]): { light: CssVarMap; dark: CssVarMap } {
+  const set = new Set(layers.flatMap((layer) => Object.keys(layer)));
+  const light: CssVarMap = {};
+  const dark: CssVarMap = {};
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const [name, template] of Object.entries(DERIVED_TOKENS)) {
+      const variable = `${PREFIX}${name}`;
+      if (set.has(variable)) continue;
+      const [lightTemplate, darkTemplate] = typeof template === 'string' ? [template, undefined] : template;
+      const reads = [lightTemplate, darkTemplate ?? ''].join(' ').match(/--tnzi-ai-[a-z0-9-]+/g) ?? [];
+      if (!reads.some((input) => set.has(input))) continue;
+      light[variable] = lightTemplate;
+      if (darkTemplate) dark[variable] = darkTemplate;
+      set.add(variable);
+      grew = true;
+    }
+  }
+  return { light, dark };
+}
+
 function round(px: number): string {
   return `${Math.round(px * 2) / 2}px`;
 }
@@ -253,11 +371,28 @@ export function compileAiTheme(theme: AiTheme, options: CompileAiThemeOptions = 
   const dark = compileLayer(theme.dark, scale, options, 'dark.');
   const contrastLight = compileLayer(theme.contrast, scale, options, 'contrast.');
   const contrastDark = compileLayer(theme.contrast?.dark, scale, options, 'contrast.dark.');
+
+  /* The accent of a layer gives that layer its family; a light layer's accent
+     also gives the matching dark layer its dark family, unless that layer has
+     an accent of its own. What a layer sets itself is kept. */
+  const withAccent = (own: CssVarMap, mode: 'light' | 'dark', accent: string | undefined, where: string): CssVarMap =>
+    accent === undefined ? own : { ...accentFamily(accent, mode, where, own), ...own };
+  const lightVars = withAccent({ ...light, ...main.vars }, 'light', main.vars[ACCENT], '');
+  const darkVars = withAccent(dark.vars, 'dark', dark.vars[ACCENT] ?? main.vars[ACCENT], dark.vars[ACCENT] ? 'dark.' : '');
+  const contrastLightVars = withAccent(contrastLight.vars, 'light', contrastLight.vars[ACCENT], 'contrast.');
+  const contrastDarkVars = withAccent(
+    contrastDark.vars,
+    'dark',
+    contrastDark.vars[ACCENT] ?? contrastLight.vars[ACCENT],
+    contrastDark.vars[ACCENT] ? 'contrast.dark.' : 'contrast.',
+  );
+
+  const derived = derivedTokens([lightVars, darkVars, contrastLightVars, contrastDarkVars]);
   return {
-    light: { ...light, ...main.vars },
-    dark: dark.vars,
-    contrastLight: contrastLight.vars,
-    contrastDark: contrastDark.vars,
+    light: { ...lightVars, ...derived.light },
+    dark: { ...darkVars, ...derived.dark },
+    contrastLight: contrastLightVars,
+    contrastDark: contrastDarkVars,
     dropped: [...main.dropped, ...dark.dropped, ...contrastLight.dropped, ...contrastDark.dropped],
   };
 }

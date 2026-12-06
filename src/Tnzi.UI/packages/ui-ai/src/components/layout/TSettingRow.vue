@@ -163,8 +163,9 @@ LabelNodes.props = ['nodes']
 /* A field in the control column takes the column's width
    (`--tnzi-ai-setting-control-width`), so the fields of a settings page line
    up; a switch or a button keeps its own. A field with a width of its own
-   (a style, a `w-*` class on it) keeps that. */
-.t-setting-row:not(.t-setting-row--stacked) .t-setting-row__control > :slotted(:is(.t-select-field, .t-search-select, .t-multi-select, input.t-input, select.t-select):not([style*='width'])) {
+   keeps that: the `width` prop (`data-width`), a width in its style, or a
+   `w-*` class (`w-tz-sm`). */
+.t-setting-row:not(.t-setting-row--stacked) .t-setting-row__control > :slotted(:is(.t-select-field, .t-search-select, .t-multi-select, input.t-input, select.t-select):not([data-width], [style*='width'], [class^='w-'], [class*=' w-'])) {
   /* A plain width, not min(..., 100%): the column sizes to its content, so a
      percentage of it would resolve to the field's own width. */
   width: var(--tnzi-ai-setting-control-width);
@@ -179,7 +180,7 @@ LabelNodes.props = ['nodes']
 /* A field in a compact row takes at most half the row, so a narrow pane (a
    phone's sheet) still has the label and the field side by side. As specific
    as the column-width rule above, and after it, so it wins. */
-.t-setting-row.t-setting-row--compact:not(.t-setting-row--stacked) .t-setting-row__control > :slotted(:is(.t-select-field, .t-search-select, .t-multi-select, input.t-input, select.t-select):not([style*='width'])) {
+.t-setting-row.t-setting-row--compact:not(.t-setting-row--stacked) .t-setting-row__control > :slotted(:is(.t-select-field, .t-search-select, .t-multi-select, input.t-input, select.t-select):not([data-width], [style*='width'], [class^='w-'], [class*=' w-'])) {
   width: min(var(--tnzi-ai-setting-control-width), 50cqw);
 }
 /* A small basis: the text gives way to the control before the row wraps. */

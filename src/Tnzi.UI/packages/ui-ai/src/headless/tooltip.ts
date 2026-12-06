@@ -110,10 +110,19 @@ export interface TooltipController {
   destroy(): void
 }
 
+/**
+ * The options a value stands for, or `null` when it shows nothing. A value
+ * whose text is missing, not a string or blank shows nothing rather than
+ * throwing: a label can come from data (an option of a server's list, a page
+ * built against an older API), and one missing label must not take down the
+ * control that carries it.
+ */
 export function normalizeTooltip(value: TooltipValue): TooltipOptions | null {
   if (!value) return null
   const options = typeof value === 'string' ? { text: value } : value
-  return options.text.trim() === '' ? null : options
+  if (typeof options !== 'object') return null
+  const text: unknown = options.text
+  return typeof text === 'string' && text.trim() !== '' ? options : null
 }
 
 /* ── The shared bubble ─────────────────────────────────────────────────── */

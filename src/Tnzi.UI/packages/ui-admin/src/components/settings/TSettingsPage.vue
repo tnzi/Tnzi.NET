@@ -27,6 +27,7 @@
           :group="activeSchemaGroup(section)!"
           :save-group="saveGroup"
           :reset-group="resetGroup"
+          :load-model-choices="loadModelChoices"
           @updated="onGroupUpdated"
           @refresh="() => load(true)"
         />
@@ -114,6 +115,7 @@ const loading = ref(true)
 const saveGroup = (groupKey: string, changed: Record<string, string | null>) =>
   bridge.settingsCenter.saveGroup(groupKey, changed)
 const resetGroup = (groupKey: string) => bridge.settingsCenter.resetGroup(groupKey)
+const loadModelChoices = (settingKey: string) => bridge.settingsCenter.getModelChoices(settingKey)
 
 const visibleGroups = computed(() => {
   const hidden = new Set(config?.hideGroups ?? [])

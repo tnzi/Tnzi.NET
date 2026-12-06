@@ -31,6 +31,7 @@ const { createAiI18n } = await import('../../src/i18n/index');
 const { en } = await import('../../src/locales/en');
 const { zhCn } = await import('../../src/locales/zh-cn');
 
+import type { ToolRendererMap } from '../../src/components/chat/chat-render-context';
 import type { ChatMessage, ToolCallInfo } from '../../src/headless/useChat';
 import type { SubAgentView } from '../../src/components/reasoning/sub-agent-view';
 import type { AiLocaleMessages } from '../../src/locales/en';
@@ -51,6 +52,7 @@ interface MountOptions {
   locale?: AiLocaleMessages;
   view?: SubAgentView;
   resolve?: (id: string) => Promise<string | null>;
+  renderers?: ToolRendererMap;
   slots?: Record<string, (scope: never) => unknown>;
 }
 
@@ -61,7 +63,7 @@ async function mount(component: unknown, props: () => Record<string, unknown>, o
     setup() {
       if (options.locale) createAiI18n(options.locale);
       if (options.view) provideSubAgentView(options.view);
-      if (options.resolve) provideChatRenderContext({ toolRenderers: {}, resolveAttachmentUrl: options.resolve });
+      if (options.resolve) provideChatRenderContext({ toolRenderers: options.renderers ?? {}, resolveAttachmentUrl: options.resolve });
       return () => h(component as never, props(), options.slots);
     },
   }));
@@ -570,6 +572,42 @@ describe('the run line’s images and line counts', () => {
     expect(preview.querySelector('.t-run-images__source')?.textContent).toBe(zhCn.tools.readFile);
     expect(preview.textContent).not.toContain('Read');
     expect(thumbs[0]!.getAttribute('aria-label')).toBe(`${zhCn.tools.readFile} · 第 1 张，共 2 张`);
+  });
+
+  it('leaves out the images of a step whose renderer shows them itself, and keeps the others’', async () => {
+    const shot = (id: string, image: string, label?: string): ToolCallInfo => ({
+      id, name: 'mcp__desk__screenshot', status: 'completed', textOffset: lead.length,
+      input: label ? { label } : {},
+      result: [{ type: 'image', mediaType: 'image/png', attachmentId: image }],
+    });
+    const ShotCard = defineComponent({
+      props: { toolCall: { type: Object, required: true }, streaming: Boolean },
+      setup: (props) => () => h('div', { class: 'shot-card' }, (props.toolCall as ToolCallInfo).id ?? ''),
+    });
+    const thumbIds = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll<HTMLButtonElement>('[data-run-image] img')).map((img) => img.getAttribute('src'));
+
+    const always = await mount(TThreadMessage, () => ({ message: answer([shot('s1', 'img-1'), read('r1', undefined, 'img-2')]) }), {
+      resolve, renderers: { screenshot: { component: ShotCard, showsImages: true } },
+    });
+    expect(thumbIds(always)).toEqual([images['img-2']]);
+    expect(always.querySelectorAll('[data-run-image]')[0]?.getAttribute('aria-label')).toBe('Read a file · 1 of 1');
+    app?.unmount();
+    host?.remove();
+
+    // Per call: only a call that carries the card's own data keeps its images off the line
+    const perCall = await mount(TThreadMessage, () => ({ message: answer([shot('s1', 'img-1', 'before'), shot('s2', 'img-2')]) }), {
+      resolve, renderers: { screenshot: { component: ShotCard, showsImages: (call) => Boolean((call.input as { label?: string }).label) } },
+    });
+    expect(thumbIds(perCall)).toEqual([images['img-2']]);
+    app?.unmount();
+    host?.remove();
+
+    // A renderer that says nothing keeps the default: every image at the line's end
+    const plain = await mount(TThreadMessage, () => ({ message: answer([shot('s1', 'img-1'), shot('s2', 'img-2')]) }), {
+      resolve, renderers: { screenshot: ShotCard },
+    });
+    expect(thumbIds(plain)).toEqual([images['img-1'], images['img-2']]);
   });
 
   it('shows no preview for a touch, where a tap opens the viewer', async () => {

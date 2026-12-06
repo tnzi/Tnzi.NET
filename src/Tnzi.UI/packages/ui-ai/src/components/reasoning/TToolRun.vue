@@ -26,13 +26,14 @@
  *
  * At the right end of the line, without opening the run: how many lines its steps added and
  * removed in files ("+12 -3") and thumbnails of the images they returned (`TRunImages`:
- * hover for a preview, click for the full-size viewer).
+ * hover for a preview, click for the full-size viewer), except a step registered `showsImages`,
+ * whose renderer shows them itself.
  */
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { formatAiMessage, useAiI18n } from '../../i18n/index'
 import type { ToolCallInfo } from '../../headless/useChat'
-import { isAlwaysVisible, useChatRenderContext } from '../chat/chat-render-context'
+import { isAlwaysVisible, showsOwnImages, useChatRenderContext } from '../chat/chat-render-context'
 import TStreamLoader from '../streaming/TStreamLoader.vue'
 import TToolCall from './TToolCall.vue'
 import TToolStep from './TToolStep.vue'
@@ -68,6 +69,8 @@ interface RunItem {
   readonly toolCall: ToolCallInfo
   readonly step: ToolRunStep
   readonly alwaysVisible: boolean
+  /** The step's renderer shows its result's images itself: they stay off the line. */
+  readonly showsImages: boolean
 }
 
 const items = computed<RunItem[]>(() =>
@@ -81,12 +84,15 @@ const items = computed<RunItem[]>(() =>
         ? { description: taskStepDescription(toolCall, t.value), state: taskStepState(toolCall) }
         : { description: describeToolStep(toolCall, entry.describe, t.value), state: toolCallState(toolCall, props.streaming) },
       alwaysVisible: !task && isAlwaysVisible(toolCall, entry),
+      showsImages: !task && showsOwnImages(toolCall, entry),
     }
   }),
 )
 
 /* An image is captioned with its step's words as the run lists them, in the interface's language. */
-const images = computed(() => runImages(props.toolCalls, (_, i) => stepPhrase(items.value[i]!.step)))
+const images = computed(() =>
+  runImages(props.toolCalls, (_, i) => stepPhrase(items.value[i]!.step), (_, i) => !items.value[i]!.showsImages),
+)
 const lineChanges = computed(() => runLineChanges(props.toolCalls))
 const hasExtras = computed(() => images.value.length > 0 || lineChanges.value.added > 0 || lineChanges.value.removed > 0)
 

@@ -24,6 +24,8 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <!-- 只为 PostgreSQL 上的写入测试（TNZI_TEST_POSTGRES 给出服务器时才连库），版本与框架的 PostgreSQL 提供程序一致 -->
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <!-- 只为 MySQL 提供程序的配置路径与模型 / 建表脚本断言（不连库）：Oracle 的 EF Core 10 提供程序 -->
+    <PackageReference Include="MySql.EntityFrameworkCore" Version="10.0.12" />
     <!-- 提升传递依赖：EFCore.Sqlite 带来的 bundle 2.1.11 内含有漏洞的 SQLite 原生库（GHSA-2m69-gcr7-jv3q） -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
   </ItemGroup>

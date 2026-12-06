@@ -22,6 +22,7 @@ public class CliRunApprovalsTests : IntegratedTestBase<CliBudgetDbContext>
         adapter.Setup(a => a.AnswerPermissionAsync(It.IsAny<string>(), It.IsAny<CliPermissionDecision>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         var persisted = new List<(CliAgentEventType Type, int Slot)>();
+        var resolved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var sequence = new CliEventSequence(0);
         using var watchdog = new CliRunWatchdog(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), null, CancellationToken.None);
 
@@ -32,6 +33,7 @@ public class CliRunApprovalsTests : IntegratedTestBase<CliBudgetDbContext>
             (evt, slot) =>
             {
                 persisted.Add((evt.Type, slot));
+                resolved.TrySetResult();
                 return Task.CompletedTask;
             },
             NullLogger.Instance);
@@ -57,9 +59,9 @@ public class CliRunApprovalsTests : IntegratedTestBase<CliBudgetDbContext>
         persisted.ShouldBeEmpty("the replay is still behind the events written before the restart");
         adapter.Verify(a => a.AnswerPermissionAsync(It.IsAny<string>(), It.IsAny<CliPermissionDecision>(), It.IsAny<CancellationToken>()), Times.Never);
 
-        // 重放追上了
+        // 重放追上了：等到结局写出为止（第一次查库要编译查询，负载下一个固定的短窗口不够）
         sequence.Current = 3;
-        await RunForAsync(approvals, TimeSpan.FromMilliseconds(300));
+        await RunUntilAsync(approvals, resolved.Task);
 
         persisted.ShouldBe([(CliAgentEventType.PermissionResolved, 4)]);
         adapter.Verify(a => a.AnswerPermissionAsync("req-1", It.Is<CliPermissionDecision>(d => d.Allow && d.OptionId == "allow_once"),
@@ -110,5 +112,21 @@ public class CliRunApprovalsTests : IntegratedTestBase<CliBudgetDbContext>
     {
         using var stop = new CancellationTokenSource(duration);
         await approvals.RunAsync(stop.Token);
+    }
+
+    /// <summary>后台循环跑到 <paramref name="done"/> 完成再停；停下时正在写出的那个回答照样写完（它不随令牌取消）。</summary>
+    private static async Task RunUntilAsync(CliRunApprovals approvals, Task done)
+    {
+        using var stop = new CancellationTokenSource();
+        var loop = approvals.RunAsync(stop.Token);
+        try
+        {
+            await done.WaitAsync(TimeSpan.FromSeconds(20));
+        }
+        finally
+        {
+            await stop.CancelAsync();
+            await loop;
+        }
     }
 }

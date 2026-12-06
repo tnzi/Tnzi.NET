@@ -447,17 +447,17 @@ const extraItems = computed(() => [
 />
 ```
 
-**侧栏分组标题**：最近会话的标题（「Recents」）与 `navGroups` 里带标题的分组用同一套样式（`styles/index.css` 的 `.t-sidebar-heading`）：
+**侧栏分组标题**：最近会话的标题（「Recents」）与 `navGroups` 里带标题的分组用同一套样式（`.t-sidebar-heading`）：
 字号字重与行相同（行尺寸令牌，桌面 14px / 400），只靠颜色区分，标题用 `--tnzi-ai-sidebar-heading`（浅色 3.5:1、暗色 4.9:1），
 行用正文色 `--tnzi-ai-text`；标题框 28px 比 32px 的行矮，上方留 `--tnzi-ai-sidebar-section-gap`（12px，行间距是 1px），
 标题顶到第一行顶正好一个行距。文字与行的文字（导航行是图标）左对齐，没有图标列。可折叠的标题是按钮（`aria-expanded`），
-折叠箭头在悬停或键盘聚焦时出现、折叠后常驻。两个令牌都能经 `applyAiTheme({ sidebarHeading })` / `applyThemeVars` 覆盖。
+折叠箭头在悬停或键盘聚焦时出现、折叠后常驻。令牌 `--tnzi-ai-sidebar-heading` 能经主题对象覆盖：`applyAiTheme(defineAiTheme({ common: { sidebarHeading: '…' } }))`。
 
 **侧栏行的悬停与选中**：侧栏里的每一行和每个按钮（导航行、新建对话、图标栏、会话行与它们的操作按钮、账号按钮、底部图标、品牌收起按钮）
 共用两个中性填色：悬停 `--tnzi-ai-sidebar-hover`（浅色 `rgba(0,0,0,.05)`，暗色 `rgba(255,255,255,.075)`），
 选中 `--tnzi-ai-sidebar-selected`（浅色 `rgba(0,0,0,.10)`，暗色 `rgba(255,255,255,.15)`）。选中行**不用品牌色**：背景、文字、图标都不染色，
 字重也不变（黄色或绿色的品牌色淡染出来像荧光笔划过）；读屏软件经 `aria-current` 知道是哪一项。
-最近会话里打开着的那一条用悬停色作选中底色，导航入口用选中色（图标栏里的最近对话面板例外，见下文）。两个令牌可经 `applyAiTheme({ sidebarHover, sidebarSelected })` 覆盖。
+最近会话里打开着的那一条用悬停色作选中底色，导航入口用选中色（图标栏里的最近对话面板例外，见下文）。两个令牌可经主题对象覆盖：`defineAiTheme({ common: { sidebarHover: '…', sidebarSelected: '…' } })`。
 
 **长标题悬停滚动**：最近会话与侧栏导航的行，标题被截断时，鼠标停在行上约 300ms 后标题以 30px/s 匀速向左滚到末尾并停住
 （不循环、不来回），两端用 12px 的渐隐代替省略号；移开立刻回到开头、省略号回来。触屏不触发；系统开了「减少动态效果」时直接跳到末尾；
@@ -802,6 +802,15 @@ send_file: { component: FileCard, describe: describe('send_file'), alwaysVisible
 - 一段里全是这种步骤时没有那一行，直接是卡片。
 - 用 `TToolStep` 画的步骤不必整个留在外面：它的 `after` 插槽（交出的文件、截图缩略图）在这一段里会自动移到这一行下面，收起时也看得见。通用视图交出的文件就是这么留在外面的。
 
+**自己画结果图片的步骤：`showsImages`**。一段的那一行末尾默认有各步骤结果里图片的小缩略图。产品的组件已经把这一步的图片画出来了（截图卡片带自己的缩略图与说明）时，
+注册 `showsImages`，这一步的图片就不再出现在行末，同一段里别的步骤的图片照旧：
+
+```ts
+screenshot: { component: ScreenshotCard, showsImages: (call) => hasCaptions(call) },
+```
+
+- 布尔值或按每次调用判断的函数（例如只在调用带着组件要用的数据时才自己画，否则交给行末缩略图）；函数抛错按 `false` 处理。不给时行为不变。
+
 Claude Code CLI 的内置工具 `WebSearch` 与 `WebFetch` 默认有自己的视图与说法（中英两种界面语言）：搜索显示查询词，展开是找到的网页（标题 + 站点，新标签页打开），
 概括里不计数（「Searched the web」）；读取显示「Read 站点」，展开是网页地址与 CLI 读出的内容（折叠），概括里计数（「Read 5 pages」）。
 它们按工具全名精确匹配，经 MCP 到达的同名工具（`mcp__x__WebSearch`）不算。CLI 的结果是文字而不是数据，换个版本措辞可能变：读不出网页列表时显示原文，不会报错。
@@ -1023,8 +1032,8 @@ const chat = useChatThreads({ http, chatApi, threadApi, approvalSources: [confir
 这一轮收得下运行中的消息时（claude 走 stream-json），服务端马上把它交给正在跑的 agent，agent 在两步之间收下、接着做，什么都不停；
 收不下时这一轮结束后线程里等待的消息合成一轮发出。队列不在页面里：刷新页面不会丢，没有页面开着也照样发。服务端的规则见 `docs/modules/ai.md`「线程的消息队列」。
 
-- **排队**：`useChatThreads().send()` 在外部运行进行中（`messageQueue.available`）把消息排进队列，带上这一轮的模型（`model()`）与每轮元数据（`send` 的 `metadata`），
-  而不是像以前那样什么都不做。`TChatApp` 的排队按钮（与回车）因此发出 `send`，不是 `queue`。几条消息合成一轮时，每轮元数据在服务端合并：
+- **排队**：`useChatThreads().send()` 在外部运行进行中（`messageQueue.available`）把消息排进队列，带上这一轮的模型（`model()`）、思考强度（`effort()`）与每轮元数据（`send` 的 `metadata`），
+  而不是像以前那样什么都不做。消息排进写下它的那个对话：读附件的工夫里用户打开了别的对话，它也不会落到那边去。`TChatApp` 的排队按钮（与回车）因此发出 `send`，不是 `queue`。几条消息合成一轮时，每轮元数据在服务端合并：
   默认后写的为准，**权限一类的键要在服务端声明取最严值**（`AI:Chat:Queue:StrictestValues` 或应用自己的 `IChatQueueMetadataMerger`，
   见 `docs/modules/ai.md`「线程的消息队列」），否则先排的「先出计划」会被后排的「全权」盖掉。**附件**与普通发送同一套规则（`inlineFiles`、
   `maxAttachmentBytes` / `maxFileAttachmentBytes`），以内联数据随消息排进队列（经引用上传的文件排不进去）；服务端存下，刷新后照样列出。
@@ -1034,9 +1043,9 @@ const chat = useChatThreads({ http, chatApi, threadApi, approvalSources: [confir
   焦点回到编辑按钮）、移除、立即发送。运行中的按钮说的就是它会做的：服务端说这条交给正在跑的 agent 不必停（`sendNowStopsTurn` 为 false）时是「立即发送」
   （提示「马上交给助手，它做完当前这一步就会读到」）；收不下时是「停下并发送」（方块图标，提示「这一轮运行中收不了消息：停下它，马上发这一条」）。停下一轮本来是停止按钮的事，
   所以这种情况不偷偷把立即发送变成停止，而是把按钮叫成它真正做的事。
-  每条下面一行说它的处境：下一条发出、正在发出、已交给助手（它做完当前这一步就会读到）、这一轮被停下了没有发出（扣住）、
-  没发出去及原因（扣住，原因按 `failureCode` 用词典的说法，认不出的码显示服务端的说明）。交给助手的没有操作；助手收下之后它就是对话里的一条用户消息，从列表里拿掉（没有别的消息时整张卡片不出现）。扣住的消息只有点「立即发送」才会发。
-  标题旁的提示按等着的消息说「助手会在两步之间读到」或「这一轮结束后一起发出」。
+  每条下面一行说它的处境：下一条发出、正在发出、已交给助手（旁边的信息按钮里说它做完当前这一步就会读到）、这一轮被停下了没有发出（扣住）、
+  没发出去及原因（扣住，原因按 `failureCode` 用词典的说法，认不出的码显示服务端的说明，两样都没有时只说「没发出去」）。交给助手的没有操作，正在编辑的那条交出去时编辑框随之关掉；助手收下之后它就是对话里的一条用户消息，从列表里拿掉（没有别的消息时整张卡片不出现）。扣住的消息只有点「立即发送」才会发。
+  之后会怎样不占卡片上的行：标题旁的信息按钮按等着的消息说「助手会在两步之间读到」或「这一轮结束后一起发出」。
 - **回答中间的插话**：助手收下一条排队的消息时，聊天流来一个 `user_message` 事件，`useChatThreads` 在那里收起当前的回答（换上服务端存下的 id）、
   插入用户的话、之后的文字开一条新的回答：与刷新后线程里的次序一样。
 - **跟上服务端发出的一轮**：收不下的一轮结束后，列表里的消息由服务端发出，那一轮不是这个页面发起的。队列在有消息等着（或在助手手里）时每 `messageQueuePollMs`
@@ -1057,9 +1066,10 @@ const chat = useChatThreads({ http, chatApi, threadApi, approvalSources: [confir
 `:message-queue="null"` 关掉列表与服务端排队（自己做队列的应用，接着用 `queueWhileRunning` 与 `queue` 事件）。
 
 单独使用：`TQueuedMessages`（`queue`、`folded`）；无渲染的部分在 `@tnzi/ui-ai/headless`：`createMessageQueue({ api: useChatApi(http), onDelivered, onError })`
-（`items`、`available`、`running`、`busy`、`follow(threadId, running, serverRun)`、`add`、`edit`、`remove`、`sendNow`、`refresh`、`dispose`），
-选项 `intervalMs`、`heldIntervalMs`、`readOnPageReturn`（默认 true），
-纯函数 `wentOut`、`waitsToGo`、`queuedLine`、`queuedText`，常量 `QUEUE_POLL_MS`、`QUEUE_HELD_POLL_MS`、`QUEUE_AFTER_TURN_MS`，以及按显示的会话选队列的 `pickChatMessageQueue(registry, messages)`。
+（`items`、`available`、`running`、`busy`、`follow(threadId, running, serverRun)`、`add(input, threadId?)`、`edit`、`remove`、`sendNow`、`refresh`、`dispose`），
+`add` 默认排进正在跟的对话，写下消息与排进去之间要等别的事（读附件）的调用方把写下它的对话传进去；
+选项 `intervalMs`、`heldIntervalMs`、`readOnPageReturn`（默认 true，只在跟着一个对话时才监听页面重新显示与获得焦点），
+纯函数 `wentOut`、`waitsToGo`、`queuedLine`、`queuedText`、`isChangeable`（还能编辑、移除、立即发送：等着的或扣住的），常量 `QUEUE_POLL_MS`、`QUEUE_HELD_POLL_MS`、`QUEUE_AFTER_TURN_MS`，以及按显示的会话选队列的 `pickChatMessageQueue(registry, messages)`。
 `@tnzi/core` 的 `useChatApi()` 有对应的五个方法：`getQueue`、`queueMessage`、`updateQueuedMessage`、`removeQueuedMessage`、`sendQueuedMessageNow`。
 
 ## 只读看一个对话：`useThreadReader` 与 `readonly`
@@ -1210,6 +1220,48 @@ const reader = useThreadReader({
 
 服务端怎样把子 agent 的帧归到派出它的调用、怎样停下一个任务，见 `docs/modules/ai-cli.md` §6.22。
 
+## 选模型与思考强度：`TModelPicker`
+
+凡是让人选一个 AI 模型的地方（输入框、工具栏、提示词框、设置行、表单）都用同一个组件：一个下拉，菜单里列出模型，下面一行「Thinking effort」打开当前模型的档位子菜单。`TChatApp` 输入框里的 `TComposerModelPicker` 就是它（无边框、向上打开、右对齐，无默认项）。手机上的对应组件是 `@tnzi/mobile` 的 `TMobileModelPicker`，同样的选项、同样的默认项、同样的规则。
+
+```vue
+<!-- 设置行：带边框的字段，占满所在列；「默认模型」与「模型默认」两个默认项，null 表示默认 -->
+<TModelPicker
+  v-model="settings.titleModel"
+  v-model:effort="settings.titleEffort"
+  variant="bordered"
+  :models="models"
+  default-model-label="Default model"
+  :default-model-id="serverDefaultModel"
+  effort-default
+/>
+
+<!-- 提示词框的工具栏：无边框 -->
+<TModelPicker v-model="model" v-model:effort="effort" :models="models" placement="top" />
+```
+
+| props | 说明 |
+|---|---|
+| `models` | `ModelPickerOption[]`（`id`、`displayName`、`description`、`efforts`、`defaultEffort`；`ChatModelDto` 就是一个） |
+| `modelValue` | 选中的模型 id。`null`：有默认项时是默认项，否则是第一个模型。未知 id 同 `null` |
+| `effort` | 选中的档位（`v-model:effort`）。`null`：模型默认，或未选；当前模型不提供的档位按 `null` 显示 |
+| `variant` | `borderless`（默认，文字按钮加箭头）或 `bordered`（`.t-select` 外观的字段，按字段档位 `size`、宽度 `width`；不给 `width` 时占满所在列，菜单至少与字段同宽） |
+| `defaultModelLabel` | 给了就在模型列表最前面加一个默认项，文字由消费方给，代表 `null` |
+| `defaultModelId` | 默认项代表的模型：它的名字写在默认项下面，选中默认项时提供它的档位；不给则选中默认项时没有档位行 |
+| `effortDefault` | `true` 时档位列表最前面加「Model default」（字符串则替换这段文字），代表 `null`，下面写模型的默认档 |
+| `placement` / `align` | 向哪边打开（默认 `bottom`，放不下时翻到另一边）；与触发按钮哪条边对齐（默认 `bordered` 左、`borderless` 右） |
+| `label` | 选择器的无障碍名字（默认本地化的「Model」） |
+| `disabled` | 禁用 |
+
+事件：`update:modelValue(id | null)`、`update:effort(value | null)`；只有选默认项才发 `null`。
+
+规则（全生态一份，在 `@tnzi/core/services/ai` 的 `model-choice`：`offersEffortChoice`、`resolveChosenModel`、`resolveChosenEffort`、`modelChoiceName`）：
+
+- **档位行**：当前模型（选中默认项时是 `defaultModelId` 那个）提供至少一档就有，不论有没有默认档、只有一档也有。
+- **触发按钮**：「模型 · 档位」；没选档位、选了「模型默认」或模型不提供档位时只写模型。选中默认模型项时，「模型」是 `defaultModelLabel`。
+- 只有一个模型、没有默认模型项、模型有档位时，菜单直接就是档位列表。
+- 键盘：触发按钮上 ↓ / ↑ 打开菜单并聚焦当前项；菜单里 ↑ ↓ Home End 移动，→ 或 Enter 在档位行上打开子菜单，← / Escape 返回。用鼠标时子菜单飞出在旁边，触屏或窄屏时在原地打开、顶上一行返回；触屏与窄屏下每行至少 44px。
+
 ## 对话框：`TDialog`
 
 本包的通用对话框：标题、标准关闭按钮、在对话框里滚动的正文、可选的操作区。设置弹窗、命令面板、内联小组件的放大视图
@@ -1280,7 +1332,7 @@ const name = ref('')
   `interactive-widget=resizes-content`），这两个值就是 0，行为与以前相同。
 
 **给自己的特殊浮层用同一套外壳**：外壳是全局类（`dialog.css`，随 `@tnzi/ui-ai/style.css` 一起来），尺寸是 `--tnzi-ai-dialog-*` 令牌
-（`applyAiTheme({ dialogPadding: '20px' })` 这类键也有）：
+（主题对象的 `common` 里也有：`defineAiTheme({ common: { dialogPadding: '20px' } })`）：
 
 | 类 | 是什么 |
 |---|---|
@@ -1368,7 +1420,7 @@ const name = ref('')
 - `openAt(event)` 阻止浏览器自己的菜单，菜单左上角落在指针处，下方或右侧放不下时向上或向左打开；也可以传 `{ x, y }`（视口坐标）。
   从键盘打开（菜单键、Shift+F10）时事件没有指针位置，菜单开在当前焦点元素的左下方。
 - 键盘同 `TDropdownMenu`：打开后焦点在第一项（触屏不移焦点），↑ / ↓ / Home / End 移动，Escape 关闭且不再往外传、焦点回到打开前的元素，Tab 关闭并移走焦点。
-  在菜单外按下（左键右键都算）、页面滚动、窗口失去焦点都会关闭它。`label`、`minWidth`、`maxWidth`；暴露 `openAt`、`close`，事件 `update:open`。
+  在菜单外按下（左键右键都算）、页面滚动、窗口失去焦点都会关闭它。`label`、`width`、`maxWidth`；暴露 `openAt`、`close`，事件 `update:open`。
 - 定位来自 `TPopoverMenu` 的新属性 `at`（`{ x, y }`）：给了它，菜单不再对齐祖先盒子，而是对齐这个点。
 
 **`TPopover`：不是菜单的弹出层**（合并状态的详情、一段说明、一个小表单）。`TPopoverMenu` 带 `role="menu"`，里面只该放菜单项；放内容用它：
@@ -1466,53 +1518,127 @@ const name = ref('')
 ```
 
 要改样式就改令牌，**在 `:root` 上改**：`--tnzi-ai-focus-ring` 这类组合值在声明处就解析了，只在某个子树里改 `--tnzi-ai-focus-ring-color`
-不会影响已经组合好的光环。对应的 `applyAiTheme` 键：`focusBorder`、`focusRingWidth`、`focusRingColor`、`focusRing`、`focusBorderError`、
+不会影响已经组合好的光环。主题对象 `common` 里对应的键（令牌名的 camelCase）：`focusBorder`、`focusRingWidth`、`focusRingColor`、`focusRing`、`focusBorderError`、
 `focusRingError`、`focusBorderWarning`、`focusRingWarning`、`controlBorderHover`。
 
 **按钮、行、标签页、选项的键盘焦点**（`:focus-visible`）是另一种样子：一条 2px 的线，`--tnzi-ai-focus-outline`（默认
 `2px solid var(--tnzi-ai-accent-text)`，即「当文字读」的强调色）。本包里所有键盘焦点描边都取它（门禁同上一个文件），
 浅色品牌色（黄色）在浅色表面上也看得见；原来用的是原始强调色，黄色时约 1.3:1。自己的控件写 `outline: var(--tnzi-ai-focus-outline)`，
-用 ui-ai 搭起来的应用里没写的元素也会得到这条线（见「应用标记：整页规则」）。`applyAiTheme` 键：`focusOutline`。
+用 ui-ai 搭起来的应用里没写的元素也会得到这条线（见「应用标记：整页规则」）。`common` 键：`focusOutline`。
 
 ## 控件：`@tnzi/ui-ai/controls`
 
-应用的页面与对话框用的一套控件。两档尺寸：**30px（`sm`，默认）是应用内页面与对话框的唯一尺寸**，按钮、输入框、下拉同高，
-放在一行里对齐；**36px（`md`）只给访客落地的独立页面**（分享链接、邀请、授权确认）的主操作。颜色全部取 `--tnzi-ai-*`，跟随主题与明暗；
-强调色由使用方的主题决定。
+应用的页面与对话框用的一套控件。尺寸、令牌与主题对象的完整说明见 框架文档《@tnzi/ui-ai 设计体系》，
+内容页怎么搭见 框架文档《AI 产品内容页规范》；本节列入口导出什么、每个组件的要点。
+
+**尺寸是四档**：`tiny` 22px / `sm` 28px（默认）/ `md` 34px / `lg` 40px。控件的档位取自 `size`，没写就取所在作用域的：
+最近的 `TConfigProvider`，再往外是 `createAiConfig({ size, coarseSize })`，最后是 `sm`；粗指针（触屏）上取作用域的 `coarseSize`（默认 `md`）。
+块状控件（按钮、输入框、下拉、分段控件）的高度就是档位高度，同档的控件在一行里等高。标记类控件（`TTag`、`TBadge`、`TSwitch`、`TSpinner`、
+`TProgress`）接同样的四个档名，意思是「放进这一档的行里」，几何按伴随表取（`TTag` 高 18 / 22 / 24 / 28，`TSwitch` 轨道 `sm` 为 34×20，
+`TSpinner` 直径 12 / 16 / 20 / 24，`TProgress` 粗细 4 / 6 / 8 / 10，`TBadge` 计数高 14 / 16 / 18 / 20）。颜色全部取 `--tnzi-ai-*`，跟随主题与明暗。
 
 ```ts
 import { TButton, TSelect, TSwitch, TDropdownMenu, TMenuItem } from '@tnzi/ui-ai/controls'
 // 同样从 '@tnzi/ui-ai/components' 导出
 ```
 
+一棵子树换档位或主题用 `TConfigProvider`（穿过 `Teleport` 的菜单与对话框也拿得到）：
+
+```vue
+<TConfigProvider size="tiny">
+  <!-- 这里的控件默认都是 tiny 档 -->
+</TConfigProvider>
+```
+
+`theme` 接主题对象或已注册的主题名（见「主题」），`coarseSize` 换触屏上的档位，`box` 让它成为真正的容器（默认是 `display: contents`）。
+
 对话框 `TDialog`、确认与图片查看器 `TImageViewer` 在旁边的入口 `@tnzi/ui-ai/dialogs`（样式同在 `controls.css`，见「只用控件」）。
 
 `@tnzi/ui-ai/controls` 背后的导入图里只有 `vue` 与 `@iconify/vue`，外加本包自己的依赖 `uqr`（`TQrCode` 按需加载）（门禁 `__tests__/conventions/controls-entry.test.ts` 沿导入图检查，动态导入也算，构建出的 `dist/controls.js` 再查一遍），
 样式在包样式表 `style.css` 里，也有一份只含控件的样式表 `controls.css`：只用控件的页面（桌面窗口、小工具页）见下文「只用控件」。
 
+**入口导出什么**（每个组件的要点见下面的表，内容页上的用法见内容页规范）：
+
+| 类 | 导出 |
+|---|---|
+| 档位与主题 | `TConfigProvider`；`createAiConfig`、`useControlSize`、`useControlScope`、`CONTROL_SIZES`；`defineAiTheme`、`applyAiTheme`、`resetAiTheme`、`registerAiTheme`、`createScopedAiTheme`；`applyControlsTheme` |
+| 按钮与字段 | `TButton`、`TIconButton`、`TSplitButton`、`TField`、`TInlineField`、`TSelect`、`TSearchSelect`、`TMultiSelect`、`TSwitch`、`TImagePicker`、`TTagInput`、`TInputNumber`、`TSwatchPicker` |
+| 标记与提示 | `TTag`、`TBadge`、`TNotice`、`TSpinner`、`TProgress`、`TQrCode`、`TRelativeTime`、`TInfoTip`、`vTooltip` |
+| 状态与反馈 | `TStateView`（列表三态）、`TEmptyState`、`TEmptyArt`、`TTemplateRow`、`TToastHost` 与 `useToast` |
+| 菜单与浮层 | `TDropdownMenu`、`TPopoverMenu`、`TContextMenu`、`TMenuPanel`、`TMenuItem`、`TMenuSeparator`、`TPopover` |
+| 版面 | `TSegmented`、`TSettingGroup`、`TSettingRow`、`TCard`、`TCardGrid`、`TList`、`TListItem`、`TTable`（可排序、可勾选的文档式表格）、`TCarousel` |
+| 图片 | `TImage`；`createImageCache`、`provideImageCache`、`IMAGE_CACHE_KEY`（见下文「要登录才能读的图片」） |
+| 内容页小件 | `TChip`、`TChipGroup`、`TDescriptions`、`TStat`、`TLink`、`TKbd`、`TBreadcrumb`、`TFileChip`、`TDateBadge` |
+| 数据 | `TDataGrid`（数据库式网格，见下） |
+
+只从 `@tnzi/ui-ai/components` 导出、不在 `controls` 里的：内容页 `TContentPage`、工具栏 `TPageToolbar` 与 `TToolbarSearch`（见「内容页的工具栏」）、
+操作菜单 `TActionMenu`、对话框底部的 `TDialogActions`（见「对话框」）。
+
+**命名约定**：`checked` 是可以勾上、按下又取消的状态（`TChip`、`TListItem` 的 `v-model:checked`，`TTable` 的 `v-model:checked` 是被勾选行的键）；
+`selected` 只指被选中、打开的那一项（`TCard`、`TListItem` 的 `selected`）。`size` 在本包里只指控件档位，所以 `TQrCode` 的边长叫 `pixels`，
+`TList` 的 `size`（`sm` / `md` / `lg`）是行高档位 `--tnzi-ai-row-height-*`（32 / 40 / 52px，默认 `md`）。
+
+**字段宽度 `width`**：`TSelect`、`TSearchSelect`、`TMultiSelect`、`TField` 接 `width`，值是命名宽度 `2xs` / `xs` / `sm` / `md` / `lg` / `xl`
+（`--tnzi-ai-width-*`，80 到 480px）、像素数，或任意 CSS 长度（类型 `FieldWidth`）。设置行的控件列会把字段拉到列宽，
+带 `width`、宽度样式或 `w-*` 类的字段保持自己的宽度。菜单类（`TDropdownMenu`、`TPopoverMenu`、`TContextMenu`、`TActionMenu`、`TSplitButton`）的 `width`
+是 `sm` / `md` / `lg`（160 / 200 / 240px）或像素数，`TInfoTip` 与 `TPopover` 的 `width` 是 `sm` / `md` / `lg`（240 / 300 / 360px）、像素数或 CSS 长度。
+
 | 组件 | 用途 | 要点 |
 |---|---|---|
-| `TButton` | 按钮 | `variant`：`primary`（强调色填充，一个界面只留给它的主操作）/ `soft`（浅强调色底、强调色字：一页有多张卡片、每张都有主操作时用它，不用一排黄色主按钮）/ `secondary`（默认，描边）/ `ghost`（工具栏、行内）/ `danger`（不可撤销）/ `link`（长得像链接、行为是按钮，没有框、行高随文字，悬停下划线：「查看全部提交」）；`size`：`sm` 30px / `md` 36px；`icon`；`loading`（保持宽度、显示转圈、不接受点击、`aria-busy`）；`block`；`type`；`inverse`（`ghost` / `link` 放在反色深底上：取所在条的文字色 `currentColor`，悬停是这个颜色的浅底，而不是变成正文色） |
-| `TIconButton` | 只有图标的方形按钮 | `label` 既是无障碍名称也是 tooltip（默认在下方，跟随祖先的 `data-tooltip-side`，`tooltipSide` 可改；`tooltip: false` 只作名称、不显示）；`size`：`sm` 30px（默认，与 `TButton`、`.t-input` 同高，放在一排对齐）/ `xs` 28px（密集列表行、字段里）/ `md` 34px（需要更大目标的页头）；`active`（开着，带 `aria-pressed`；不传就是普通动作）；`danger`（悬停变红）；`inverse`（反色深底上，同 `TButton`） |
-| `TField` | 带标签的字段 | 标签在上，控件在默认插槽，下面是错误（危险色，`role="alert"`）或提示。插槽给 `id`、`describedBy`、`invalid`，分别放到控件的 `id`、`aria-describedby`、`aria-invalid` 上；`required` 只画星号 |
-| `TSelect` | 单选下拉 | 见下方键盘；`options: TSelectOption[]`（`value` / `label` / `disabled`）；`placeholder`；`size`；`bare`（没有自己的框，宽度随所选的字、箭头紧跟其后：写信窗的「发件人」行，放进 `TInlineField` 与 `.t-input--bare` 的行一排看起来一致；在行里由行显示焦点，单独用时有键盘焦点线）；`class` / `style` 落在外层盒子，其余属性落在字段按钮上（放进 `TField` 的插槽正合适）；选中后在字段上派发原生 `change` |
-| `TSearchSelect` | 从很多项里挑一个（关联的记录：几百上千个客户里选一个） | 字段与 `TSelect` 一样，打开后列表上方是搜索框（焦点在里面）。两种来源：`options: TSearchSelectOption[]`（`value` / `label` / `disabled` / `description`：行尾较淡的第二段文字，区分同名项）全在手里，按输入过滤标签与 `description`（不分大小写、不分重音）；或 `load(query, { offset, signal })` 按输入取一页 `{ options, hasMore }`，停顿 `debounce`（默认 250ms）后才调用，新输入会 abort 上一个请求且丢弃它迟到的结果，滚到列表底部（或用键盘走过最后一行）取下一页。列表有加载中、无匹配、加载失败（带重试，重试的是失败的那一页）三种状态行。远程时选中的记录多半不在第一页，用 `selectedLabel` 给出它的名字；都没有时显示值本身。`clearable` 在字段里加一个清除按钮（设为 `null`）；`placeholder`、`searchPlaceholder`、`size`、`disabled`；发 `update:modelValue` 与 `select(option \| null)`；选中或清除后在字段上派发原生 `change`。`class` / `style` 落在外层盒子，其余属性落在字段按钮上。取数逻辑 `createSearchSelectSource` 也单独导出 |
-| `TMultiSelect` | 多选下拉 | 已选项是字段里的标签（各带移除按钮），列表在字段下方原位展开（不上浮层，对话框的 Tab 循环与滚动照常），`searchFrom`（默认 7）项以上带搜索；不在选项里的已选值保留；所有文字由调用方给（`label`、`placeholder`、`searchPlaceholder`、`emptyText`、`removeLabel` 含 `{name}`）；值的每次变化都有一次冒泡的原生 `change`：勾选框的由勾选框自己派发，移除标签时在字段（`[data-multi-field]`）上派发；搜索框自己的 `change` 不往外传 |
-| `TSwitch` | 开关 | `role="switch"` 的原生按钮，38×22，Space / Enter 按原生按钮切换；`loading` 时显示正在保存的状态、不接受点击；关闭时旋钮 `--tnzi-ai-switch-knob`，打开时强调色上的前景色 |
-| `TTag` | 状态短词 | 22px 胶囊，`tone`：`neutral` / `accent` / `success` / `warning` / `danger` / `info`；`dot`；`size="sm"` 18px、11px 字，给密集列表。在一行里不被挤扁（`flex-shrink: 0`），让位的是旁边的名字 |
-| `TSplitButton` | 一个操作加它的几种变体（「提交」+「提交并推送、撤销上次提交」） | 主体发 `click`，右侧箭头打开 `TDropdownMenu`，`#menu` 插槽放 `TMenuItem`（插槽参数 `close`），菜单与整个控件对齐；`menuLabel`（箭头的无障碍名称与提示，必填）；`variant`：`primary`（默认）/ `soft` / `secondary`；`size`、`icon`、`loading`（只锁主体）、`mainDisabled`（只禁主体，菜单照常可用：没有可提交的内容时「提交」不能点，「撤销上次提交」还能用；菜单项各自的 `disabled` 不受影响）、`disabled`（两部分都锁）、`type`、`align`、`placement`、`minWidth` / `maxWidth` |
-| `TBadge` | 图标上的数字角标或圆点（「3 个会话在跑」、未读数） | `icon` 或默认插槽（图标、`TIconButton`、头像）；`count`（0 不显示，`showZero` 例外），超过 `max`（99）显示 `99+`；`dot`；`tone`：`accent`（默认）/ `neutral` / `warning` / `danger`；`label` 是读屏听到的整句：有 `icon` 时整个角标是 `role="img"` 的图，包着控件时是控件名称后面的补充文字；数字本身对读屏隐藏。角标外圈是表面色，换底色时在它上面设 `--t-badge-ring` |
+| `TButton` | 按钮 | `variant`：`primary`（强调色填充，一个界面只留给它的主操作）/ `soft`（浅强调色底、强调色字：一页有多张卡片、每张都有主操作时用它，不用一排黄色主按钮）/ `secondary`（默认，灰底）/ `ghost`（工具栏、行内）/ `link`（长得像链接、行为是按钮，没有框、行高随文字，悬停下划线：「查看全部提交」）；`tone="danger"`（不可撤销的操作，任何变体都可带：`variant="ghost" tone="danger"`）；`size`：四档；`icon`；`loading`（保持宽度、显示转圈、不接受点击、`aria-busy`）；`iconEnd`（文字后面的图标：打开菜单的按钮末尾的箭头「Today 13:45 ▾」，可与 `icon` 同用；转圈只替换 `icon`）；`block`；`type`；`inverse`（`ghost` / `link` 放在反色深底上：取所在条的文字色 `currentColor`，悬停是这个颜色的浅底，而不是变成正文色） |
+| `TIconButton` | 只有图标的方形按钮 | `label` 既是无障碍名称也是 tooltip（默认在下方，跟随祖先的 `data-tooltip-side`，`tooltipSide` 可改；`tooltip: false` 只作名称、不显示）；`size`：四档，边长等于档位高度（默认 `sm` 28px，与 `TButton`、`.t-input` 同高，放在一排对齐；密集的列表行、字段里用 `tiny`）；`active`（开着，带 `aria-pressed`；不传就是普通动作）；`tone="danger"`（悬停变红）；`inverse`（反色深底上，同 `TButton`） |
+| `TField` | 带标签的字段 | 标签在上，控件在默认插槽，下面是错误（危险色，`role="alert"`）或提示。插槽给 `id`、`describedBy`、`invalid`，分别放到控件的 `id`、`aria-describedby`、`aria-invalid` 上；`required` 只画星号；`width` 见上；`tip` 在标签文字后面放一个「i」（`TInfoTip`），`#label-end` 插槽放别的（「可选」标签、一个链接），两者都在 `<label>` 旁边而不在里面（按钮放进 label 里，按它也会聚焦控件） |
+| `TSelect` | 单选下拉 | 见下方键盘；`options: TSelectOption[]`（`value` / `label` / `disabled`）；`placeholder`；`size`；`width`；`bare`（没有自己的框，宽度随所选的字、箭头紧跟其后：写信窗的「发件人」行，放进 `TInlineField` 与 `.t-input--bare` 的行一排看起来一致；在行里由行显示焦点，单独用时有键盘焦点线）；`class` / `style` 落在外层盒子，其余属性落在字段按钮上（放进 `TField` 的插槽正合适）；选中后在字段上派发原生 `change` |
+| `TSearchSelect` | 从很多项里挑一个（关联的记录：几百上千个客户里选一个） | 字段与 `TSelect` 一样，打开后列表上方是搜索框（焦点在里面）。两种来源：`options: TSearchSelectOption[]`（`value` / `label` / `disabled` / `description`：行尾较淡的第二段文字，区分同名项）全在手里，按输入过滤标签与 `description`（不分大小写、不分重音）；或 `load(query, { offset, signal })` 按输入取一页 `{ options, hasMore }`，停顿 `debounce`（默认 250ms）后才调用，新输入会 abort 上一个请求且丢弃它迟到的结果，滚到列表底部（或用键盘走过最后一行）取下一页。列表有加载中、无匹配、加载失败（带重试，重试的是失败的那一页）三种状态行。远程时选中的记录多半不在第一页，用 `selectedLabel` 给出它的名字；都没有时显示值本身。`clearable` 在字段里加一个清除按钮（设为 `null`）；`placeholder`、`searchPlaceholder`、`size`、`width`、`disabled`；发 `update:modelValue` 与 `select(option \| null)`；选中或清除后在字段上派发原生 `change`。`class` / `style` 落在外层盒子，其余属性落在字段按钮上。取数逻辑 `createSearchSelectSource` 也单独导出 |
+| `TMultiSelect` | 多选下拉 | 已选项是字段里的标签（各带移除按钮），列表在字段下方原位展开（不上浮层，对话框的 Tab 循环与滚动照常），`searchFrom`（默认 7）项以上带搜索；不在选项里的已选值保留；`size`、`width`；所有文字由调用方给（`label`、`placeholder`、`searchPlaceholder`、`emptyText`、`removeLabel` 含 `{name}`）；值的每次变化都有一次冒泡的原生 `change`：勾选框的由勾选框自己派发，移除标签时在字段（`[data-multi-field]`）上派发；搜索框自己的 `change` 不往外传 |
+| `TSwitch` | 开关 | `role="switch"` 的原生按钮，`size` 四档（轨道 28×16 / 34×20 / 38×22 / 44×26），Space / Enter 按原生按钮切换；`loading` 时显示正在保存的状态、不接受点击；关闭时旋钮 `--tnzi-ai-switch-knob`，打开时强调色上的前景色 |
+| `TTag` | 状态短词 | 胶囊，高度随 `size`（18 / 22 / 24 / 28px），`tone`：`neutral` / `accent` / `success` / `warning` / `danger` / `info`；`dot`；密集列表用 `tiny`。在一行里不被挤扁（`flex-shrink: 0`），让位的是旁边的名字 |
+| `TSplitButton` | 一个操作加它的几种变体（「提交」+「提交并推送、撤销上次提交」） | 主体发 `click`，右侧箭头打开 `TDropdownMenu`，`#menu` 插槽放 `TMenuItem`（插槽参数 `close`），菜单与整个控件对齐；`menuLabel`（箭头的无障碍名称与提示，必填）；`variant`：`primary`（默认）/ `soft` / `secondary`；`size`、`icon`、`loading`（只锁主体）、`mainDisabled`（只禁主体，菜单照常可用：没有可提交的内容时「提交」不能点，「撤销上次提交」还能用；菜单项各自的 `disabled` 不受影响）、`disabled`（两部分都锁）、`type`、`align`、`placement`、`width`（菜单宽度，默认 `md`）/ `maxWidth` |
+| `TBadge` | 图标上的数字角标或圆点（「3 个会话在跑」、未读数） | `icon` 或默认插槽（图标、`TIconButton`、头像）；`count`（0 不显示，`showZero` 例外），超过 `max`（99）显示 `99+`；`dot`；`tone`：`accent`（默认）/ `neutral` / `warning` / `danger`；`size`（四档：计数高 14 / 16 / 18 / 20）；`label` 是读屏听到的整句：有 `icon` 时整个角标是 `role="img"` 的图，包着控件时是控件名称后面的补充文字；数字本身对读屏隐藏。角标外圈是表面色，换底色时在它上面设 `--t-badge-ring` |
 | `TInlineField` | 信纸式的一行字段（写信窗的「收件人」「主题」） | 标签在行首（次要文字色），控件占满其余，行下一条细线是唯一的框，焦点在行内时细线变成焦点色；默认插槽给 `id`（标签的 `for` 指向它），控件用 `.t-input t-input--bare`；`#end` 放行尾的东西（「抄送」）；`labelWidth` 让一组行的标签同宽、字段对齐 |
 | `TNotice` | 页面或对话框里的一行说明 | `tone`：`info` / `warning` / `error`（`role="alert"`）/ `success` |
-| `TSpinner` | 等待 | 圆环，`size`：`md` 24px（默认，页面或面板）/ `sm` 16px（一行文字、按钮里）；在一行里不被挤扁；装饰（`aria-hidden`），外层元素负责说明状态 |
-| `TProgress` | 用了多少、做到哪了（用量、配额） | 细条：`value` 是百分比，夹在 0..100（超过上限画满，不溢出）；`tone`：`accent`（默认）/ `warning`（快到上限）/ `danger`（到了）；`height`（默认 6px）、`width`（默认随容器）；给了 `label` 才是带 `aria-valuenow` 的 `progressbar`，不给是装饰（旁边的数字已经说了同样的话） |
-| `TQrCode` | 一个值画成可扫的二维码（验证器的设置链接、一次性登录链接） | `value`、`label`（无障碍名称，`role="img"`；值本身不朗读，它常是密钥或长链接）、`size`（默认 152px）、`ecc`（默认 `M`）、`margin`（留白格数，默认 4）。一条 SVG：白底黑码，深色主题下也一样（反色的码很多扫码器读不了），留白画在图里而不靠 CSS 内边距；编码器 `uqr` 第一次画时才 `import()`，之前是同样大小的白框，布局不跳 |
-| `TDropdownMenu` | 触发按钮 + 小菜单 | 搭在 `TPopoverMenu` 上；`#trigger` 插槽给 `open`、`toggle()`、`attrs`（`aria-haspopup` / `aria-expanded`），默认插槽给 `close()`；`align`、`placement`、`minWidth`、`maxWidth`、`label` |
+| `TSpinner` | 等待 | 圆环，`size` 四档，直径 12 / 16 / 20 / 24px（默认取作用域的档，`sm` 即 16px，放进一行文字或按钮；整页或面板的等待用 `lg`）；在一行里不被挤扁；装饰（`aria-hidden`），外层元素负责说明状态 |
+| `TProgress` | 用了多少、做到哪了（用量、配额） | 细条：`value` 是百分比，夹在 0..100（超过上限画满，不溢出）；`tone`：`accent`（默认）/ `warning`（快到上限）/ `danger`（到了）；`size`（粗细 4 / 6 / 8 / 10px，默认取作用域的档）、`width`（CSS 长度，默认随容器）；给了 `label` 才是带 `aria-valuenow` 的 `progressbar`，不给是装饰（旁边的数字已经说了同样的话） |
+| `TQrCode` | 一个值画成可扫的二维码（验证器的设置链接、一次性登录链接） | `value`、`label`（无障碍名称，`role="img"`；值本身不朗读，它常是密钥或长链接）、`pixels`（边长，默认 152px，不叫 `size`）、`ecc`（默认 `M`）、`margin`（留白格数，默认 4）。一条 SVG：白底黑码，深色主题下也一样（反色的码很多扫码器读不了），留白画在图里而不靠 CSS 内边距；编码器 `uqr` 第一次画时才 `import()`，之前是同样大小的白框，布局不跳 |
+| `TDropdownMenu` | 触发按钮 + 小菜单 | 搭在 `TPopoverMenu` 上；`#trigger` 插槽给 `open`、`toggle()`、`attrs`（`aria-haspopup` / `aria-expanded`），默认插槽给 `close()`；`align`、`placement`、`width`（最小宽度，默认 `md`）、`maxWidth`、`label` |
 | `TMenuItem` / `TMenuSeparator` | 菜单项与分组线 | 放在 `TMenuPanel` 里（任何 `TPopoverMenu`、`TDropdownMenu`、`TContextMenu` 画的都是它）：`icon`、`danger`、`disabled`、`value`（右侧只读值）、`shortcut`（右侧快捷键文字，较淡）、`expanded`（行尾箭头，`true` 时转向下并设 `aria-expanded`；不传就没有箭头）、`checked`（勾）。插槽 `#leading` 代替 `icon` 放进与 `icon` 同尺寸（15px）的图标框：应用自己的图片（`<img>` 填满）、带角标的图标（`<TBadge :icon :count>`）；`#trailing` 在行尾（快捷键之后、箭头与勾之前）再放东西。行高、悬停、按键仍由框架管，页面不必再写 `.t-popover-menu__item` 这类类名；菜单项的样式在面板里，脱离面板单独放是没有样式的 |
 | `TMenuPanel` | 不浮动的菜单：页面本身就是菜单（托盘菜单窗口、一列操作） | 弹出菜单画的就是这块面板，`TMenuItem` 在里面与弹出菜单逐项一致（同一份样式）；`role="menu"`，上下键、Home、End 在可用项之间移动（`keyboard`，默认开）；`windowKeys`：焦点不在任何元素上时（整个窗口就是菜单、打开时没有焦点）也接住这几个键，第一下下键到首项、上键到末项，焦点在页面别处的输入框或控件里时不管；Escape、Tab 一直留给页面；`label`（顶部标题行）；`flat`（去掉边框与圆角，铺满一个以自身为边框的窗口）。没有阴影与定位，也不监听外部点击 |
 | `TImagePicker` | 图片本身就是更换它的控件（头像、项目图片） | 默认插槽是页面自己的图（没有图时也有东西可显示），`round` 为圆形；点击或回车 / 空格打开文件选择，可以把文件拖上去（拖入时描边），发 `pick(file)`（同一个文件再选一次也算）；`has` 为真时角上有移除按钮（`removeLabel`，悬停 / 聚焦时出现，触屏一直在），发 `remove`；`busy` 时转圈、不接受点击、不显示移除；`accept`、`changeLabel`（无障碍名称）、`changeHint`（`title`）。读取、裁剪、上传归页面。图上的遮罩与图标取 `--tnzi-ai-image-veil` / `--tnzi-ai-on-image` |
-| `TSegmented` | 分段选择（`components/layout`，也从 controls 导出） | 选项新增 `badge`（大于 0 才显示的数字，警告色）、`badgeLabel`（读屏听到的话）、`dot`（没有数字可给的提醒点：`true` 警告色、`'danger'` 危险色，比如某个邮箱同步出错；有 `badge` 时不显示）、`dotLabel`（读屏听到的话）、`running`（那边有东西正在进行：一个转动的细环，在点的位置；同时有 `dot` 时环绕着点转，「要看一眼」与「还在动」一起读出；`prefers-reduced-motion` 下不转）、`runningLabel`（读屏听到的话，默认词典的 `common.running`「Working」）、`attrs`（绑在选项按钮上，先于组件自己的属性，改不掉 `role`）。图标选项的点与环在图标右上角，且 `badgeLabel` / `dotLabel` / `runningLabel` 接在选项名称后面成为按钮的可访问名称（「Code, Working」） |
+| `TTagInput` | 把输入的词变成标签（关键词、域名列表、要邀请的邮箱） | `v-model` 是字符串数组。回车或分隔符（`separators`，默认 `[',']`）把输入变成标签，离开字段也会；空字段里退格删掉最后一个；粘贴的文字含分隔符或换行时每段各成一个，只有一个词时照常粘贴。每个标签有移除按钮（「Remove rust」）。拒收的情况：已经有了（不分大小写，`caseSensitive` 例外）、到了 `max` 个、超过 `maxLength` 个字符、`validate(value)` 返回了一句话（「Not a domain」）；拒收理由显示在字段下面（`role="alert"`，挂到输入框的 `aria-describedby`）并发 `reject(rejections)`，回车被拒时文字留在框里好改。`v-model` 里已有、但过不了 `validate` 的标签画成危险色，理由是它的提示与读屏文字。外观与档位同 `.t-input`，标签多了换行长高；`class` / `style` 落在外层，其余属性（`id`、`aria-*`、`name`）落在输入框上，放进 `TField` 的插槽正合适。规则函数 `addTags`、`splitTagText` 也单独导出 |
+| `TInputNumber` | 带减号与加号的数字（每个话题显示几条、重试次数、数量） | `v-model`（`number \| null`）、`min`、`max`、`step`（默认 1，值保留它的小数位数）、`unit`（数字后面的单位：「articles」「%」）、`required`（清空时还原，不给 null）、`placeholder`、`size`、`width`、`disabled`。字段是 `role="spinbutton"`：上下键一步、Page Up / Page Down 十步、Home / End 到 `min` / `max`；输入的文字在离开或回车时读（逗号当小数点也认，「2,5」是 2.5），夹进范围、按步长的小数位取整，读不出数字的还原。两个按钮不是 Tab 停靠点（键盘已经能做同样的事），到头时禁用。默认宽度随内容，不被字段列拉满；`class` / `style` 落在外框，其余属性落在输入框上 |
+| `TSwatchPicker` | 从一小组固定颜色里挑一个（话题、标签、日历的颜色） | `options: SwatchOption[]`（`value`、`label` 颜色的名字、`color` 任何 CSS 颜色、`checkColor` 勾的颜色，默认白色，浅色色块上给深色、`disabled`），`v-model`，`label`（整组的名字）。是一个单选组：每个色块是以颜色名字命名的单选项，名字也是它的提示，颜色不单靠外观传达；方向键移动选择（循环），Home / End 到两端，整组一个 Tab 停靠点。选中的色块外面一圈正文色的环，里面一个勾。色块是档位高度的圆（`sm` 28px）。要任意颜色不是这个控件 |
+| `TImage` | 盒子里的一张图（项目 logo、新闻配图、`TCarousel` 的一张） | `src`、`alt`（必填，纯装饰给 `''`）、`fit`（`cover` 默认，裁切不留边；`contain` 完整显示）、`position`（裁切时保留的焦点，CSS `object-position`：`'50% 20%'` 保住竖图的上部）、`ratio`（图到之前盒子的比例，`'16 / 9'`、`1`）、`lazy`（默认开，进视口前 300px 才开始加载）、`cache`。作用域里有图片缓存时经缓存加载（见下文「要登录才能读的图片」），没有缓存、或是 `data:` / `blob:` 地址时就是普通 `<img>`。加载中是淡底（`#placeholder` 可换），取不到时一个图片图标（`#error` 可换）；发 `load` / `error` |
+| `TCarousel` | 一次看一张、由读者翻动的一排（页首的几条要闻、项目截图；`components/layout`，也从 controls 导出） | 不自动播放。`items` 每项一张，`#slide="{ item, index, active }"` 画它（图片用 `TImage`，各张自己的 `fit` 与 `position`）；`v-model:index`；`itemKey`；`label`（必填，读屏听到的区域名「Top stories」）；`hideDots`。两侧箭头与每张一个点，都是有名字的按钮（「Previous slide」「Slide 3」），当前点 `aria-current`；只有一张时都不显示。焦点在轮播里（幻灯片里的输入框除外）时左右键翻一张、Home / End 到两端；手指（或笔）横滑，幻灯片跟着手指，滑得够远或够快就停在下一张；竖着滑照常滚动页面（`touch-action: pan-y`）。到头就停：那一端的按钮变淡、按了无效但仍可聚焦，滑过头回弹。读屏：区域、`aria-roledescription` 读作轮播，每张是一组、读作「3 of 5」；不显示的几张 `inert`（不在 Tab 顺序里，读屏也看不到），换张时礼貌播报；焦点所在的那张被翻走时，焦点到新显示的那张上，不掉回页面。`prefers-reduced-motion` 下不做动画。纯规则 `swipeTarget`、`clampSlide` 等单独导出 |
+| `TSegmented` | 分段选择（`components/layout`，也从 controls 导出） | `size`（整组高度，四档）；选项有 `count`（中性的数量，标签后面一个较淡的数字，设了就显示，0 也显示：「AI coding tools 5」）、`countLabel`（读屏听到的话，「5 articles」）、`badge`（大于 0 才显示的数字，警告色：要人去处理的）、`badgeLabel`（读屏听到的话）、`dot`（没有数字可给的提醒点：`true` 警告色、`'danger'` 危险色，比如某个邮箱同步出错；有 `badge` 时不显示）、`dotLabel`（读屏听到的话）、`running`（那边有东西正在进行：一个转动的细环，在点的位置；同时有 `dot` 时环绕着点转，「要看一眼」与「还在动」一起读出；`prefers-reduced-motion` 下不转）、`runningLabel`（读屏听到的话，默认词典的 `common.running`「Working」）、`attrs`（绑在选项按钮上，先于组件自己的属性，改不掉 `role`）。图标选项的点与环在图标右上角，且 `countLabel`（没有就是数字）/ `badgeLabel` / `dotLabel` / `runningLabel` 接在选项名称后面成为按钮的可访问名称（「Code, Working」）；图标选项不画数量 |
 | `TSettingGroup` / `TSettingRow` | 设置面板的分组与一行（`components/layout`，也从 controls 导出） | `TSettingGroup`：`title`（或 `#title`）、`separator`（组上方的分隔线，第一组自动不画）；`TSettingRow`：`label`、`description`（或同名插槽）、默认插槽放控件（贴右）、`stacked`（宽控件放到文字下面）；放不下时控件换到标签下面 |
+
+### 要登录才能读的图片：`TImage` 与 `createImageCache`
+
+项目 logo、存储里的新闻配图这类地址要带登录会话才能读，`<img src>` 发出的请求不带 Authorization 头。`createImageCache` 把这件事做一次：应用给一个加载函数，缓存负责其余：
+
+- 同一地址只请求一次，所有 `TImage` 共用一个对象 URL；
+- 同时最多 `concurrency` 个请求（默认 4），一页 60 张图不会一下开 60 个请求；
+- 引用计数：每个挂着的 `TImage` 持有一份，最后一份释放后 URL 才会被回收，屏幕上的图永远不会被吊销；释放了的保留最近 `keepUnused` 个（默认 32），滚回来不必重新取；没人等了的请求会被取消；失败不缓存，下次再试；
+- `clear()` 取消全部请求、吊销全部 URL 并通知持有者（图显示为取不到）：登出时调用，下一个用这台设备的人看不到上一个人的图。
+
+加载函数返回 Blob；也可以返回字符串（不需要登录的公开地址，原样显示、不吊销），取不到时返回 null。它收到的 `signal` 在取消时中止。
+
+```ts
+import { createImageCache, IMAGE_CACHE_KEY } from '@tnzi/ui-ai/controls'
+
+const images = createImageCache({
+  load: async (src) => {
+    const result = await client.download(src) // @tnzi/core 的 HttpClient，带会话
+    return result.succeeded ? result.data ?? null : null
+  },
+})
+app.provide(IMAGE_CACHE_KEY, images) // 整个应用；一棵子树用 provideImageCache(images)
+watch(() => auth.isAuthenticated, (signedIn) => { if (!signedIn) images.clear() })
+```
+
+```vue
+<TImage :src="project.logoUrl" :alt="project.name" ratio="1" fit="contain" />
+```
 
 **`TDataGrid`：成行的数据**（查询结果、CSV、导出前的预览），排成数据客户端那样：每行一条 24px 的紧凑行、隔行底色、格线，
 行号与表头在滚动时固定（行号在左、表头在上），数字靠右，缺失值（`null` / `undefined`）斜体浅色、与空字符串分开，长值截成一行。
@@ -1553,7 +1679,7 @@ import { TButton, TSelect, TSwitch, TDropdownMenu, TMenuItem } from '@tnzi/ui-ai
 - 纯函数 `nextDataGridSort`、`sortDataGridRows` 与常量 `DATA_GRID_MIN_COLUMN_WIDTH`（48）、`DATA_GRID_KEY_STEP`（16）同时导出。
 
 **原生元素的类**（`controls.css`，全局）：`.t-input`（`<input>` / `<textarea>`）、`.t-select`（下拉字段的外观，`TSelect` 的按钮与少数保留的原生 `<select>`）、
-`.t-check`（`<label class="t-check"><input type="checkbox"> 文字</label>`）、`.t-mono`（等宽）、`.t-input--bare`（没有自己的框：给 `TInlineField` 的行和自己画框的条用，聚焦时也不画光环，焦点由外面的行表示）、`.t-input--code`（一次性码：邮件里的确认码、验证器的六位数字。16px 等宽、数字等宽、字距拉开，要醒目好输；与 `--md` 一起用：`class="t-input t-input--md t-input--code"`，36px 高。`TApprovalCard` 的确认码输入就是它）。默认 30px，加 `--md`（`.t-input--md`、`.t-select--md`）为 36px；
+`.t-check`（`<label class="t-check"><input type="checkbox"> 文字</label>`）、`.t-mono`（等宽）、`.t-input--bare`（没有自己的框：给 `TInlineField` 的行和自己画框的条用，聚焦时也不画光环，焦点由外面的行表示）、`.t-input--code`（一次性码：邮件里的确认码、验证器的六位数字。16px 等宽、数字等宽、字距拉开，要醒目好输；与 `md` 档一起用：`class="t-input t-input--code" data-size="md"`，34px 高。`TApprovalCard` 的确认码输入就是它）。高度取所在作用域的档位（`sm` 28px，触屏 `md`），写 `data-size="tiny|sm|md|lg"` 换成那一档；
 `aria-invalid="true"` 画成错误；聚焦取焦点令牌（边框 + 光环，见「表单控件的焦点」）。窄于 640px 时字号 16px，iOS 聚焦时不再放大页面。
 下拉箭头用 `currentColor` 画（按钮字段是遮罩，原生 `<select>` 是两道渐变），明暗都跟着字色走。
 
@@ -1566,12 +1692,13 @@ import { TButton, TSelect, TSwitch, TDropdownMenu, TMenuItem } from '@tnzi/ui-ai
 | `TMultiSelect` | 切换按钮打开 / 关闭；打开时搜索框获得焦点；Tab 在搜索框与勾选框之间移动，Space 勾选；Escape 关闭列表、焦点回到切换按钮、不再往外传；在外面按下也会关闭 |
 | `TDropdownMenu` | 打开后焦点在第一项（触屏不移焦点）；↑ / ↓ 在可用项间移动并循环，Home / End 到两端；Escape 关闭、焦点回到触发按钮、不再往外传；Tab 关闭并移走焦点。焦点等菜单定位完成的下一帧才移入：定位前菜单是 `visibility: hidden`，浏览器不会聚焦看不见的元素 |
 | `TSegmented` | ← / → / ↑ / ↓ 移动选择并循环（单选组），Tab 只停在选中项 |
+| `TChipGroup` | 单选组是一个 Tab 停点（选中的那个），← / → / ↑ / ↓ 移动选择；多选组每个小块各是一个按钮 |
 | `TDataGrid` | 表头是按钮，Enter / Space 排序；列边是 `role="separator"`，聚焦后 ← / → 调宽 16px（Shift 64px），Home 到最窄。`selectable` 时是 ARIA grid，只有一个 Tab 停点：← / → / ↑ / ↓ 在格间移动，Home / End 到行首行尾（加 Ctrl 到整表首尾），Page Up / Down 跳 10 行，Enter / Space 选中或取消，Escape 取消选中（有选中时才拦下，不再往外传） |
 | `TSplitButton` | 主体与箭头是 Tab 顺序里的两个按钮；箭头带 `aria-haspopup` / `aria-expanded`，Enter / Space / ↓ 打开菜单，之后同 `TDropdownMenu`（Escape 回到箭头） |
 | `TSwitch`、`TButton`、`TIconButton` | 原生按钮：Space / Enter 按下 |
 
-**提示气泡（`vTooltip`）**：默认在控件**下方**居中（原为右侧），放不下时翻到另一侧；侧栏 rail 里的按钮显式用 `side: 'right'`
-（`TRailButton` 默认如此）。外观是反色小气泡：背景 `--tnzi-ai-tooltip-bg`（文字色），字 `--tnzi-ai-tooltip-fg`（画布色），12px，内边距 4px 8px，
+**提示气泡（`vTooltip`）**：默认在控件**下方**居中，放不下时翻到另一侧；侧栏 rail 里的按钮显式用 `side: 'right'`
+（`TRailButton` 默认如此）。外观是反色小气泡：背景 `--tnzi-ai-tooltip-bg`，字 `--tnzi-ai-tooltip-fg`，13px（`--tnzi-ai-font-size-sm`），内边距 3px 8px，
 没有阴影与位移动画，超过 280px 换行。悬停 350ms 后出现、刚关掉另一个时立即出现、键盘聚焦立即出现。
 
 **触屏上**没有悬停，提示改为**长按出现**：手指按住不动 500ms（`TOOLTIP_LONG_PRESS_MS`）后出现，抬起后再停 1.5 秒（`TOOLTIP_TOUCH_SHOW_MS`），
@@ -1588,7 +1715,7 @@ import { TButton, TSelect, TSwitch, TDropdownMenu, TMenuItem } from '@tnzi/ui-ai
 ```
 
 `TInfoTip`：`text` 或默认插槽，`label`（按钮与面板的无障碍名称，不作提示气泡显示；默认词典的 `common.moreInfo`「More information / 更多说明」），`icon`（默认 `lucide:info`），
-`side`（默认 `top`）、`align`（默认 `center`）、`width`（默认随文字，最宽 280px）、`size`（`xs` 默认 / `sm`）。
+`side`（默认 `top`）、`align`（默认 `center`）、`width`（`sm` / `md` / `lg`、像素数或 CSS 长度；默认随文字，最宽 `sm`）、`size`（按钮的档位，默认 `tiny`，贴在标签旁）。
 
 **一片区域的提示统一朝一个方向**：在那片区域的容器上写 `data-tooltip-side`（`top` / `right` / `bottom` / `left`），里面没有自己指定 `side`
 的提示（`v-tooltip="'文字'"`、`TIconButton`、`TSegmented` 的图标选项……）都朝那边，就近的那个属性生效；自己写了 `side` 的照旧。
@@ -1757,8 +1884,8 @@ aiI18n.setLocale('zh-CN')
 （测试逐个对照主题上下文的结果）。`controlsAccentVars(accent)` 只算不写，`CONTROLS_ACCENT_VARS` 是这五个变量名。
 有主题上下文的应用（`defineChatApp`、`createTnziUi`）不要再调它：两边写同一组变量，后写的生效。
 
-`applyAiTheme`（`@tnzi/ui-ai/theme`）是覆盖单个 `--tnzi-ai-*` 令牌用的，函数本身不依赖 `@tnzi/ui`，但 `@tnzi/ui-ai/theme` 这个入口还导出主题快照
-（要 `@tnzi/ui`），只用控件的页面换明暗与强调色用 `applyControlsTheme` 即可。
+主题对象（`defineAiTheme`、`applyAiTheme`、`registerAiTheme`）与 `TConfigProvider` 也从 `@tnzi/ui-ai/controls` 导出，不依赖 `@tnzi/ui`；
+`@tnzi/ui-ai/theme` 这个入口另外导出主题快照（要 `@tnzi/ui`）。只用控件的页面换明暗与强调色用 `applyControlsTheme`，改别的令牌用 `applyAiTheme(defineAiTheme({ … }))`（见「主题」）。
 
 **图标：离线打包**
 
@@ -1954,7 +2081,7 @@ async function sendNow() {
 
 ## 层级：一套 z-index
 
-本包每个浮起来的东西都从同一套令牌取 z-index（`styles/index.css`），从低到高：
+本包每个浮起来的东西都从同一套令牌取 z-index（`styles/tokens.css`），从低到高：
 
 | 令牌 | 默认 | 给谁 |
 |---|---|---|
@@ -1969,34 +2096,46 @@ async function sendNow() {
 消费方自己的浮层也取这些令牌（`z-index: var(--tnzi-ai-z-popover)`），就不会出现「菜单开在对话框下面」。
 本包源码里不再出现 10 以上的 z-index 字面量（门禁 `__tests__/conventions/layering.test.ts`）。
 
-**`TPopoverMenu` 不再被裁掉**：它照旧对齐「最近的定位祖先」，但现在是 `position: fixed`、在菜单层、由脚本定位（放不下就翻到另一侧，
+**`TPopoverMenu` 不会被裁掉**：它对齐「最近的定位祖先」，是 `position: fixed`、在菜单层、由脚本定位（放不下就翻到另一侧，
 不超出窗口，滚动与缩放时跟着走），所以放在对话框正文（`overflow: auto`）或任何滚动列表的底部也不会被切掉，并且盖在对话框上。
 **它仍然留在你放它的 DOM 位置**：从祖先元素上找菜单项、在祖先上处理按键的写法照常工作。只有当某个祖先建立了比菜单要盖住的内容更低的
 层叠上下文时，才需要 `teleport`（把菜单移到 `<body>`，此后菜单项不再在你的组件元素里）。原来写在组件上的 `class` 等属性落在菜单元素上。
 
 ## 内容页的工具栏：`TPageToolbar`
 
-非对话的内容页（定时任务、笔记、文件、设备……）用同一条工具栏，所以每一页的搜索、筛选、排序与主操作长在同一个位置、同一个尺寸。
-一行：左边是缩小范围的东西（`#start`：`TSegmented` 标签页，或者什么都没有）；右边依次是
+非对话的内容页（定时任务、笔记、文件、设备……）用 `TContentPage` 搭页面，工具栏是它的第一行，所以每一页的搜索、筛选、排序与主操作长在同一个位置、同一个尺寸。
+页面的结构、吸顶、宽度档位、弹窗内容页、列表到详情与长列表的写法在 框架文档《AI 产品内容页规范》，
+令牌与尺寸机制在 框架文档《@tnzi/ui-ai 设计体系》；本节只讲 `TPageToolbar`、`TToolbarSearch` 与 `TSegmented` 的接口。
+
+`TContentPage` 的工具栏一行有两个插槽：左边 `#start`（缩小范围的东西：`TSegmented`、过滤小块），右边 `#end`（这一页的图标按钮与最多一个主按钮）。
+需要可展开的搜索框、菜单型操作和手机上收进「更多」时，整行换成 `TPageToolbar`（放进 `#toolbar`）。`TPageToolbar` 一行：左边 `#start`；右边依次是
 
 1. 搜索（`search` + `v-model:query`）：一个图标，点开后原地变成紧凑的输入框（`TToolbarSearch`）。Escape 清空并收起、焦点回到图标；
    输入框为空时离开就收起；有内容则一直开着；
 2. 页面自己的控件（`#actions` 插槽），如果有；
 3. 图标操作（`actions`）：筛选、排序……有 `items` 的打开菜单（`checked` 标当前选择），`active` 表示已经应用了什么（按钮变色）；
-4. 主操作（`primary`）：小号主按钮，默认带「+」图标；有 `items` 时整个按钮打开菜单，再加 `split` 则按钮本身执行、只有箭头打开菜单。
+4. 主操作（`primary`）：主按钮，默认带「+」图标；有 `items` 时整个按钮打开菜单，再加 `split` 则按钮本身执行、只有箭头打开菜单。
 
-控件都是小号（`--tnzi-ai-toolbar-control-size`，30px）。菜单是 `TActionMenu`，在菜单层，盖在页面、粘性条与对话框之上。
+工具栏本身不定尺寸：里面的控件取所在作用域的档位（默认 `sm`，28px；触屏 `md`），一行的最小高度是作用域的控件高度 `--tnzi-ai-control-height`。
+要整页更紧凑，在外面包 `<TConfigProvider size="tiny">`。菜单是 `TActionMenu`，在菜单层，盖在页面、粘性条与对话框之上。
 **手机上**（窄于 `narrowBreakpoint`，默认 768）仍是一行：标签页横向滚动，选中的那个自动滚进视野（挂载时与切换时，只在滚动容器里横向滚，
 页面本身不动）；**两个及以上**图标操作收进一个「更多」菜单（带菜单的操作变成子菜单，当前选择仍打勾，已应用的那一项右侧标「已应用」），
 只有一个时保留它自己的按钮（收进去只会多点一下；不按剩余宽度测量）；主按钮只留图标，标签作为可访问名称；搜索打开时独占这一行。
 用鼠标或手指打开的菜单不在第一项上画键盘焦点环，按了键才出现。
 
-下面这段就是定时任务页那条工具栏：
+**`TContentPage` 的宽度**：`width` 是页面的档位，值是令牌：`narrow`（`--tnzi-ai-page-width-narrow`，640px，一张表单或一页设置）、
+`default`（`--tnzi-ai-page-width-default`，1040px，默认，东西的列表）、`wide`（`--tnzi-ai-page-width-wide`，1240px，仪表盘）、`full`（不限，自己分栏的工作区，配 `fill`），
+也可以传数字（px）或 CSS 长度。工具栏与正文共用一栏，两侧留白是 `--tnzi-ai-page-padding-x`（32px，手机 `--tnzi-ai-page-padding-x-narrow` 16px），
+正文底部留白是 `--tnzi-ai-page-padding-bottom`（32px），某一页底部压着浮动的东西（上传托盘）时传 `body-padding-bottom`。
+`variant="dialog"` 是弹窗内容页（设置对话框的右侧）。页头默认吸顶，`sticky="false"` 关掉。卡片用 `TCardGrid` + `TCard`（每张与所在行一样高），
+行列表用 `TList` + `TListItem`，表格用 `TTable`，批量操作的条放 `#selection`，细节见内容页规范。
+
+下面是定时任务页的工具栏：
 
 ```vue
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { TPageToolbar, TResourcePage, TSegmented, type PageToolbarAction } from '@tnzi/ui-ai/components'
+import { TContentPage, TPageToolbar, TSegmented, type PageToolbarAction } from '@tnzi/ui-ai/components'
 
 const tab = ref<'yours' | 'runs' | 'templates'>('yours')
 const query = ref('')
@@ -2038,7 +2177,7 @@ function onSelect(actionId: string, itemId: string) {
 </script>
 
 <template>
-  <TResourcePage max-width="page">
+  <TContentPage width="default">
     <template #toolbar>
       <TPageToolbar
         v-model:query="query"
@@ -2064,7 +2203,7 @@ function onSelect(actionId: string, itemId: string) {
     </template>
 
     <!-- the list -->
-  </TResourcePage>
+  </TContentPage>
 </template>
 ```
 
@@ -2088,16 +2227,16 @@ function onSelect(actionId: string, itemId: string) {
 有内容时显示本包自己的清除按钮，清空后保持展开、焦点留在输入框，浏览器原生的搜索「x」不再出现）与 `TSegmented`（`v-model`、`options`、`label`；
 单选组，方向键移动选择）也可以单独用。
 
-`TSegmented` 只有一种尺寸，与有没有文字无关：整组高度等于工具栏控件的高度 `--tnzi-ai-toolbar-control-size`（30px），
-外层内边距 2px、圆角 9px，选项高 26px、圆角 7px、字号 13px、图标 16px，所以和旁边的搜索、图标按钮对齐。另有两种形态：
+`TSegmented` 的尺寸只取决于档位（`size`，没写取作用域的），与有没有文字无关：整组高度等于档位高度（`sm` 为 28px），
+外层内边距 2px，选项比整组矮 4px，圆角按同心规则比整组小 2px，字号与图标取该档的控件字号、图标，所以和旁边的搜索、图标按钮对齐。另有两种形态：
 
-- `icon-only`：每个选项只显示图标（宽 32px），`label` 是它的可访问名称和提示（`v-tooltip`，在下方）。没有 `icon` 的选项仍显示文字。
+- `icon-only`：每个选项只显示图标（`sm` 档宽 30px），`label` 是它的可访问名称和提示（`v-tooltip`，在下方）。没有 `icon` 的选项仍显示文字。
 - `block`：整组占满容器宽度，各选项均分；放不下的文字以省略号截断。
 
 图标尺寸由 CSS 自定义属性 `--tnzi-ai-segmented-icon-size` 决定（默认 16px），设在 `TSegmented` 自己的 `class` 上或包住它的元素上都生效，
-不需要 `:deep`。选项跟着图标变大：图标上下各至少留 4px（选项高取 26px 与「图标 + 8px」中较大者，整组再加上下 2px），
-`icon-only` 的选项左右各至少留 7px（宽取 32px 与「图标 + 14px」中较大者），角上的提示点与运行环始终贴在图标的右上角，滑块按选项的实际尺寸放置。
-图标 20px 时选项 34 × 28px、整组高 32px，比旁边 30px 的工具栏控件高 2px；不大于 18px 的图标不改变任何尺寸。
+不需要 `:deep`。选项跟着图标变大：图标上下各至少留 4px（选项高取「档位高度 - 4px」与「图标 + 8px」中较大者，整组再加上下 2px），
+`icon-only` 的选项左右各至少留 7px（宽取「档位高度」与「图标 + 14px」中较大者），角上的提示点与运行环始终贴在图标的右上角，滑块按选项的实际尺寸放置。
+`sm` 档下图标 20px 时选项 34 × 28px、整组高 32px，比旁边 28px 的工具栏控件高 4px；不大于 16px 的图标不改变任何尺寸。
 
 ```vue
 <!-- 侧栏头部的模式切换：20px 图标 -->
@@ -2125,26 +2264,19 @@ function onSelect(actionId: string, itemId: string) {
   :options="[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]" />
 ```
 
-手机上照旧不换行，在工具栏左侧横向滚动，选中的一项滚进视野。工具栏一行的最小高度也是 `--tnzi-ai-toolbar-control-size`。
+手机上照旧不换行，在工具栏左侧横向滚动，选中的一项滚进视野。
 
 **页面属性与测试钩子**：上面每一处 `attrs` 都先于工具栏自己的属性绑定，所以工具栏依赖的 `role`、`aria-haspopup`、`data-menu-item`
 等不会被覆盖，`class` / `style` 会合并。**收进「更多」菜单的条目 id 是 `<actionId>::<itemId>`**（`FOLDED_ID_SEPARATOR`、`foldedItemId`），
 可以直接写选择器：`[data-menu-item="filter::paused"]`。因此 action 的 `id` 里不能出现 `::`（会直接抛错），菜单项的 id 可以。
-`@select(actionId, itemId)` 收到的始终是拆开后的原始 id。**页面宽度**：`TResourcePage` 的工具栏与正文共用一栏，`max-width="page"` 就是
-`--tnzi-ai-page-max-width`（1040px），两侧留白是 `--tnzi-ai-page-padding-x`（32px，手机 `--tnzi-ai-page-padding-x-narrow` 16px）；
-所有内容页都用 `page`，宽度就一致。正文底部留白是 `--tnzi-ai-page-padding-bottom`（32px），某一页底部压着浮动的东西（上传托盘）时传
-`body-padding-bottom`（数字是 px）。
-
-**卡片网格**：正文里的卡片放进 `.t-resource-grid`（`--wide` 每列更宽），每张 `TResourceCard` 都与所在行一样高，卡片外面包了一层
-（链接、右键菜单的触发元素）时也一样，所以一张描述长的卡片不会让这一行参差不齐。手机上（≤ 640px）卡片更紧：内边距 10px、各行间距 6px。
-手机上不想显示的状态标签由页面自己不传：`:tag="narrow ? '' : tag"`。
+`@select(actionId, itemId)` 收到的始终是拆开后的原始 id。
 
 **从自己手搭的工具栏换过来**：
 
 | 原来 | 换成 |
 |---|---|
-| 页面外层自己写的 `max-width: <页面宽度变量>; margin: 0 auto; padding: …` | `<TResourcePage max-width="page">`，删掉外层的宽度与左右留白；要别的宽度传数字 |
-| `.xxx__toolbar`（`display:flex; justify-content:space-between; margin-bottom`） | `TResourcePage` 的 `#toolbar` 里放 `TPageToolbar`；间距由它们负责 |
+| 页面外层自己写的 `max-width: <页面宽度变量>; margin: 0 auto; padding: …` | `<TContentPage width="default">`，删掉外层的宽度与左右留白；要别的宽度传数字 |
+| `.xxx__toolbar`（`display:flex; justify-content:space-between; margin-bottom`） | `TContentPage` 的 `#toolbar` 里放 `TPageToolbar`；间距由它们负责 |
 | 左侧的分段标签（自己的 segmented 组件） | `#start` 里放 `TSegmented`（`v-model`、`options`、`label` 原样对应），或保留自己的组件 |
 | `searchOpen` + `openSearch` / `closeSearch` / `onSearchBlur` + 图标按钮与输入框的切换 | `search` + `v-model:query`，这四样都删掉 |
 | 一直显示的整宽搜索框 | 同上（变成可收起的）；要它一直展开就单独用 `TToolbarSearch` 并 `v-model:expanded` 固定为 true |
@@ -2306,7 +2438,8 @@ const { isTop } = useOverlayLayer(() => open.value, { onEscape: close, onKeydown
 
 `TAccountSettings`（`TChatApp` 内置设置页里的「账户」，或单独挂）的资料组顶部是**头像**（一个圆形的 `TImagePicker`）：点头像（或聚焦后回车 / 空格）选图，也可以把图片拖到头像上；
 有头像时角上有一个移除按钮（悬停或聚焦时出现，触屏上一直在），上传期间头像上转圈、不接受点击；
-PNG / JPEG / WebP、默认不超过 10 MB（`useAccountSettings({ avatarMaxBytes })`，与后端 `Identity:Avatar:MaxBytes` 一致）；
+PNG / JPEG / WebP，大小上限是部署自己的 `Identity:Avatar:MaxBytes`：`load()` 时从 `GET /auth/config` 的 `avatarMaxBytes` 读取，
+读到之前或读不到时按 10 MB（`controller.avatarMaxBytes` 是一个 ref，提示文案跟着变）。`useAccountSettings({ avatarMaxBytes })` 只用来设一个比服务端更严的上限，给了就不再读配置；
 选好立刻居中裁成正方形、缩到 512 像素（`prepareAvatar`，传 `null` 原样上传）、经 `files/upload` 上传并写进资料，不等「保存」。
 头像经 `controller.avatarUrl` 渲染：上传的文件优先，其次是第三方导入的链接，都没有显示首字母。需要 `Tnzi.Storage`；
 没有它的部署传 `:allow-avatar="false"`。
@@ -2353,7 +2486,7 @@ const controller = useAccountSettings({
 | `@tnzi/ui-ai/auth` | 登录页 `TAuthPage` / 登录路由 `TAuthRoute`（登录**逻辑**在 `@tnzi/ui`） |
 | `@tnzi/ui-ai/chat` | `TChatApp` 及会话流原语 |
 | `@tnzi/ui-ai/components` | 消息 / 工具调用 / 推理 / 附件 / 浮层 / 控件等组件 |
-| `@tnzi/ui-ai/controls` | 按钮、字段、下拉、开关、标签、提示条、菜单、分段控件、设置组与设置行、`vTooltip`、列表三态 `TStateView`、空页 `TEmptyState` / `TTemplateRow`、`useToast`、`applyControlsTheme`、`CONTROLS_ICON_NAMES`、`disableRemoteIcons`：背后只有 `vue` 与 `@iconify/vue`，不需要 `@tnzi/ui`、`@tnzi/core`（见「控件」与「只用控件」） |
+| `@tnzi/ui-ai/controls` | 按钮、字段、下拉、开关、标签、提示条、菜单、分段控件、设置组与设置行、卡片 / 列表 / 表格、芯片与内容页小件、`TConfigProvider`、主题对象（`defineAiTheme` / `applyAiTheme`）、`vTooltip`、列表三态 `TStateView`、空页 `TEmptyState` / `TTemplateRow`、`useToast`、`applyControlsTheme`、`CONTROLS_ICON_NAMES`、`disableRemoteIcons`（清单见「控件」）：背后只有 `vue` 与 `@iconify/vue`，不需要 `@tnzi/ui`、`@tnzi/core`（见「控件」与「只用控件」） |
 | `@tnzi/ui-ai/dialogs` | `TDialog`、`TConfirmHost`、`useConfirm` / `createConfirmer`、`TImageViewer`：给只用控件的页面，样式在 `controls.css` 里；背后多了 `@tnzi/ui/headless` 与 `@tnzi/core` 的页面浮层栈（见「只用控件」） |
 | `@tnzi/ui-ai/headless` | `useChatThreads`（整套对话循环）/ `useGlobalAiTheme` / `useChat` / `useStreamMarkdown` … |
 | `@tnzi/ui-ai/adapters` | 后端 DTO → 视图模型（`toChatMessage` / `toThreadItem` / `toMessageRole`） |
@@ -2361,7 +2494,8 @@ const controller = useAccountSettings({
 | `@tnzi/ui-ai/widget` | 内联小部件：`createWidgetToolRenderers({ runnerUrl })` 把 agent 的 `show_widget` 调用画成沙箱里的可交互 HTML；`TWidgetFrame` 可单独用来显示任意 HTML 页面。小部件的表单照常触发 `submit`（沙箱有 `allow-forms`，运行页的 `form-action 'none'` 与桥接让表单哪儿也去不了），`hostContext.locale` 取 `locale` prop、应用随词典提供的语言或 `<html lang>`，变了就发 `host-context-changed`（运行页、安全模型与服务端配置见框架文档「AI 工具 · 内联小部件」） |
 | `@tnzi/ui-ai/icons` | 本包（及其 @tnzi 依赖）会渲染的 Iconify 名字清单 + `bundleTnziIcons` / `selectTnziIcons` / `disableRemoteIcons`（生成；离线打包图标用，见下） |
 | `@tnzi/ui-ai/embed` | 嵌入式小挂件模式 |
-| `@tnzi/ui-ai/theme`、`/theme/*` | 运行时主题覆盖层 |
+| `@tnzi/ui-ai/theme`、`/theme/*` | 运行时主题：`defineAiTheme` / `applyAiTheme` / `registerAiTheme`，外观快照（见「主题」） |
+| `@tnzi/ui-ai/uno` | UnoCSS 预设 `presetTnziAi()`：手写的版面按令牌取值的原子类（`h-tz-sm`、`h-tz-control`、`text-tz-sm`、`rounded-tz-surface`、`p-tz-md`、`gap-tz-sm`、`w-tz-md`、`bg-tz-surface-muted` 等），随主题与作用域的档位变 |
 | `@tnzi/ui-ai/i18n` | 翻译引擎（`createAiI18n` / `createAiI18nPlugin` / `useAiI18n` / `useAiLocale` / `formatAiMessage` / `matchAiLocale`），与词典分开 |
 | `@tnzi/ui-ai/locales`、`/locales/*` | 语言包（按需动态导入） |
 | `@tnzi/ui-ai/utils` | 格式化与 markdown 归一化 |
@@ -2512,7 +2646,7 @@ DOM：`.t-landing` 下依次是 `.t-landing__above`、`.t-landing__hero`、`.t-l
 只是浏览器自己的页面缩放被拦下；依赖浏览器缩放整页的查看器在开启时无法工作。
 
 **品牌方块里的图形大小**：`--tnzi-ai-brand-mark-glyph-size`（默认 18px，方块 32px），侧栏标题与图标栏两处都读它，
-也可以经 `applyAiTheme({ brandMarkGlyphSize: '26px' })` 设置。要填满方块的标志（像应用图标那样）把它调大。
+也可以经主题对象设置：`defineAiTheme({ common: { brandMarkGlyphSize: '26px' } })`。要填满方块的标志（像应用图标那样）把它调大。
 
 ## 返回键关浮层
 
@@ -2581,7 +2715,7 @@ DOM：`.t-landing` 下依次是 `.t-landing__above`、`.t-landing__hero`、`.t-l
 </TChatApp>
 ```
 
-插槽里不依 `view` 而定的内容，在对话打开时也保持挂载（隐藏着）。单独用 `useScrollMemory()`（`save` / `restore` / `cancel`）
+插槽里不依 `view` 而定的内容，在对话打开时也保持挂载（隐藏着）。单独用 `useScrollMemory()`（`@tnzi/ui-ai/headless`；`save` / `restore` / `cancel`）
 可以给自己的容器加同样的记忆；`useAutoScroll` 的 `openAt` 让一个重新出现的对话从给定位置打开。
 
 **自己铺满、自己滚动的页面**：页面区（`section.t-chat-app__view`）自己滚动，并且无论内容是否溢出都留着滚动条的位置
@@ -2628,7 +2762,7 @@ useChatViewFill()
   或者直接在 `index.html` 的 `<html>` 上写 `data-tnzi-ai-app`（页面原有的标记不会被释放函数摘掉）；
 - 嵌入式挂件（`createTnziChat`）**不**打标记，不改宿主页。
 
-标记下的规则（`src/styles/page.css`，滚动条在 `index.css`）：
+标记下的规则（`src/styles/page.css`，滚动条在 `scrollbars.css`）：
 
 | 规则 | 内容 |
 |---|---|
@@ -2639,22 +2773,22 @@ useChatViewFill()
 
 门禁 `__tests__/conventions/page-wide-rules.test.ts`：本包样式表里凡是触及整页的选择器（`html`、`body`、`*`、裸 `:focus-visible`、`:root` 后代）都必须在这个标记之下。
 
-**整页默认值**（`styles/index.css`，都可在 `:root` 上覆盖，或经 `applyAiTheme`）：
+**整页默认值**（`styles/tokens.css`，都可在 `:root` 上覆盖，或经主题对象）：
 
 | 令牌 | 默认 | 说明 |
 |---|---|---|
 | `--tnzi-ai-font-body` | 系统 UI 字体，列出 `PingFang SC`、`Microsoft YaHei UI`、`Microsoft YaHei`、`Noto Sans SC` | 中文不再交给浏览器的回退字体 |
-| `--tnzi-ai-font-display` | 衬线（Libre Baskerville 回退 Georgia）；`:root:lang(zh)` 下为中文无衬线 | 中文标题用衬线会回退成细宋体。`:lang(zh)` 覆盖 zh-CN、zh-TW、zh-Hans，看的是页面的 `lang`。在中文页面上换标题字体要写 `:root:lang(zh)` 或用 `applyAiTheme({ fontDisplay })` |
+| `--tnzi-ai-font-display` | 衬线（Libre Baskerville 回退 Georgia）；`:root:lang(zh)` 下为中文无衬线 | 中文标题用衬线会回退成细宋体。`:lang(zh)` 覆盖 zh-CN、zh-TW、zh-Hans，看的是页面的 `lang`。在中文页面上换标题字体要写 `:root:lang(zh)`；主题对象写在 `:root` 上的 `common.fontDisplay` 优先级更低，在中文页面上被它盖住 |
 | `--tnzi-ai-backdrop` | `rgb(0 0 0 / 0.32)` | 模态遮罩，轻一些 |
 | `--tnzi-ai-backdrop-blur` | `0px` | 遮罩不模糊，页面清楚地留在对话框后面 |
 | `--tnzi-ai-focus-outline` | `2px solid var(--tnzi-ai-accent-text)` | 键盘焦点线 |
-| `--tnzi-ai-tooltip-fg` | `var(--tnzi-ai-bg)` | 提示气泡的字色（原为 `--tnzi-ai-surface`） |
+| `--tnzi-ai-tooltip-fg` | 浅色 `#ffffff`，深色 `#141414` | 提示气泡的字色；底色 `--tnzi-ai-tooltip-bg` 浅色 `#0b0b0b`、深色 `#ededec` |
 | `--tnzi-ai-switch-knob` | `#ffffff` | 开关关闭时的旋钮 |
 | `--tnzi-ai-image-veil` | `rgb(0 0 0 / 0.45)` | `TImagePicker` 图上的遮罩（悬停、聚焦、拖入、忙碌时） |
 | `--tnzi-ai-on-image` | `#ffffff` | 遮罩上的相机图标与转圈 |
 | `--tnzi-ai-image-viewer-backdrop` | `rgb(0 0 0 / 0.9)` | `TImageViewer` 的深色底，也是它的按钮圆底与工具栏底的来源 |
 | `--tnzi-ai-wave` | 12×6 的波浪 SVG | 波浪分隔线的遮罩（见下） |
-| `--tnzi-ai-page-max-width` | `1040px`（未变） | 内容页的阅读宽度；对话列仍是更窄的 `--tnzi-ai-content-width`（820px） |
+| `--tnzi-ai-page-width-default` | `1040px` | 内容页的默认宽度，另有 `-narrow`（640px）与 `-wide`（1240px），见「内容页的工具栏」；对话列是更窄的 `--tnzi-ai-content-width`（736px，不含左右留白） |
 
 ## 页面小件：流入式标签与波浪分隔线
 
@@ -2704,9 +2838,37 @@ ui-ai 画出来的每个滚动区都是同一种细滚动条（`--tnzi-ai-scroll
 
 ## 主题
 
-`src/styles/index.css` 是调色板的唯一真值源：`:root` 声明浅色 `--tnzi-ai-*`，
+`src/styles/tokens.css` 是调色板与度量的唯一真值源：`:root` 声明浅色 `--tnzi-ai-*`，
 `.dark` / `[data-theme="dark"]` 声明深色。明暗切换就是根元素上的 class 切换
-（`TChatApp` 的 `autoApplyTheme` 默认开启会自动做）。
+（`TChatApp` 的 `autoApplyTheme` 默认开启会自动做）。令牌分三层（基础、语义颜色、组件），
+体系、命名规则与每一档的数值见 框架文档《@tnzi/ui-ai 设计体系》，这里不重复。
+
+**主题对象**：产品改外观用 `defineAiTheme` 写一个类型化的对象，再套用：
+
+```ts
+import { applyAiTheme, defineAiTheme } from '@tnzi/ui-ai/theme'
+
+const remove = applyAiTheme(defineAiTheme({
+  common: { accent: '#2563eb', radiusBase: 6, sidebarHeading: 'rgba(52, 50, 45, 0.7)' },
+  Button: { fontWeight: '600' },
+  dark: { common: { surfaceMuted: '#2a2a28' } },
+}))
+```
+
+- `common` 的键是 `:root` 上声明的令牌名的 camelCase（`sidebarHeading` 是 `--tnzi-ai-sidebar-heading`；清单是 `src/theme/token-names.ts`，也由类型检查）；
+  另有 `radiusBase`（一个数，展开成全部圆角角色）与 `scale`（所有尺寸令牌乘以它）。
+- 组件块（`Button`、`Tag`……，PascalCase）的键是那个组件的令牌（`Button.fontWeight` 是 `--tnzi-ai-button-font-weight`）。
+- `dark` 是浅色之上的差量，没写的项两种模式共用；`contrast` 是 `prefers-contrast: more` 下的差量。
+- `applyAiTheme(theme, { key })` 返回撤销函数；同一个 `key`（默认 `'app'`）再套用会替换，`resetAiTheme(key?)` 撤销。规则写进 `<head>` 里一张受控样式表，不写行内样式。
+- `applyAiTheme` 收的是主题对象，不收平铺的 `{ accent: … }`：不认识的顶层键抛 `Unknown theme key`。
+- 只改一棵子树：`<TConfigProvider :theme="theme">`（或已注册的主题名），或 `registerAiTheme('compact', theme)` 之后在任何元素上写 `data-tnzi-ai-theme="compact"`；
+  `data-tnzi-ai-unthemed`（或 `:theme="null"`）让一棵子树回到框架默认值。
+
+**强调色**：`common.accent` 带着它的整族：`accent-soft` / `accent-glow` / `accent-border`、明暗各一份的 `accent-text`、以及填充上的 `on-accent`
+由编译器按强调色算出（`ACCENT_FAMILY`），主题自己写了的成员优先。`accent` 写十六进制颜色；写别的颜色格式时必须同时给 `accentText` 与 `onAccent`，
+否则编译报错（样式表算不出可读的颜色）。由别的令牌组成的令牌（焦点框、焦点环、气泡文字色等）在套用了主题的作用域里会重新声明
+（`DERIVED_TOKENS`），所以作用域里改了 `accent` 或 `text`，它们跟着变；只在某个元素上用 CSS 变量改输入、不经主题的，它们不跟。
+没设 `common.accent` 时强调色跟着品牌色（见下）。
 
 有宿主 `@tnzi/ui` 主题上下文时（`defineChatApp()` 默认提供，`createTnziUi()` 也提供），
 `TChatApp` 改为设置该上下文的模式，而不是只切 class：上下文把 `--tnzi-base-text` / 容器 / 边框等
@@ -2724,21 +2886,20 @@ ui-ai 画出来的每个滚动区都是同一种细滚动条（`--tnzi-ai-scroll
 两者都跟着 `@tnzi/ui` 的主色重算（`--tnzi-on-primary` 与 `--tnzi-primary-text`），运行时换主色不用刷新。
 产品自己的强调色文字也用 `var(--tnzi-ai-accent-text)`，不要写 `var(--tnzi-ai-accent)`（本包自己的源码由一道门禁守着这条）。
 状态色填充（失败的阶段、子任务徽标）上的文字是单独的 `--tnzi-ai-on-status`（白色），不随品牌色变。
-`applyAiTheme({ accent })` 只换填充色，`onAccent` / `accentText` 仍跟着主色；要整套跟着变，用主题上下文换主色。
+产品的强调色要整套换，设 `common.accent`（上面），或者用主题上下文换主色。
 没有主题上下文、只用控件的页面（桌面窗口）用 `@tnzi/ui-ai/controls` 的 `applyControlsTheme({ mode, accent })`，见「只用控件」。
 
-**圆角档位**：控件按一套圆角画，页面自己的卡片、面板、窗口框架用同一套令牌就与控件对齐（`controls.css` 与 `style.css` 都带）：
+**圆角按用途命名**，只有五个角色：控件、卡片、面板、窗口框架与页面自己画的东西用同一套令牌就与控件对齐（`controls.css` 与 `style.css` 都带）：
 
-| 令牌 | 默认 | 控件里用在 |
+| 令牌 | 默认 | 用在 |
 | --- | --- | --- |
-| `--tnzi-ai-radius-xs` | 4px | 勾选框、字段里的小标签 |
-| `--tnzi-ai-radius-sm` | 6px | 提示气泡、提示消息的按钮、多选里的标签 |
-| `--tnzi-ai-radius-md` | 8px | 按钮、输入框、下拉、菜单项、分段控件：控件本身的圆角 |
-| `--tnzi-ai-radius-lg` | 12px | 菜单、弹出层、提示条：面板与卡片 |
-| `--tnzi-ai-radius-pill` | 999px | 开关、标签、进度条 |
-| `--tnzi-ai-modal-radius` | 20px | 对话框（跟随 `@tnzi/ui` 的 `--tnzi-radius-xl`） |
+| `--tnzi-ai-radius-inner` | 4px | 勾选框、字段里的小块、`TKbd` |
+| `--tnzi-ai-radius-control` | 8px | 控件（各档再微调：`--tnzi-ai-control-radius-{tiny,sm,md,lg}` = 6 / 8 / 8 / 10px）、菜单项、侧栏行 |
+| `--tnzi-ai-radius-surface` | 12px | 卡片、菜单、弹出层、提示条、面板 |
+| `--tnzi-ai-radius-modal` | 20px | 对话框 |
+| `--tnzi-ai-radius-pill` | 999px | 标签、芯片、开关、进度条 |
 
-控件读这些令牌，改一档（`applyAiTheme({ radiusMd: '6px' })` 或直接覆盖变量）控件跟着变。少数中间值（大号按钮的 10px、停靠小窗的 14px）仍是字面量。
+整体调用 `common.radiusBase`（默认 8，其余角色按比例展开），只调一个角色就写那个角色：`defineAiTheme({ common: { radiusSurface: '14px' } })`。
 
 嵌入式挂件（`createTnziChat`）挂在自己的应用里，上面不需要任何 provider：它画的一切都取 `--tnzi-ai-*`，
 明暗跟随 `<html>` 的 `.dark` / `[data-theme="dark"]`。
@@ -2753,6 +2914,8 @@ Playwright 规格**已于 2026-08-01 删除**，因此**单测全绿不代表 SF
 
 - [@tnzi/ui-ai 包文档](https://tnzi.cc/docs/modules/ui-ai) — 入口、主题令牌、扩展点
 - [架构](https://tnzi.cc/docs/architecture) — 五包分层与依赖方向
+- 《@tnzi/ui-ai 设计体系》（框架文档 `design/ui-ai-design-system.md`）：尺寸档位、令牌三层、主题对象、`TConfigProvider`
+- 《AI 产品内容页规范》（框架文档 `coding-standards/ui-ai-content-page.md`）：内容页、弹窗内容页、列表与卡片、小件
 
 ## License
 

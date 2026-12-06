@@ -27,11 +27,11 @@ export {
   maybeTranslate,
 } from './_shared/translate'
 
-// Admin form-schema renderer - `TSchemaForm` (from `@tnzi/ui`) wrapped with the
+// Admin form-schema renderer - this package's `TSchemaForm` wrapped with the
 // admin field renderers (icon/json/password) + the shared `selectRenderer`
 // factory for dynamic / parent-dependent select options. Exported so consumer
 // pages compose the same schema-driven form (with dynamic selects) instead of
-// rebuilding a wrapper over the bare `@tnzi/ui` `TSchemaForm`.
+// rebuilding a wrapper over the bare `TSchemaForm`.
 export { default as TFormSchemaRenderer, selectRenderer } from './_shared/form-schema'
 export type {
   FormSchemaItem,

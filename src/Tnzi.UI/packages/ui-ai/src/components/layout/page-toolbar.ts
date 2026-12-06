@@ -58,6 +58,14 @@ export interface SegmentedOption<V extends string = string> {
   readonly label: string
   readonly icon?: string
   readonly disabled?: boolean
+  /**
+   * How many things the option holds ("AI coding tools 5"): a plain number after the label in
+   * the option's quieter text, shown whenever set (0 included). Not a call for attention; that
+   * is `badge`.
+   */
+  readonly count?: number
+  /** What a screen reader hears for `count` ("5 articles"); without it the number is read as it is. */
+  readonly countLabel?: string
   /** How many things there wait on the person: a count at the option's right, shown only when above 0. */
   readonly badge?: number
   /** What a screen reader hears for the badge ("2 need your attention"); without it the count is not announced. */

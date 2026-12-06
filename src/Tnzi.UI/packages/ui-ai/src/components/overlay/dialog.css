@@ -19,7 +19,13 @@
  *                         `--tnzi-ai-dialog-close-inset` from the top and right.
  *   .t-dialog__title / .t-dialog__description
  *   .t-dialog__close      the close button (ghost, focus ring on keyboard only).
- *   .t-dialog__body       the part that scrolls, with the thin scrollbar.
+ *   .t-dialog__body       the part that scrolls, with the thin scrollbar. It
+ *                         tells a dialog content page (`TContentPage`
+ *                         variant="dialog") its padding, so the page's sticky
+ *                         head reaches up to the body's top edge and across its
+ *                         gutters, and nothing scrolls into view above it.
+ *                         A consumer's own scroller inside the body sets
+ *                         `--t-content-page-dialog-scroller-top: 0px` on it.
  *   .t-dialog__footer     actions, right-aligned; put the primary one last.
  *
  * `is-divided` on the header (footer) draws its hairline once the body has
@@ -142,16 +148,21 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   position: relative;
-  padding: 8px var(--t-dialog-pad) var(--t-dialog-pad);
+  --t-content-page-dialog-top: 8px;
+  --t-content-page-dialog-bleed: var(--t-dialog-pad);
+  --t-content-page-dialog-scroller-top: var(--t-content-page-dialog-top);
+  padding: var(--t-content-page-dialog-top) var(--t-dialog-pad) var(--t-dialog-pad);
   font-size: var(--tnzi-ai-font-size-md);
   line-height: 1.6;
   overflow-wrap: break-word;
 }
 .t-dialog__body--headless {
-  padding-top: var(--t-dialog-pad);
+  --t-content-page-dialog-top: var(--t-dialog-pad);
 }
 /* Edge-to-edge content (a preview, an image, a list that draws its own rows). */
 .t-dialog__body--flush {
+  --t-content-page-dialog-top: 0px;
+  --t-content-page-dialog-bleed: 0px;
   padding: 0;
 }
 

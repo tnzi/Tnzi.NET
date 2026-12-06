@@ -38,7 +38,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { NButton, NInput } from 'naive-ui'
 import type { BillingAccountDto } from '@tnzi/core/services/payment'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { billingT as t, useBillingBridge } from './billing-context'
 
 const bridge = useBillingBridge()

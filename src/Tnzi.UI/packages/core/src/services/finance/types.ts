@@ -635,12 +635,22 @@ export interface CreateSalesDocLineDto {
   taxCodeId?: string | null;
 }
 
+export interface InvoiceLineDto extends SalesDocLineDto {
+  /** Manual tax amount override (null = computed by rate). */
+  taxAmount?: number | null;
+}
+
+export interface CreateInvoiceLineDto extends CreateSalesDocLineDto {
+  /** Manual tax amount override (requires taxCodeId, must be >= 0; null = computed by rate). */
+  taxAmount?: number | null;
+}
+
 export interface InvoiceDto extends FinanceDocumentBaseDto {
   customerId: string;
   customerName?: string | null;
   dueDate?: string | null;
   appliedTotal: number;
-  lines: SalesDocLineDto[];
+  lines: InvoiceLineDto[];
 }
 
 export interface CreateInvoiceDto {
@@ -650,7 +660,7 @@ export interface CreateInvoiceDto {
   currency?: string | null;
   exchangeRate?: number | null;
   memo?: string | null;
-  lines: CreateSalesDocLineDto[];
+  lines: CreateInvoiceLineDto[];
 }
 
 export interface InvoiceQueryDto extends PagedQueryDto {

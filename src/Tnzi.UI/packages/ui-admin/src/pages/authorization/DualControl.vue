@@ -155,7 +155,7 @@ import { useAdminAuthStore } from '../../stores/useAdminAuthStore'
 import { EMPTY_DASH } from '../../utils/placeholders'
 import { formatJsonText } from '../../utils/json-text'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import {
   DUAL_CONTROL_STATUS_OPTIONS,
   dualControlColumns,

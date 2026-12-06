@@ -42,6 +42,8 @@ export { default as TSlashCommandMenu } from './TSlashCommandMenu.vue';
 export type { SlashCommandsState } from './TSlashCommandMenu.vue';
 export { default as TThreadMessage } from './TThreadMessage.vue';
 export { default as TUsageLimitNotice } from './TUsageLimitNotice.vue';
+export { default as TModelPicker } from './TModelPicker.vue';
+export type { ModelPickerOption } from './TModelPicker.vue';
 export { default as TComposerModelPicker } from './TComposerModelPicker.vue';
 export type { ComposerModelOption } from './TComposerModelPicker.vue';
 export { default as TThreadLoading } from './TThreadLoading.vue';

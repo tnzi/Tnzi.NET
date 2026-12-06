@@ -27,6 +27,13 @@ public enum GrantResourceType
 /// </summary>
 public interface IAgentGrantService
 {
+    /// <summary>
+    /// 这一类授权是否可用：拥有它的模块（工具与知识库授权 = <c>Tnzi.AI.Engine</c>，技能授权 = <c>Tnzi.AI.Skills</c>）已加载。
+    /// 未加载的那一类没有表，下面的读取答空、按条操作答 false。
+    /// Whether the module that owns this kind of grant is loaded.
+    /// </summary>
+    bool HasKind(GrantResourceType resourceType);
+
     // ---------------------------------------------------------------------
     // Projection (read)
     // ---------------------------------------------------------------------

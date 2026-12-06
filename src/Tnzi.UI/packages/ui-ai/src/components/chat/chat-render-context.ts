@@ -61,6 +61,13 @@ export interface ToolRendererEntry {
    * per call (say, only a call that succeeded). The step still counts in the summary.
    */
   readonly alwaysVisible?: boolean | ((toolCall: ToolCallInfo) => boolean);
+  /**
+   * The step shows the images its result returned itself (a screenshot card with its own
+   * thumbnails), so its run leaves them out of the thumbnails at the end of its line;
+   * other steps' images still show there. A function decides per call (say, only when the
+   * call carries the data the component draws them from).
+   */
+  readonly showsImages?: boolean | ((toolCall: ToolCallInfo) => boolean);
 }
 
 /** A tool's renderer: its component, or an entry with its words and placement. */
@@ -160,7 +167,7 @@ export function registeredRenderer(renderers: ToolRendererMap, name: string): To
 export function isToolRendererEntry(value: ToolRenderer): value is ToolRendererEntry {
   if (typeof value !== 'object' || value === null) return false;
   if ('setup' in value || 'render' in value || 'template' in value) return false;
-  return 'component' in value || 'describe' in value || 'alwaysVisible' in value;
+  return 'component' in value || 'describe' in value || 'alwaysVisible' in value || 'showsImages' in value;
 }
 
 /**
@@ -175,12 +182,22 @@ export function mergeToolRendererEntries(
     component: product?.component ?? builtIn?.component,
     describe: product?.describe ?? builtIn?.describe,
     alwaysVisible: product?.alwaysVisible ?? builtIn?.alwaysVisible,
+    showsImages: product?.showsImages ?? builtIn?.showsImages,
   };
 }
 
 /** Whether a step stays in view rather than folding into its run. Never throws. */
 export function isAlwaysVisible(toolCall: ToolCallInfo, entry: ToolRendererEntry | undefined): boolean {
-  const rule = entry?.alwaysVisible;
+  return appliesTo(toolCall, entry?.alwaysVisible);
+}
+
+/** Whether a step shows its result's images itself, so its run leaves them off its line. Never throws. */
+export function showsOwnImages(toolCall: ToolCallInfo, entry: ToolRendererEntry | undefined): boolean {
+  return appliesTo(toolCall, entry?.showsImages);
+}
+
+/** A per-call rule of an entry: true only when it says so; a function that throws says no. */
+function appliesTo(toolCall: ToolCallInfo, rule: boolean | ((toolCall: ToolCallInfo) => boolean) | undefined): boolean {
   if (typeof rule !== 'function') return rule === true;
   try {
     return rule(toolCall) === true;

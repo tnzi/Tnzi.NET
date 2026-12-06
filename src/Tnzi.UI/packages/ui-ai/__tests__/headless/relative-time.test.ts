@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { formatFullDateTime, formatRelativeTime } from '../../src/headless/relative-time'
 
 const NOW = new Date('2026-11-28T10:00:00Z').getTime()
@@ -20,6 +20,20 @@ describe('formatRelativeTime', () => {
 
   it('speaks the interface language', () => {
     expect(formatRelativeTime(ago(5 * 86_400_000), NOW, 'zh-CN')).toBe('5天前')
+  })
+
+  it('builds one formatter per language, however many times it formats', () => {
+    const built = vi.spyOn(Intl, 'RelativeTimeFormat')
+    const full = vi.spyOn(Intl, 'DateTimeFormat')
+    for (let i = 0; i < 20; i += 1) {
+      formatRelativeTime(ago(i * 3_600_000), NOW, 'fr')
+      formatFullDateTime(ago(i * 3_600_000), 'fr')
+    }
+    expect(formatRelativeTime(ago(5 * 86_400_000), NOW, 'fr')).toBe('il y a 5 jours')
+    expect(built).toHaveBeenCalledTimes(1)
+    expect(full).toHaveBeenCalledTimes(1)
+    built.mockRestore()
+    full.mockRestore()
   })
 
   it('is empty for a date it cannot read', () => {

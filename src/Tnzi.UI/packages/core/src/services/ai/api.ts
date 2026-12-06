@@ -18,6 +18,7 @@ import type { HttpClient } from '../../http/http';
 import type { PagedList } from '../../types/pagination';
 import type { ReorderRequest } from '../../types/api';
 import type { CliPermissionAnswerDto } from './cli';
+import type { ModelChoiceOption } from './model-choice';
 import type {
   // Chat
   ChatRequestDto,
@@ -736,6 +737,28 @@ export function useAdminProviderApi(client: HttpClient) {
     /** Test Provider connection (shallow probe) */
     test: (id: string) =>
       client.post<ProviderTestResultDto>(`${base}/entities/${id}/test`, {}),
+  };
+}
+
+// ============================================
+// Admin: Model choices (settings-center model pickers)
+// Route: /admin/ai/model-choices
+// ============================================
+
+/** Mirror of Tnzi.AI.Dtos.ModelChoicesDto: the candidates of one model setting. */
+export interface ModelChoicesDto {
+  models: ModelChoiceOption[];
+  /** The model used while the setting is empty (Utility: the default provider's default model); null when unknown. */
+  defaultModelId?: string | null;
+}
+
+/** Admin model-choice API: the candidates of a `[RuntimeSetting(Editor = ModelChoice)]` setting. */
+export function useAdminModelChoiceApi(client: HttpClient) {
+  const base = '/admin/ai/model-choices';
+  return {
+    /** Candidates of one model setting, by its full key (e.g. `AI:Utility:Model`); needs the view permission of its group. */
+    getForSetting: (settingKey: string) =>
+      client.get<ModelChoicesDto>(base, { params: { settingKey } }),
   };
 }
 

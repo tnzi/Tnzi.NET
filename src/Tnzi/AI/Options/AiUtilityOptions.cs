@@ -12,7 +12,8 @@ public class AiUtilityOptions
     /// 默认模型名称（null = 使用 Provider 默认模型）
     /// </summary>
     [RuntimeSetting(Label = "Utility Model", I18n = "admin.modules.system.settings.fields.utilityModel",
-        Description = "Model used by lightweight utility calls (title generation etc.); falls back to the provider default when empty")]
+        Description = "Model used by lightweight utility calls (title generation etc.); falls back to the provider default when empty",
+        Editor = SettingEditor.ModelChoice, ModelCatalog = SettingModelCatalog.Utility)]
     public string? Model { get; set; }
 
     /// <summary>
@@ -58,7 +59,7 @@ public class AiUtilityOptions
     /// </remarks>
     [RuntimeSetting(Label = "Utility Reasoning Effort", I18n = "admin.modules.system.settings.fields.utilityEffort",
         Description = "Reasoning effort for utility calls: none, low, medium, high or max. Empty sends no effort and the model thinks at its default. Models that take no effort never receive one",
-        Pattern = "none|low|medium|high|max")]
+        Pattern = "none|low|medium|high|max", EffortFor = nameof(Model))]
     public string? Effort { get; set; }
 }
 

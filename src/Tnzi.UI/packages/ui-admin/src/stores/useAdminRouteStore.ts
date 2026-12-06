@@ -475,11 +475,14 @@ export const useAdminRouteStore = defineStore('admin-route', () => {
       if (roles && roles.length > 0 && !roles.some((r) => grantedRoles.has(r.toLowerCase()))) return false
       return true
     }
-    function walk(route: AdminRouteRecord): void {
-      if (!isAllowed(route)) denied.add(route.name)
-      route.children?.forEach(walk)
+    // A page under a module node the user cannot open is denied with it, the
+    // rule the navigation guard applies to `to.matched`.
+    function walk(route: AdminRouteRecord, ancestorDenied: boolean): void {
+      const deniedHere = ancestorDenied || !isAllowed(route)
+      if (deniedHere) denied.add(route.name)
+      route.children?.forEach((child) => walk(child, deniedHere))
     }
-    allRoutes.value.forEach(walk)
+    allRoutes.value.forEach((route) => walk(route, false))
     return denied
   })
 

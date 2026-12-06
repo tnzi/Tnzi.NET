@@ -407,7 +407,7 @@ import {
   NDropdown, NDynamicTags, NEmpty, NSwitch,
   NDescriptions, NDescriptionsItem, NTag,
 } from 'naive-ui'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { useBreakpoint } from '../../headless/useBreakpoint'
 import TResponsiveTable from '../../components/data/TResponsiveTable.vue'
 import TContentPage from '../../components/layout/TContentPage.vue'

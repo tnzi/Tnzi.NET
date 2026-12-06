@@ -454,6 +454,9 @@ public class SettingsCenterService : ApplicationService, ISettingsCenterService
             Pattern = field.Pattern,
             Options = field.Options?.ToList(),
             Subsection = field.Subsection,
+            Editor = field.Editor.ToString(),
+            ModelCatalog = field.ModelCatalog == SettingModelCatalog.None ? null : field.ModelCatalog.ToString(),
+            EffortFor = field.EffortFor,
             // 加密字段明文绝不出网（含默认值，避免 appsettings 中的密文/明文泄露）。
             Value = field.IsEncrypted ? null : (hasOverride ? overrideRow!.Value : defaultValue),
             DefaultValue = field.IsEncrypted ? null : defaultValue,

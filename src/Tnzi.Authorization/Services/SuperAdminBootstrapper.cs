@@ -62,7 +62,7 @@ public class SuperAdminBootstrapper
     /// (0 when skipped for any reason - missing wiring, existing members,
     /// unknown user names).
     /// </summary>
-    public async Task<int> BootstrapAsync(IReadOnlyList<string> superAdminRoleNames, IReadOnlyList<string> userNames)
+    public async Task<int> BootstrapAsync(IReadOnlyList<string> superAdminRoleNames, IReadOnlyList<string> userNames, CancellationToken cancellationToken = default)
     {
         var roleNames = Normalize(superAdminRoleNames);
         var names = Normalize(userNames);
@@ -83,7 +83,7 @@ public class SuperAdminBootstrapper
         // of them do).
         var normalizedRoleNames = roleNames.Select(n => n.ToUpperInvariant()).ToList();
         var roles = await _roleRepository.ToListAsync(r =>
-            r.NormalizedName != null && normalizedRoleNames.Contains(r.NormalizedName));
+            r.NormalizedName != null && normalizedRoleNames.Contains(r.NormalizedName), cancellationToken);
         if (roles.Count == 0)
         {
             _logger.LogWarning(
@@ -118,7 +118,8 @@ public class SuperAdminBootstrapper
         foreach (var name in names)
         {
             var normalized = name.ToUpperInvariant();
-            var user = (await _userRepository.ToListAsync(u => u.NormalizedUserName == normalized)).FirstOrDefault();
+            cancellationToken.ThrowIfCancellationRequested();
+            var user = (await _userRepository.ToListAsync(u => u.NormalizedUserName == normalized, cancellationToken)).FirstOrDefault();
             if (user == null)
             {
                 _logger.LogWarning(

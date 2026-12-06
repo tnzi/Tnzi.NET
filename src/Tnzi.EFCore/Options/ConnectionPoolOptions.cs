@@ -32,7 +32,8 @@ public class ConnectionPoolOptions
 
     /// <summary>
     /// 连接空闲超时时间（秒）
-    /// 用于 MySQL 等数据库的连接生命周期管理
+    /// 写成 PostgreSQL 的 <c>Connection Idle Lifetime</c>、MySqlConnector（Pomelo）的 <c>Connection Idle Timeout</c>；
+    /// SQL Server、SQLite 与 MySql.Data（Oracle 的 MySql.EntityFrameworkCore）没有对应参数，不写
     /// 默认：null（使用数据库驱动默认值）
     /// </summary>
     public int? ConnectionIdleTimeout { get; set; }

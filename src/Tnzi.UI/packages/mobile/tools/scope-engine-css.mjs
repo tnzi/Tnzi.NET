@@ -11,7 +11,7 @@
  * This plugin rewrites, in the Framework7 files only:
  *
  * - selectors whose subject is `html` / `body` are dropped (the shell root
- *   carries what it needs from them; see `src/theme/shell.css`);
+ *   carries what it needs from them; see `src/engine/shell.css`);
  * - selectors that start with a bare element (`a`, `input[type='text']`,
  *   `button`, `*`, ...) after any document-level theme classes (`.ios`,
  *   `.dark`, ...) are scoped to the Framework7 root, and skip anything inside

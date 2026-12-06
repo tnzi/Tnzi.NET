@@ -19,6 +19,8 @@ import TMobileInput from './form/TMobileInput.vue';
 import TMobileSelect from './form/TMobileSelect.vue';
 import TMobileToggle from './form/TMobileToggle.vue';
 import TMobileSegmented from './form/TMobileSegmented.vue';
+import TMobileChips from './form/TMobileChips.vue';
+import TMobileModelPicker from './form/TMobileModelPicker.vue';
 import TMobileButton from './form/TMobileButton.vue';
 import TMobileSearchbar from './form/TMobileSearchbar.vue';
 import TMobileSheet from './overlay/TMobileSheet.vue';
@@ -44,6 +46,8 @@ export const MOBILE_COMPONENTS: Readonly<Record<string, Component>> = {
   TMobileSelect,
   TMobileToggle,
   TMobileSegmented,
+  TMobileChips,
+  TMobileModelPicker,
   TMobileButton,
   TMobileSearchbar,
   TMobileSheet,

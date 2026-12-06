@@ -27,17 +27,23 @@ public class CheckIssuerResolver
 
     private readonly IConfiguration _configuration;
     private readonly IOptionsSnapshot<FinanceOptions> _options;
+    private readonly IOptionsSnapshot<FinanceCheckOptions>? _checkOptions;
 
-    public CheckIssuerResolver(IConfiguration configuration, IOptionsSnapshot<FinanceOptions> options)
+    public CheckIssuerResolver(IConfiguration configuration, IOptionsSnapshot<FinanceOptions> options, IOptionsSnapshot<FinanceCheckOptions>? checkOptions = null)
     {
         _configuration = Check.NotNull(configuration);
         _options = Check.NotNull(options);
+        _checkOptions = checkOptions;
     }
 
     /// <summary>
     /// 解析当前生效的出票方身份。全部字段可空——未配置时渲染器降级为不打抬头/签名，不报错。
     /// </summary>
-    public CheckIssuerInfo Resolve()
+    /// <remarks>
+    /// virtual：按出票方决定抬头或 logo 画法的应用可以继承本类、覆写本方法，再把注册换成子类
+    /// （<c>services.Replace(ServiceDescriptor.Scoped&lt;CheckIssuerResolver, MyResolver&gt;())</c>）。
+    /// </remarks>
+    public virtual CheckIssuerInfo Resolve()
     {
         var finance = _options.Value;
         var system = _configuration.GetSection(SystemSection);
@@ -52,6 +58,7 @@ public class CheckIssuerResolver
             Email = Trim(system["Email"]),
             WebsiteUrl = Trim(system["WebsiteUrl"]),
             LogoUrl = Trim(system["LogoUrl"]),
+            LogoTone = _checkOptions?.Value.CheckLogoTone ?? CheckLogoTone.AsUploaded,
             SignatureImageUrl = Trim(finance.CheckSignatureImageUrl),
             SignatureName = Trim(finance.CheckSignatureName),
             SignatureTitle = Trim(finance.CheckSignatureTitle)

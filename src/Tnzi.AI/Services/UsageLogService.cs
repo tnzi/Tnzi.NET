@@ -10,19 +10,22 @@ public class UsageLogService : ApplicationService, IUsageLogService
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly ICostCalculator? _costCalculator;
     private readonly IRepository<AgentThread, Guid>? _threadRepository;
+    private readonly IAgentExecutionContextAccessor? _executionContext;
 
     public UsageLogService(
         IRepository<UsageLog, Guid> repository,
         IHttpContextAccessor httpContextAccessor,
         IServiceProvider serviceProvider,
         ICostCalculator? costCalculator = null,
-        IRepository<AgentThread, Guid>? threadRepository = null)
+        IRepository<AgentThread, Guid>? threadRepository = null,
+        IAgentExecutionContextAccessor? executionContext = null)
         : base(serviceProvider)
     {
         _repository = Check.NotNull(repository);
         _httpContextAccessor = Check.NotNull(httpContextAccessor);
         _costCalculator = costCalculator;
         _threadRepository = threadRepository;
+        _executionContext = executionContext;
     }
 
     public Task LogUsageAsync(
@@ -180,7 +183,7 @@ public class UsageLogService : ApplicationService, IUsageLogService
     /// <remarks>查线程失败只记日志：少了归属的一行仍比丢掉一行账目好。</remarks>
     private async Task<Guid?> ResolveUserIdAsync(Guid? threadId, CancellationToken ct)
     {
-        var userId = ServiceProvider.GetService<IAgentExecutionContextAccessor>()?.CurrentRequest?.UserId ?? CurrentUser?.Id;
+        var userId = _executionContext?.CurrentRequest?.UserId ?? CurrentUser?.Id;
         if (userId.HasValue || !threadId.HasValue || _threadRepository is null)
         {
             return userId;

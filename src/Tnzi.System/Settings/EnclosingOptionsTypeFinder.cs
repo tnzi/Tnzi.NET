@@ -67,13 +67,30 @@ public static class EnclosingOptionsTypeFinder
 
                 var bindsInner = candidate
                     .GetProperties(BindingFlags.Public | BindingFlags.Instance)
-                    .Any(p => p.PropertyType == inner
+                    .Any(p => PropertyTypeIs(p, inner)
                               && string.Equals(
                                   $"{ConfigSectionResolver.Resolve(candidate)}:{p.Name}",
                                   innerSection,
                                   StringComparison.OrdinalIgnoreCase));
                 if (bindsInner) yield return candidate;
             }
+        }
+    }
+
+    /// <summary>
+    /// 属性的类型是否正是 <paramref name="type"/>。属性类型所在的程序集没有随应用部署时
+    /// （例如某个可选包的向量类型，应用没装那个包），读 <see cref="PropertyInfo.PropertyType"/> 会抛
+    /// 加载异常；那样的属性不可能是本应用里加载着的 Options 类型，跳过它，而不是让整次保存失败。
+    /// </summary>
+    private static bool PropertyTypeIs(PropertyInfo property, Type type)
+    {
+        try
+        {
+            return property.PropertyType == type;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or FileLoadException or TypeLoadException or BadImageFormatException)
+        {
+            return false;
         }
     }
 

@@ -11,7 +11,7 @@ const h = vi.hoisted(() => ({
   downloadBlob: vi.fn(),
 }))
 
-vi.mock('../../../src/pages/_shared/safe-message', () => ({
+vi.mock('../../../src/headless/useSafeMessage', () => ({
   useSafeMessage: () => ({ success: h.success, error: vi.fn(), warning: h.warning, info: vi.fn() }),
 }))
 vi.mock('@tnzi/core/utils', async (importOriginal) => ({

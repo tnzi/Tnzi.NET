@@ -110,8 +110,12 @@ public partial class McpServerHost
     }
 
     /// <summary>
-    /// 调用 Agent（通过 IAgentRuntime），经统一守卫处理限流/审计/异常映射。
+    /// 调用 Agent（经 <see cref="IAgentDispatchFacade"/>），经统一守卫处理限流/审计/异常映射。
     /// </summary>
+    /// <remarks>
+    /// 走门面而不是直接取 <see cref="IAgentRuntime"/>：绑定了外部 CLI 运行时的 Agent 经 MCP 调用时同样跑在外部运行时上，
+    /// 没有绑定的才走内建引擎；宿主没加载内建引擎时，只有后者答 501（<c>AI_ENGINE_NOT_LOADED</c>）。
+    /// </remarks>
     /// <param name="agentId">目标 Agent。</param>
     /// <param name="toolName">MCP 工具名（审计 / 限流键）。</param>
     /// <param name="message">用户消息。</param>
@@ -125,12 +129,11 @@ public partial class McpServerHost
         CancellationToken cancellationToken) =>
         ExecuteWithGuardsAsync(toolName, agentId, async ct =>
         {
-            // 通过 scoped IAgentRuntime 执行
             using var scope = _serviceProvider.CreateScope();
             // 运行范围凭据带来的是唯一可信的租户来源（签发时的运行记录）；静态 key 显式切到宿主，
             // 不继承请求头带来的环境租户（客户端可控，不是调用方身份）
             using var tenantScope = scope.ServiceProvider.GetService<ICurrentTenant>()?.Change(tenantId);
-            var runtime = scope.ServiceProvider.GetRequiredService<IAgentRuntime>();
+            var dispatch = scope.ServiceProvider.GetRequiredService<IAgentDispatchFacade>();
 
             var request = new AgentRunRequest
             {
@@ -138,7 +141,7 @@ public partial class McpServerHost
                 UserMessage = message
             };
 
-            var result = await runtime.RunAsync(request, ct);
+            var result = await dispatch.RunAsync(request, ct);
 
             // 护栏拒绝、配额超限、交接超限、运行失败都以结果（FinishReason）返回而不是抛出：
             // 不在这里判，守卫只看有没有异常，客户端收到 IsError=false、把拒绝文案当成工具的真实输出继续推理，

@@ -11,7 +11,7 @@ import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { TSvgIcon } from '@tnzi/ui'
 import { maybeTranslate, translateChromeKey } from '../../i18n/translate'
 import { useModuleAvailability } from '../../headless/useModuleAvailability'
-import { usePermissionGuard } from '../../headless/usePermissionGuard'
+import { usePermissionGuard, type ReachableLocation } from '../../headless/usePermissionGuard'
 
 export interface QuickAction {
   /** Stable key for the v-for list. */
@@ -63,13 +63,13 @@ const props = withDefaults(defineProps<Props>(), {
 
 const router = useRouter()
 const moduleAvailability = useModuleAvailability()
-const { can, canReachRoute } = usePermissionGuard()
+const { can, canReachLocation } = usePermissionGuard()
 
-/** The destination route's meta, or none when there is no router or no match. */
-function destinationMeta(action: QuickAction): Readonly<Record<string, unknown>> | undefined {
+/** The resolved destination route, or none when there is no router or no match. */
+function destination(action: QuickAction): ReachableLocation | undefined {
   if (!action.to || typeof router?.resolve !== 'function') return undefined
   try {
-    return router.resolve(action.to).meta
+    return router.resolve(action.to)
   } catch {
     return undefined
   }
@@ -78,14 +78,14 @@ function destinationMeta(action: QuickAction): Readonly<Record<string, unknown>>
 // Hide actions whose destination the user can't reach, on two orthogonal
 // dimensions: module availability (`module` - no super-user bypass; an
 // unloaded module's route bounces to /403 for everyone) and permissions (the
-// destination route's gate plus the tile's own `permission` - super-user
+// destination route's gates, its ancestors' included, plus the tile's own `permission` - super-user
 // bypass + fail-open before permissions load).
 const visibleActions = computed<QuickAction[]>(() =>
   props.actions.filter(
     (a) =>
       (!a.module || moduleAvailability.has(a.module)) &&
       (!a.permission || can(a.permission)) &&
-      canReachRoute(destinationMeta(a)),
+      canReachLocation(destination(a)),
   ),
 )
 

@@ -62,6 +62,53 @@ public class RuntimeSettingMetadataExtractorTests
         [RuntimeSetting] public long Big { get; set; } = 1234567;
     }
 
+    [ConfigSection("Models")]
+    private sealed class ModelChoiceOptions
+    {
+        [RuntimeSetting(Editor = SettingEditor.ModelChoice, ModelCatalog = SettingModelCatalog.Utility)]
+        public string? Model { get; set; }
+
+        [RuntimeSetting(EffortFor = nameof(Model))] public string? Effort { get; set; }
+
+        [RuntimeSetting(Editor = SettingEditor.ModelChoice, ModelCatalog = SettingModelCatalog.Chat)]
+        public string? ChatModel { get; set; }
+
+        [RuntimeSetting] public string? Plain { get; set; }
+    }
+
+    [ConfigSection("Bad")]
+    private sealed class ModelChoiceWithoutCatalogOptions
+    {
+        [RuntimeSetting(Editor = SettingEditor.ModelChoice)] public string? Model { get; set; }
+    }
+
+    [ConfigSection("Bad")]
+    private sealed class ModelChoiceOnIntOptions
+    {
+        [RuntimeSetting(Editor = SettingEditor.ModelChoice, ModelCatalog = SettingModelCatalog.Utility)]
+        public int Model { get; set; }
+    }
+
+    [ConfigSection("Bad")]
+    private sealed class CatalogWithoutEditorOptions
+    {
+        [RuntimeSetting(ModelCatalog = SettingModelCatalog.Utility)] public string? Model { get; set; }
+    }
+
+    [ConfigSection("Bad")]
+    private sealed class EffortForUnknownOptions
+    {
+        [RuntimeSetting(EffortFor = "Missing")] public string? Effort { get; set; }
+    }
+
+    [ConfigSection("Bad")]
+    private sealed class EffortForPlainFieldOptions
+    {
+        [RuntimeSetting] public string? Model { get; set; }
+
+        [RuntimeSetting(EffortFor = nameof(Model))] public string? Effort { get; set; }
+    }
+
     [Fact]
     public void Returns_null_when_no_runtime_settings()
         => Assert.Null(RuntimeSettingMetadataExtractor.Extract(typeof(PlainOptions)));
@@ -173,5 +220,40 @@ public class RuntimeSettingMetadataExtractorTests
         {
             CultureInfo.CurrentCulture = previous;
         }
+    }
+
+    [Fact]
+    public void Carries_model_choice_editor_catalog_and_paired_effort_key()
+    {
+        var g = RuntimeSettingMetadataExtractor.Extract(typeof(ModelChoiceOptions))!;
+
+        var model = g.Fields.Single(f => f.Key == "Models:Model");
+        Assert.Equal(SettingEditor.ModelChoice, model.Editor);
+        Assert.Equal(SettingModelCatalog.Utility, model.ModelCatalog);
+        Assert.Null(model.EffortFor);
+
+        var effort = g.Fields.Single(f => f.Key == "Models:Effort");
+        Assert.Equal(SettingEditor.Default, effort.Editor);
+        Assert.Equal(SettingModelCatalog.None, effort.ModelCatalog);
+        // EffortFor names a property; the definition carries the model field's full key
+        Assert.Equal("Models:Model", effort.EffortFor);
+
+        Assert.Equal(SettingModelCatalog.Chat, g.Fields.Single(f => f.Key == "Models:ChatModel").ModelCatalog);
+
+        var plain = g.Fields.Single(f => f.Key == "Models:Plain");
+        Assert.Equal(SettingEditor.Default, plain.Editor);
+        Assert.Null(plain.EffortFor);
+    }
+
+    [Theory]
+    [InlineData(typeof(ModelChoiceWithoutCatalogOptions), "ModelCatalog")]
+    [InlineData(typeof(ModelChoiceOnIntOptions), "string")]
+    [InlineData(typeof(CatalogWithoutEditorOptions), "ModelChoice")]
+    [InlineData(typeof(EffortForUnknownOptions), "Missing")]
+    [InlineData(typeof(EffortForPlainFieldOptions), "EffortFor")]
+    public void Throws_on_inconsistent_model_choice_declaration(Type optionsType, string expectedInMessage)
+    {
+        var ex = Assert.Throws<InvalidOperationException>(() => RuntimeSettingMetadataExtractor.Extract(optionsType));
+        Assert.Contains(expectedInMessage, ex.Message);
     }
 }

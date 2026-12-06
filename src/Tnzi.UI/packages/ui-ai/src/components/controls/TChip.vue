@@ -4,16 +4,16 @@
  * removable applied filter. A block control (the height of its size tier; its
  * scope's when unset), unlike `TTag`, which is a read-only mark.
  *
- * On its own it toggles `v-model:selected` (`aria-pressed`). Inside a
+ * On its own it toggles `v-model:checked` (`aria-pressed`). Inside a
  * `TChipGroup` it is one of the group's choices, named by `value`: the group
- * decides whether it is selected (a radio in a single-choice group, a toggle
+ * decides whether it is checked (a radio in a single-choice group, a toggle
  * in a multiple one). `icon` goes before the words, `count` after them;
  * `closable` adds a remove button (emits `close`; Backspace or Delete on the
  * chip does the same), for an applied filter in a toolbar.
  *
- * Selected, it takes the accent's wash and text; at rest the grey wash.
+ * Checked, it takes the accent's wash and text; at rest the grey wash.
  */
-import { computed, inject } from 'vue'
+import { computed, inject, onBeforeUnmount, ref } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useControlSize, type ControlSize } from '../../headless/control-config'
 import { CHIP_GROUP_KEY } from './chip-group'
@@ -35,7 +35,7 @@ const props = withDefaults(
   { label: '', value: undefined, icon: '', count: undefined, closable: false, disabled: false, size: undefined },
 )
 
-const selectedModel = defineModel<boolean>('selected', { default: false })
+const checkedModel = defineModel<boolean>('checked', { default: false })
 const emit = defineEmits<{ close: [] }>()
 
 const group = inject(CHIP_GROUP_KEY, null)
@@ -44,13 +44,22 @@ const words = useControlsText()
 const resolvedSize = useControlSize(() => props.size ?? group?.size.value)
 const isDisabled = computed(() => props.disabled || (group?.disabled.value ?? false))
 const inGroup = computed(() => Boolean(group && props.value !== undefined))
-const isSelected = computed(() => (inGroup.value ? group!.isSelected(props.value!) : selectedModel.value))
+const isChecked = computed(() => (inGroup.value ? group!.isChecked(props.value!) : checkedModel.value))
 const asRadio = computed(() => inGroup.value && !group!.multiple.value)
+const mainEl = ref<HTMLElement | null>(null)
+
+/* A radio group is one tab stop: the other chips are reached with the arrow keys. */
+const tabIndex = computed(() => (asRadio.value && group!.tabStop.value !== props.value ? -1 : undefined))
+
+if (group && props.value !== undefined) {
+  const leave = group.register({ value: () => props.value!, disabled: () => isDisabled.value, element: () => mainEl.value })
+  onBeforeUnmount(leave)
+}
 
 function press(): void {
   if (isDisabled.value) return
   if (inGroup.value) group!.toggle(props.value!)
-  else selectedModel.value = !selectedModel.value
+  else checkedModel.value = !checkedModel.value
 }
 
 function onKeydown(event: KeyboardEvent): void {
@@ -65,15 +74,18 @@ function onKeydown(event: KeyboardEvent): void {
   <span
     class="t-chip t-sized"
     :data-size="resolvedSize"
-    :class="{ 'is-selected': isSelected, 'is-disabled': isDisabled, 't-chip--closable': closable }"
+    :class="{ 'is-checked': isChecked, 'is-disabled': isDisabled, 't-chip--closable': closable }"
     data-chip
   >
     <button
+      ref="mainEl"
       type="button"
       class="t-chip__main"
       :role="asRadio ? 'radio' : undefined"
-      :aria-checked="asRadio ? isSelected : undefined"
-      :aria-pressed="asRadio ? undefined : isSelected"
+      :aria-checked="asRadio ? isChecked : undefined"
+      :aria-pressed="asRadio ? undefined : isChecked"
+      :tabindex="tabIndex"
+      :data-value="inGroup ? value : undefined"
       :disabled="isDisabled"
       @click="press"
       @keydown="onKeydown"
@@ -112,7 +124,7 @@ function onKeydown(event: KeyboardEvent): void {
 .t-chip:not(.is-disabled):hover {
   background: var(--tnzi-ai-fill-secondary-hover);
 }
-.t-chip.is-selected {
+.t-chip.is-checked {
   background: var(--tnzi-ai-accent-soft);
   color: var(--tnzi-ai-accent-text);
 }
@@ -158,7 +170,7 @@ function onKeydown(event: KeyboardEvent): void {
   color: var(--tnzi-ai-text-tertiary);
   font-variant-numeric: tabular-nums;
 }
-.t-chip.is-selected .t-chip__count {
+.t-chip.is-checked .t-chip__count {
   color: inherit;
   opacity: 0.75;
 }

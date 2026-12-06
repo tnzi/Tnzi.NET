@@ -43,7 +43,7 @@ import { NAlert, NButton } from 'naive-ui'
 import { formatDateOnly } from '@tnzi/core'
 import { BillingStanding, type BillingStandingDto, type StoredPaymentMethodDto } from '@tnzi/core/services/payment'
 import { usePermissionGuard } from '../../headless/usePermissionGuard'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import BillingPayNowModal from './BillingPayNowModal.vue'
 import BillingCardSetupModal from './BillingCardSetupModal.vue'
 import { useBillingStandingStore } from './billing-standing'
@@ -52,7 +52,7 @@ import { billingT as t, useBillingBridge } from './billing-context'
 const props = defineProps<{ standing: BillingStandingDto; settingsSection?: string }>()
 
 const router = useRouter()
-const { canReachRoute } = usePermissionGuard()
+const { canReachLocation } = usePermissionGuard()
 const store = useBillingStandingStore()
 const bridge = useBillingBridge()
 const message = useSafeMessage()
@@ -74,7 +74,7 @@ const settingsRoute = computed(() => {
   if (!props.settingsSection || !router.hasRoute('settings')) return null
   return router.resolve({ name: 'settings', query: { section: `custom:${props.settingsSection}` } })
 })
-const canOpenSettings = computed(() => !!settingsRoute.value && canReachRoute(settingsRoute.value.meta))
+const canOpenSettings = computed(() => !!settingsRoute.value && canReachLocation(settingsRoute.value))
 
 function openSettings(): void {
   if (settingsRoute.value) void router.push(settingsRoute.value).catch(() => undefined)

@@ -7,8 +7,27 @@
       </NTag>
     </div>
     <div class="t-settings-field__control">
+      <!-- A model setting: one picker for the model and, when the group pairs
+           one with it, its reasoning effort; each writes its own key. -->
+      <div v-if="modelPicker && modelChoices" class="t-settings-field__input" data-test="settings-model-picker">
+        <component
+          :is="modelPicker"
+          variant="bordered"
+          size="sm"
+          :models="pickerModels"
+          :model-value="modelId"
+          :effort="effortId"
+          :default-model-label="t('admin.modules.system.settings.modelChoice.default')"
+          :default-model-id="defaultModelId"
+          :effort-default="effortField ? t('admin.modules.system.settings.modelChoice.default') : false"
+          :label="fieldLabel"
+          :disabled="pickerDisabled"
+          @update:model-value="(v: string | null) => emit('update:value', v)"
+          @update:effort="(v: string | null) => emit('update:effort', v)"
+        />
+      </div>
       <NSwitch
-        v-if="field.type === 'Boolean'"
+        v-else-if="field.type === 'Boolean'"
         :value="value === true"
         :disabled="field.isReadOnly || readonly"
         size="small"
@@ -79,6 +98,7 @@
         @update:value="(v: string) => emit('update:value', v)"
       />
       <div v-if="error" class="t-settings-field__error">{{ error }}</div>
+      <div v-if="effortError" class="t-settings-field__error">{{ effortError }}</div>
       <div v-if="field.type === 'Duration' && !error" class="t-settings-field__hint">
         {{ t('admin.modules.system.settings.durationHint') }}
       </div>
@@ -88,10 +108,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, type Component } from 'vue'
 import { NButton, NInput, NInputNumber, NSelect, NSwitch, NTag } from 'naive-ui'
 import { Icon } from '@iconify/vue'
 import type { SettingsCenterFieldDto } from '@tnzi/core/services/system'
+import type { ModelChoicesDto } from '@tnzi/core/services/ai'
+import { withStoredChoice } from '../../headless/settings-model-choice'
 import { resolveBackendLabel, translatePageKey } from '../../i18n/translate'
 import { isChatSoundSettingKey } from '../../headless/chat-sounds'
 
@@ -104,9 +126,36 @@ const props = defineProps<{
   value: FieldValue
   error?: string
   readonly: boolean
+  /**
+   * A model setting (`editor: 'ModelChoice'`) is drawn with this picker
+   * (`TModelPicker` of `@tnzi/ui-ai`) once `modelChoices` are in too; until
+   * then, or without them, it is a text box like any string setting.
+   */
+  modelPicker?: Component | null
+  /** The candidates of this model setting. */
+  modelChoices?: ModelChoicesDto | null
+  /** The effort field paired with this model field (its `effortFor` is this key): chosen in the same picker. */
+  effortField?: SettingsCenterFieldDto | null
+  effortValue?: FieldValue
+  effortError?: string
 }>()
 
-const emit = defineEmits<{ 'update:value': [value: FieldValue]; preview: [] }>()
+const emit = defineEmits<{ 'update:value': [value: FieldValue]; 'update:effort': [value: string | null]; preview: [] }>()
+
+const modelId = computed(() => (typeof props.value === 'string' && props.value ? props.value : null))
+const effortId = computed(() => (typeof props.effortValue === 'string' && props.effortValue ? props.effortValue : null))
+/** What the "Default" entry stands for: the setting's own default, else the catalog's (the provider's default model). */
+const defaultModelId = computed(() => props.field.defaultValue || props.modelChoices?.defaultModelId || null)
+const pickerDisabled = computed(() => props.readonly || props.field.isReadOnly)
+
+/**
+ * The catalog with what is stored kept visible as it is. Without a paired
+ * effort field there is nowhere to write an effort, so no model offers one.
+ */
+const pickerModels = computed(() => {
+  const models = withStoredChoice(props.modelChoices?.models ?? [], modelId.value, effortId.value, defaultModelId.value)
+  return props.effortField ? models : models.map((m) => ({ ...m, efforts: [] }))
+})
 
 const t = (key: string) => translatePageKey('', key)
 

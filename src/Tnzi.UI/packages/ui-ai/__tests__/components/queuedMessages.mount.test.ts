@@ -84,6 +84,13 @@ async function queueOf(
 const items = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('[data-queued-message]')];
 const lineOf = (item: HTMLElement) => item.querySelector('[data-queued-line]')?.textContent?.trim() ?? null;
 
+/** Opens the info tip inside `within` and returns what it says (the explanation is not on the card until asked for). */
+async function tipText(within: Element): Promise<string> {
+  within.querySelector<HTMLButtonElement>('[data-info-tip-button]')!.click();
+  await settle();
+  return within.querySelector('[data-popover]')?.textContent?.trim() ?? '';
+}
+
 describe('TQueuedMessages', () => {
   it('lists the messages with where each stands, and says held ones wait for the user', async () => {
     const { queue } = await queueOf([
@@ -93,6 +100,8 @@ describe('TQueuedMessages', () => {
       message('stopped', { state: 'Held' }),
       message('refused', { state: 'Held', failure: 'The model is not allowed.', failureCode: 'AI_MODEL_NOT_ALLOWED' }),
       message('odd', { state: 'Held', failure: 'Some reason from the server.' }),
+      message('effort', { state: 'Held', failure: 'Effort high is not offered.', failureCode: 'AI_EFFORT_NOT_ALLOWED' }),
+      message('unknown', { state: 'Held', failure: '', failureCode: 'AI_SOMETHING_NEW' }),
     ]);
     const el = mount(TQueuedMessages, () => ({ queue }));
     await settle();
@@ -101,7 +110,11 @@ describe('TQueuedMessages', () => {
     expect(region.getAttribute('role')).toBe('region');
     expect(region.getAttribute('aria-label')).toBe(en.queue.region);
     expect(region.querySelector('strong')!.textContent).toBe('3 queued');
-    expect(region.textContent).toContain(en.queue.hint);
+    // What happens later is behind the info button beside the title, not a line on the card
+    expect(region.textContent).not.toContain(en.queue.hint);
+    const hint = region.querySelector('[data-queued-hint]')!;
+    expect(hint.querySelector('[data-info-tip-button]')!.getAttribute('aria-label')).toBe(en.queue.about);
+    expect(await tipText(hint)).toBe(en.queue.hint);
 
     const lines = items(el).map(lineOf);
     expect(lines).toEqual([
@@ -111,7 +124,10 @@ describe('TQueuedMessages', () => {
       en.queue.stopped,
       `Not sent: ${en.queue.reasonModel}`,
       'Not sent: Some reason from the server.',
+      `Not sent: ${en.queue.reasonEffort}`,
+      en.queue.failedNoReason,
     ]);
+    expect(lines.every((line) => !line?.endsWith(':'))).toBe(true);
     expect(items(el)[4]!.classList.contains('is-failed')).toBe(true);
     expect(items(el)[2]!.querySelector('[data-queued-send-now]')).toBeNull();
   });
@@ -136,6 +152,23 @@ describe('TQueuedMessages', () => {
     expect(el.querySelector('[data-queued-editor]')).toBeNull();
     expect(el.querySelector('.t-queued-messages__text')!.textContent).toBe('better words');
     expect(document.activeElement).toBe(el.querySelector('[data-queued-edit]'));
+  });
+
+  it('an editor closes when its message is handed to the agent, which it can no longer change', async () => {
+    const { queue, api, setServer } = await queueOf([message('a', { sendNowStopsTurn: false })]);
+    const el = mount(TQueuedMessages, () => ({ queue }));
+    await settle();
+    el.querySelector<HTMLButtonElement>('[data-queued-edit]')!.click();
+    await settle();
+    expect(el.querySelector('[data-queued-editor]')).not.toBeNull();
+
+    setServer([message('a', { state: 'HandedOver', handedToRunId: 'r-1' })]);
+    await queue.refresh();
+    await settle();
+
+    expect(el.querySelector('[data-queued-editor]')).toBeNull();
+    expect(items(el).map(lineOf)).toEqual([en.queue.handed]);
+    expect(api.updateQueuedMessage).not.toHaveBeenCalled();
   });
 
   it('Escape leaves the editor without saving; an input method commit does not save', async () => {
@@ -200,12 +233,13 @@ describe('TQueuedMessages', () => {
 
     expect(items(el).map((i) => i.dataset.queuedId)).toEqual(['handed', 'files']);
     expect(items(el).map(lineOf)).toEqual([en.queue.handed, null]);
+    expect(await tipText(items(el)[0]!.querySelector('[data-queued-line]')!)).toBe(en.queue.handedInfo);
     expect(items(el)[0]!.querySelector('[data-queued-send-now], [data-queued-edit], [data-queued-remove]')).toBeNull();
     const files = items(el)[1]!.querySelector('[data-queued-attachments]')!;
     expect(files.getAttribute('aria-label')).toBe(en.queue.attachments);
     expect([...files.querySelectorAll('li')].map((li) => li.textContent!.trim())).toEqual(['shot.png', 'invoice.eml']);
     expect(el.querySelector('strong')!.textContent).toBe('2 queued');
-    expect(el.textContent).toContain(en.queue.hintToAgent);
+    expect(await tipText(el.querySelector('[data-queued-hint]')!)).toBe(en.queue.hintToAgent);
   });
 
   it('a message the agent took in leaves the card, and the card goes when nothing else is queued', async () => {
@@ -258,7 +292,7 @@ describe('TQueuedMessages', () => {
     const send = el.querySelector<HTMLButtonElement>('[data-queued-send-now]')!;
     expect(send.textContent!.trim()).toBe(en.queue.send);
     expect(send.hasAttribute('aria-description')).toBe(false);
-    expect(el.textContent).not.toContain(en.queue.hint);
+    expect(el.querySelector('[data-queued-hint]')).toBeNull();
   });
 
   it('folds to its title line, and opens again', async () => {

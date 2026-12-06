@@ -63,6 +63,8 @@ public enum SessionRevocationReason
 /// <see cref="Unspecified"/> 是默认值，只出现在不是由 <see cref="ISessionRevocationService"/> 构造的事件上
 /// （自定义发布者、旧版本发布者经分布式事件总线发来的消息）；不知道范围时不要做账号级清理。
 /// </remarks>
+// 无 [ExperimentalApi]：该 attribute 的 AttributeUsage 不含 Enum（CS0592）；
+// 实验性边界由携带它的 SessionsRevokedEvent.Scope 标注承载。
 public enum SessionRevocationScope
 {
     /// <summary>未说明范围（不是本框架的撤销出口发布的事件）</summary>

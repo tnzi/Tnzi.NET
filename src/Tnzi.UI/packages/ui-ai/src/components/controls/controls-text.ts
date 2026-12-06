@@ -34,6 +34,20 @@ export interface ControlsText {
   uploading: string
   downloading: string
   transferFailed: string
+  /** `TTagInput`'s refusals: `{value}` the tag, `{max}` the limit. */
+  tagDuplicate: string
+  tagTooLong: string
+  tagTooMany: string
+  /** `TCarousel`: its role and its slides' for screen readers, `{index}` / `{total}`, its buttons. */
+  carousel: string
+  slide: string
+  slideOf: string
+  previousSlide: string
+  nextSlide: string
+  goToSlide: string
+  /** `TInputNumber`'s buttons. */
+  increase: string
+  decrease: string
 }
 
 const ENGLISH: ControlsText = {
@@ -55,6 +69,17 @@ const ENGLISH: ControlsText = {
   uploading: 'Uploading {percent}%',
   downloading: 'Downloading {percent}%',
   transferFailed: 'Failed',
+  tagDuplicate: '"{value}" is already in the list',
+  tagTooLong: 'Up to {max} characters each',
+  tagTooMany: 'Up to {max} items',
+  carousel: 'Carousel',
+  slide: 'Slide',
+  slideOf: '{index} of {total}',
+  previousSlide: 'Previous slide',
+  nextSlide: 'Next slide',
+  goToSlide: 'Slide {index}',
+  increase: 'Increase',
+  decrease: 'Decrease',
 }
 
 export function useControlsText(): ComputedRef<ControlsText> {
@@ -81,6 +106,17 @@ export function useControlsText(): ComputedRef<ControlsText> {
       uploading: common.uploading ?? ENGLISH.uploading,
       downloading: common.downloading ?? ENGLISH.downloading,
       transferFailed: common.transferFailed ?? ENGLISH.transferFailed,
+      tagDuplicate: common.tagDuplicate ?? ENGLISH.tagDuplicate,
+      tagTooLong: common.tagTooLong ?? ENGLISH.tagTooLong,
+      tagTooMany: common.tagTooMany ?? ENGLISH.tagTooMany,
+      carousel: common.carousel ?? ENGLISH.carousel,
+      slide: common.slide ?? ENGLISH.slide,
+      slideOf: common.slideOf ?? ENGLISH.slideOf,
+      previousSlide: common.previousSlide ?? ENGLISH.previousSlide,
+      nextSlide: common.nextSlide ?? ENGLISH.nextSlide,
+      goToSlide: common.goToSlide ?? ENGLISH.goToSlide,
+      increase: common.increase ?? ENGLISH.increase,
+      decrease: common.decrease ?? ENGLISH.decrease,
     }
   })
 }

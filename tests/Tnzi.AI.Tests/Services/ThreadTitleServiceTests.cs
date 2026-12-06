@@ -181,6 +181,43 @@ public class ThreadTitleServiceTests : IntegratedTestBase<ThreadAttachmentDbCont
     }
 
     [Theory]
+    [InlineData("  low  ", "low")]
+    [InlineData("none", "none")]
+    [InlineData(null, null)]
+    [InlineData("   ", null)]
+    public async Task Generate_PassesTheTitleEffort_EmptyLeavesTheUtilityDefault(string? configured, string? sent)
+    {
+        _options.TitleEffort = configured;
+        var threadId = await SeedStartedAsync();
+        AiUtilityCallOptions? call = null;
+        _ai.Setup(a => a.ExecuteForResponseAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<AiUtilityCallOptions?>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, AiUtilityCallOptions?, CancellationToken>((_, _, o, _) => call = o)
+            .ReturnsAsync(new AiUtilityResponse { Text = "Trip", FinishReason = AiUtilityFinishReason.Stop });
+
+        await Titles.GenerateAsync(Requested(threadId));
+
+        call.ShouldNotBeNull();
+        call.Effort.ShouldBe(sent);
+    }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("LOW", true)]
+    [InlineData("max", true)]
+    [InlineData("extreme", false)]
+    public void Validator_AcceptsOnlyReasoningEffortNamesForTheTitleEffort(string? effort, bool valid)
+    {
+        var result = new ThreadOptionsValidator().Validate(null, new ThreadOptions { TitleEffort = effort });
+
+        result.Succeeded.ShouldBe(valid);
+        if (!valid)
+        {
+            result.FailureMessage!.ShouldContain("TitleEffort");
+        }
+    }
+
+    [Theory]
     [InlineData(AiUtilityFinishReason.Length)]
     [InlineData(AiUtilityFinishReason.ToolCalls)]
     [InlineData(AiUtilityFinishReason.ContentFilter)]

@@ -17,7 +17,7 @@ vi.mock('@tnzi/core/utils', async (importOriginal) => ({
 }))
 
 const messageApi = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn(), loading: vi.fn(), create: vi.fn(), destroyAll: vi.fn() }
-vi.mock('../../../src/pages/_shared/safe-message', () => ({ useSafeMessage: () => messageApi }))
+vi.mock('../../../src/headless/useSafeMessage', () => ({ useSafeMessage: () => messageApi }))
 
 vi.mock('../../../src/plugin/client', () => ({ useAdminClient: () => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }) }))
 vi.mock('../../../src/services/bridges/identity-bridge', () => ({

@@ -15,6 +15,7 @@
  * `sortable: false` (on `TMobileListItem`) stays where it is.
  */
 import { EngineBlockTitle, EngineList } from '../../engine/components';
+import { ENGINE_LIST_FOOTER_CLASS } from '../../engine/shell';
 import { useMobileComponent } from '../../registry/mobile-components';
 import TMobileListItem from './TMobileListItem.vue';
 
@@ -107,7 +108,7 @@ function keyOf(item: Record<string, unknown>, index: number): PropertyKey {
         <slot />
       </template>
     </EngineList>
-    <div v-if="props.footer || $slots.footer" class="block-footer tnzi-mobile-list__footer">
+    <div v-if="props.footer || $slots.footer" :class="[ENGINE_LIST_FOOTER_CLASS, 'tnzi-mobile-list__footer']">
       <slot name="footer">{{ props.footer }}</slot>
     </div>
   </div>

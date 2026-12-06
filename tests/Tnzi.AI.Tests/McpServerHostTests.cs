@@ -67,13 +67,15 @@ public class McpServerHostTests
                 Description = "Cold-cache agent"
             }));
 
-        var agentRuntime = new Mock<IAgentRuntime>();
-        agentRuntime.Setup(x => x.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>()))
+        var dispatch = new Mock<IAgentDispatchFacade>();
+        dispatch.Setup(x => x.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new AgentRunResult { Response = "cold-response" });
 
         var services = new ServiceCollection();
         services.AddSingleton(agentService.Object);
-        services.AddSingleton(agentRuntime.Object);
+        services.AddSingleton(dispatch.Object);
+        // 经门面执行：内建运行时绝不被直接调用（外部 CLI 绑定的 Agent 才路由得对）
+        services.AddSingleton(new Mock<IAgentRuntime>(MockBehavior.Strict).Object);
         using var serviceProvider = services.BuildServiceProvider();
 
         var options = new StaticOptionsMonitor<McpServerOptions>(new McpServerOptions
@@ -105,7 +107,7 @@ public class McpServerHostTests
         var text = result.Content.OfType<ModelContextProtocol.Protocol.TextContentBlock>().FirstOrDefault()?.Text;
         text.ShouldBe("cold-response");
 
-        agentRuntime.Verify(x => x.RunAsync(It.Is<AgentRunRequest>(r => r.AgentId == agentId), It.IsAny<CancellationToken>()), Times.Once);
+        dispatch.Verify(x => x.RunAsync(It.Is<AgentRunRequest>(r => r.AgentId == agentId), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     /// <summary>
@@ -142,12 +144,12 @@ public class McpServerHostTests
         agentService.Setup(x => x.GetByIdAsync(agentId))
             .ReturnsAsync(Result<AgentDto>.Success(new AgentDto { Id = agentId, Name = "Guarded Agent", Description = "d" }));
 
-        var agentRuntime = new Mock<IAgentRuntime>();
-        agentRuntime.Setup(x => x.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(runResult);
+        var dispatch = new Mock<IAgentDispatchFacade>();
+        dispatch.Setup(x => x.RunAsync(It.IsAny<AgentRunRequest>(), It.IsAny<CancellationToken>())).ReturnsAsync(runResult);
 
         var services = new ServiceCollection();
         services.AddSingleton(agentService.Object);
-        services.AddSingleton(agentRuntime.Object);
+        services.AddSingleton(dispatch.Object);
         using var serviceProvider = services.BuildServiceProvider();
 
         var options = new StaticOptionsMonitor<McpServerOptions>(new McpServerOptions

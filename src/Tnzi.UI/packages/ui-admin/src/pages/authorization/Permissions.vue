@@ -243,7 +243,7 @@ import TFormSchemaRenderer, { type FieldRenderContext } from '../_shared/form-sc
 import { useCrudPage } from '../../headless/useCrudPage'
 import { useDetail } from '../../headless/useDetail'
 import type { UseFormModalReturn } from '../../headless/useFormModal'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { makePageTranslator } from '../_shared/translate'
 import { createAuthorizationBridge } from '../../services/bridges/authorization-bridge'
 import { useAdminClient } from '../../plugin/client'

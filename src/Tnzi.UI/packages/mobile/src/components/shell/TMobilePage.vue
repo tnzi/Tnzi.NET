@@ -252,6 +252,6 @@ function onInfinite(): void {
 .tnzi-mobile-page__more {
   display: flex;
   justify-content: center;
-  padding: 16px 0 calc(16px + var(--f7-safe-area-bottom));
+  padding-top: 16px;
 }
 </style>

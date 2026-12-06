@@ -58,7 +58,8 @@ public class UsageLogServiceUserAttributionTests : IntegratedTestBase<UsageAttri
         new HttpContextAccessor(),
         ServiceProvider,
         costCalculator: null,
-        threadRepository: ServiceProvider.GetRequiredService<IRepository<AgentThread, Guid>>());
+        threadRepository: ServiceProvider.GetRequiredService<IRepository<AgentThread, Guid>>(),
+        executionContext: _executionContext);
 
     private async Task<Guid> SeedThreadOwnedByAsync(Guid ownerId)
     {

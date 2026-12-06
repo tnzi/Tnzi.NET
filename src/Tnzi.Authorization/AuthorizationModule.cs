@@ -149,10 +149,15 @@ public class AuthorizationModule : TnziApplicationModule
     /// completes. All steps are idempotent, so a retry redoes nothing that already took
     /// effect. Swallowing a failure here (as this method once did) meant a database that
     /// was unreachable at startup left the catalogue unseeded until the next restart.
+    /// Cancellation is not a failure: once <paramref name="cancellationToken"/> is cancelled
+    /// (the application is stopping) the method throws <see cref="OperationCanceledException"/>
+    /// before the next step and lets one thrown inside a step through, so the runner stops
+    /// instead of recording a failure and scheduling another retry.
     /// </remarks>
-    internal static async Task RunStartupTasksAsync(IServiceProvider serviceProvider)
+    internal static async Task RunStartupTasksAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken = default)
     {
         var failures = new List<Exception>();
+        cancellationToken.ThrowIfCancellationRequested();
 
         // The seed is what makes provider-declared codes exist at all: every
         // runtime check reads Auth_ModuleFunction (there is no in-memory
@@ -166,7 +171,7 @@ public class AuthorizationModule : TnziApplicationModule
                 try
                 {
                     var seeder = seedScope.ServiceProvider.GetRequiredService<PermissionDbSeeder>();
-                    var touched = await seeder.SeedAsync(providers);
+                    var touched = await seeder.SeedAsync(providers, cancellationToken);
 
                     // Seed writes can add/enable codes. With a SHARED cache
                     // (e.g. Redis) and rolling deploys, instances still
@@ -183,7 +188,7 @@ public class AuthorizationModule : TnziApplicationModule
                         }
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
                     // Startup must not block on it, but be honest about the
                     // cost: codes introduced by this deployment have no
@@ -212,11 +217,12 @@ public class AuthorizationModule : TnziApplicationModule
         // roles. The empty-list guard covers DisableSuperAdminBypass.
         if (optionsSnapshot.SeedBuiltInAdminRoles && optionsSnapshot.SuperAdminRoles.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await SeedBuiltInAdminRolesAsync(serviceProvider, optionsSnapshot, logger);
+                await SeedBuiltInAdminRolesAsync(serviceProvider, optionsSnapshot, logger, cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 failures.Add(new InvalidOperationException("Seeding the built-in admin roles failed.", ex));
             }
@@ -229,13 +235,14 @@ public class AuthorizationModule : TnziApplicationModule
         // seeding blocks above and retried.
         if (optionsSnapshot.BootstrapSuperAdminUsers.Count > 0 && optionsSnapshot.SuperAdminRoles.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
                 await using var bootstrapScope = serviceProvider.CreateAsyncScope();
                 var bootstrapper = bootstrapScope.ServiceProvider.GetRequiredService<SuperAdminBootstrapper>();
-                await bootstrapper.BootstrapAsync(optionsSnapshot.SuperAdminRoles, optionsSnapshot.BootstrapSuperAdminUsers);
+                await bootstrapper.BootstrapAsync(optionsSnapshot.SuperAdminRoles, optionsSnapshot.BootstrapSuperAdminUsers, cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 failures.Add(new InvalidOperationException(
                     "Super-admin bootstrap failed. Assign a user to a super-admin role manually if it keeps failing.", ex));
@@ -287,11 +294,12 @@ public class AuthorizationModule : TnziApplicationModule
             .ToList();
         if (configuredRoles.Count > 0)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                await WarnAboutMissingRolesAsync(serviceProvider, configuredRoles, logger);
+                await WarnAboutMissingRolesAsync(serviceProvider, configuredRoles, logger, cancellationToken);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 failures.Add(new InvalidOperationException("Checking that the configured super-admin roles exist failed.", ex));
             }
@@ -310,7 +318,8 @@ public class AuthorizationModule : TnziApplicationModule
     private static async Task WarnAboutMissingRolesAsync(
         IServiceProvider serviceProvider,
         List<(string name, string list)> configuredRoles,
-        ILogger logger)
+        ILogger logger,
+        CancellationToken cancellationToken)
     {
         await using var scope = serviceProvider.CreateAsyncScope();
         var roleRepo = scope.ServiceProvider.GetService<IRepository<Tnzi.Identity.Entities.Role, Guid>>();
@@ -319,7 +328,7 @@ public class AuthorizationModule : TnziApplicationModule
             var existingNames = await roleRepo
                 .Where(r => r.Name != null)
                 .Select(r => r.Name!)
-                .ToListAsync();
+                .ToListAsync(cancellationToken);
             var existingSet = new HashSet<string>(existingNames, StringComparer.OrdinalIgnoreCase);
             foreach (var listGroup in configuredRoles
                          .Where(entry => !existingSet.Contains(entry.name))
@@ -344,7 +353,8 @@ public class AuthorizationModule : TnziApplicationModule
     private static async Task SeedBuiltInAdminRolesAsync(
         IServiceProvider serviceProvider,
         Tnzi.Authorization.Options.AuthorizationOptions options,
-        ILogger logger)
+        ILogger logger,
+        CancellationToken cancellationToken)
     {
         var roleNames = options.SuperAdminRoles
             .Where(n => !string.IsNullOrWhiteSpace(n))
@@ -370,7 +380,7 @@ public class AuthorizationModule : TnziApplicationModule
         var existingNames = await roleRepo
             .Where(r => r.Name != null)
             .Select(r => r.Name!)
-            .ToListAsync();
+            .ToListAsync(cancellationToken);
         var existingSet = new HashSet<string>(existingNames, StringComparer.OrdinalIgnoreCase);
 
         var failures = new List<Exception>();
@@ -384,10 +394,10 @@ public class AuthorizationModule : TnziApplicationModule
                     NormalizedName = name.ToUpperInvariant(),
                     Description = "Built-in admin-tier role seeded by Authorization:SeedBuiltInAdminRoles.",
                     IsSystem = true,
-                });
+                }, cancellationToken: cancellationToken);
                 logger.LogInformation("Seeded built-in admin role '{Role}' (IsSystem).", name);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 // Most likely a startup race with another instance - the
                 // unique index on NormalizedName settles the winner. Report it

@@ -25,6 +25,18 @@ public class SettingsCenterFieldDto
     /// <summary>组内二级分节标签（纯展示层）。前端把同一 Subsection 的字段聚合成可折叠小节。</summary>
     public string? Subsection { get; set; }
 
+    /// <summary>
+    /// SettingEditor 枚举名字符串（Default / ModelChoice）。ModelChoice：值是一个 AI 模型 id，前端以模型选择器渲染，
+    /// 候选按 <see cref="ModelCatalog"/> 从 <c>GET admin/ai/model-choices?settingKey=</c> 取；取不到时退回文本框。
+    /// </summary>
+    public string Editor { get; set; } = nameof(SettingEditor.Default);
+
+    /// <summary>ModelChoice 字段的候选来源（Utility / Chat）；其他字段为 null。</summary>
+    public string? ModelCatalog { get; set; }
+
+    /// <summary>这个字段是同组哪个模型字段的推理强度（那个字段的 Key）；null = 不是。前端把它并进模型那一行。</summary>
+    public string? EffortFor { get; set; }
+
     /// <summary>当前生效值。加密字段恒为 null（用 IsSet 表达是否已配置）。</summary>
     public string? Value { get; set; }
 

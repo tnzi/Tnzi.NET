@@ -36,7 +36,7 @@ public class OrientationTransformTests
     [InlineData(8, 2, 3, new[] { 2, 5, 1, 4, 0, 3 })]
     public void EachOrientation_ProducesTheDisplayedLayout(int orientation, int width, int height, int[] expected)
     {
-        var result = OrientationTransform.Apply(Numbered(), orientation);
+        var result = OrientationTransform.Apply(Numbered(), orientation, CancellationToken.None);
 
         result.Width.ShouldBe(width);
         result.Height.ShouldBe(height);
@@ -51,6 +51,58 @@ public class OrientationTransformTests
     public void OutOfRangeValues_LeaveTheImageAlone(int orientation)
     {
         var image = Numbered();
-        OrientationTransform.Apply(image, orientation).ShouldBeSameAs(image);
+        OrientationTransform.Apply(image, orientation, CancellationToken.None).ShouldBeSameAs(image);
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void MirrorsAndHalfTurn_RewriteTheDecodedImageInPlace(int orientation)
+    {
+        // 不交换宽高的方向就地完成：解码出的图是解码器自己的，再分配一整份缓冲区只会让峰值内存翻倍。
+        var image = Numbered();
+
+        OrientationTransform.Apply(image, orientation, CancellationToken.None).ShouldBeSameAs(image);
+    }
+
+    [Theory]
+    [InlineData(3, 1, 1)]
+    [InlineData(3, 4, 3)]
+    [InlineData(2, 5, 1)]
+    [InlineData(4, 1, 5)]
+    public void InPlaceOrientations_HandleOddAndSingleRowOrColumnSizes(int orientation, int width, int height)
+    {
+        // 就地翻转时中间那一行 / 那一列与自己交换：奇数尺寸与单行单列都要原样留在正确的位置。
+        var image = new RasterImage(width, height);
+        for (var i = 0; i < width * height; i++)
+        {
+            image[i % width, i / width] = new Rgba32((byte)i, 0, 0);
+        }
+
+        var result = OrientationTransform.Apply(image, orientation, CancellationToken.None);
+
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var sourceX = orientation == 4 ? x : width - 1 - x;
+                var sourceY = orientation == 2 ? y : height - 1 - y;
+                result[x, y].R.ShouldBe((byte)((sourceY * width) + sourceX));
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Apply_HonoursCancellation(int orientation)
+    {
+        Should.Throw<OperationCanceledException>(() => OrientationTransform.Apply(Numbered(), orientation, new CancellationToken(canceled: true)));
     }
 }

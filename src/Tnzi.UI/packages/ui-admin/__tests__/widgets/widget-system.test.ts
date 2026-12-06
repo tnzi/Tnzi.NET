@@ -325,6 +325,13 @@ describe('TWidgetQuickActions destination route gate', () => {
       routes: [
         { path: '/admin/settings', name: 'settings', component: page, meta: { anySettingsPermission: true } },
         { path: '/admin/users', name: 'users', component: page, meta: { permission: 'user.view' } },
+        {
+          path: '/admin/identity',
+          name: 'identity',
+          component: page,
+          meta: { permission: 'identity.view' },
+          children: [{ path: 'users', name: 'identity.users', component: page, meta: { permission: 'user.view' } }],
+        },
         { path: '/admin/:catchAll(.*)*', component: page },
       ],
     })
@@ -364,6 +371,12 @@ describe('TWidgetQuickActions destination route gate', () => {
     ])
     expect(wrapper.text()).not.toContain('Users')
     expect(wrapper.text()).toContain('Always')
+  })
+
+  it('hides a tile whose destination sits under a module gate the user does not hold', () => {
+    useAdminAuthStore().setUserInfo({ id: '1', username: 'biz', roles: [], permissions: ['user.view'] })
+    const wrapper = mountActions([{ key: 'identity-users', icon: 'mdi:account', label: 'Staff accounts', to: { name: 'identity.users' } }])
+    expect(wrapper.text()).not.toContain('Staff accounts')
   })
 })
 

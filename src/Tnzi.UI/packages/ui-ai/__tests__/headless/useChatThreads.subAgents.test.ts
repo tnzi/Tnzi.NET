@@ -11,7 +11,9 @@ class ChatStreamRequestError extends Error {
     super(`Stream request failed: ${status} ${detail}`);
   }
 }
-vi.mock('@tnzi/core/services/ai', () => ({
+// The real module beneath (its constants: task statuses and kinds), with the stream replaced
+vi.mock('@tnzi/core/services/ai', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   streamChat: (opts: StreamOpts) => streamRunner(opts),
   ChatStreamRequestError,
 }));

@@ -41,7 +41,7 @@ import { createStorageBridge } from '../../services/bridges/storage-bridge'
 import { useRouter } from 'vue-router'
 import { useAdminClient } from '../../plugin/client'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { buildShareColumns, shareSearchFields } from './shares-config'
 import type { FileShareSummaryDto } from '@tnzi/core/services/storage'
 

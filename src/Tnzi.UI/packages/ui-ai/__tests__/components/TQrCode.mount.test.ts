@@ -67,8 +67,8 @@ describe('TQrCode', () => {
     expect(Math.max(...ys)).toBe(h! - 5);
   });
 
-  it('takes the size, margin and error correction it is given', async () => {
-    const { root } = mount({ value: URI, label: 'QR', size: 200, margin: 2, ecc: 'L' });
+  it('takes the side in pixels, margin and error correction it is given', async () => {
+    const { root } = mount({ value: URI, label: 'QR', pixels: 200, margin: 2, ecc: 'L' });
     await drawn(root);
     expect(svgOf(root).getAttribute('width')).toBe('200');
     const d = pathOf(root)!.getAttribute('d')!;

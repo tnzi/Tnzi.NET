@@ -221,3 +221,27 @@ Tnzi.EFCore.Encryption.IFieldRewrapper
 Tnzi.EFCore.Encryption.IFieldRewrapper.NeedsRewrap(string! ciphertext) -> bool
 Tnzi.EFCore.Encryption.IFieldRewrapper.Rewrap(string! ciphertext, string! purpose) -> string!
 override Tnzi.EFCore.TnziDbContext<TDbContext>.OnConfiguring(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! optionsBuilder) -> void
+Tnzi.EFCore.InterceptorOptionsBuilderExtensions
+static Tnzi.EFCore.InterceptorOptionsBuilderExtensions.AddTnziInterceptors(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! optionsBuilder) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder!
+static Tnzi.EFCore.InterceptorOptionsBuilderExtensions.AddTnziInterceptors<TDbContext>(this Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TDbContext!>! optionsBuilder) -> Microsoft.EntityFrameworkCore.DbContextOptionsBuilder<TDbContext!>!
+*REMOVED*override Tnzi.EFCore.Providers.MySqlConfigurator.AssemblyName.get -> string!
+*REMOVED*override Tnzi.EFCore.Providers.MySqlConfigurator.ExtensionMethodName.get -> string!
+*REMOVED*override Tnzi.EFCore.Providers.MySqlConfigurator.FindExtensionMethod(System.Reflection.Assembly! assembly, string! methodName) -> System.Reflection.MethodInfo?
+*REMOVED*override Tnzi.EFCore.Providers.MySqlConfigurator.InvokeExtensionMethod(System.Reflection.MethodInfo! method, Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! builder, string! connectionString, Tnzi.EFCore.Providers.DbProviderConfigureOptions? options) -> void
+*REMOVED*override Tnzi.EFCore.Providers.MySqlConfigurator.Provider.get -> Tnzi.EFCore.DatabaseProvider
+Tnzi.EFCore.Providers.MySqlConfigurator.Configure(Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! builder, string! connectionString, Tnzi.EFCore.Providers.DbProviderConfigureOptions? options = null) -> void
+Tnzi.EFCore.Providers.MySqlConfigurator.MySqlConfigurator(Tnzi.EFCore.Providers.IDatabaseProviderConfigurator! oracle, Tnzi.EFCore.Providers.IDatabaseProviderConfigurator! pomelo) -> void
+Tnzi.EFCore.Providers.MySqlConfigurator.Provider.get -> Tnzi.EFCore.DatabaseProvider
+virtual Tnzi.EFCore.Providers.MySqlConfigurator.IsPackageInstalled(string! assemblyName) -> bool
+Tnzi.EFCore.Providers.OracleMySqlConfigurator
+Tnzi.EFCore.Providers.OracleMySqlConfigurator.OracleMySqlConfigurator() -> void
+override Tnzi.EFCore.Providers.OracleMySqlConfigurator.AssemblyName.get -> string!
+override Tnzi.EFCore.Providers.OracleMySqlConfigurator.ExtensionMethodName.get -> string!
+override Tnzi.EFCore.Providers.OracleMySqlConfigurator.Provider.get -> Tnzi.EFCore.DatabaseProvider
+Tnzi.EFCore.Providers.PomeloMySqlConfigurator
+Tnzi.EFCore.Providers.PomeloMySqlConfigurator.PomeloMySqlConfigurator() -> void
+override Tnzi.EFCore.Providers.PomeloMySqlConfigurator.AssemblyName.get -> string!
+override Tnzi.EFCore.Providers.PomeloMySqlConfigurator.ExtensionMethodName.get -> string!
+override Tnzi.EFCore.Providers.PomeloMySqlConfigurator.FindExtensionMethod(System.Reflection.Assembly! assembly, string! methodName) -> System.Reflection.MethodInfo?
+override Tnzi.EFCore.Providers.PomeloMySqlConfigurator.InvokeExtensionMethod(System.Reflection.MethodInfo! method, Microsoft.EntityFrameworkCore.DbContextOptionsBuilder! builder, string! connectionString, Tnzi.EFCore.Providers.DbProviderConfigureOptions? options) -> void
+override Tnzi.EFCore.Providers.PomeloMySqlConfigurator.Provider.get -> Tnzi.EFCore.DatabaseProvider

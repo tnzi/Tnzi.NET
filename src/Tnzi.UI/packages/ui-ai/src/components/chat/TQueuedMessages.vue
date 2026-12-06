@@ -5,8 +5,10 @@
  * be edited in place, removed, or sent now. While the turn runs, "Send now" hands it to the agent
  * without stopping anything when the turn can take messages; when it cannot (or the message carries
  * files the agent opens with its tools) the button says "Stop and send", because that is what it
- * does. A message handed to the agent says so and has no actions; once the agent takes it in it is a
- * message of the conversation and leaves the list (`MessageQueue.items` does not hold it). A held
+ * does. A message handed to the agent says so and has no actions (an edit open on it closes); once the
+ * agent takes it in it is a message of the conversation and leaves the list (`MessageQueue.items` does
+ * not hold it). What happens to the messages later (when they go, when the agent reads them) is behind
+ * an info button, not a line on the card. A held
  * message says why it waits (the turn was stopped, its turn was refused, the agent did not take it)
  * and goes only through "Send now". The list goes away when nothing is queued, so it folds itself
  * once the messages went out.
@@ -19,11 +21,12 @@
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
-import type { QueuedMessageDto } from '@tnzi/core/services/ai'
+import { AiChatErrorCodes, type QueuedMessageDto } from '@tnzi/core/services/ai'
 import { isImeComposing } from '@tnzi/core/utils'
 import { useAiI18n, formatAiMessage } from '../../i18n/index'
 import TButton from '../controls/TButton.vue'
 import TIconButton from '../controls/TIconButton.vue'
+import TInfoTip from '../controls/TInfoTip.vue'
 import { vTooltip } from '../../headless/tooltip'
 import { vScrollHint } from '../../headless/scroll-hint'
 import { isChangeable, queuedLine, queuedText, type MessageQueue } from '../../headless/message-queue'
@@ -50,14 +53,16 @@ watch(() => props.folded, (folded) => (open.value = !folded))
 const items = computed(() => props.queue.items.value)
 const running = computed(() => props.queue.running.value)
 const waiting = computed(() => items.value.filter((m) => m.state !== 'Held').length)
-/* What the hint beside the title says while the turn runs: the agent reads them as it works, unless
+/* What the info beside the title says while the turn runs: the agent reads them as it works, unless
    one of those waiting would have to stop the turn (it goes as the next turn, with the ones after it). */
 const toAgent = computed(() => items.value.every((m) => !isChangeable(m) || m.sendNowStopsTurn === false))
 const busy = (id: string) => props.queue.busy.value.has(id)
 
-/* An edited message that left (it went out, or was removed elsewhere) ends its editing. */
+/* An edited message that left (it went out, or was removed elsewhere) or can no longer be changed (it is
+   going out, or with the agent: saving would be refused) ends its editing. */
 watch(items, (list) => {
-  if (editing.value && !list.some((m) => m.id === editing.value)) cancelEdit(false)
+  const edited = editing.value ? list.find((m) => m.id === editing.value) : undefined
+  if (editing.value && (!edited || !isChangeable(edited))) cancelEdit(false)
 })
 
 function focusEditButton(id: string): void {
@@ -108,21 +113,23 @@ function onEditorKeydown(event: KeyboardEvent, id: string): void {
   }
 }
 
-/** Why a held message did not go, in the product's words for the codes it knows. */
+/** Why a held message did not go: the product's words for the codes it knows, else the server's text, else nothing. */
 function reason(item: QueuedMessageDto): string {
   switch (item.failureCode) {
-    case 'AI_MODEL_NOT_ALLOWED':
+    case AiChatErrorCodes.ModelNotAllowed:
       return t.value.queue.reasonModel
-    case 'AI_CHAT_AGENT_NOT_ALLOWED':
+    case AiChatErrorCodes.EffortNotAllowed:
+      return t.value.queue.reasonEffort
+    case AiChatErrorCodes.ChatAgentNotAllowed:
       return t.value.queue.reasonAgent
-    case 'AI_USAGE_LIMIT_REACHED':
+    case AiChatErrorCodes.UsageLimitReached:
       return t.value.queue.reasonLimit
-    case 'AI_QUEUED_MESSAGE_INTERRUPTED':
+    case AiChatErrorCodes.QueuedMessageInterrupted:
       return t.value.queue.reasonInterrupted
-    case 'AI_QUEUED_MESSAGE_NOT_TAKEN':
+    case AiChatErrorCodes.QueuedMessageNotTaken:
       return t.value.queue.reasonNotTaken
     default:
-      return item.failure ?? ''
+      return item.failure?.trim() ?? ''
   }
 }
 
@@ -136,8 +143,10 @@ function lineText(item: QueuedMessageDto): string | null {
       return t.value.queue.handed
     case 'stopped':
       return t.value.queue.stopped
-    case 'failed':
-      return formatAiMessage(t.value.queue.failed, { reason: reason(item) })
+    case 'failed': {
+      const why = reason(item)
+      return why ? formatAiMessage(t.value.queue.failed, { reason: why }) : t.value.queue.failedNoReason
+    }
     default:
       return null
   }
@@ -176,7 +185,9 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
     <header class="t-queued-messages__head">
       <Icon icon="lucide:list-ordered" class="t-queued-messages__head-icon" aria-hidden="true" />
       <strong>{{ formatAiMessage(t.queue.title, { count: waiting > 0 ? waiting : items.length }) }}</strong>
-      <span v-if="open && running && waiting > 0" class="t-queued-messages__hint">{{ toAgent ? t.queue.hintToAgent : t.queue.hint }}</span>
+      <span v-if="open && running && waiting > 0" class="t-queued-messages__hint" data-queued-hint>
+        <TInfoTip :text="toAgent ? t.queue.hintToAgent : t.queue.hint" :label="t.queue.about" side="top" align="start" />
+      </span>
       <button
         type="button"
         class="t-queued-messages__toggle"
@@ -229,7 +240,11 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
                 <span>{{ attachmentName(file) }}</span>
               </li>
             </ul>
-            <p v-if="lineText(item)" class="t-queued-messages__line" data-queued-line>{{ lineText(item) }}</p>
+            <!-- A div, not a p: the info tip's panel is a block inside it -->
+            <div v-if="lineText(item)" class="t-queued-messages__line" data-queued-line>
+              {{ lineText(item) }}
+              <TInfoTip v-if="queuedLine(item) === 'handed'" :text="t.queue.handedInfo" side="top" align="start" />
+            </div>
           </div>
           <div v-if="isChangeable(item)" class="t-queued-messages__actions">
             <TIconButton icon="lucide:pencil" :label="t.queue.edit" :disabled="busy(item.id)" data-queued-edit @click="startEdit(item)" />
@@ -348,7 +363,14 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   line-clamp: 3;
   -webkit-box-orient: vertical;
 }
+.t-queued-messages__hint {
+  display: inline-flex;
+  margin-left: -4px;
+}
 .t-queued-messages__line {
+  display: flex;
+  align-items: center;
+  gap: 2px;
   margin: 2px 0 0;
   color: var(--tnzi-ai-text-secondary);
   font-size: var(--tnzi-ai-font-size-xs);

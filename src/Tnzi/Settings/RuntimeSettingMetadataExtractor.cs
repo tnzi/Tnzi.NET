@@ -27,6 +27,7 @@ public static class RuntimeSettingMetadataExtractor
             var a = p.GetCustomAttribute<RuntimeSettingAttribute>()!;
             var type = a.Type == SettingFieldType.Auto ? InferType(p.PropertyType) : a.Type;
             ValidatePattern(optionsType, p, a.Pattern);
+            ValidateModelChoice(optionsType, p, a);
             string? defaultValue = null;
             if (instance != null)
             {
@@ -46,6 +47,9 @@ public static class RuntimeSettingMetadataExtractor
                 Pattern = string.IsNullOrWhiteSpace(a.Pattern) ? null : a.Pattern,
                 Options = ResolveOptions(a, p.PropertyType, type),
                 Subsection = string.IsNullOrWhiteSpace(a.Subsection) ? null : a.Subsection,
+                Editor = a.Editor,
+                ModelCatalog = a.ModelCatalog,
+                EffortFor = string.IsNullOrWhiteSpace(a.EffortFor) ? null : $"{section}:{a.EffortFor.Trim()}",
                 DefaultValueAccessor = defaultValue == null ? null : () => defaultValue,
             });
         }
@@ -100,6 +104,39 @@ public static class RuntimeSettingMetadataExtractor
             throw new InvalidOperationException(
                 $"[RuntimeSetting] on '{optionsType.Name}.{property.Name}' has an invalid Pattern regex: {ex.Message}", ex);
         }
+    }
+
+    /// <summary>
+    /// 模型选择器的声明错误同样启动期 fail-fast：ModelChoice 要有候选来源且只用于字符串；
+    /// EffortFor 要指向同一类型里一个 ModelChoice 属性（写错名字时那一行会静默地没有强度可选）。
+    /// </summary>
+    private static void ValidateModelChoice(Type optionsType, PropertyInfo property, RuntimeSettingAttribute attribute)
+    {
+        var where = $"[RuntimeSetting] on '{optionsType.Name}.{property.Name}'";
+        var isString = property.PropertyType == typeof(string);
+        if (attribute.Editor == SettingEditor.ModelChoice)
+        {
+            if (!isString)
+                throw new InvalidOperationException($"{where}: Editor = ModelChoice is only supported on string properties.");
+            if (attribute.ModelCatalog == SettingModelCatalog.None)
+                throw new InvalidOperationException($"{where}: Editor = ModelChoice needs a ModelCatalog (Utility or Chat).");
+        }
+        else if (attribute.ModelCatalog != SettingModelCatalog.None)
+        {
+            throw new InvalidOperationException($"{where}: ModelCatalog is only meaningful with Editor = ModelChoice.");
+        }
+
+        if (string.IsNullOrWhiteSpace(attribute.EffortFor)) return;
+        if (!isString)
+            throw new InvalidOperationException($"{where}: EffortFor is only supported on string properties.");
+        if (attribute.Editor == SettingEditor.ModelChoice)
+            throw new InvalidOperationException($"{where}: a field cannot be both a model (Editor = ModelChoice) and an effort (EffortFor).");
+
+        var target = optionsType.GetProperty(attribute.EffortFor.Trim(), BindingFlags.Public | BindingFlags.Instance);
+        var targetAttribute = target?.GetCustomAttribute<RuntimeSettingAttribute>();
+        if (targetAttribute is not { Editor: SettingEditor.ModelChoice })
+            throw new InvalidOperationException(
+                $"{where}: EffortFor = '{attribute.EffortFor}' must name a [RuntimeSetting(Editor = SettingEditor.ModelChoice)] property of the same type.");
     }
 
     /// <summary>判断属性类型是否为可经字符串往返的标量（可作为单条 Setting 行）。非标量的 [RuntimeSetting] 属于误用。</summary>

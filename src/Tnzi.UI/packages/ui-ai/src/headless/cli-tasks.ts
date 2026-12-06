@@ -13,29 +13,27 @@
  * for it (same `id`, no `name`). Updates are routed to the message that holds the call ({@link findToolCallOwner}) and
  * stand-ins are folded into it ({@link mergeTaskCalls}), so a task is always where the agent started it.
  */
-import type { ToolTaskDetailDto, ToolTaskStepDto } from '@tnzi/core/services/ai'
+import { CliTaskKind, CliTaskStatus, type ToolTaskDetailDto, type ToolTaskStepDto } from '@tnzi/core/services/ai'
 import type { ChatMessage, ToolCallInfo } from './useChat'
 
 /** Where a task stands. Anything the backend reports that is not a known outcome reads as running. */
-export type TaskStatus = 'running' | 'completed' | 'failed' | 'stopped'
+export type TaskStatus = CliTaskStatus
 
 /** A task's state, normalised. */
 export function taskStatus(detail: ToolTaskDetailDto | null | undefined): TaskStatus {
   switch (detail?.status) {
-    case 'completed':
-      return 'completed'
-    case 'failed':
-      return 'failed'
-    case 'stopped':
-      return 'stopped'
+    case CliTaskStatus.Completed:
+    case CliTaskStatus.Failed:
+    case CliTaskStatus.Stopped:
+      return detail.status
     default:
-      return 'running'
+      return CliTaskStatus.Running
   }
 }
 
 /** Whether a call dispatched a sub-agent. */
 export function isSubAgentCall(call: ToolCallInfo): boolean {
-  return !!call.task && (call.task.kind === 'agent' || (!call.task.kind && !!(call.task.agentType || call.task.steps?.length)))
+  return !!call.task && (call.task.kind === CliTaskKind.Agent || (!call.task.kind && !!(call.task.agentType || call.task.steps?.length)))
 }
 
 /**
@@ -48,8 +46,8 @@ export function isBackgroundCommand(call: ToolCallInfo): boolean {
 }
 
 /** The kind a listed task is shown as: a sub-agent, or a command (every other kind of background task). */
-export function taskKind(call: ToolCallInfo): 'agent' | 'command' {
-  return isSubAgentCall(call) ? 'agent' : 'command'
+export function taskKind(call: ToolCallInfo): CliTaskKind {
+  return isSubAgentCall(call) ? CliTaskKind.Agent : CliTaskKind.Command
 }
 
 /** Whether a call started a task the conversation lists apart (a sub-agent, a background command). */
@@ -127,7 +125,7 @@ export function taskToolCount(dispatch: ToolCallInfo, toolCalls: readonly ToolCa
 export function taskElapsedMs(detail: ToolTaskDetailDto | null | undefined, now: number = Date.now()): number | null {
   if (!detail) return null
   const reported = typeof detail.durationMs === 'number' ? detail.durationMs : null
-  if (taskStatus(detail) !== 'running') return reported
+  if (taskStatus(detail) !== CliTaskStatus.Running) return reported
   const started = detail.startedAt ? Date.parse(detail.startedAt) : Number.NaN
   if (Number.isNaN(started)) return reported
   return Math.max(reported ?? 0, now - started)
@@ -173,7 +171,7 @@ export function taskExitCode(detail: ToolTaskDetailDto | null | undefined): numb
  */
 export function taskActivity(call: ToolCallInfo): string {
   const detail = call.task
-  if (!detail || taskStatus(detail) !== 'running') return ''
+  if (!detail || taskStatus(detail) !== CliTaskStatus.Running) return ''
   const activity = detail.activity?.trim()
   if (activity) return activity
   const lastText = [...(detail.steps ?? [])].reverse().find((step) => step.type === 'text' && step.text?.trim())
@@ -206,6 +204,11 @@ const isStandIn = (call: ToolCallInfo): boolean => !call.name
  * Merge two reports of one task: a value wins over its absence, the newer value over the older. Steps are the newer
  * list when it extends the older one (the backend sends the whole list each time); otherwise the steps the older list
  * lacks are added after it (a stand-in from a later run carries only what happened there).
+ *
+ * Three facts are never undone by a later report, because a stand-in from a later run sees only the task's progress
+ * and outcome: an outcome (by a report that it runs), running in the background (by `background: false`), and the
+ * start (the earliest `startedAt` is kept). Losing either of the last two would drop a background command from the
+ * task list and leave it with no way to stop it.
  */
 export function mergeTaskDetail(
   older: ToolTaskDetailDto | null | undefined,
@@ -218,9 +221,21 @@ export function mergeTaskDetail(
     if (value !== null && value !== undefined && key !== 'steps') (merged as Record<string, unknown>)[key] = value
   }
   // An outcome is not undone by a later report that it is running (a stand-in that saw only progress)
-  if (taskStatus(older) !== 'running' && taskStatus(newer) === 'running') merged.status = older.status
+  if (taskStatus(older) !== CliTaskStatus.Running && taskStatus(newer) === CliTaskStatus.Running) merged.status = older.status
+  if (older.background === true) merged.background = true
+  const startedAt = earliest(older.startedAt, newer.startedAt)
+  if (startedAt) merged.startedAt = startedAt
   merged.steps = mergeSteps(older.steps ?? [], newer.steps ?? [])
   return merged
+}
+
+function earliest(a: string | null | undefined, b: string | null | undefined): string | null | undefined {
+  if (!a) return b
+  if (!b) return a
+  const [at, bt] = [Date.parse(a), Date.parse(b)]
+  if (Number.isNaN(at)) return b
+  if (Number.isNaN(bt)) return a
+  return bt < at ? b : a
 }
 
 const sameStep = (a: ToolTaskStepDto, b: ToolTaskStepDto): boolean =>
@@ -320,7 +335,7 @@ export interface TaskEntry {
   readonly detail: ToolTaskDetailDto
   readonly status: TaskStatus
   /** `agent` for a sub-agent, `command` for a background command. */
-  readonly kind: 'agent' | 'command'
+  readonly kind: CliTaskKind
   /** 0 for one the main agent started, 1 for one a sub-agent dispatched, and so on. */
   readonly depth: number
 }
@@ -378,6 +393,6 @@ export function findToolCall(
 
 /** How many of a conversation's tasks run and how many have finished. */
 export function countTasks(entries: readonly TaskEntry[]): { readonly running: number; readonly finished: number } {
-  const running = entries.filter((e) => e.status === 'running').length
+  const running = entries.filter((e) => e.status === CliTaskStatus.Running).length
   return { running, finished: entries.length - running }
 }

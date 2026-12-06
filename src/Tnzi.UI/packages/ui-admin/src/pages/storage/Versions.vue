@@ -36,7 +36,7 @@ import { useAdminClient } from '../../plugin/client'
 import TFormSchemaRenderer from '../_shared/form-schema'
 import { versionColumns, versionFormSchema, versionSearchFields } from './version-config'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 
 const title = 'title'
 // Wired to /admin/storage/audit/versions (Plan E, 2026-04-14). Restore, download

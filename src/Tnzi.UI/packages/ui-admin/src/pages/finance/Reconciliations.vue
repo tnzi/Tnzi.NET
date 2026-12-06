@@ -77,7 +77,7 @@ import {
 import { useAdminClient } from '../../plugin/client'
 import TFormSchemaRenderer, { selectRenderer } from '../_shared/form-schema'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { createFinanceOptionSources } from './options'
 import { fmtAmount, tsToIsoDate, fmtDate } from './money'
 import { moneyPairColumns } from '../../components/finance'

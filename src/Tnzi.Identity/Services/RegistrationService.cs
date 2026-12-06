@@ -329,7 +329,7 @@ public class RegistrationService : ApplicationService, IRegistrationService
             address, type, VerificationCodePurpose.Registration, userId: null);
         if (!sendResult.Succeeded)
         {
-            return Fail<string>(sendResult.Message ?? "Failed to send verification code", sendResult.Code ?? 500);
+            return Fail<string>(sendResult.Message ?? "Failed to send verification code", sendResult.Code ?? 500, sendResult.ErrorCode, sendResult.ErrorDetails);
         }
 
         return Result<string>.Success("Verification code sent successfully");

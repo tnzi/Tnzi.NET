@@ -83,7 +83,7 @@ import {
   type SignalRStatsDto,
 } from '../../services/bridges/signalr-bridge'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import TContentPage from '../../components/layout/TContentPage.vue'
 import { usePermissionGuard } from '../../headless/usePermissionGuard'
 

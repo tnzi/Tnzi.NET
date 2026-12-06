@@ -78,7 +78,7 @@ internal sealed class JpegDecodingContext
     /// <summary>已经解码的扫描个数。</summary>
     public int DecodedScans { get; set; }
 
-    /// <summary>读到过的扫描头个数（包括被忽略的扫描）；一旦读到过，之后的 Exif 段不再理会。</summary>
+    /// <summary>读到过的扫描头个数（包括被忽略的扫描）；一旦读到过，之后的应用段（JFIF、Exif、Adobe）不再理会。</summary>
     public int ScanHeaders { get; set; }
 
     /// <summary>
@@ -241,17 +241,27 @@ internal sealed class JpegDecodingContext
     }
 
     /// <summary>
-    /// 读一个应用段：APP0 的 JFIF 标记、APP1 的 Exif（只认第一个扫描头之前的第一个：识别在第一个扫描头处停下，解码必须与它看到同样的方向）、APP14 的 Adobe 标记；其余忽略。
+    /// 读一个应用段：APP0 的 JFIF 标记、APP1 的 Exif（只认第一个）、APP14 的 Adobe 标记；其余忽略。
     /// </summary>
+    /// <remarks>
+    /// 三者都只认第一个扫描头之前的：浏览器（libjpeg-turbo）读到第一个扫描头时就定下颜色空间与方向，
+    /// 识别也在那里停下。扫描之间或之后出现的 JFIF / Adobe 段照用的话，同一个文件在服务端解出的颜色与页面上显示的不同；
+    /// 照用 Exif 的话，解码与识别报出的尺寸对不上。
+    /// </remarks>
     public void ReadApplicationSegment(byte marker, ReadOnlySpan<byte> segment)
     {
+        if (ScanHeaders > 0)
+        {
+            return;
+        }
+
         switch (marker)
         {
             case JpegMarker.App0 when segment.StartsWith(JfifSignature):
                 HasJfif = true;
                 break;
 
-            case JpegMarker.App1 when !HasExif && ScanHeaders == 0 && segment.StartsWith(ExifOrientationReader.ExifPrefix):
+            case JpegMarker.App1 when !HasExif && segment.StartsWith(ExifOrientationReader.ExifPrefix):
                 HasExif = true;
                 Orientation = ExifOrientationReader.Read(segment);
                 break;

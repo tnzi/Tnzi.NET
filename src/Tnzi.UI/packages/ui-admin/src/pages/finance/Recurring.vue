@@ -101,7 +101,7 @@ import { usePermissionGuard } from '../../headless/usePermissionGuard'
 import { editAction, deleteAction, type RowAction } from '../../headless/row-actions'
 import { makePageTranslator } from '../_shared/translate'
 import { useAdminClient } from '../../plugin/client'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { fmtDate } from './money'
 
 import { createFinanceOptionSources } from './options'

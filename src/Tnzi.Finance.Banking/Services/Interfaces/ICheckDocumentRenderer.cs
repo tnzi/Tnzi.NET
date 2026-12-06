@@ -146,6 +146,9 @@ public class CheckIssuerInfo
     /// <summary>公司 logo 图片地址（URL 或 data URI）</summary>
     public string? LogoUrl { get; set; }
 
+    /// <summary>logo 的画法（默认原色；<see cref="CheckLogoTone.Silhouette"/> = 黑色剪影）</summary>
+    public CheckLogoTone LogoTone { get; set; } = CheckLogoTone.AsUploaded;
+
     /// <summary>签名图片地址（URL 或 data URI）</summary>
     public string? SignatureImageUrl { get; set; }
 

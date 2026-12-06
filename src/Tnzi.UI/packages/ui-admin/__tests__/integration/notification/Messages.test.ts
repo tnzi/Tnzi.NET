@@ -27,7 +27,7 @@ const bridgeMock = vi.hoisted(() => ({
   })),
 }))
 
-vi.mock('../../../src/pages/_shared/safe-message', () => ({ useSafeMessage: () => safeMessageMock }))
+vi.mock('../../../src/headless/useSafeMessage', () => ({ useSafeMessage: () => safeMessageMock }))
 vi.mock('../../../src/plugin/client', () => ({ useAdminClient: () => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }) }))
 vi.mock('../../../src/services/bridges/notification-bridge', () => ({
   createNotificationBridge: () => ({

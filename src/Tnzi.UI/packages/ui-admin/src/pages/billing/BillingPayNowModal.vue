@@ -42,7 +42,7 @@ import { formatCurrency } from '@tnzi/core'
 import type { SubscriptionPayNowResultDto } from '@tnzi/core/services/payment'
 import TStripePaymentForm, { type StripeConfirmResult } from './TStripePaymentForm.vue'
 import { billingT as t, useBillingBridge } from './billing-context'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 
 /** How the payment ended, for the caller's follow-up (refresh the standing). */
 export type PayNowOutcome = 'paid' | 'processing' | 'settled'

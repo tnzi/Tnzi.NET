@@ -428,6 +428,40 @@ describe('createMessageQueue', () => {
     expect(api.getQueue).toHaveBeenCalledTimes(3);
   });
 
+  it('listens for the page coming back only while it follows a conversation', () => {
+    const added = vi.spyOn(window, 'addEventListener');
+    const removed = vi.spyOn(window, 'removeEventListener');
+    try {
+      const queue = createMessageQueue({ api: fakeApi() as never });
+      expect(added.mock.calls.filter(([type]) => type === 'focus')).toHaveLength(0);
+
+      queue.follow('t-1', false, false);
+      queue.follow('t-2', false, false);
+      expect(added.mock.calls.filter(([type]) => type === 'focus')).toHaveLength(1);
+
+      queue.follow(null, false, false);
+      expect(removed.mock.calls.filter(([type]) => type === 'focus')).toHaveLength(1);
+      queue.dispose();
+      expect(removed.mock.calls.filter(([type]) => type === 'focus')).toHaveLength(1);
+    } finally {
+      added.mockRestore();
+      removed.mockRestore();
+    }
+  });
+
+  it('queues in the conversation it is told, and lists it only while that one is on screen', async () => {
+    const api = fakeApi();
+    const queue = createMessageQueue({ api: api as never, intervalMs: 0 });
+    queue.follow('t-2', true, true);
+
+    const queued = await queue.add({ text: 'for the first one' }, 't-1');
+
+    expect(queued?.text).toBe('for the first one');
+    expect(api.queueMessage).toHaveBeenCalledWith('t-1', { text: 'for the first one' });
+    expect(queue.items.value).toEqual([]);
+    queue.dispose();
+  });
+
   it('readOnPageReturn false leaves the page events alone', async () => {
     const api = fakeApi([message('a', { state: 'Held' })]);
     const queue = createMessageQueue({ api: api as never, heldIntervalMs: 0, readOnPageReturn: false });

@@ -120,7 +120,7 @@ import { NButton, NDatePicker, NInput, NInputNumber, NSelect } from 'naive-ui'
 import { TSvgIcon } from '@tnzi/ui'
 import { PAYMENT_METHODS } from '../../../services/bridges/finance-bridge'
 import { makePageTranslator } from '../../_shared/translate'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import type { SelectOption } from '../options'
 import { carriedExchangeRate, fmtAmount, isoDateToLocalTs, tsToIsoDate } from '../money'
 
@@ -173,7 +173,7 @@ export interface EditableDocument {
     unitPrice?: number
     amount?: number
     taxCodeId?: string | null
-    /** Manual tax override (bills / expenses); not editable here, carried through. */
+    /** Manual tax override (invoices / bills / expenses); not editable here, carried through. */
     taxAmount?: number | null
   }>
 }

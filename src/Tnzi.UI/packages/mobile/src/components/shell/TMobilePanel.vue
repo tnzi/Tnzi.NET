@@ -59,15 +59,10 @@ defineSlots<{ default?: () => unknown }>();
   -webkit-backdrop-filter: saturate(180%) blur(var(--tnzi-mobile-panel-blur, 24px));
   backdrop-filter: saturate(180%) blur(var(--tnzi-mobile-panel-blur, 24px));
 }
-.tnzi-mobile-panel--solid {
-  background-color: var(--tnzi-mobile-panel-bg, var(--f7-page-bg-color));
-}
 .tnzi-mobile-panel__content {
   height: 100%;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
-  padding-top: var(--f7-safe-area-top);
-  padding-bottom: var(--f7-safe-area-bottom);
   box-sizing: border-box;
 }
 </style>

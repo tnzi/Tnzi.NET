@@ -84,7 +84,34 @@ export function usePermissionGuard() {
     )
   }
 
-  return { can, canAny, canAll, canAnyRole, canAnySettings, canReachRoute }
+  /**
+   * Whether the user may enter a resolved route (`router.resolve(...)`, a guard's
+   * `to`): every record on its matched chain must pass {@link canReachRoute}, so
+   * a page inside a module needs the module node's gate as well as its own. The
+   * merged `location.meta` cannot answer this: vue-router lets a child's
+   * `permission` overwrite its parent's, so `/identity/users` would ask only for
+   * `user.view` and never for `identity.view`. A location without matched
+   * records (an unmatched path) falls back to its `meta`. This is the rule the
+   * sidebar already follows (a hidden parent hides its whole subtree), so a
+   * page the menu hides is not one typed address away.
+   */
+  function canReachLocation(location: ReachableLocation | undefined): boolean {
+    if (!location) return true
+    const matched = location.matched ?? []
+    if (matched.length === 0) return canReachRoute(location.meta)
+    return matched.every((record) => canReachRoute(record.meta))
+  }
+
+  return { can, canAny, canAll, canAnyRole, canAnySettings, canReachRoute, canReachLocation }
+}
+
+/**
+ * The part of a resolved route that reachability reads: a vue-router
+ * `RouteLocation` fits, as does a hand-built `{ matched: [{ meta }] }`.
+ */
+export interface ReachableLocation {
+  readonly matched?: readonly { readonly meta?: Readonly<Record<string, unknown>> }[]
+  readonly meta?: Readonly<Record<string, unknown>>
 }
 
 function stringList(value: unknown): string[] {

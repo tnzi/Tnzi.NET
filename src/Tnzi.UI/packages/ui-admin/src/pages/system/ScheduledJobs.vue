@@ -103,7 +103,7 @@ import {
   scheduledJobFormSections,
 } from './scheduled-job-config'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 
 const title = 'title'
 // Wired to Tnzi.Hangfire /admin/scheduled-jobs (2026-04-14). Client is

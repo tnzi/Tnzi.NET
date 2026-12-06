@@ -252,7 +252,7 @@ public class CliReplyAccumulatorTests
         subAgent.TaskId.ShouldBe("t1");
         subAgent.Description.ShouldBe("Survey", "fields a later event leaves out are kept");
         subAgent.Prompt.ShouldBe("Look around");
-        subAgent.Background.ShouldBeTrue();
+        subAgent.Background.ShouldBe(true);
         subAgent.StartedAt.ShouldBe(start);
         subAgent.ToolUseCount.ShouldBe(2);
         subAgent.TotalTokens.ShouldBe(900);
@@ -343,6 +343,77 @@ public class CliReplyAccumulatorTests
         placeholder.Task!.Status.ShouldBe(CliTaskStatuses.Completed);
         placeholder.Task.Steps.ShouldHaveSingleItem().Text.ShouldBe("Found it.");
         reply.Text.ShouldBe("Next question answered.");
+    }
+
+    [Fact]
+    public void AStandInForATaskOfAnEarlierRun_SaysNothingItDoesNotKnow()
+    {
+        // A background command started by an earlier run reports progress in this one: the frames carry neither whether
+        // it runs in the background nor when it started, so the stand-in claims neither
+        var reply = new CliReplyAccumulator();
+        var progressAt = new DateTime(2026, 11, 9, 16, 30, 0, DateTimeKind.Utc);
+
+        reply.Apply(new CliAgentEvent
+        {
+            Type = CliAgentEventType.Task, CallId = "toolu_srv", CreatedAt = progressAt,
+            Task = new CliTask { TaskId = "srv", Activity = "Compiling", Status = CliTaskStatuses.Running }
+        });
+
+        var standIn = reply.ToolCalls.ShouldHaveSingleItem();
+        standIn.Task!.Background.ShouldBeNull();
+        standIn.Task.StartedAt.ShouldBeNull("the progress frame's time is not when the command started");
+
+        var wire = JsonSerializer.SerializeToElement(standIn, Tnzi.Json.TnziJsonDefaults.Options).GetProperty("task");
+        wire.TryGetProperty("background", out _).ShouldBeFalse("unknown is absent on the wire, not false");
+        wire.TryGetProperty("startedAt", out _).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void ATaskWhoseCallWasNotStreamed_StartsWhenItsStartIsReported()
+    {
+        // A sub-agent's own sub-agent: the CLI streams none of its frames, only the task's start, progress and outcome
+        var reply = new CliReplyAccumulator();
+        var startedAt = new DateTime(2026, 11, 9, 16, 0, 0, DateTimeKind.Utc);
+
+        reply.Apply(new CliAgentEvent
+        {
+            Type = CliAgentEventType.Task, CallId = "inner", CreatedAt = startedAt,
+            Task = new CliTask { TaskId = "t2", Kind = CliTaskKinds.Agent, Description = "Inner", Background = false, Status = CliTaskStatuses.Running }
+        });
+        reply.Apply(new CliAgentEvent
+        {
+            Type = CliAgentEventType.Task, CallId = "inner", CreatedAt = startedAt.AddMinutes(2),
+            Task = new CliTask { TaskId = "t2", Activity = "Reading", Status = CliTaskStatuses.Running }
+        });
+
+        reply.ToolCalls.ShouldHaveSingleItem().Task!.StartedAt.ShouldBe(startedAt);
+    }
+
+    [Fact]
+    public void ATaskStartedByACallSeenLater_StartsWithThatCall()
+    {
+        // A sub-agent's first frames can arrive before the call that dispatched it
+        var reply = new CliReplyAccumulator();
+        var dispatchedAt = new DateTime(2026, 11, 9, 16, 0, 0, DateTimeKind.Utc);
+
+        reply.Apply(new CliAgentEvent { Type = CliAgentEventType.Text, Content = "Notes.", ParentCallId = "agent-1", CreatedAt = dispatchedAt.AddSeconds(-1) });
+        reply.Apply(new CliAgentEvent { Type = CliAgentEventType.ToolUse, CallId = "agent-1", Tool = "Agent", CreatedAt = dispatchedAt });
+
+        reply.ToolCalls.ShouldHaveSingleItem().Task!.StartedAt.ShouldBe(dispatchedAt);
+    }
+
+    [Fact]
+    public void AForegroundSubAgentWhoseStartDidNotSayBackground_EndsWithItsDispatch()
+    {
+        var reply = new CliReplyAccumulator();
+
+        reply.Apply(ToolUse("agent-1", "Agent"));
+        reply.Apply(TaskUpdate("agent-1", new CliTask { Kind = CliTaskKinds.Agent, Status = CliTaskStatuses.Running }));
+        reply.Apply(ToolResult("agent-1", "report"));
+
+        var task = reply.ToolCalls.ShouldHaveSingleItem().Task!;
+        task.Background.ShouldBeNull();
+        task.Status.ShouldBe(CliTaskStatuses.Completed);
     }
 
     [Fact]

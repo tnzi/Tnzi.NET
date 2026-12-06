@@ -53,7 +53,7 @@ useAutoGrowTextarea(contentBox, computed(() => draft.value.content), CONTENT_MAX
   <TSettingGroup :separator="false">
     <TSettingRow
       :label="t.personalizationSettings.name"
-      :description="t.personalizationSettings.nameHint"
+      :tip="t.personalizationSettings.nameHint"
     >
       <input
         v-model="draft.displayName"
@@ -65,7 +65,7 @@ useAutoGrowTextarea(contentBox, computed(() => draft.value.content), CONTENT_MAX
       />
     </TSettingRow>
 
-    <TSettingRow :label="t.personalizationSettings.role" :description="t.personalizationSettings.roleHint">
+    <TSettingRow :label="t.personalizationSettings.role" :tip="t.personalizationSettings.roleHint">
       <input
         v-model="draft.role"
         class="t-input t-settings-field__control"
@@ -78,7 +78,7 @@ useAutoGrowTextarea(contentBox, computed(() => draft.value.content), CONTENT_MAX
 
     <TSettingRow
       :label="t.personalizationSettings.language"
-      :description="t.personalizationSettings.languageHint"
+      :tip="t.personalizationSettings.languageHint"
     >
       <input
         v-model="draft.preferredLanguage"
@@ -92,7 +92,7 @@ useAutoGrowTextarea(contentBox, computed(() => draft.value.content), CONTENT_MAX
 
     <TSettingRow
       :label="t.personalizationSettings.content"
-      :description="t.personalizationSettings.contentHint"
+      :tip="t.personalizationSettings.contentHint"
       stacked
     >
       <textarea

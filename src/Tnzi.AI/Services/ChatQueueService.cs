@@ -288,12 +288,7 @@ public class ChatQueueService : ApplicationService, IChatQueueService
         // 正在跑的那一轮收得下它：排到最前交给那一轮，什么都不停（执行它的副本随即写进进程）
         var stopsTurn = target is { } running && await SendNowStopsTurnAsync(row, running, await TakesMessagesAsync(running, ct), ct);
 
-        // 只能有一条排在最前；它与其余等待的消息一起改等线程上最新的那一轮（停下它之后，结束事件带着它们往前走）
-        await _queue.AsQueryable()
-            .Where(m => m.ThreadId == threadId && m.Id != messageId && m.State == QueuedMessageState.Queued)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(m => m.SendNow, false)
-                .SetProperty(m => m.AfterRunId, target), ct);
+        // 先以「还能改」为条件标记这一条：它刚被认领走（正在发出、已交出）时到此为止，别的消息一条都不动
         var marked = await Changeable(_queue.AsQueryable().Where(m => m.Id == messageId))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.SendNow, true)
@@ -305,6 +300,13 @@ public class ChatQueueService : ApplicationService, IChatQueueService
         {
             return await NotChangeableAsync<QueuedMessageDto>(threadId, messageId, ct);
         }
+
+        // 只能有一条排在最前；其余等待的消息与它一起改等线程上最新的那一轮（停下它之后，结束事件带着它们往前走）
+        await _queue.AsQueryable()
+            .Where(m => m.ThreadId == threadId && m.Id != messageId && m.State == QueuedMessageState.Queued)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(m => m.SendNow, false)
+                .SetProperty(m => m.AfterRunId, target), ct);
 
         if (stopsTurn)
         {
@@ -499,9 +501,9 @@ public class ChatQueueService : ApplicationService, IChatQueueService
 
         mediaTypes ??= await AttachmentMediaTypesAsync(row, ct);
         var options = _chatOptions.CurrentValue.Queue;
-        var runEffort = string.IsNullOrWhiteSpace(row.Effort) ? null : await _dispatcher.GetRunEffortAsSystemAsync(runId, ct);
+        var runTurn = ChatQueueHandover.ChoosesModelOrEffort(row) ? await _dispatcher.GetRunTurnAsSystemAsync(runId, ct) : null;
         return !await ChatQueueHandover.CanGoMidTurnAsync(
-            row, ChatQueueHandover.HasFiles(mediaTypes), runId, runEffort, options, _handoverPolicies, ct);
+            row, ChatQueueHandover.HasFiles(mediaTypes), runId, runTurn, options, _handoverPolicies, ct);
     }
 
     private async Task<List<string>> AttachmentMediaTypesAsync(QueuedThreadMessage row, CancellationToken ct)

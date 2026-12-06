@@ -149,5 +149,36 @@ export default {
     monthAgo: 'A month ago',
     yearAgo: 'A year ago',
   },
-} as const;
 
+  // Model picker (the phone's TMobileModelPicker; ui-ai has its own words)
+  modelPicker: {
+    model: 'Model',
+    effort: 'Thinking effort',
+    /** Beside the model's default effort in the effort list. */
+    effortDefault: 'Default',
+    /** The effort entry that leaves the effort to the model. */
+    effortModelDefault: 'Model default',
+    effortNames: {
+      none: 'None',
+      minimal: 'Minimal',
+      low: 'Low',
+      medium: 'Medium',
+      high: 'High',
+      xhigh: 'Extra high',
+      max: 'Max',
+      off: 'Off',
+      on: 'On',
+    },
+    effortHints: {
+      none: 'Answers without thinking first',
+      minimal: 'Barely thinks: the quickest replies',
+      low: 'Quick answers for simple questions, using the least',
+      medium: 'A balance of speed, depth and usage',
+      high: 'Thinks longer before answering harder questions',
+      xhigh: 'Thinks at length for complex, many-step work',
+      max: 'The deepest thinking: slowest, and uses the most',
+      off: 'Answers without thinking first',
+      on: 'Thinks before answering',
+    },
+  },
+} as const;

@@ -147,7 +147,8 @@ public class AgentRunRequest
 
     /// <summary>
     /// 这一轮的推理强度（运行时原生值，已按模型的可选档位校验过，见 <c>ChatRequestDto.Effort</c>）；null = 用 Agent 自己的设置。
-    /// 外部 CLI 运行时以它覆盖绑定上的 <c>ThinkingLevel</c>；内建路径读的是 <see cref="ReasoningEffort"/>（聊天入口按名字换算好）。
+    /// 外部 CLI 运行时以它覆盖绑定上的 <c>ThinkingLevel</c>；内建路径读的是 <see cref="ReasoningEffort"/>（聊天入口按名字换算好），
+    /// 换算不出（<c>xhigh</c>、<c>on</c> 之类只有外部 CLI 认得的值）时门面拒绝这一轮（403 <c>AI_EFFORT_NOT_ALLOWED</c>），不悄悄丢掉。
     /// </summary>
     public string? Effort { get; init; }
 

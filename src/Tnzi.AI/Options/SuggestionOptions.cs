@@ -25,6 +25,7 @@ public class SuggestionOptions
 
     /// <summary>用于生成建议的模型（null=使用默认模型）</summary>
     [RuntimeSetting(Label = "Suggestion Model", I18n = "admin.modules.system.settings.fields.suggestionsModelName",
-        Subsection = "Suggestions", Description = "Model used to generate follow-up suggestions (empty = default model)")]
+        Subsection = "Suggestions", Description = "Model used to generate follow-up suggestions (empty = default model)",
+        Editor = SettingEditor.ModelChoice, ModelCatalog = SettingModelCatalog.Utility)]
     public string? ModelName { get; set; }
 }

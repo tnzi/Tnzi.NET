@@ -106,17 +106,19 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
             NullLogger<AgentDispatchFacade>.Instance);
     }
 
-    protected CliAgentDispatcher CreateDispatcher()
+    /// <summary>The dispatcher over the repositories of <paramref name="services"/> (a scope of its own), or of the root provider.</summary>
+    protected CliAgentDispatcher CreateDispatcher(IServiceProvider? services = null)
     {
         var registry = new Mock<ICliProviderRegistry>();
         registry.Setup(r => r.Find("claude")).Returns(CliBuiltInProviders.All["claude"]);
+        var repositories = services ?? ServiceProvider;
 
         return new CliAgentDispatcher(
-            ServiceProvider.GetRequiredService<IRepository<CliRun, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliRuntime, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<AgentThread, Guid>>(),
+            repositories.GetRequiredService<IRepository<CliRun, Guid>>(),
+            repositories.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
+            repositories.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
+            repositories.GetRequiredService<IRepository<CliRuntime, Guid>>(),
+            repositories.GetRequiredService<IRepository<AgentThread, Guid>>(),
             TestAgents.Repository(AgentId),
             new CliRunSignalHub(),
             new CliRunCancellationRegistry(),

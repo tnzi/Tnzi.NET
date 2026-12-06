@@ -968,6 +968,36 @@ public class TwoFactorServiceTests
         Assert.Equal(new[] { TwoFactorType.Email }, await service.GetEnabledTwoFactorTypesAsync(user));
     }
 
+    /// <summary>
+    /// 重发节流：429 + RATE_LIMIT_EXCEEDED + RetryAfterSeconds，经 <c>SendCodeToUserAsync</c>（step-up 走的那条）原样转出。
+    /// 错误码若是 VALIDATION_ERROR，调用方分不出「请稍等」与「发不出去」。
+    /// </summary>
+    [Fact]
+    public async Task SendCodeToUser_InsideResendInterval_ForwardsTheThrottle()
+    {
+        var userId = Guid.NewGuid();
+        var user = new User { Id = userId, UserName = "u", Email = "u@example.com", EmailConfirmed = true };
+        _userManagerMock.Setup(x => x.FindByIdAsync(userId.ToString())).ReturnsAsync(user);
+        var cache = new MemoryCacheService(
+            new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()),
+            new Mock<ILogger<MemoryCacheService>>().Object,
+            Microsoft.Extensions.Options.Options.Create(new CachingOptions()));
+        var service = new TwoFactorService(
+            _repositoryMock.Object, _userManagerMock.Object, _serviceProviderMock.Object, _eventBusMock.Object,
+            _identityOptionsMock.Object, cache);
+
+        var first = await service.SendCodeToUserAsync(userId, TwoFactorType.Email, VerificationCodePurpose.StepUp);
+        var second = await service.SendCodeToUserAsync(userId, TwoFactorType.Email, VerificationCodePurpose.StepUp);
+
+        Assert.True(first.Succeeded);
+        Assert.False(second.Succeeded);
+        Assert.Equal(429, second.Code);
+        Assert.Equal(ErrorCodes.RATE_LIMIT_EXCEEDED, second.ErrorCode);
+        var retryAfter = (int)second.ErrorDetails!.GetType().GetProperty("RetryAfterSeconds")!.GetValue(second.ErrorDetails)!;
+        Assert.InRange(retryAfter, 1, 60);
+        Assert.Equal($"Verification code sent too frequently, please wait {retryAfter} seconds", second.Message);
+    }
+
     /// <summary>passkey 不是验证码：发码与验码两条路都要说清楚，而不是掉进地址分支去找一个不存在的地址。</summary>
     [Fact]
     public async Task Passkey_IsNeitherSentNorVerifiedAsACode()

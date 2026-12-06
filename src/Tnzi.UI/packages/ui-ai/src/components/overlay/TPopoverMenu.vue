@@ -18,6 +18,9 @@
  *     ancestor that traps a fixed element (a stacking context below the
  *     content it must cover)
  *
+ * While open it follows its own size: a menu that grows (a submenu opened in
+ * place) is placed again, so one rising from the bottom stays on screen.
+ *
  * On a narrow screen (below 768px, the shell's phone layout) the back button
  * or gesture closes the menu instead of leaving the page (`useBackLayer`).
  *
@@ -189,6 +192,16 @@ function onDocumentClick(e: MouseEvent): void {
   }
 }
 
+/* The menu changing size while open (a submenu opened in place, rows that
+   wrap) places it again: a menu rising from the bottom of the screen would
+   otherwise grow past it. */
+let resizeObserver: ResizeObserver | null = null
+function observeSize(): void {
+  if (typeof ResizeObserver === 'undefined' || !root.value) return
+  resizeObserver = new ResizeObserver(() => schedulePlace())
+  resizeObserver.observe(root.value)
+}
+
 function listen(): void {
   // Defer one tick so the click that OPENED the menu doesn't
   // immediately bubble up and close it on the same event loop.
@@ -196,13 +209,18 @@ function listen(): void {
   window.addEventListener('resize', schedulePlace)
   // Capture: a scroll in any ancestor moves the anchor.
   window.addEventListener('scroll', schedulePlace, true)
-  void nextTick(place)
+  void nextTick(() => {
+    place()
+    observeSize()
+  })
 }
 
 function unlisten(): void {
   document.removeEventListener('click', onDocumentClick)
   window.removeEventListener('resize', schedulePlace)
   window.removeEventListener('scroll', schedulePlace, true)
+  resizeObserver?.disconnect()
+  resizeObserver = null
   if (frame) window.cancelAnimationFrame(frame)
   frame = 0
   placed.value = false

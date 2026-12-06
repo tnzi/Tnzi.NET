@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { defineComponent, h } from 'vue'
 import { mount } from '@vue/test-utils'
-import { useSafeMessage } from '../../src/pages/_shared/safe-message'
+import { useSafeMessage } from '../../src/headless/useSafeMessage'
 
 /**
  * useSafeMessage covers the case where a page mounts without an

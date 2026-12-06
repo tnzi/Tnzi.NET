@@ -176,6 +176,7 @@ public interface IAuthService
     /// 默认实现答 501：自行实现 <see cref="IAuthService"/> 的消费方不受影响，也不会意外签出一条跳过二次验证的会话。
     /// </para>
     /// </remarks>
+    [ExperimentalApi(Reason = "交接签发与按次指定的会话上限刚落地，参数形态可能调整")]
     Task<Result<TokenResult>> IssueHandoffTokenAsync(User user, SessionAbsoluteLifetime? absoluteLifetime = null)
         => Task.FromResult(Result<TokenResult>.Failure(
             $"{GetType().Name} cannot issue handoff tokens.", 501, ErrorCodes.CONFIGURATION_ERROR));
@@ -219,6 +220,7 @@ public interface IAuthService
     /// <param name="user">已确认身份的用户</param>
     /// <param name="request">签发请求</param>
     /// <returns>令牌对；校验不过 400，守卫拒绝按守卫的回答，欠着义务 403，会话服务不支持 501</returns>
+    [ExperimentalApi(Reason = "委派会话刚落地，声明的约束与分组撤销的形态可能调整")]
     Task<Result<TokenResult>> IssueDelegatedSessionAsync(User user, DelegatedSessionRequest request)
         => Task.FromResult(Result<TokenResult>.Failure(
             $"{GetType().Name} cannot issue delegated sessions.", 501, ErrorCodes.CONFIGURATION_ERROR));

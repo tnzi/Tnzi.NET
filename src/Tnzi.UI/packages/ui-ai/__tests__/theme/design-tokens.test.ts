@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { AI_TOKEN_NAMES } from '../../src/theme/token-names';
 import { AI_COMPONENT_TOKENS } from '../../src/theme/component-tokens';
-import { DEFAULT_METRICS, commonTokenVar, compileAiTheme } from '../../src/theme/compile';
+import { ACCENT_FAMILY, DEFAULT_METRICS, DERIVED_TOKENS, commonTokenVar, compileAiTheme } from '../../src/theme/compile';
 
 const SRC = fileURLToPath(new URL('../../src', import.meta.url));
 const tokensCss = readFileSync(join(SRC, 'styles/tokens.css'), 'utf8');
@@ -19,9 +19,21 @@ function rootBlock(): string {
   return tokensCss.slice(start, end);
 }
 
-const rootDeclared = new Map<string, string>(
-  Array.from(rootBlock().matchAll(/--tnzi-ai-([a-z0-9-]+)\s*:\s*([^;]+);/g), (m) => [m[1]!, m[2]!.trim()]),
-);
+/** The dark block of tokens.css. */
+function darkBlock(): string {
+  const start = tokensCss.indexOf(".dark,\n[data-theme='dark'],");
+  const end = tokensCss.indexOf('\n}\n', start);
+  return tokensCss.slice(start, end);
+}
+
+function declarations(block: string): Map<string, string> {
+  return new Map<string, string>(
+    Array.from(block.matchAll(/--tnzi-ai-([a-z0-9-]+)\s*:\s*([^;]+);/g), (m) => [m[1]!, m[2]!.trim().replace(/\s+/g, ' ')]),
+  );
+}
+
+const rootDeclared = declarations(rootBlock());
+const darkDeclared = declarations(darkBlock());
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -93,5 +105,45 @@ describe('component tokens', () => {
       .filter(([, name]) => !styleSources.includes(`var(${name},`))
       .map(([block, name]) => `${block}: ${name}`);
     expect(unread).toEqual([]);
+  });
+});
+
+describe('DERIVED_TOKENS', () => {
+  const composed = (declared: Map<string, string>): Map<string, string> =>
+    new Map(
+      [...declared].filter(([name, value]) => value.includes('var(--tnzi-ai-') && !(ACCENT_FAMILY as readonly string[]).includes(name)),
+    );
+
+  it('has the dark block to compare with', () => {
+    expect(darkDeclared.size).toBeGreaterThan(50);
+  });
+
+  it('lists every token tokens.css composes from other tokens, with its template', () => {
+    const listed = new Map(Object.entries(DERIVED_TOKENS).map(([name, value]) => [name, typeof value === 'string' ? value : value[0]]));
+    expect(Object.fromEntries(listed)).toEqual(Object.fromEntries(composed(rootDeclared)));
+  });
+
+  it('carries the dark template of a token whose dark value is composed differently', () => {
+    const pairs = Object.fromEntries(
+      Object.entries(DERIVED_TOKENS).filter(([, value]) => typeof value !== 'string').map(([name, value]) => [name, value[1]]),
+    );
+    const darkComposed = Object.fromEntries(
+      [...composed(darkDeclared)].filter(([name, value]) => name in DERIVED_TOKENS && value !== rootDeclared.get(name)),
+    );
+    expect(pairs).toEqual(darkComposed);
+  });
+});
+
+describe('list rows', () => {
+  it('take their height from the row-height tokens, tier for tier', () => {
+    const item = readFileSync(join(SRC, 'components/layout/TListItem.vue'), 'utf8');
+    const tiers = Object.fromEntries(
+      Array.from(item.matchAll(/\.t-list-item(?:--(sm|lg))?\s*\{[^}]*?--t-list-row:\s*([^;]+);/g), (m) => [m[1] ?? 'md', m[2]!.trim()]),
+    );
+    expect(tiers).toEqual({
+      md: 'var(--tnzi-ai-row-height-md)',
+      sm: 'var(--tnzi-ai-row-height-sm)',
+      lg: 'var(--tnzi-ai-row-height-lg)',
+    });
   });
 });

@@ -12,10 +12,11 @@ namespace Tnzi.Authorization.Security;
 /// it failed silently and required a second boot to take effect. Registered as an
 /// <see cref="IPostMigrationStartupTask"/>, it now runs on the post-migration pass -
 /// every boot, independent of the seed gate (the catalogue sync is framework
-/// infrastructure, not demo data).
+/// infrastructure, not demo data). A failed run is retried in the background; the token
+/// is the runner's, cancelled when the application stops, so it reaches every database call.
 /// </remarks>
 internal sealed class AuthorizationStartupTask : IPostMigrationStartupTask
 {
     public Task ExecuteAsync(IServiceProvider serviceProvider, CancellationToken cancellationToken = default)
-        => AuthorizationModule.RunStartupTasksAsync(serviceProvider);
+        => AuthorizationModule.RunStartupTasksAsync(serviceProvider, cancellationToken);
 }

@@ -14,6 +14,19 @@
  *   step back in the view's history goes back; a root address replaces the
  *   whole stack; anything else is pushed.
  *
+ * What vue-router does with a navigation the view asked for:
+ *
+ * - settled on it: an echo, nothing to do;
+ * - a guard redirected it (vue-router reports only the final address, with
+ *   `redirectedFrom`): the page the view showed for it is replaced by the
+ *   final address (or the view goes back, when that is the page under it),
+ *   so the guarded page never stays in the stack under the sign-in page;
+ * - a guard refused it: the view returns to where vue-router stayed;
+ * - a newer navigation cancelled it: nothing yet, vue-router is on its way
+ *   somewhere else. When that navigation settles, the page vue-router never
+ *   reached is replaced by it; when it is refused too, the view returns to
+ *   where vue-router stayed.
+ *
  * Each side skips the echo of what the other side just did, so neither loops.
  * Addresses are compared canonically (`sameMobileUrl`): the view keeps a link
  * as it was written, vue-router re-encodes it, and the two spellings of one
@@ -29,8 +42,11 @@ export interface RouterSyncView {
   currentUrl(): string | undefined;
   /** Address one page back in the view's history, if any. */
   previousUrl(): string | undefined;
-  /** Show `url`: `root` replaces the whole stack, `push` adds a page. */
-  navigate(url: string, mode: 'root' | 'push'): void;
+  /**
+   * Show `url`: `root` replaces the whole stack, `push` adds a page,
+   * `replace` swaps the page on top for it.
+   */
+  navigate(url: string, mode: 'root' | 'push' | 'replace'): void;
   /** Go back one page. */
   back(): void;
 }
@@ -42,19 +58,29 @@ export interface RouterSyncRouter {
 }
 
 export type ViewChangeOutcome = 'echo' | 'in-step' | 'router-replaced';
-export type RouterChangeOutcome = 'echo' | 'in-step' | 'back' | 'root' | 'push';
+export type RouterChangeOutcome = 'echo' | 'in-step' | 'back' | 'root' | 'push' | 'replace';
 
 export interface RouterSync {
   /** The view now shows `url` (call on every route change of the main view). */
   viewChanged(url: string): ViewChangeOutcome;
-  /** vue-router settled on `path` (call from `router.afterEach`). */
-  routerChanged(path: string): RouterChangeOutcome;
   /**
-   * vue-router refused or redirected a navigation (`afterEach` with a
-   * failure). When it was one the view asked for, the view is brought back
-   * to where the router stayed.
+   * vue-router settled on `path` (`afterEach` without a failure).
+   * `redirectedFrom`: the address the navigation started for, when a guard
+   * or a redirect record sent it to `path` instead.
    */
-  routerRefused(path: string): RouterChangeOutcome | 'ignored';
+  routerChanged(path: string, redirectedFrom?: string): RouterChangeOutcome;
+  /**
+   * vue-router refused a navigation (`afterEach` with an aborted or
+   * duplicated failure, `redirectedFrom` as above). When it was one the view
+   * asked for, the view is brought back to where the router stayed.
+   */
+  routerRefused(path: string, redirectedFrom?: string): RouterChangeOutcome | 'ignored';
+  /**
+   * vue-router dropped a navigation for a newer one (`afterEach` with a
+   * cancelled failure). Nothing moves now: the newer navigation decides
+   * where the view goes when it settles or is refused.
+   */
+  routerCancelled(path: string, redirectedFrom?: string): 'ignored';
 }
 
 /** `/a/` and `/a` are one address; `/` stays `/`. */
@@ -127,11 +153,25 @@ export function createRouterSync(view: RouterSyncView, router: RouterSyncRouter,
   const fromView: string[] = [];
   /** What the router last told the view; the view's next change to it is an echo. */
   let fromRouter: string | null = null;
+  /**
+   * A page the view shows for a navigation vue-router cancelled: the router
+   * never reached it, so whatever it settles on next takes its place.
+   */
+  let unreached: string | null = null;
 
   function takeEcho(path: string): boolean {
     const at = fromView.findIndex(url => same(path, url));
     if (at < 0) return false;
     fromView.splice(0, at + 1);
+    return true;
+  }
+
+  /** Drop the view's own `url` from the pending ones; false when it is not one. */
+  function takeOwn(url: string | undefined): boolean {
+    if (url === undefined) return false;
+    const at = fromView.findIndex(own => same(url, own));
+    if (at < 0) return false;
+    fromView.splice(at, 1);
     return true;
   }
 
@@ -147,11 +187,21 @@ export function createRouterSync(view: RouterSyncView, router: RouterSyncRouter,
     return mode;
   }
 
+  /** The view shows `instead`, which the router did not accept: `path` takes its place. */
+  function replaceView(path: string, instead: string): RouterChangeOutcome {
+    if (!same(instead, view.currentUrl()) || isRoot(path) || same(path, view.previousUrl())) return driveView(path);
+    if (same(path, view.currentUrl())) return 'in-step';
+    fromRouter = path;
+    view.navigate(path, 'replace');
+    return 'replace';
+  }
+
   return {
     viewChanged(url) {
       const expected = fromRouter;
       fromRouter = null;
       if (expected !== null && same(url, expected)) return 'echo';
+      unreached = null;
       if (same(url, router.currentPath())) {
         fromView.length = 0;
         return 'in-step';
@@ -161,21 +211,35 @@ export function createRouterSync(view: RouterSyncView, router: RouterSyncRouter,
       return 'router-replaced';
     },
 
-    routerChanged(path) {
-      if (takeEcho(path)) return 'echo';
-      // The router moved on its own: whatever the view asked before is moot.
+    routerChanged(path, redirectedFrom) {
+      if (takeEcho(path)) {
+        unreached = null;
+        return 'echo';
+      }
+      const instead = redirectedFrom !== undefined && fromView.some(url => same(redirectedFrom, url))
+        ? redirectedFrom
+        : unreached;
+      // The router moved on its own (or redirected the view's navigation):
+      // whatever else the view asked before is moot.
       fromView.length = 0;
-      return driveView(path);
+      unreached = null;
+      return instead !== null ? replaceView(path, instead) : driveView(path);
     },
 
-    routerRefused(path) {
-      const at = fromView.findIndex(url => same(path, url));
-      if (at < 0) return 'ignored';
-      fromView.splice(at, 1);
+    routerRefused(path, redirectedFrom) {
+      const own = takeOwn(redirectedFrom) || takeOwn(path);
+      if (!own && unreached === null) return 'ignored';
       // A later address of the view's is still on its way: the router
       // dropped this one for it (a superseded navigation), nothing to undo.
       if (fromView.length > 0) return 'ignored';
+      unreached = null;
       return driveView(router.currentPath());
+    },
+
+    routerCancelled(path, redirectedFrom) {
+      const own = takeOwn(redirectedFrom) || takeOwn(path);
+      if (own && fromView.length === 0) unreached = view.currentUrl() ?? null;
+      return 'ignored';
     },
   };
 }
@@ -203,9 +267,18 @@ export function matchRootPaths(patterns: ReadonlyArray<string | RegExp>): RootMa
 export interface ConnectableRouter {
   currentRoute: { value: { fullPath: string } };
   replace(path: string): unknown;
-  afterEach(guard: (to: { fullPath: string }, from: unknown, failure?: unknown) => unknown): () => void;
+  afterEach(
+    guard: (to: { fullPath: string; redirectedFrom?: { fullPath: string } }, from: unknown, failure?: unknown) => unknown,
+  ): () => void;
   /** vue-router's: resolves once the first navigation has settled. */
   isReady?(): Promise<unknown>;
+}
+
+/** vue-router's `NavigationFailureType.cancelled`: a newer navigation took over. */
+const NAVIGATION_CANCELLED = 8;
+
+function isCancellation(failure: unknown): boolean {
+  return typeof failure === 'object' && failure !== null && (failure as { type?: unknown }).type === NAVIGATION_CANCELLED;
 }
 
 /**
@@ -236,8 +309,10 @@ export function connectRouterSync(
   );
   const offView = subscribeView(url => sync.viewChanged(url));
   const offRouter = router.afterEach((to, _from, failure) => {
-    if (failure) sync.routerRefused(to.fullPath);
-    else sync.routerChanged(to.fullPath);
+    const redirectedFrom = to.redirectedFrom?.fullPath;
+    if (!failure) sync.routerChanged(to.fullPath, redirectedFrom);
+    else if (isCancellation(failure)) sync.routerCancelled(to.fullPath, redirectedFrom);
+    else sync.routerRefused(to.fullPath, redirectedFrom);
   });
   return {
     sync,

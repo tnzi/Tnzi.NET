@@ -15,10 +15,12 @@ export default defineConfig({
       // Tests vi.mock(...) for bespoke stubs; the aliases here just satisfy
       // vite's resolver so dynamic import() in lazy-load shells doesn't fail at
       // transform time.
-      // The `/workflow` subpath must come FIRST: vite string aliases match by
+      // The subpaths must come FIRST: vite string aliases match by
       // prefix, so the bare entry would otherwise rewrite it to
       // `<stub>/workflow` and fail to resolve.
       { find: '@tnzi/ui-ai/workflow', replacement: resolve(import.meta.dirname, '__tests__/stubs/ui-ai.ts') },
+      { find: '@tnzi/ui-ai/components', replacement: resolve(import.meta.dirname, '__tests__/stubs/ui-ai.ts') },
+      { find: '@tnzi/ui-ai/style.css', replacement: resolve(import.meta.dirname, '__tests__/stubs/empty.css') },
       { find: '@tnzi/ui-ai', replacement: resolve(import.meta.dirname, '__tests__/stubs/ui-ai.ts') },
       // Enable runtime template compilation so stub components using
       // `template: '...'` strings render correctly under vue-test-utils.

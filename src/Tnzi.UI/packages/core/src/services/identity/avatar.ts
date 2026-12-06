@@ -14,6 +14,7 @@
  * plain `<img src>` without an Authorization header works.
  */
 import type { HttpClient } from '../../http';
+import type { AuthConfigDto } from './types';
 
 export interface AvatarSource {
   avatar?: string | null;
@@ -21,8 +22,29 @@ export interface AvatarSource {
   avatarId?: string | null;
 }
 
-/** Upload limit the backend applies by default (`Identity:Avatar:MaxBytes`). */
+/**
+ * Upload limit the backend applies by default (`Identity:Avatar:MaxBytes`).
+ * Only a fallback: the deployment's own limit comes from `GET /auth/config`
+ * (`avatarMaxBytes`), read through {@link resolveAvatarMaxBytes}.
+ */
 export const DEFAULT_AVATAR_MAX_BYTES = 10 * 1024 * 1024;
+
+/**
+ * The avatar byte limit a deployment enforces, from its `GET /auth/config`
+ * payload (or the bare number). Check a picked file against this before
+ * uploading it: a larger client limit uploads a file the backend then refuses
+ * as an avatar (leaving it unreferenced), a smaller one refuses a picture the
+ * backend accepts. Falls back to {@link DEFAULT_AVATAR_MAX_BYTES} when the
+ * config is missing, the field is absent (an older backend), or the value is
+ * not a positive integer.
+ */
+export function resolveAvatarMaxBytes(
+  source: Pick<AuthConfigDto, 'avatarMaxBytes'> | number | null | undefined,
+): number {
+  const value = typeof source === 'number' ? source : source?.avatarMaxBytes;
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) return DEFAULT_AVATAR_MAX_BYTES;
+  return value;
+}
 
 /** MIME types the backend accepts as an avatar (checked there by file signature). */
 export const AVATAR_ACCEPTED_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp'];

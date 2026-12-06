@@ -5,6 +5,7 @@ import { createAuthGuard, createModuleGuard, createPermissionGuard } from '../..
 import { useAdminAuthStore } from '../../src/stores/useAdminAuthStore'
 import { useAdminTabStore } from '../../src/stores/useAdminTabStore'
 import { useAdminRouteStore } from '../../src/stores/useAdminRouteStore'
+import { defaultAdminRoutes } from '../../src/router/routes'
 
 function fakeRoute(
   path: string,
@@ -275,4 +276,92 @@ describe('createModuleGuard', () => {
     const result = await guard(fakeRoute('/finance', {}, 'finance'), fakeRoute('/'))
     expect(result).toEqual({ name: 'forbidden' })
   })
+})
+
+// A page inside a module needs the module node's gate as well as its own.
+// vue-router merges `meta` down the matched chain and a child's `permission`
+// overwrites its parent's, so reading only `to.meta` let an account holding
+// `user.view` but not `identity.view` open `/identity/users` by typing it,
+// although the sidebar hides the whole Identity subtree from it.
+describe('createPermissionGuard - ancestor gates', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+  })
+
+  function frameworkRouter() {
+    return createRouter({ history: createMemoryHistory(), routes: defaultAdminRoutes })
+  }
+
+  function gateCodes(meta: Record<string, unknown> | undefined): string[] {
+    if (!meta) return []
+    if (typeof meta.permission === 'string' && meta.permission) return [meta.permission]
+    return Array.isArray(meta.permissions) ? (meta.permissions as string[]).slice(0, 1) : []
+  }
+
+  /** Every framework page below a gated ancestor, resolved with dummy params. */
+  function pagesUnderGatedAncestors() {
+    const router = frameworkRouter()
+    return router
+      .getRoutes()
+      .map((record) => router.resolve(record.path.replace(/:(\w+)[^/]*/g, 'x')))
+      .filter((to) => to.matched.length > 1 && to.matched.slice(0, -1).some((r) => gateCodes(r.meta).length > 0))
+  }
+
+  it('bounces a page whose module gate is not held, even with the page gate', async () => {
+    loginAs(['user.view'])
+    const to = frameworkRouter().resolve({ name: 'identity.users' })
+    expect(to.meta.permission).toBe('user.view') // the merged meta only asks for the page code
+    expect(await (createPermissionGuard() as any)(to, fakeRoute('/'))).toEqual({ name: 'forbidden' })
+  })
+
+  it('bounces a detail page reached by id under the same rule', async () => {
+    loginAs(['user.view'])
+    const to = frameworkRouter().resolve({ name: 'identity.users.detail', params: { id: '42' } })
+    expect(await (createPermissionGuard() as any)(to, fakeRoute('/'))).toEqual({ name: 'forbidden' })
+  })
+
+  it('passes when both the module gate and the page gate are held', async () => {
+    loginAs(['identity.view', 'user.view'])
+    const to = frameworkRouter().resolve({ name: 'identity.users' })
+    expect(await (createPermissionGuard() as any)(to, fakeRoute('/'))).toBe(true)
+  })
+
+  it('holding the module gate alone does not open a page with its own gate', async () => {
+    loginAs(['identity.view'])
+    const to = frameworkRouter().resolve({ name: 'identity.users' })
+    expect(await (createPermissionGuard() as any)(to, fakeRoute('/'))).toEqual({ name: 'forbidden' })
+  })
+
+  it('super users pass regardless of ancestor gates', async () => {
+    loginAs([])
+    useAdminAuthStore().setSuperUser(true)
+    const to = frameworkRouter().resolve({ name: 'identity.users' })
+    expect(await (createPermissionGuard() as any)(to, fakeRoute('/'))).toBe(true)
+  })
+
+  it('fails open before the permission list loads', async () => {
+    useAdminAuthStore().setToken('t')
+    const to = frameworkRouter().resolve({ name: 'identity.users' })
+    expect(await (createPermissionGuard() as any)(to, fakeRoute('/'))).toBe(true)
+  })
+
+  it('applies to every framework module tree', async () => {
+    const pages = pagesUnderGatedAncestors()
+    expect(pages.length).toBeGreaterThan(50)
+    const guard = createPermissionGuard() as any
+    for (const to of pages) {
+      const chain = to.matched.flatMap((r) => gateCodes(r.meta as Record<string, unknown>))
+      const ancestorCodes = to.matched.slice(0, -1).flatMap((r) => gateCodes(r.meta as Record<string, unknown>))
+      const pageCodes = gateCodes(to.matched[to.matched.length - 1].meta as Record<string, unknown>)
+
+      setActivePinia(createPinia())
+      loginAs(chain)
+      expect(await guard(to, fakeRoute('/')), `${String(to.name)} with its whole chain`).toBe(true)
+
+      setActivePinia(createPinia())
+      loginAs(pageCodes.filter((c) => !ancestorCodes.includes(c)))
+      expect(await guard(to, fakeRoute('/')), `${String(to.name)} without ${ancestorCodes.join(', ')}`).toEqual({ name: 'forbidden' })
+    }
+  })
+
 })

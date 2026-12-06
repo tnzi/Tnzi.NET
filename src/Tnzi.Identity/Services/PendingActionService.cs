@@ -137,7 +137,7 @@ public class PendingActionService : ApplicationService, IPendingActionService
         var sent = await _twoFactorService.SendCodeByAddressAsync(
             user.Email, TwoFactorType.Email, VerificationCodePurpose.ConfirmEmail, user.Id);
 
-        return sent.Succeeded ? Ok() : Fail(sent.Message ?? "Failed to send the code", sent.Code ?? 400, sent.ErrorCode);
+        return sent.Succeeded ? Ok() : Fail(sent.Message ?? "Failed to send the code", sent.Code ?? 400, sent.ErrorCode, sent.ErrorDetails);
     }
 
     /// <inheritdoc />

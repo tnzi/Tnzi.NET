@@ -216,7 +216,7 @@ import {
 import { useAdminClient } from '../../plugin/client'
 import TFormSchemaRenderer, { selectRenderer } from '../_shared/form-schema'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { createPayrollOptionSources } from './options'
 import { enumKey } from './setup-config'
 import { amountCell, fmtAmount, isoDateToLocalTs, tsToIsoDate } from '../finance/money'

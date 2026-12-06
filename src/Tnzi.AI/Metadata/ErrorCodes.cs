@@ -576,4 +576,10 @@ public static class ErrorCodes
     /// "do not go on like this". It is held for the user to send or remove.
     /// </summary>
     public const string QueuedTurnStopped = "AI_QUEUED_TURN_STOPPED";
+
+    /// <summary>
+    /// The setting asked for in <c>GET admin/ai/model-choices</c> does not exist, or is not a model setting
+    /// (<c>[RuntimeSetting(Editor = SettingEditor.ModelChoice)]</c>).
+    /// </summary>
+    public const string ModelChoiceSettingNotFound = "AI_MODEL_CHOICE_SETTING_NOT_FOUND";
 }

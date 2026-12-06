@@ -49,7 +49,7 @@ vi.mock('../../../src/services/bridges/subscription-plan-bridge', () => ({
 }))
 
 const toast = { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }
-vi.mock('../../../src/pages/_shared/safe-message', () => ({ useSafeMessage: () => toast }))
+vi.mock('../../../src/headless/useSafeMessage', () => ({ useSafeMessage: () => toast }))
 
 import SubscriptionPlans from '../../../src/pages/payment/SubscriptionPlans.vue'
 

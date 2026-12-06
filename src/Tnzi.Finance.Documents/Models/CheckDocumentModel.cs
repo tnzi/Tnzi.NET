@@ -69,6 +69,12 @@ public class CheckDocumentModel
     /// <summary>出票方（本公司）抬头与签名</summary>
     public CheckIssuerInfo Issuer { get; set; } = new();
 
+    /// <summary>
+    /// 出票方 logo 的画法 CSS class：<see cref="CheckLogoTone.Silhouette"/> 时为 <c>logo-silhouette</c>
+    /// （出厂模板据此加 <c>filter: brightness(0)</c>），原色时为空串。
+    /// </summary>
+    public string IssuerLogoClass { get; set; } = string.Empty;
+
     /// <summary>付款银行标识</summary>
     public CheckBankView Bank { get; set; } = new();
 
@@ -158,8 +164,16 @@ public class CheckDocumentItem
     /// <summary>签发日期（<c>yyyy MM dd</c>，对齐 CPA-006 的 Y Y Y Y M M D D 格框）</summary>
     public string IssueDateText { get; set; } = string.Empty;
 
-    /// <summary>签发日期（ISO，存根联用）</summary>
+    /// <summary>签发日期（ISO，<c>2026-12-01</c>）</summary>
+    /// <remarks>出厂的美式版式票面用它；存根请用 <see cref="IssueDateStubText"/>。</remarks>
     public string IssueDateIso { get; set; } = string.Empty;
+
+    /// <summary>签发日期（给人读的形态，<c>Dec 1, 2026</c>；出厂模板的存根联用）</summary>
+    /// <remarks>
+    /// 票面日期不受影响（CPA-006 版式仍是 <see cref="IssueDateText"/> 的 <c>yyyy MM dd</c>）。
+    /// 要在存根上印别的形态，在模板里换成 <see cref="IssueDateIso"/> 或 <see cref="IssueDateText"/>。
+    /// </remarks>
+    public string IssueDateStubText { get; set; } = string.Empty;
 
     public string? Memo { get; set; }
 
@@ -195,4 +209,14 @@ public class CheckDocumentStubLine
 
     /// <summary>字段值（右列；可空 —— 只有标签的一行是分节标题）</summary>
     public string? Value { get; set; }
+
+    /// <summary>
+    /// 值是一个金额（<c>2,788.46</c> / <c>-161.91</c> / <c>$1,200.00</c> / <c>(161.91)</c>）
+    /// </summary>
+    /// <remarks>
+    /// 由工厂按值的形态判定（带小数部分的数字，可有正负号、<c>$</c>、千分位、括号负数），
+    /// 消费应用不需要声明。出厂模板据此把金额排进右对齐的定宽格子（等宽数字），
+    /// 一列金额在小数点上对齐；文字值照常左起。整数（案卷号、年份、工时）不算金额。
+    /// </remarks>
+    public bool IsAmount { get; set; }
 }

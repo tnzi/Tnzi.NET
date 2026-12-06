@@ -16,10 +16,10 @@ public class ThreadTitleGenerationHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_GeneratesTheTitleInItsOwnScope()
+    public async Task HandleAsync_GeneratesTheTitle()
     {
         var titles = new Mock<IThreadTitleService>();
-        var handler = new ThreadTitleGenerationHandler(ScopeFactory(titles.Object));
+        var handler = new ThreadTitleGenerationHandler(titles.Object);
         var @event = new ThreadTitleRequestedEvent { ThreadId = Guid.NewGuid(), UserMessage = "plan a trip" };
 
         await handler.HandleAsync(@event);
@@ -27,12 +27,42 @@ public class ThreadTitleGenerationHandlerTests
         titles.Verify(t => t.GenerateAsync(@event, It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    /// <summary>
+    /// The bus builds a background handler in a scope of its own, so the title service the handler is given is not the
+    /// one of the request that published the event (whose change tracker the reply is still writing through).
+    /// </summary>
     [Fact]
-    public async Task HandleAsync_WithoutATitleService_DoesNothing()
+    public async Task PublishedThroughTheBus_RunsWithATitleServiceFromAFreshScope()
     {
-        var handler = new ThreadTitleGenerationHandler(ScopeFactory(null));
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddScoped<IThreadTitleService, ScopeRecordingTitleService>();
+        services.AddScoped<IEventHandler<ThreadTitleRequestedEvent>, ThreadTitleGenerationHandler>();
+        services.AddSingleton<LocalEventBus>();
+        await using var provider = services.BuildServiceProvider();
+        var bus = provider.GetRequiredService<LocalEventBus>();
 
-        await Should.NotThrowAsync(() => handler.HandleAsync(new ThreadTitleRequestedEvent { ThreadId = Guid.NewGuid() }));
+        await using var publisherScope = provider.CreateAsyncScope();
+        var publisherTitles = (ScopeRecordingTitleService)publisherScope.ServiceProvider.GetRequiredService<IThreadTitleService>();
+        ScopeRecordingTitleService.Generated = new TaskCompletionSource<ScopeRecordingTitleService>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        await bus.PublishAsync(new ThreadTitleRequestedEvent { ThreadId = Guid.NewGuid(), UserMessage = "x" });
+
+        var used = await ScopeRecordingTitleService.Generated.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        used.ShouldNotBeSameAs(publisherTitles);
+    }
+
+    private sealed class ScopeRecordingTitleService : IThreadTitleService
+    {
+        public static TaskCompletionSource<ScopeRecordingTitleService> Generated { get; set; } = new();
+
+        public Task StartAsync(ThreadTitleRequest request, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+        public Task<bool> GenerateAsync(ThreadTitleRequestedEvent request, CancellationToken cancellationToken = default)
+        {
+            Generated.TrySetResult(this);
+            return Task.FromResult(true);
+        }
     }
 
     /// <summary>
@@ -45,20 +75,9 @@ public class ThreadTitleGenerationHandlerTests
         var titles = new Mock<IThreadTitleService>();
         titles.Setup(t => t.GenerateAsync(It.IsAny<ThreadTitleRequestedEvent>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("database down"));
-        var handler = new ThreadTitleGenerationHandler(ScopeFactory(titles.Object));
+        var handler = new ThreadTitleGenerationHandler(titles.Object);
 
         await Should.ThrowAsync<InvalidOperationException>(
             () => handler.HandleAsync(new ThreadTitleRequestedEvent { ThreadId = Guid.NewGuid(), UserMessage = "x" }));
-    }
-
-    private static IServiceScopeFactory ScopeFactory(IThreadTitleService? titles)
-    {
-        var services = new ServiceCollection();
-        if (titles is not null)
-        {
-            services.AddScoped(_ => titles);
-        }
-
-        return services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
     }
 }

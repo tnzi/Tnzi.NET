@@ -67,7 +67,7 @@ import TFormSchemaRenderer from '../_shared/form-schema'
 import { buildRefundColumns, refundFormSchema } from './refund-config'
 import { billingAccountSearchFields } from './billing-account-config'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { RefundStatus, type RefundDto } from '@tnzi/core/services/payment'
 
 const t = makePageTranslator('payment.refunds')

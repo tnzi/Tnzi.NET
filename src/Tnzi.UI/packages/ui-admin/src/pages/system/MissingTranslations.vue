@@ -108,7 +108,7 @@ import {
   type MissingTranslationSummaryDto,
 } from '../../services/bridges/localization-bridge'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import TContentPage from '../../components/layout/TContentPage.vue'
 
 const bridge = createLocalizationBridge({ client: useAdminClient() })

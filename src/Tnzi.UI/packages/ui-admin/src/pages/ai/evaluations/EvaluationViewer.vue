@@ -508,7 +508,7 @@ import {
   NDrawer, NDrawerContent, NSelect,
 } from 'naive-ui'
 import type { EChartsOption } from 'echarts'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import { useFormModal, type UseFormModalReturn } from '../../../headless/useFormModal'
 import { useBreakpoint } from '../../../headless/useBreakpoint'
 import { fetchAllPages } from '../../../headless/fetchAllPages'

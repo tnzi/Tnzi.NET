@@ -23,7 +23,7 @@ const successMock = vi.fn()
 const errorMock = vi.fn()
 const warningMock = vi.fn()
 const infoMock = vi.fn()
-vi.mock('../../../src/pages/_shared/safe-message', () => ({
+vi.mock('../../../src/headless/useSafeMessage', () => ({
   useSafeMessage: () => ({ success: successMock, error: errorMock, warning: warningMock, info: infoMock }),
 }))
 

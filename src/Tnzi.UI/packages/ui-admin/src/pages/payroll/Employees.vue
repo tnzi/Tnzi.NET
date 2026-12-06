@@ -59,7 +59,7 @@ import TUserSelector from '../../components/forms/TUserSelector.vue'
 import type { SelectorOption } from '../../components/forms/_selector-factory'
 import { createIdentityBridge } from '../../services/bridges/identity-bridge'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { createPayrollOptionSources } from './options'
 import {
   buildEmployeeColumns,

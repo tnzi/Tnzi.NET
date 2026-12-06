@@ -23,8 +23,9 @@
  * `intervalMs` while something in it waits to go, every `heldIntervalMs` while it only shows held
  * messages (which go only when someone acts on them, here or elsewhere). An empty list is not read
  * on an interval. It is also read at once when a turn of the conversation starts on this page, and
- * when the page is shown again or gains focus. Removing a message another page already sent or
- * removed (`AI_QUEUED_MESSAGE_NOT_FOUND`) takes it off the list without a failure.
+ * when the page is shown again or gains focus (listened for only while a conversation is followed).
+ * Removing a message another page already sent or removed (`AI_QUEUED_MESSAGE_NOT_FOUND`) takes it
+ * off the list without a failure.
  *
  * Only a turn with a server run can be queued behind (`available`): a built-in agent's turn lives
  * in the request that started it, and the server cannot see it running.
@@ -92,8 +93,14 @@ export interface MessageQueue {
    * (an external agent's). A new conversation is read at once; a turn that ends makes it read again.
    */
   follow: (threadId: string | null | undefined, running: boolean, serverRun: boolean) => void;
-  /** Queues a message in the conversation on screen; null when there is none or the server refused it (said through `onError`). */
-  add: (input: QueueMessageRequestDto) => Promise<QueuedMessageDto | null>;
+  /**
+   * Queues a message in `threadId`, by default the conversation on screen. A caller that awaits something
+   * between writing the message and queueing it (reading its files) names the conversation it was written
+   * in: the user may open another one meanwhile, and the message must not go there. The list shows it
+   * only while that conversation is on screen. Null when there is no conversation or the server refused
+   * it (said through `onError`).
+   */
+  add: (input: QueueMessageRequestDto, threadId?: string) => Promise<QueuedMessageDto | null>;
   /** New words for a queued message; false when refused (said through `onError`). */
   edit: (id: string, text: string) => Promise<boolean>;
   /** Removes a queued message; false when refused (said through `onError`). */
@@ -279,8 +286,8 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     schedule();
   }
 
-  async function add(input: QueueMessageRequestDto): Promise<QueuedMessageDto | null> {
-    const id = threadId.value;
+  async function add(input: QueueMessageRequestDto, target?: string): Promise<QueuedMessageDto | null> {
+    const id = target ?? threadId.value;
     if (!id) return null;
     try {
       const result = await options.api.queueMessage(id, input);
@@ -402,6 +409,7 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     serverRun.value = !!id && running && run;
     if (id !== threadId.value) {
       threadId.value = id;
+      listenWhileFollowing();
       ticket++;
       stopReading();
       removedHere = new Set();
@@ -430,13 +438,22 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     if (threadId.value) void refresh();
   }
 
-  const stopListening = listenForPageReturn(options.readOnPageReturn ?? true, onPageReturn);
+  /** Listens for the page coming back only while a conversation is followed: a queue never told one adds no listener. */
+  let stopListening: (() => void) | null = null;
+  function listenWhileFollowing(): void {
+    if (disposed || !threadId.value) {
+      stopListening?.();
+      stopListening = null;
+    } else if (!stopListening) {
+      stopListening = listenForPageReturn(options.readOnPageReturn ?? true, onPageReturn);
+    }
+  }
 
   function dispose(): void {
     disposed = true;
     ticket++;
     stopReading();
-    stopListening();
+    listenWhileFollowing();
   }
 
   return {

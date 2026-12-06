@@ -15,9 +15,9 @@
  * `class` / `style` / attributes land on the outer `.tnzi-mobile-root`;
  * `--tnzi-mobile-*` tokens set there reach the shell and the outside page.
  */
-import { computed, provide, ref, watch, type FunctionalComponent } from 'vue';
+import { computed, onBeforeUnmount, provide, ref, watch, type FunctionalComponent } from 'vue';
 import { EngineApp } from '../../engine/components';
-import { engineApp, installEngine, baseAppParams } from '../../engine/framework7';
+import { engineApp, installEngine, withBaseAppParams } from '../../engine/framework7';
 import { closePanel, keepDocumentDarkClass, openPanel } from '../../engine/shell';
 import { usePinnedViewport } from '../../headless/usePinnedViewport';
 import { MOBILE_SHELL_KEY, type MobileShell } from '../../headless/mobile-shell';
@@ -37,8 +37,9 @@ const props = withDefaults(defineProps<{
   /** Window minus visible height above which the keyboard counts as open (px). */
   keyboardThreshold?: number;
   /**
-   * Extra parameters for the engine, passed as they are. Engine-specific
-   * and outside the stable API: prefer the props above.
+   * Extra parameters for the engine, passed as they are except for the ones
+   * the shell needs (its external-links rule is kept beside yours).
+   * Engine-specific and outside the stable API: prefer the props above.
    */
   engineOptions?: Record<string, unknown>;
 }>(), {
@@ -82,8 +83,7 @@ const { keyboardOpen } = usePinnedViewport(
   { keyboardThreshold: props.keyboardThreshold },
 );
 
-const appParams = computed(() => ({
-  ...baseAppParams(),
+const appParams = computed(() => withBaseAppParams({
   theme: props.theme,
   ...(props.primaryColor ? { colors: { primary: props.primaryColor } } : {}),
   ...(props.engineOptions ?? {}),
@@ -104,6 +104,10 @@ function engineMounted(): void {
   ready.value = true;
   emit('ready');
 }
+onBeforeUnmount(() => {
+  stopDark?.();
+  stopDark = null;
+});
 
 const shell: MobileShell = {
   ready: computed(() => ready.value && props.active),

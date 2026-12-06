@@ -13,8 +13,11 @@
  *   `createWebHistory` included) finds its state on every entry; the only
  *   addition to any state is the marker key. A back between two entries with
  *   the same address is this module's alone: the `popstate` is stopped before
- *   the router's listener (capture phase, which runs first at the window), so
- *   no navigation and no guard runs for it.
+ *   it reaches the router's listener, so no navigation and no guard runs for
+ *   it. That works because this module's listener is added first (the gate of
+ *   `popstate-gate.ts`, opened before the router is created): listeners at the
+ *   window run in the order they were added, and the capture phase does not
+ *   put one ahead of another.
  * - **Closed another way, the entry goes.** A layer closed by its close button,
  *   its backdrop, Escape or a choice takes its entry back out (`history.go`),
  *   so one back afterwards still reaches the previous page.

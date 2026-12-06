@@ -20,7 +20,7 @@ import { isPasskeySupported } from '@tnzi/core/services/identity'
 import { resolveAvatarUrl } from '../../utils/resolveAvatarUrl'
 import type { IdentityBridge } from '../../services/bridges/identity-bridge'
 import type { StorageBridge } from '../../services/bridges/storage-bridge'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { useAdminAuthStore } from '../../stores/useAdminAuthStore'
 import { createGuardedLoader } from './guarded-loader'
 import type {

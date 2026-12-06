@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { aiThemeCss, compileAiTheme, defineAiTheme, radiiFromBase, DEFAULT_METRICS } from '../../src/theme/compile';
+import { aiThemeCss, compileAiTheme, defineAiTheme, radiiFromBase, DEFAULT_METRICS, DERIVED_TOKENS } from '../../src/theme/compile';
+import { contrastRatio } from '../../src/theme/controls-theme';
 
 describe('compileAiTheme', () => {
   it('names common tokens by the stylesheet and component tokens by their block', () => {
@@ -22,14 +23,14 @@ describe('compileAiTheme', () => {
 
   it('keeps the dark and contrast layers apart', () => {
     const out = compileAiTheme({
-      common: { bg: '#fff' },
-      dark: { common: { bg: '#000' } },
-      contrast: { common: { border: '#333' }, dark: { common: { border: '#ccc' } } },
+      common: { sidebarBg: '#fff' },
+      dark: { common: { sidebarBg: '#000' } },
+      contrast: { common: { borderStrong: '#333' }, dark: { common: { borderStrong: '#ccc' } } },
     });
-    expect(out.light).toEqual({ '--tnzi-ai-bg': '#fff' });
-    expect(out.dark).toEqual({ '--tnzi-ai-bg': '#000' });
-    expect(out.contrastLight).toEqual({ '--tnzi-ai-border': '#333' });
-    expect(out.contrastDark).toEqual({ '--tnzi-ai-border': '#ccc' });
+    expect(out.light).toEqual({ '--tnzi-ai-sidebar-bg': '#fff' });
+    expect(out.dark).toEqual({ '--tnzi-ai-sidebar-bg': '#000' });
+    expect(out.contrastLight).toEqual({ '--tnzi-ai-border-strong': '#333' });
+    expect(out.contrastDark).toEqual({ '--tnzi-ai-border-strong': '#ccc' });
   });
 
   it('spreads radiusBase over every corner role', () => {
@@ -63,8 +64,8 @@ describe('compileAiTheme', () => {
   it('throws on an unknown block or component key, or drops it when asked', () => {
     expect(() => compileAiTheme({ Button: { nope: '1px' } } as never)).toThrow(/Unknown theme key "Button.nope"/);
     expect(() => compileAiTheme({ Bogus: {} } as never)).toThrow(/Unknown theme key "Bogus"/);
-    const out = compileAiTheme({ Button: { nope: '1px' }, common: { bg: '#fff' } } as never, { unknownKeys: 'drop' });
-    expect(out.light).toEqual({ '--tnzi-ai-bg': '#fff' });
+    const out = compileAiTheme({ Button: { nope: '1px' }, common: { sidebarBg: '#fff' } } as never, { unknownKeys: 'drop' });
+    expect(out.light).toEqual({ '--tnzi-ai-sidebar-bg': '#fff' });
     expect(out.dropped).toEqual(['Button.nope']);
   });
 
@@ -86,16 +87,16 @@ describe('compileAiTheme', () => {
 
 describe('aiThemeCss', () => {
   const compiled = compileAiTheme({
-    common: { bg: '#fff' },
-    dark: { common: { bg: '#000' } },
-    contrast: { common: { border: '#333' } },
+    common: { sidebarBg: '#fff' },
+    dark: { common: { sidebarBg: '#000' } },
+    contrast: { common: { borderStrong: '#333' } },
   });
 
   it('puts the page theme on :root and its dark layer on the mode classes', () => {
     const css = aiThemeCss(compiled, ':root');
-    expect(css).toContain(':root {\n  --tnzi-ai-bg: #fff;\n}');
-    expect(css).toContain(".dark, [data-theme='dark'] {\n  --tnzi-ai-bg: #000;\n}");
-    expect(css).toContain('@media (prefers-contrast: more) {\n:root {\n  --tnzi-ai-border: #333;\n}');
+    expect(css).toContain(':root {\n  --tnzi-ai-sidebar-bg: #fff;\n}');
+    expect(css).toContain(".dark, [data-theme='dark'] {\n  --tnzi-ai-sidebar-bg: #000;\n}");
+    expect(css).toContain('@media (prefers-contrast: more) {\n:root {\n  --tnzi-ai-border-strong: #333;\n}');
   });
 
   it('nests a scope under the mode classes', () => {
@@ -105,5 +106,74 @@ describe('aiThemeCss', () => {
 
   it('writes no empty rules', () => {
     expect(aiThemeCss(compileAiTheme({}), ':root')).toBe('');
+  });
+});
+
+describe('the accent family', () => {
+  it('derives the washes, the text colour and what goes on the fill from a hex accent, per mode', () => {
+    const out = compileAiTheme({ common: { accent: '#f5c400' } });
+    expect(out.light).toMatchObject({
+      '--tnzi-ai-accent': '#f5c400',
+      '--tnzi-ai-accent-soft': 'rgb(245 196 0 / 0.12)',
+      '--tnzi-ai-accent-glow': 'rgb(245 196 0 / 0.32)',
+      '--tnzi-ai-accent-border': 'rgb(245 196 0 / 0.32)',
+      '--tnzi-ai-on-accent': '#141414',
+    });
+    const lightText = out.light['--tnzi-ai-accent-text']!;
+    expect(contrastRatio(lightText, '#ebebeb')).toBeGreaterThanOrEqual(4.5);
+    expect(out.dark['--tnzi-ai-accent-soft']).toBe('rgb(245 196 0 / 0.18)');
+    expect(contrastRatio(out.dark['--tnzi-ai-accent-text']!, '#1c1c1c')).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('puts white on a dark accent', () => {
+    expect(compileAiTheme({ common: { accent: '#1d4ed8' } }).light['--tnzi-ai-on-accent']).toBe('#ffffff');
+  });
+
+  it('lets an explicit member of the family win over the derived one', () => {
+    const out = compileAiTheme({ common: { accent: '#f5c400', accentText: '#7a5b00' }, dark: { common: { accentText: '#ffe066' } } });
+    expect(out.light['--tnzi-ai-accent-text']).toBe('#7a5b00');
+    expect(out.dark['--tnzi-ai-accent-text']).toBe('#ffe066');
+  });
+
+  it('derives the dark family from a dark accent of its own', () => {
+    const out = compileAiTheme({ common: { accent: '#1d4ed8' }, dark: { common: { accent: '#93c5fd' } } });
+    expect(out.dark['--tnzi-ai-accent-soft']).toBe('rgb(147 197 253 / 0.18)');
+    expect(out.dark['--tnzi-ai-on-accent']).toBe('#141414');
+  });
+
+  it('takes another CSS colour only with its text and on-accent colours', () => {
+    expect(() => compileAiTheme({ common: { accent: 'oklch(0.6 0.2 250)' } })).toThrow(/accentText.*onAccent/);
+    const out = compileAiTheme({ common: { accent: 'oklch(0.6 0.2 250)', accentText: '#1d4ed8', onAccent: '#fff' } });
+    expect(out.light['--tnzi-ai-accent-soft']).toBe('color-mix(in srgb, oklch(0.6 0.2 250) 12%, transparent)');
+    expect(out.dark['--tnzi-ai-accent-soft']).toBe('color-mix(in srgb, oklch(0.6 0.2 250) 18%, transparent)');
+    expect(out.light['--tnzi-ai-accent-text']).toBe('#1d4ed8');
+  });
+});
+
+describe('tokens composed from other tokens', () => {
+  it('are declared again where a theme changes one of their inputs, so a scope reaches them', () => {
+    const out = compileAiTheme({ common: { accent: '#1d4ed8' } });
+    expect(out.light['--tnzi-ai-focus-border']).toBe('var(--tnzi-ai-accent-text)');
+    expect(out.light['--tnzi-ai-focus-ring-color']).toBe('var(--tnzi-ai-accent-soft)');
+    expect(out.light['--tnzi-ai-focus-ring']).toBe('0 0 0 var(--tnzi-ai-focus-ring-width) var(--tnzi-ai-focus-ring-color)');
+    expect(out.light['--tnzi-ai-focus-outline']).toBe('var(--tnzi-ai-focus-outline-width) solid var(--tnzi-ai-accent-text)');
+    expect(out.light['--tnzi-ai-focus-ring-error']).toBeUndefined();
+  });
+
+  it('follow an input set in any layer, and keep a per-mode template per mode', () => {
+    const out = compileAiTheme({ dark: { common: { warning: '#ff9f0a' } } });
+    expect(out.light['--tnzi-ai-focus-border-warning']).toBe('var(--tnzi-ai-warning)');
+    expect(out.light['--tnzi-ai-reasoning-bg']).toBe(DERIVED_TOKENS['reasoning-bg']![0]);
+    expect(out.dark['--tnzi-ai-reasoning-bg']).toBe(DERIVED_TOKENS['reasoning-bg']![1]);
+  });
+
+  it('are left alone when the theme sets them itself', () => {
+    const out = compileAiTheme({ common: { text: '#111111', chatUserText: '#222222' } });
+    expect(out.light['--tnzi-ai-chat-user-text']).toBe('#222222');
+    expect(out.light['--tnzi-ai-chat-assistant-text']).toBe('var(--tnzi-ai-text)');
+  });
+
+  it('are not written when nothing they read changes', () => {
+    expect(compileAiTheme({ common: { heightSm: '30px' } }).light).toEqual({ '--tnzi-ai-height-sm': '30px' });
   });
 });

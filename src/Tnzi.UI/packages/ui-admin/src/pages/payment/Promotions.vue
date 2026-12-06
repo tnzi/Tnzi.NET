@@ -62,7 +62,7 @@ import {
   type PromotionDto,
 } from '../../services/bridges/promotion-bridge'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { useCrudPage } from '../../headless/useCrudPage'
 import { usePermissionGuard } from '../../headless/usePermissionGuard'
 import { editAction, type RowAction } from '../../headless/row-actions'

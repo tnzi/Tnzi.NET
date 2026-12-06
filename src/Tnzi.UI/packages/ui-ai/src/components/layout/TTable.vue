@@ -10,7 +10,8 @@
  * keeps the name and the one figure that matters); `#cell-<key>` draws a cell
  * (`{ row, value }`). `clickable` rows emit `row-click` (Enter or Space on a
  * focused row too). `selectable` puts a checkbox first in every row and one in
- * the header that selects them all (`v-model:selected`, the row keys).
+ * the header that checks them all (`v-model:checked`, the keys of the checked
+ * rows).
  * `stickyHeader` keeps the header in view, under a content page's sticky toolbar.
  * `v-model:sort` is the sorted column and direction; the table only reports
  * it: sorting is the page's (a server sorts what it pages).
@@ -51,7 +52,7 @@ const props = withDefaults(
 )
 
 const emit = defineEmits<{ 'row-click': [row: Row] }>()
-const selected = defineModel<readonly string[]>('selected', { default: () => [] })
+const checked = defineModel<readonly string[]>('checked', { default: () => [] })
 const sort = defineModel<TableSort | null>('sort', { default: null })
 
 defineSlots<{
@@ -61,17 +62,17 @@ defineSlots<{
 
 const field = (row: Row, key: string): unknown => (row as Record<string, unknown>)[key]
 const keyOf = (row: Row): string => (typeof props.rowKey === 'function' ? props.rowKey(row) : String(field(row, props.rowKey)))
-const isSelected = (row: Row) => selected.value.includes(keyOf(row))
-const allSelected = computed(() => props.rows.length > 0 && props.rows.every(isSelected))
-const someSelected = computed(() => !allSelected.value && props.rows.some(isSelected))
+const isChecked = (row: Row) => checked.value.includes(keyOf(row))
+const allChecked = computed(() => props.rows.length > 0 && props.rows.every(isChecked))
+const someChecked = computed(() => !allChecked.value && props.rows.some(isChecked))
 
 function toggle(row: Row, on: boolean): void {
   const key = keyOf(row)
-  selected.value = on ? [...selected.value.filter((k) => k !== key), key] : selected.value.filter((k) => k !== key)
+  checked.value = on ? [...checked.value.filter((k) => k !== key), key] : checked.value.filter((k) => k !== key)
 }
 function toggleAll(on: boolean): void {
   const keys = props.rows.map(keyOf)
-  selected.value = on ? [...new Set([...selected.value, ...keys])] : selected.value.filter((k) => !keys.includes(k))
+  checked.value = on ? [...new Set([...checked.value, ...keys])] : checked.value.filter((k) => !keys.includes(k))
 }
 
 function sortBy(column: TableColumn): void {
@@ -107,8 +108,8 @@ function onRowKey(event: KeyboardEvent, row: Row): void {
           <th v-if="selectable" class="t-table__check" scope="col">
             <input
               type="checkbox"
-              :checked="allSelected"
-              :indeterminate="someSelected"
+              :checked="allChecked"
+              :indeterminate="someChecked"
               :aria-label="label ?? 'all'"
               data-table-select-all
               @change="toggleAll(($event.target as HTMLInputElement).checked)"
@@ -138,14 +139,14 @@ function onRowKey(event: KeyboardEvent, row: Row): void {
         <tr
           v-for="row in rows"
           :key="keyOf(row)"
-          :class="{ 'is-selected': selectable && isSelected(row) }"
+          :class="{ 'is-checked': selectable && isChecked(row) }"
           :tabindex="clickable ? 0 : undefined"
           data-table-row
           @click="clickable && emit('row-click', row)"
           @keydown="onRowKey($event, row)"
         >
           <td v-if="selectable" class="t-table__check" @click.stop>
-            <input type="checkbox" :checked="isSelected(row)" :aria-label="keyOf(row)" @change="toggle(row, ($event.target as HTMLInputElement).checked)" />
+            <input type="checkbox" :checked="isChecked(row)" :aria-label="keyOf(row)" @change="toggle(row, ($event.target as HTMLInputElement).checked)" />
           </td>
           <td v-for="column in columns" :key="column.key" :class="[`is-${column.align ?? 'left'}`, { 'is-wide': column.wide }]">
             <slot :name="`cell-${column.key}`" :row="row" :value="field(row, column.key)">{{ field(row, column.key) ?? '' }}</slot>
@@ -207,7 +208,7 @@ function onRowKey(event: KeyboardEvent, row: Row): void {
 .t-table--clickable tbody tr:hover td {
   background: var(--tnzi-ai-fill-ghost-hover);
 }
-.t-table tbody tr.is-selected td {
+.t-table tbody tr.is-checked td {
   background: var(--tnzi-ai-fill-ghost-selected);
 }
 .t-table tbody tr:focus-visible {

@@ -36,7 +36,6 @@ const { t } = useMobileI18n();
   align-items: center;
   justify-content: center;
   color: #fff;
-  background: var(--f7-theme-color);
   cursor: pointer;
 }
 .tnzi-mobile-send-button:disabled {

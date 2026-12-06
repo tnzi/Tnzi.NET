@@ -31,7 +31,7 @@ import { createFinanceBridge, FinanceDocumentStatus } from '../../services/bridg
 import { useAdminClient } from '../../plugin/client'
 import TFormSchemaRenderer, { selectRenderer } from '../_shared/form-schema'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { createFinanceOptionSources } from './options'
 import { carriedExchangeRate, tsToIsoDate } from './money'
 import { buildTransferSearchFields, buildTransferColumns, transferFormSchema, type TransferRow } from './transfer-config'

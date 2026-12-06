@@ -25,7 +25,7 @@ public class UserDetailService : ApplicationService, IUserDetailService
     private readonly IFileReadAccessProbe? _fileAccess;
     private readonly IFunctionAuthorizationService? _functionAuthorization;
     private readonly IFileContentReader? _fileContent;
-    private readonly AvatarOptions _avatarOptions;
+    private readonly IOptionsMonitor<IdentityOptions>? _options;
 
     public UserDetailService(
         IRepository<UserDetail, Guid> repository,
@@ -35,7 +35,7 @@ public class UserDetailService : ApplicationService, IUserDetailService
         IFileReadAccessProbe? fileAccess = null,
         IFunctionAuthorizationService? functionAuthorization = null,
         IFileContentReader? fileContent = null,
-        IOptions<IdentityOptions>? options = null)
+        IOptionsMonitor<IdentityOptions>? options = null)
         : base(serviceProvider)
     {
         _repository = Check.NotNull(repository);
@@ -44,7 +44,7 @@ public class UserDetailService : ApplicationService, IUserDetailService
         _fileAccess = fileAccess;
         _functionAuthorization = functionAuthorization;
         _fileContent = fileContent;
-        _avatarOptions = options?.Value.Avatar ?? new AvatarOptions();
+        _options = options;
     }
 
     public async Task<Result<UserDetailDto>> GetByUserIdAsync(Guid userId)
@@ -282,13 +282,15 @@ public class UserDetailService : ApplicationService, IUserDetailService
         if (stream == null)
             return Fail<UserDetailDto>("That file cannot be used as an avatar.", 403, ErrorCodes.FORBIDDEN);
 
-        var (format, tooLarge) = await AvatarImageInspector.InspectAsync(stream, _avatarOptions.MaxBytes);
+        // 每次现读：与 GET /auth/config 报给前端的 avatarMaxBytes 同一个来源，运行时改了上限两边一起变。
+        var maxBytes = _options?.CurrentValue.Avatar.MaxBytes ?? AvatarOptions.DefaultMaxBytes;
+        var (format, tooLarge) = await AvatarImageInspector.InspectAsync(stream, maxBytes);
         if (format == null)
             return Fail<UserDetailDto>("The avatar must be a PNG, JPEG, or WebP image.", 400, ErrorCodes.IDENTITY_AVATAR_INVALID);
 
         if (tooLarge)
             return Fail<UserDetailDto>(
-                $"The avatar must not be larger than {_avatarOptions.MaxBytes / (1024 * 1024.0):0.#} MB.",
+                $"The avatar must not be larger than {maxBytes / (1024 * 1024.0):0.#} MB.",
                 400,
                 ErrorCodes.IDENTITY_AVATAR_INVALID);
 

@@ -65,7 +65,7 @@ const messageApi = {
   loading: vi.fn(), create: vi.fn(), destroyAll: vi.fn(),
 }
 
-vi.mock('../../../src/pages/_shared/safe-message', () => ({ useSafeMessage: () => messageApi }))
+vi.mock('../../../src/headless/useSafeMessage', () => ({ useSafeMessage: () => messageApi }))
 vi.mock('../../../src/plugin/client', () => ({
   useAdminClient: () => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), delete: vi.fn() }),
 }))

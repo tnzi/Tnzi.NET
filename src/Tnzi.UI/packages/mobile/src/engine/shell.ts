@@ -95,10 +95,27 @@ export function keepDocumentDarkClass(wasDark: boolean): () => void {
   return () => observer.disconnect();
 }
 
+/**
+ * The engine's class for a page's scrolling area. Its touch handling lets a
+ * drag scroll only inside an element with this class (see TMobileSheet).
+ */
+export const ENGINE_SCROLL_AREA_CLASS = 'page-content';
+
+/** The engine's class for the small print under a list. */
+export const ENGINE_LIST_FOOTER_CLASS = 'block-footer';
+
+/** Full height of a sheet with stops: the screen below the status bar, less a sliver. */
+export const SHEET_FULL_HEIGHT = 'calc(100% - var(--f7-safe-area-top) - 10px)';
+
+/** The page object on screen in an engine view. */
+export function currentPage(view: EngineObject | null | undefined): EngineObject | undefined {
+  return view?.router?.currentPageEl?.f7Page;
+}
+
 /** The scrolling element of a page element (its content area; the page itself without one). */
 export function pageScrollElement(pageEl: Element | null | undefined): HTMLElement | null {
   if (!pageEl) return null;
-  const content = Array.from(pageEl.children).find(c => c.classList.contains('page-content'));
+  const content = Array.from(pageEl.children).find(c => c.classList.contains(ENGINE_SCROLL_AREA_CLASS));
   return (content as HTMLElement | undefined) ?? (pageEl as HTMLElement);
 }
 

@@ -356,7 +356,7 @@ import { agingBucketLabels, formatAccountingDateRange, formatMoney, formatPercen
 import { useAdminClient } from '../../plugin/client'
 import { usePermissionGuard } from '../../headless/usePermissionGuard'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { downloadBlob } from '@tnzi/core'
 import { amountCell, fmtAmount, fmtDate } from './money'
 import { financeSourceTypeLabel } from './source-type'

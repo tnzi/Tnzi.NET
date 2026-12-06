@@ -68,6 +68,28 @@ describe('normalizeTooltip', () => {
     expect(normalizeTooltip(null)).toBeNull();
     expect(normalizeTooltip(undefined)).toBeNull();
   });
+
+  it('treats options whose text is missing or not a string as none, without throwing', () => {
+    const loose = (value: unknown) => normalizeTooltip(value as Parameters<typeof normalizeTooltip>[0]);
+    expect(loose({ text: undefined, whenTruncated: '.label' })).toBeNull();
+    expect(loose({ text: null })).toBeNull();
+    expect(loose({ text: 42 })).toBeNull();
+    expect(loose({})).toBeNull();
+    expect(loose(7)).toBeNull();
+  });
+
+  it('a control given options without text mounts, shows nothing and stays unnamed', () => {
+    const el = document.createElement('button');
+    document.body.appendChild(el);
+    const controller = createTooltip(el, { text: undefined } as unknown as { text: string });
+    controller.show();
+    expect(controller.shown).toBe(false);
+    expect(el.hasAttribute('aria-label')).toBe(false);
+    controller.update({ text: null } as unknown as { text: string });
+    expect(controller.shown).toBe(false);
+    controller.destroy();
+    el.remove();
+  });
 });
 
 describe('tooltip', () => {

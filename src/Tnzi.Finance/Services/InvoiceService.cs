@@ -197,7 +197,7 @@ public class InvoiceService : ApplicationService, IInvoiceService
 
         // 税额（过账时权威重算）
         var taxResult = await _helper.CalculateTaxAsync(
-            invoice.Lines.Select(l => new TaxCalculationLine { Amount = l.Amount, TaxCodeId = l.TaxCodeId }).ToList(),
+            invoice.Lines.Select(l => new TaxCalculationLine { Amount = l.Amount, TaxCodeId = l.TaxCodeId, TaxAmount = l.TaxAmount }).ToList(),
             cancellationToken);
         if (!taxResult.Succeeded)
             return Fail<InvoiceDto>(taxResult.Message ?? "Tax calculation failed.", taxResult.Code ?? 400);
@@ -423,6 +423,10 @@ public class InvoiceService : ApplicationService, IInvoiceService
                 return Fail($"Line {lineNo}: quantity must be greater than zero.");
             if (line.UnitPrice < 0)
                 return Fail($"Line {lineNo}: unit price must not be negative.");
+            if (line.TaxAmount < 0)
+                return Fail($"Line {lineNo}: the manual tax amount must not be negative.");
+            if (line.TaxAmount.HasValue && !line.TaxCodeId.HasValue)
+                return Fail($"Line {lineNo}: a manual tax amount requires a tax code.");
 
             if (line.Description?.Length > FinanceFieldLimits.LineDescriptionMaxLength)
                 return Fail($"Line {lineNo}: the description must be at most {FinanceFieldLimits.LineDescriptionMaxLength} characters.", 400);
@@ -439,14 +443,15 @@ public class InvoiceService : ApplicationService, IInvoiceService
                 Quantity = line.Quantity,
                 UnitPrice = line.UnitPrice,
                 Amount = _helper.Round(line.Quantity * line.UnitPrice),
-                TaxCodeId = line.TaxCodeId
+                TaxCodeId = line.TaxCodeId,
+                TaxAmount = line.TaxAmount.HasValue ? _helper.Round(line.TaxAmount.Value) : null
             });
         }
 
         // 草稿预估总额（过账时权威重算并覆盖）
         invoice.SubTotal = _helper.Round(invoice.Lines.Sum(l => l.Amount));
         var draftTax = await _helper.CalculateTaxAsync(
-            invoice.Lines.Select(l => new TaxCalculationLine { Amount = l.Amount, TaxCodeId = l.TaxCodeId }).ToList(),
+            invoice.Lines.Select(l => new TaxCalculationLine { Amount = l.Amount, TaxCodeId = l.TaxCodeId, TaxAmount = l.TaxAmount }).ToList(),
             cancellationToken);
         if (!draftTax.Succeeded)
             return Fail(draftTax.Message ?? "Tax calculation failed.", draftTax.Code ?? 400);

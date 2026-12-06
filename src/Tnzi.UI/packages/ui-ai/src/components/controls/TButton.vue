@@ -17,7 +17,9 @@
  * `size` is a tier (`tiny` 22, `sm` 28, `md` 34, `lg` 40); without one it
  * takes its scope's (`TConfigProvider`, the app config, `sm`; `md` on touch).
  * While `loading` it keeps its width, shows a spinner in place of its icon and
- * refuses clicks. `inverse` is for a `ghost` or `link` button on a dark bar: it
+ * refuses clicks. `iconEnd` is an icon after the label (the chevron of a button
+ * that opens a menu: "Today 13:45 ▾"), beside or instead of `icon`; a busy
+ * button's spinner takes the place of `icon` only. `inverse` is for a `ghost` or `link` button on a dark bar: it
  * takes the bar's text colour and its hover is a tint of that colour.
  */
 import { Icon } from '@iconify/vue'
@@ -31,6 +33,8 @@ const props = withDefaults(
     type?: 'button' | 'submit' | 'reset'
     /** Iconify name shown before the label. */
     icon?: string
+    /** Iconify name shown after the label (a menu's chevron). */
+    iconEnd?: string
     loading?: boolean
     disabled?: boolean
     /** Take the full width of the container. */
@@ -38,7 +42,7 @@ const props = withDefaults(
     /** On a dark bar: takes the bar's text colour (`ghost` and `link`). */
     inverse?: boolean
   }>(),
-  { variant: 'secondary', tone: 'default', size: undefined, type: 'button', icon: '', loading: false, disabled: false, block: false, inverse: false },
+  { variant: 'secondary', tone: 'default', size: undefined, type: 'button', icon: '', iconEnd: '', loading: false, disabled: false, block: false, inverse: false },
 )
 
 const resolvedSize = useControlSize(() => props.size)
@@ -56,6 +60,7 @@ const resolvedSize = useControlSize(() => props.size)
     <Icon v-if="loading" icon="lucide:loader-circle" class="t-button__icon t-button__spin" aria-hidden="true" />
     <Icon v-else-if="icon" :icon="icon" class="t-button__icon" aria-hidden="true" />
     <span v-if="$slots.default" class="t-button__label"><slot /></span>
+    <Icon v-if="iconEnd" :icon="iconEnd" class="t-button__icon" aria-hidden="true" data-button-icon-end />
   </button>
 </template>
 

@@ -8,7 +8,8 @@ import { createAdapterSingleton } from './singleton';
 
 /**
  * Composite UI adapter - aggregates Message + Dialog + Theme.
- * Each UI package (shadcn/naive-ui/vant) provides a single factory.
+ * Each UI package that draws messages and dialogs provides a single factory
+ * (`@tnzi/ui-admin` with Naive UI, `@tnzi/mobile` with its phone shell).
  */
 export interface IUiAdapter {
   readonly message: MessageAdapter;

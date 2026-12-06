@@ -23,6 +23,9 @@ export { default as TMobileInput } from './form/TMobileInput.vue';
 export { default as TMobileSelect } from './form/TMobileSelect.vue';
 export { default as TMobileToggle } from './form/TMobileToggle.vue';
 export { default as TMobileSegmented } from './form/TMobileSegmented.vue';
+export { default as TMobileChips } from './form/TMobileChips.vue';
+export { default as TMobileModelPicker } from './form/TMobileModelPicker.vue';
+export type { ModelChoiceOption as MobileModelOption } from '@tnzi/core/services/ai';
 export { default as TMobileButton } from './form/TMobileButton.vue';
 export { default as TMobileSearchbar } from './form/TMobileSearchbar.vue';
 
@@ -38,4 +41,4 @@ export { default as TMobileMessagebar } from './chat/TMobileMessagebar.vue';
 export { default as TMobileMessages } from './chat/TMobileMessages.vue';
 export { default as TMobileSendButton } from './chat/TMobileSendButton.vue';
 
-export type { MobileAction, MobileSelectOption, MobileSegmentedOption } from './types';
+export type { MobileAction, MobileSelectOption, MobileSegmentedOption, MobileChipOption } from './types';

@@ -19,7 +19,7 @@
  *
  * ## What it is NOT
  *
- * Not a second copy of the palette. Defaults live in `styles/index.css`; a
+ * Not a second copy of the palette. Defaults live in `styles/tokens.css`; a
  * snapshot only records DEVIATIONS an operator made. An absent key means "use
  * the stylesheet", which is why `applySnapshot` resets before applying: dropping
  * a key from a saved snapshot has to actually drop the override, otherwise

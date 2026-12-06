@@ -8,6 +8,7 @@ import { replyParts, segmentReply } from '../../src/components/chat/reply-segmen
 import {
   isAlwaysVisible,
   isToolRendererEntry,
+  showsOwnImages,
   mergeToolRendererEntries,
   registeredRenderer,
   resolveToolRendererEntry,
@@ -263,7 +264,9 @@ describe('registrations', () => {
     expect(mine.component).toBe(Card);
     expect(mine.describe).toBe(describeWebSearch);
     expect(resolveToolEntry('mcp__x__WebSearch', {}).describe).toBeUndefined();
-    expect(mergeToolRendererEntries(undefined, undefined)).toEqual({ component: undefined, describe: undefined, alwaysVisible: undefined });
+    expect(mergeToolRendererEntries(undefined, undefined)).toStrictEqual({ component: undefined, describe: undefined, alwaysVisible: undefined, showsImages: undefined });
+    expect(mergeToolRendererEntries({ showsImages: false }, { showsImages: true }).showsImages).toBe(false);
+    expect(mergeToolRendererEntries(undefined, { showsImages: true }).showsImages).toBe(true);
   });
 
   it('say per call whether a step stays in view, never throwing', () => {
@@ -272,5 +275,17 @@ describe('registrations', () => {
     expect(isAlwaysVisible(call, { alwaysVisible: (c) => !c.error })).toBe(false);
     expect(isAlwaysVisible(call, { alwaysVisible: () => { throw new Error('x'); } })).toBe(false);
     expect(isAlwaysVisible(call, undefined)).toBe(false);
+  });
+
+  it('say per call whether a step shows its own images, never throwing', () => {
+    const call: ToolCallInfo = { name: 'screenshot', input: { label: 'before' } };
+    expect(isToolRendererEntry({ showsImages: true })).toBe(true);
+    expect(showsOwnImages(call, { showsImages: true })).toBe(true);
+    expect(showsOwnImages(call, { showsImages: false })).toBe(false);
+    expect(showsOwnImages(call, { showsImages: (c) => Boolean((c.input as { label?: string }).label) })).toBe(true);
+    expect(showsOwnImages({ name: 'screenshot' }, { showsImages: (c) => Boolean((c.input as { label?: string }).label) })).toBe(false);
+    expect(showsOwnImages(call, { showsImages: () => { throw new Error('x'); } })).toBe(false);
+    expect(showsOwnImages(call, { alwaysVisible: true })).toBe(false);
+    expect(showsOwnImages(call, undefined)).toBe(false);
   });
 });

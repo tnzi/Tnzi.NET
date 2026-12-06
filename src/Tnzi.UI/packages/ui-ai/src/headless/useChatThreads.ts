@@ -1249,13 +1249,20 @@ export function createChatThreads(
   /**
    * A message written while an external agent's turn runs: it waits on the server, which hands it to
    * the running agent or sends it when the turn ends. Its files are read under the rules of a normal
-   * send and travel inline (an upload by reference cannot wait in the queue).
+   * send and travel inline (an upload by reference cannot wait in the queue). It goes to the conversation it
+   * was written in, even when the user opens another one while its files are read.
    * Refused (an attachment, a full queue, the server's rules): reported, and the words go back into an empty composer.
    */
   async function queueTurn(content: string, files: readonly File[], turnOptions: ChatTurnOptions): Promise<void> {
+    const threadId = activeThreadId.value;
     const giveBack = () => {
       if (!inputText.value) inputText.value = content;
     };
+    // The queue is available only while it follows the conversation on screen, which is a saved one
+    if (!threadId || isPendingId(threadId)) {
+      giveBack();
+      return;
+    }
     let parts: Awaited<ReturnType<typeof filesToContentParts>>['parts'] = null;
     if (files.length > 0) {
       try {
@@ -1276,10 +1283,10 @@ export function createChatThreads(
       model: options.model?.() ?? null,
       ...(options.effort?.() ? { effort: options.effort() } : {}),
       metadata: turnOptions.metadata ?? null,
-    });
+    }, threadId);
     if (!queued) giveBack();
     // Queued is sent, as far as the list goes: the server moved the conversation when it took the message
-    else if (activeThreadId.value && !isPendingId(activeThreadId.value)) noteUserMessage(activeThreadId.value);
+    else noteUserMessage(threadId);
   }
 
   /**

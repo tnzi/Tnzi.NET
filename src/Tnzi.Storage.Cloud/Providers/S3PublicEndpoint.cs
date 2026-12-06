@@ -1,4 +1,4 @@
-using Amazon.Runtime.Internal.Auth;
+using Amazon.Util;
 
 namespace Tnzi.Storage.Cloud.Providers;
 
@@ -14,9 +14,12 @@ namespace Tnzi.Storage.Cloud.Providers;
 /// </para>
 /// <para>
 /// ★ <b>签名区域钉成私网那一路实际用的区域，而不是让 SDK 从公开主机名里再推一次。</b>没有显式签名区域时，SDK
-/// 从 <c>ServiceURL</c> 的主机名推区域：<c>10.0.0.5</c> 推不出、落到 <c>us-east-1</c>，<c>s3.eu-west-1.example.com</c>
-/// 却会推成 <c>eu-west-1</c>。两路区域不同，同一个存储就会接受内网的签名而拒绝公开链接的签名。
-/// 这里直接问 SDK 私网配置签的是哪个区域（与它签名时走的是同一个函数），再显式设给公开那一路。
+/// 从 <c>ServiceURL</c> 的主机名推区域：<c>s3.eu-west-1.example.com</c> 推成 <c>eu-west-1</c>，<c>10.0.0.5</c> 推不出、
+/// 落到环境的默认区域（<c>AWS_REGION</c> 等，都没有时 <c>us-east-1</c>）。两路区域不同，同一个存储就会接受内网的签名而拒绝公开链接的签名。
+/// 这里按 SDK 签名时的同一套次序算出私网配置签的区域（<see cref="SigningRegionOf"/>），再显式设给公开那一路。
+/// </para>
+/// <para>
+/// 只用 SDK 的公开 API：<c>Amazon.Runtime.Internal</c> 下的签名器没有兼容承诺，SDK 小版本升级就可能改名或改签名。
 /// </para>
 /// </remarks>
 internal static class S3PublicEndpoint
@@ -46,8 +49,38 @@ internal static class S3PublicEndpoint
             // 公开地址前面是一个主机，桶名不能被提升成它的子域名。
             ForcePathStyle = true,
             UseHttp = uri.Scheme == Uri.UriSchemeHttp,
-            AuthenticationRegion = AWS4Signer.DetermineSigningRegion(privateConfig, "s3", alternateEndpoint: null, request: null)
+            AuthenticationRegion = SigningRegionOf(privateConfig)
         };
+    }
+
+    /// <summary>
+    /// 一份 S3 客户端配置签名时用的区域，次序与 SDK 相同：显式的 <c>AuthenticationRegion</c>；
+    /// 否则 <c>RegionEndpoint</c> 的名字；否则从 <c>ServiceURL</c> 的主机名推（推不出时是环境的默认区域）。
+    /// </summary>
+    /// <remarks>
+    /// ★ 有 <c>ServiceURL</c> 时选项里的 <c>Region</c> 不参与：私网那一路的签名从来不看它，公开那一路若改用它，
+    /// 两路区域就会在 <c>Region</c> 与主机名不符的部署上分开。<c>PublicServiceUrlTests</c> 逐个形态比对两路签出的区域。
+    /// </remarks>
+    internal static string SigningRegionOf(AmazonS3Config config)
+    {
+        Check.NotNull(config);
+
+        if (!string.IsNullOrWhiteSpace(config.AuthenticationRegion))
+            return config.AuthenticationRegion.ToLowerInvariant();
+
+        // 显式设过 RegionEndpoint 的配置（AWS 自己的端点）签它的区域。ServiceURL 不能拿来判断走哪一支：
+        // 没设时它的取值会回退到环境（AWS_ENDPOINT_URL_S3 等），而签名照样按 RegionEndpoint。
+        if (config.RegionEndpoint != null)
+            return config.RegionEndpoint.SystemName;
+
+        if (!string.IsNullOrWhiteSpace(config.ServiceURL))
+        {
+            var inferred = AWSSDKUtils.DetermineRegion(config.ServiceURL);
+            if (!string.IsNullOrWhiteSpace(inferred))
+                return inferred.ToLowerInvariant();
+        }
+
+        return RegionEndpoint.USEast1.SystemName;
     }
 
     /// <summary>

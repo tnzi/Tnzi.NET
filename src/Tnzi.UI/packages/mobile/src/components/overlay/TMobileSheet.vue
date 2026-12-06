@@ -21,6 +21,7 @@
  */
 import { computed, ref } from 'vue';
 import { EngineSheet } from '../../engine/components';
+import { ENGINE_SCROLL_AREA_CLASS, SHEET_FULL_HEIGHT } from '../../engine/shell';
 import { useMobileComponent } from '../../registry/mobile-components';
 import TMobileSheetHandle from './TMobileSheetHandle.vue';
 
@@ -67,16 +68,15 @@ const pushFrom = computed(() => {
   if (!props.push || !hasBreakpoints.value) return undefined;
   return props.pushBreakpoint ?? Math.max(...(props.breakpoints ?? []));
 });
-const FULL_HEIGHT = 'calc(100% - var(--f7-safe-area-top) - 10px)';
 const style = computed(() => {
   if (props.height) return { height: props.height };
-  return hasBreakpoints.value ? { height: FULL_HEIGHT } : undefined;
+  return hasBreakpoints.value ? { height: SHEET_FULL_HEIGHT } : undefined;
 });
 
 /**
  * Whether the body is the scroller the engine leaves to the finger. The
  * engine's swipe handler lets a touch scroll the content only when it starts
- * inside an element with its `page-content` class (and that content can still
+ * inside an element with its scroll-area class (`ENGINE_SCROLL_AREA_CLASS`) (and that content can still
  * scroll that way); any other vertical drag moves the sheet and cancels the
  * native scroll. So the body carries that class, and the engine's own rules
  * then decide as iOS does: the body scrolls while it can, and a drag down
@@ -130,21 +130,13 @@ function onClosed(): void {
       <component :is="Handle" v-if="props.handle" />
       <slot name="header" />
     </div>
-    <div class="tnzi-mobile-sheet__body" :class="{ 'page-content': bodyScrolls }">
+    <div class="tnzi-mobile-sheet__body" :class="{ [ENGINE_SCROLL_AREA_CLASS]: bodyScrolls }">
       <slot />
     </div>
   </EngineSheet>
 </template>
 
 <style>
-.tnzi-mobile-sheet {
-  border-top-left-radius: var(--f7-sheet-border-radius);
-  border-top-right-radius: var(--f7-sheet-border-radius);
-}
-.tnzi-mobile-sheet .sheet-modal-inner {
-  display: flex;
-  flex-direction: column;
-}
 .tnzi-mobile-sheet__header {
   flex: none;
 }
@@ -153,32 +145,5 @@ function onClosed(): void {
   min-height: 0;
   overflow: auto;
   -webkit-overflow-scrolling: touch;
-  padding-bottom: var(--f7-safe-area-bottom);
-}
-/*
- * The engine's `page-content` class is on the body only for its touch
- * handling (see `bodyScrolls`); its page layout does not apply in a sheet:
- * no full height, page padding, stacking or positioning, and a searchbar in
- * the body keeps its bar look instead of the in-page card look.
- */
-.tnzi-mobile-sheet__body.page-content {
-  height: auto;
-  padding-top: 0;
-  padding-bottom: var(--f7-safe-area-bottom);
-  position: static;
-  z-index: auto;
-}
-.tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) {
-  margin: 0;
-  width: 100%;
-  border-radius: 0;
-  box-shadow: none;
-}
-.tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) .searchbar-inner {
-  border-radius: 0;
-}
-.tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) input[type='search'],
-.tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) input[type='text'] {
-  border-radius: var(--f7-searchbar-input-border-radius);
 }
 </style>

@@ -262,10 +262,12 @@ export const en = {
   composer: {
     /** Accessible name of the model picker. */
     model: 'Model',
-    /** Title of the effort row in the model picker. */
+    /** The effort row in the model picker, and the title of its submenu. */
     effort: 'Thinking effort',
-    /** What a screen reader hears for the mark on the model's default effort. */
+    /** Shown beside the model's default effort in the effort submenu. */
     effortDefault: 'Default',
+    /** The entry of a model picker's effort list that leaves the effort to the model (`TModelPicker` `effortDefault`). */
+    effortModelDefault: 'Model default',
     /**
      * Names of reasoning efforts, by the runtime's own value (Claude Code's and Codex's levels, Kimi Code's off / on
      * switch); a value not listed here is shown as it is.
@@ -281,7 +283,7 @@ export const en = {
       off: 'Off',
       on: 'On',
     } as Record<string, string>,
-    /** One line under the effort row, by the chosen value; none for a value not listed here. */
+    /** One line under each effort in the effort submenu, by its value; none for a value not listed here. */
     effortHints: {
       none: 'Answers without thinking first',
       minimal: 'Barely thinks: the quickest replies',
@@ -328,9 +330,7 @@ export const en = {
   account: {
     signOut: 'Sign out',
     email: 'Email',
-    emailHint: 'Your login email address',
     role: 'Role',
-    roleHint: 'Your system role and permissions',
     fallbackName: 'User',
     accountLabel: 'Account',
     userMenu: 'Account menu',
@@ -356,9 +356,7 @@ export const en = {
     /** Accessible name of the settings dialog's section list. */
     sections: 'Settings sections',
     language: 'Language',
-    languageHint: 'Interface language.',
     theme: 'Theme',
-    themeHint: 'Follow the system or pick one.',
     /* TStepUpPrompt - re-authentication for [RequireStepUp] account writes. */
     stepUpTitle: 'Confirm it is you',
     stepUpIntro: 'This action requires you to verify it is really you before it goes ahead.',
@@ -382,7 +380,6 @@ export const en = {
   accountSettings: {
     profileTitle: 'Profile',
     displayName: 'Display name',
-    displayNameHint: 'How you appear in this product.',
     email: 'Email',
     emailHint: 'A code is sent to the new address to prove you own it.',
     phone: 'Phone',
@@ -839,18 +836,25 @@ export const en = {
     region: 'Queued messages',
     /** {count} = how many wait to go. */
     title: '{count} queued',
-    /** Beside the title while the turn runs and cannot take messages: they go as the next turn. */
+    /** Accessible name of the info button beside the title. */
+    about: 'How queued messages go',
+    /** Behind the info button beside the title while the turn runs and cannot take messages: they go as the next turn. */
     hint: 'They go together when this turn ends',
-    /** Beside the title while the turn runs and takes messages as it works. */
+    /** Behind the info button beside the title while the turn runs and takes messages as it works. */
     hintToAgent: 'The agent reads them between its steps',
     sending: 'Sending…',
     next: 'Goes next',
     /** A queued message written to the running agent, not yet taken in. */
-    handed: 'With the agent: it reads this after its current step',
+    handed: 'With the agent',
+    /** Behind the info button beside "With the agent". */
+    handedInfo: 'The agent reads it after its current step',
     stopped: 'The turn was stopped, so this was not sent',
     /** {reason} = why its turn was refused. */
     failed: 'Not sent: {reason}',
+    /** A held message whose refusal came with no reason the page can show. */
+    failedNoReason: 'Not sent',
     reasonModel: 'this model is not available to you',
+    reasonEffort: 'this thinking effort is not available for the model',
     reasonAgent: 'this assistant is not available to you',
     reasonLimit: 'you have reached your usage limit',
     reasonInterrupted: 'sending was interrupted; it may not have arrived',
@@ -945,6 +949,25 @@ export const en = {
     downloading: 'Downloading {percent}%',
     /** A file whose transfer failed. */
     transferFailed: 'Failed',
+    /** A tag already in the list; `{value}` is the tag. */
+    tagDuplicate: '"{value}" is already in the list',
+    /** A tag longer than the list allows. */
+    tagTooLong: 'Up to {max} characters each',
+    /** A list that holds no more tags. */
+    tagTooMany: 'Up to {max} items',
+    /** What a carousel is, for screen readers (`aria-roledescription`). */
+    carousel: 'Carousel',
+    /** What one slide of a carousel is, for screen readers. */
+    slide: 'Slide',
+    /** Which slide of how many. */
+    slideOf: '{index} of {total}',
+    previousSlide: 'Previous slide',
+    nextSlide: 'Next slide',
+    /** A carousel dot. */
+    goToSlide: 'Slide {index}',
+    /** A number stepper's plus and minus buttons. */
+    increase: 'Increase',
+    decrease: 'Decrease',
   },
 };
 

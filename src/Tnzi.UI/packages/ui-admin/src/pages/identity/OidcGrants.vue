@@ -44,7 +44,7 @@ import { deleteAction, type RowAction } from '../../headless/row-actions'
 import { createOidcBridge } from '../../services/bridges/oidc-bridge'
 import { useAdminClient } from '../../plugin/client'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { formatDateTime } from '@tnzi/core'
 import type { OidcGrantDto } from '@tnzi/core/services/oidc'
 import {

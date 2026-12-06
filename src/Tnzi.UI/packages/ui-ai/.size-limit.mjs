@@ -581,6 +581,16 @@ const budget = (name, path, limit) => ({
 // their 321.5 and 32 kB limits; the icon size (the options' height and width, the corner dot and ring worked out
 // from it) adds nothing to the scripts and takes controls.css 9.99 -> 10.07 kB. Measured against the commit before
 // the icon size built the same way. Limits: index 321.5 -> 322, controls 32 -> 32.5, controls.css 10 -> 10.5 kB.
+// 2026-12-01 (pieces of a magazine-style content page): TCarousel, TImage with createImageCache, TTagInput,
+// TInputNumber and TSwatchPicker join the controls entry (each with its pure rules), TSegmented options take a
+// neutral `count`, TButton an `iconEnd`, TField a `tip`; the controls' own words (11, for the tag refusals, the
+// carousel and the stepper) are in `common`. Measured against the commit before it built the same way: index
+// 358.14 -> 365.40, components 318.10 -> 324.50, controls 50.72 -> 57.69, controls.css 18.30 -> 19.40, dialogs
+// 12.94 -> 13.22, headless 98.49 -> 99.13, plugin 17.45 -> 17.59, i18n 8.71 -> 8.84, locales 16.11 -> 16.41 kB. A
+// page importing only some controls pays only for those (the entry is tree-shaken); the controls number is the
+// whole barrel. Limits: index 359 -> 366, components 318.75 -> 325, controls 51.25 -> 58, controls.css
+// 18.75 -> 19.75, dialogs 13 -> 13.5, headless 99 -> 99.5, plugin 17.5 -> 17.75, i18n 8.75 -> 9, locales
+// 16.25 -> 16.75 kB.
 export default [
   // Ratcheted down on 2026-08-02 after the @vue-flow leak was closed: these
   // read 254.6 / 238.4 kB while `components/index.ts` still re-exported the
@@ -680,8 +690,24 @@ export default [
 // the same way: index 354.81 -> 355.4, components 314.41 -> 315.2, controls 45.47 -> 46.13, controls.css
 // 16.66 -> 16.71, chat 184.48 -> 185.44 kB. New capability, not creep. Limits: index 355.5 -> 356,
 // components 315 -> 315.75, controls 45.5 -> 46.5, chat 185 -> 186 kB.
-  budget('index (whole package barrel)', 'dist/index.js', '356 kB'),
-  budget('components barrel', 'dist/components.js', '315.75 kB'),
+// 2026-11-29, the audit fixes (upgrade notes of that date). Measured against 8a81b0eb7 built the same way:
+// index 355.44 -> 358.13, components 315.22 -> 318.09, controls 46.16 -> 50.71, controls.css 16.71 ->
+// 18.29, chat 185.47 -> 187.36, headless 96.19 -> 98.49, theme 5.44 -> 7.2 kB. Controls and its stylesheet
+// now carry TCard, TCardGrid, TList, TListItem and TTable (the design system puts the content pieces on
+// `@tnzi/ui-ai/controls`) and the `width` prop of the fields; theme carries the colour functions that derive
+// an accent's whole family (soft, glow, border, text per mode, on-accent) and the composed-token templates;
+// headless carries the queue's explicit thread, the task merge that keeps known facts, the avatar limit
+// read from /auth/config and the useScrollMemory export. New capability, not creep. Limits: index 356 ->
+// 359, components 315.75 -> 318.75, controls 46.5 -> 51.25, controls.css 17 -> 18.75, chat 186 -> 188,
+// headless 96.5 -> 99, theme 5.5 -> 7.5 kB.
+// 2026-12-02, one model picker (`TModelPicker`, upgrade notes of that date). Measured against 678ca6ed9
+// built the same way, which was already over three limits: index 367.11 -> 367.99, components 326.2 -> 327,
+// chat (under 188 before) -> 188.59, widget 35.506 -> 35.516 kB. The composer's picker became the general
+// one (bordered field trigger, default model and "Model default" entries, opening from the trigger's keys).
+// New capability, not creep. Limits: index 366 -> 368.5, components 325 -> 327.5, chat 188 -> 189,
+// widget 35.5 -> 35.75 kB.
+  budget('index (whole package barrel)', 'dist/index.js', '368.5 kB'),
+  budget('components barrel', 'dist/components.js', '327.5 kB'),
   // Buttons, fields, dropdowns, switches, menus, tooltip, with nothing but vue and @iconify/vue
   // behind them (conventions/controls-entry.test.ts keeps it that way).
   // 24.5 -> 29.5 kB (2026-11-09): measured 24.29 -> 29.17 kB with `TQrCode`. Almost all of it
@@ -698,24 +724,24 @@ export default [
   // built the same way: controls 30.88 -> 31.14 kB, controls.css 9.50 -> 9.62 kB (index, components,
   // chat, headless grow by 0.05-0.43 kB and stay inside theirs). New capability, not creep.
   // Limit: controls 31 -> 31.5 kB.
-  budget('controls barrel (form controls, menus, tooltip)', 'dist/controls.js', '46.5 kB'),
+  budget('controls barrel (form controls, menus, tooltip)', 'dist/controls.js', '58 kB'),
   // The controls stylesheet (`vite.controls-css.config.ts`): tokens, the global control classes,
   // the tooltip, the thin scrollbars and the scoped styles of the components the controls entry
   // reaches. Measured 9.5 kB on 2026-11-09 (B9), against 47.6 kB for the whole `style.css`.
   // What it may not contain is a convention test (conventions/controls-stylesheet.test.ts);
   // this is the weight.
-  budget('controls.css (controls stylesheet)', 'dist/controls.css', '17 kB'),
+  budget('controls.css (controls stylesheet)', 'dist/controls.css', '19.75 kB'),
   // TDialog and the confirmation for a page of controls (2026-11-14), with the page's overlay
   // stack (`@tnzi/ui/headless` over `@tnzi/core`) behind them. Its styles are in controls.css.
   // Measured 9.55 kB; 11.91 kB with TImageViewer (2026-11-14).
-  budget('dialogs barrel (TDialog, confirmation, TImageViewer)', 'dist/dialogs.js', '13 kB'),
+  budget('dialogs barrel (TDialog, confirmation, TImageViewer)', 'dist/dialogs.js', '13.5 kB'),
   // Reached from ui-admin's WorkflowEditor, which lazy-loads it; pulls @vue-flow.
   // Previously had no budget at all.
   budget('workflow barrel (@vue-flow canvas)', 'dist/workflow.js', '90 kB'),
   // Inline widgets: the frame (sandboxed runner iframe, lazy mount), the host
   // bridge and the bootstrap written into each widget's document, plus the
   // tool step shell they fall back to. Measured 19.48 kB on 2026-10-22.
-  budget('widget barrel (inline show_widget frames)', 'dist/widget.js', '35.5 kB'),
+  budget('widget barrel (inline show_widget frames)', 'dist/widget.js', '35.75 kB'),
   // 85 -> 88 kB on 2026-08-05: the shell gained three wired settings pages
   // (Account / Security / Personalization, which call the framework's own
   // user-facing routes) plus the theme provider that made every control inside
@@ -724,11 +750,11 @@ export default [
   // increase should be argued rather than nudged.
   // 157.5 -> 158 kB (2026-11-09): measured 157.42 kB with the password placeholders and the
   // shared TQrCode (157.24 before); the 80 B left would fail on the next label.
-  budget('chat barrel (TChatApp + markdown pipeline)', 'dist/chat.js', '186 kB'),
+  budget('chat barrel (TChatApp + markdown pipeline)', 'dist/chat.js', '189 kB'),
   // The embeddable widgets. Their whole value proposition is dropping onto a
   // third-party page, so this is the budget that matters most to defend.
   budget('embed barrel (floating / sidebar / inline chat)', 'dist/embed.js', '92.5 kB'),
-  budget('headless barrel (incl. eager markdown-it ~52.8 kB)', 'dist/headless.js', '96.5 kB'),
+  budget('headless barrel (incl. eager markdown-it ~52.8 kB)', 'dist/headless.js', '99.5 kB'),
   // The `shell` barrel is gone as of 2026-08-02. Its seven components (sidebar,
   // nav, rail, thread list, command palette, settings dialog, landing page) are
   // region frames, and `components/layout` + `components/overlay` are already
@@ -753,7 +779,7 @@ export default [
   // should stay near the auth page's weight, not the chat tree's.
   // 14 -> 14.5 kB (2026-11-01): measured 14.24 kB. The barrel carries the auth page, which grew by
   // the one-screen form (see the auth barrel above), so it moves by the same amount.
-  budget('plugin barrel (defineChatApp)', 'dist/plugin.js', '17.5 kB'),
+  budget('plugin barrel (defineChatApp)', 'dist/plugin.js', '17.75 kB'),
   // The engine defaults to `en` for both `createAiI18n()`'s parameter and
   // `useAiI18n()`'s fallback, so the English catalogue rides along (measured
   // 2.5 kB against the 4.51 kB `locales` barrel). That fallback is pre-existing
@@ -764,12 +790,12 @@ export default [
   // their user-facing text into the catalogues. Before that those strings
   // were English literals in the SFCs, shipped in every locale; the growth is
   // the text moving here, not new weight.
-  budget('i18n engine (bundles `en` as the fallback catalogue)', 'dist/i18n.js', '8.75 kB'),
+  budget('i18n engine (bundles `en` as the fallback catalogue)', 'dist/i18n.js', '9 kB'),
   // 13.5 -> 14 kB (2026-11-09): measured 13.50 kB once the account settings' password boxes
   // say what to type (three placeholders in each catalogue).
-  budget('locales barrel', 'dist/locales.js', '16.25 kB'),
+  budget('locales barrel', 'dist/locales.js', '16.75 kB'),
   // Tiny today. Budgeted anyway because a `utils` barrel is the easiest place
   // for something heavy to be dropped without anyone noticing.
   budget('utils barrel', 'dist/utils.js', '3 kB'),
-  budget('theme barrel', 'dist/theme.js', '5.5 kB'),
+  budget('theme barrel', 'dist/theme.js', '7.5 kB'),
 ]

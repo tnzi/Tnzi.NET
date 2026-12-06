@@ -342,3 +342,10 @@ export { useInfiniteList } from './useInfiniteList';
 export type { InfiniteList, InfiniteListPage, InfiniteListStatus } from './useInfiniteList';
 export { useListDetail } from './useListDetail';
 export type { ListDetail, ListDetailRouter, UseListDetailOptions } from './useListDetail';
+export { useScrollMemory } from './useScrollMemory';
+export type { UseScrollMemoryOptions, UseScrollMemoryReturn } from './useScrollMemory';
+
+/* Pictures behind the signed-in session, for `TImage`: one load per address, a few at a time, URLs counted. */
+export { createImageCache, IMAGE_CACHE_CONCURRENCY, IMAGE_CACHE_KEEP_UNUSED } from './image-cache';
+export type { ImageCache, ImageCacheOptions, ImageHandle, ImageLoader } from './image-cache';
+export { provideImageCache, IMAGE_CACHE_KEY } from './image-cache-context';

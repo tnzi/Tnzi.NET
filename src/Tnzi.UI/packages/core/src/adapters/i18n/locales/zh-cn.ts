@@ -149,5 +149,34 @@ export default {
     monthAgo: '一个月前',
     yearAgo: '一年前',
   },
-} as const;
 
+  // 模型选择器（手机的 TMobileModelPicker）
+  modelPicker: {
+    model: '模型',
+    effort: '思考强度',
+    effortDefault: '默认',
+    effortModelDefault: '模型默认',
+    effortNames: {
+      none: '不思考',
+      minimal: '极低',
+      low: '低',
+      medium: '中',
+      high: '高',
+      xhigh: '超高',
+      max: '最高',
+      off: '关',
+      on: '开',
+    },
+    effortHints: {
+      none: '不先思考，直接回答',
+      minimal: '几乎不思考，回答最快',
+      low: '回答最快，适合简单问题，用量最少',
+      medium: '兼顾速度、深度与用量',
+      high: '多想一会儿再回答较难的问题',
+      xhigh: '为复杂、多步骤的工作长时间思考',
+      max: '最深入的思考：最慢，用量也最多',
+      off: '不先思考，直接回答',
+      on: '先思考再回答',
+    },
+  },
+} as const;

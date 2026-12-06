@@ -18,8 +18,9 @@
  * and toolbar keep to the page's column, and shows a hairline under it only
  * while it is stuck (an observer on a marker the size of the part that scrolls
  * away; the line fades in). In a dialog it sticks to the top of the dialog's
- * scrolling pane the same way (`TSettingsDialog` gives the pane's gutters, so
- * the background and line run edge to edge). `sticky="false"` lets it scroll away.
+ * scrolling pane the same way (`TSettingsDialog` and `TDialog`'s body give the
+ * pane's gutters and top space, so the background and line run edge to edge
+ * and nothing shows above the toolbar). `sticky="false"` lets it scroll away.
  *
  * In a shell with a top bar (`TChatApp`), a main page whose head sticks lets the
  * shell's bar scroll away above it (`useContentPageShell`): the toolbar row then
@@ -454,12 +455,26 @@ if (shell) {
    below what is above it and reaches into nothing. A titled head starts below
    it too. While stuck, the head's background also covers that much above it,
    so a scroller that keeps the space as padding shows no rows above the
-   toolbar. */
+   toolbar.
+   A browser sticks an element inside the scroller's padding, so where that
+   space is the scroller's own padding (`TDialog`'s body), the dialog says so
+   with `--t-content-page-dialog-scroller-top` and the head sticks that much
+   higher, at the scroller's edge. The marker reaches up with the head, so the
+   hairline shows as soon as anything scrolls under it. */
 .t-content-page--dialog .t-content-page__toolbar {
   padding-top: var(--t-content-page-dialog-top, var(--tnzi-ai-space-sm));
 }
 .t-content-page--dialog:first-child:not(.t-content-page--titled) .t-content-page__head {
   margin-top: calc(-1 * var(--t-content-page-dialog-top, 0px));
+}
+.t-content-page--dialog:first-child:not(.t-content-page--titled) .t-content-page__marker {
+  top: calc(-1 * var(--t-content-page-dialog-top, 0px));
+}
+.t-content-page--dialog .t-content-page__head.is-sticky {
+  top: calc(
+    var(--t-content-page-stick-offset, 0px) - (var(--t-content-page-head-pad) + var(--t-content-page-title-block))
+      - var(--t-content-page-dialog-scroller-top, 0px)
+  );
 }
 .t-content-page--dialog .t-content-page__head.is-stuck::before {
   top: calc(-1 * var(--t-content-page-dialog-top, 0px));

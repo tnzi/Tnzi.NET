@@ -31,6 +31,7 @@ import {
   profileAvatarUrl,
   AVATAR_ACCEPTED_TYPES,
   DEFAULT_AVATAR_MAX_BYTES,
+  resolveAvatarMaxBytes,
 } from '@tnzi/core/services/identity';
 import type {
   PasskeyCredentialDto,
@@ -137,7 +138,13 @@ function profilePayload(user: UserDto | null, changes: Partial<UpdateProfileDto>
 
 export interface UseAccountSettingsOptions {
   client?: HttpClient | null;
-  /** Avatar size limit checked before uploading. Default 10 MB (the backend default). */
+  /**
+   * Avatar size limit checked before uploading. Leave it out: `load()` then
+   * reads the deployment's own limit from `GET /auth/config`
+   * (`avatarMaxBytes`, i.e. `Identity:Avatar:MaxBytes`), falling back to
+   * 10 MB until it arrives or when it cannot be read. Give it only to check a
+   * stricter limit than the backend's.
+   */
   avatarMaxBytes?: number;
   /**
    * Turns the picked file into what is uploaded. Default `cropAvatarSquare`
@@ -276,8 +283,11 @@ export interface UseAccountSettingsReturn {
   /** True while a photo is being prepared, uploaded or saved. */
   readonly avatarBusy: Ref<boolean>;
   readonly avatarError: Ref<AvatarFailure | null>;
-  /** Byte limit the picker enforces (`avatarMaxBytes`). */
-  readonly avatarMaxBytes: number;
+  /**
+   * Byte limit the picker enforces: the `avatarMaxBytes` option, else the
+   * deployment's limit from `/auth/config` once `load()` has read it, else 10 MB.
+   */
+  readonly avatarMaxBytes: Readonly<Ref<number>>;
   /** Validate, crop, upload and save a new photo. */
   setAvatar: (file: File) => Promise<boolean>;
   /** Clear the photo (both the uploaded file and any imported link). */
@@ -316,7 +326,12 @@ export function useAccountSettings(
   const client = options.client ?? null;
   const api = client ? useProfileApi(client) : null;
   const storageApi = client ? useStorageApi(client) : null;
-  const avatarMaxBytes = options.avatarMaxBytes ?? DEFAULT_AVATAR_MAX_BYTES;
+  /* The backend enforces its limit when the id is written into the profile,
+     after the file is uploaded. Checking a different number here either
+     uploads a file that is then refused (and left unreferenced) or refuses
+     one the backend would take, so the deployment's own limit is read. */
+  const avatarMaxBytes = ref(options.avatarMaxBytes ?? DEFAULT_AVATAR_MAX_BYTES);
+  const readAvatarLimit = options.avatarMaxBytes === undefined;
   const prepareAvatar = options.prepareAvatar === undefined ? cropAvatarSquare : options.prepareAvatar;
   const customUpload = options.uploadAvatar ?? null;
   const authApi = client ? useAuthApi(client) : null;
@@ -415,9 +430,10 @@ export function useAccountSettings(
     try {
       /* Both in flight together, and independently tolerant: a deployment with
          2FA switched off should still show the profile. */
-      const [profileResult, twoFactorResult] = await Promise.allSettled([
+      const [profileResult, twoFactorResult, configResult] = await Promise.allSettled([
         api.get(),
         api.getTwoFactorStatus(),
+        readAvatarLimit && authApi ? authApi.getConfig() : Promise.resolve(null),
       ]);
 
       if (profileResult.status === 'fulfilled') {
@@ -427,6 +443,11 @@ export function useAccountSettings(
       }
       if (twoFactorResult.status === 'fulfilled') {
         twoFactor.value = twoFactorResult.value?.data ?? null;
+      }
+      /* Fail-safe like the other reads: an unreadable config keeps the last
+         known limit (initially the backend default). */
+      if (configResult.status === 'fulfilled' && configResult.value?.data) {
+        avatarMaxBytes.value = resolveAvatarMaxBytes(configResult.value.data);
       }
     } finally {
       loading.value = false;
@@ -529,7 +550,7 @@ export function useAccountSettings(
   async function setAvatar(file: File): Promise<boolean> {
     if (!api || (!customUpload && !storageApi)) return false;
     avatarError.value = null;
-    const invalid = validateAvatarFile(file, avatarMaxBytes);
+    const invalid = validateAvatarFile(file, avatarMaxBytes.value);
     if (invalid) {
       avatarError.value = invalid;
       return false;

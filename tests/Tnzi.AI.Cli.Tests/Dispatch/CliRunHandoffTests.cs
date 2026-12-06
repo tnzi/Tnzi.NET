@@ -130,7 +130,7 @@ public class CliRunHandoffTests : CliChatTurnTestBase
     {
         private readonly FakeCliAgentTransport _transport;
 
-        public DevServerProcess(Func<string, string?> answer, string[]? firstAnswer = null)
+        public DevServerProcess(Func<string, string?> answer, string[]? firstAnswer = null, string[]? beforeLaterAnswers = null)
         {
             _transport = new FakeCliAgentTransport([], onWrite: line =>
             {
@@ -142,7 +142,7 @@ public class CliRunHandoffTests : CliChatTurnTestBase
                 }
 
                 return answer(line) is { } text
-                    ? [Init(), Text($"msg_{Prompts.Count}", text), Result(text)]
+                    ? [Init(), .. beforeLaterAnswers ?? [], Text($"msg_{Prompts.Count}", text), Result(text)]
                     : [];
             });
         }
@@ -454,6 +454,47 @@ public class CliRunHandoffTests : CliChatTurnTestBase
 
         process.Terminated.ShouldBeTrue();
         (await TaskStatusesAsync(threadId)).ShouldBe(["stopped"]);
+    }
+
+    /// <summary>
+    /// The server started by the first run reports progress while the next run answers. That run's reply holds a stand-in
+    /// for the server's call: the progress frame says neither that the server runs in the background nor when it started,
+    /// so the stand-in says neither, and the first reply keeps both (a client merging the two must not lose them).
+    /// </summary>
+    [Fact]
+    public async Task AStandInForTheServerInTheNextRunsReply_ClaimsNeitherBackgroundNorAStartTime()
+    {
+        var (threadId, firstMessage) = await SeedThreadWithQuestionAsync("start the dev server");
+        var first = await SeedClaimedRunAsync(threadId, firstMessage, "start the dev server");
+        var progress = JsonSerializer.Serialize(new
+        {
+            type = "system", subtype = "task_progress", task_id = "srv", tool_use_id = "toolu_srv", description = "Compiling",
+            usage = new { duration_ms = 61000 }, session_id = Session
+        });
+        var process = new DevServerProcess(_ => "Sure.", StartsTheServerAsATask(), [progress]);
+        var host = TestCliHost.Starting(() => process);
+
+        var firstExecution = Executor(host).ExecuteAsync(first.Id, CancellationToken.None);
+        await WaitingAsync(first.Id);
+        var second = await EnqueueAsync(threadId, "and now?");
+        (await Processor().TryClaimContinuationAsync(CancellationToken.None)).ShouldBe(second);
+        await Executor(host, wait: TimeSpan.FromMilliseconds(300)).ExecuteAsync(second, CancellationToken.None).WaitAsync(TestTimeout);
+        await firstExecution.WaitAsync(TestTimeout);
+
+        var stored = await DbContext.Set<AgentThreadMessage>().AsNoTracking()
+            .Where(m => m.ThreadId == threadId && m.ToolCalls != null)
+            .OrderBy(m => m.Order)
+            .Select(m => m.ToolCalls!)
+            .ToListAsync();
+        stored.Count.ShouldBe(2, "the first reply holds the call, the next one a stand-in for it");
+        var real = JsonDocument.Parse(stored[0]).RootElement.EnumerateArray().Single(c => c.GetProperty("id").GetString() == "toolu_srv");
+        var standIn = JsonDocument.Parse(stored[1]).RootElement.EnumerateArray().Single(c => c.GetProperty("id").GetString() == "toolu_srv");
+
+        real.GetProperty("task").GetProperty("background").GetBoolean().ShouldBeTrue();
+        real.GetProperty("task").TryGetProperty("startedAt", out _).ShouldBeTrue();
+        standIn.GetProperty("task").GetProperty("activity").GetString().ShouldBe("Compiling");
+        standIn.GetProperty("task").TryGetProperty("background", out _).ShouldBeFalse("unknown is absent, not false");
+        standIn.GetProperty("task").TryGetProperty("startedAt", out _).ShouldBeFalse("the progress frame's time is not when the server started");
     }
 
     private async Task<List<string>> TaskStatusesAsync(Guid threadId)

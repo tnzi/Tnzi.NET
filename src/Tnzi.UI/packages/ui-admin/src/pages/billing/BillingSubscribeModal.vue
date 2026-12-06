@@ -67,7 +67,7 @@ import type { SubscriptionPlanDto } from '@tnzi/core/services/payment'
 import TStripePaymentForm, { type StripeConfirmResult } from './TStripePaymentForm.vue'
 import { billingT as t, useBillingBridge } from './billing-context'
 import { planPriceText, planTaxText } from './billing-plans'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 
 /** `paid` / `processing`: a first payment went through; `started`: nothing was due (trial or free plan). */
 export type SubscribeOutcome = 'paid' | 'processing' | 'started'

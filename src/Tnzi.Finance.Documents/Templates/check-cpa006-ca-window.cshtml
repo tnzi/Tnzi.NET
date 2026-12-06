@@ -68,6 +68,7 @@ body {
 
 .issuer { left: 10mm; top: 5mm; width: 96mm; }
 .issuer-logo { max-height: 11mm; max-width: 45mm; display: block; margin-bottom: 1mm; }
+.issuer-logo.logo-silhouette { filter: brightness(0); }
 .issuer-name { font-size: 11pt; font-weight: 700; letter-spacing: .2mm; }
 .issuer-line { font-size: 7pt; line-height: 1.35; color: #222; }
 
@@ -203,6 +204,11 @@ body {
 .stub-table td { padding: 1.2mm 0; vertical-align: top; }
 .stub-amount { font-weight: 700; }
 
+/* Supplied values the renderer recognised as amounts (line.IsAmount) sit in a
+   fixed-width, right-aligned cell with tabular figures, so a column of them
+   lines up on the decimal point; text values still start at the left edge. */
+.stub-num span { display: inline-block; min-width: 28mm; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
 /* Stub lines supplied by the application (file no., matter, work order, ...).
    A hairline separates them from the fixed rows above; `+` sibling selector so
    only the FIRST extra row carries it. Nothing matches these rules when the
@@ -258,7 +264,7 @@ body {
                 <div class="abs issuer @Model.PrePrintedClass">
                     @if (!string.IsNullOrWhiteSpace(Model.Issuer.LogoUrl))
                     {
-                        <img class="issuer-logo" src="@Model.Issuer.LogoUrl" alt="" />
+                        <img class="issuer-logo @Model.IssuerLogoClass" src="@Model.Issuer.LogoUrl" alt="" />
                     }
                     <div class="issuer-name">@Model.Issuer.Name</div>
                     @foreach (var line in Model.Issuer.AddressLines)
@@ -359,7 +365,7 @@ body {
             </div>
             <table class="stub-table">
                 <tr><th>Cheque number</th><td>@chk.CheckNumberText</td></tr>
-                <tr><th>Date</th><td>@chk.IssueDateIso</td></tr>
+                <tr><th>Date</th><td>@chk.IssueDateStubText</td></tr>
                 <tr><th>Payee</th><td>@chk.PayeeName</td></tr>
                 <tr><th>Amount</th><td class="stub-amount">@chk.AmountText @chk.Currency</td></tr>
                 @* The four rows above are unconditional: a cheque always has a number, a date, a
@@ -390,7 +396,14 @@ body {
                    a stub without them looks exactly as it always has. *@
                 @foreach (var line in chk.StubLines)
                 {
-                    <tr class="stub-extra"><th>@line.Label</th><td>@line.Value</td></tr>
+                    if (line.IsAmount)
+                    {
+                        <tr class="stub-extra"><th>@line.Label</th><td class="stub-num"><span>@line.Value</span></td></tr>
+                    }
+                    else
+                    {
+                        <tr class="stub-extra"><th>@line.Label</th><td>@line.Value</td></tr>
+                    }
                 }
             </table>
         </div>
@@ -402,7 +415,7 @@ body {
             </div>
             <table class="stub-table">
                 <tr><th>Cheque number</th><td>@chk.CheckNumberText</td></tr>
-                <tr><th>Date</th><td>@chk.IssueDateIso</td></tr>
+                <tr><th>Date</th><td>@chk.IssueDateStubText</td></tr>
                 <tr><th>Payee</th><td>@chk.PayeeName</td></tr>
                 <tr><th>Amount</th><td class="stub-amount">@chk.AmountText @chk.Currency</td></tr>
                 @* The four rows above are unconditional: a cheque always has a number, a date, a
@@ -433,7 +446,14 @@ body {
                    a stub without them looks exactly as it always has. *@
                 @foreach (var line in chk.StubLines)
                 {
-                    <tr class="stub-extra"><th>@line.Label</th><td>@line.Value</td></tr>
+                    if (line.IsAmount)
+                    {
+                        <tr class="stub-extra"><th>@line.Label</th><td class="stub-num"><span>@line.Value</span></td></tr>
+                    }
+                    else
+                    {
+                        <tr class="stub-extra"><th>@line.Label</th><td>@line.Value</td></tr>
+                    }
                 }
             </table>
         </div>

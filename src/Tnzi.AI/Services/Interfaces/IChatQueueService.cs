@@ -52,6 +52,7 @@ public interface IChatQueueService
 /// 发出走 <see cref="IChatService"/>，以排队那个用户的身份（<c>ChatRequestDto.UserId</c>）：Agent 策略、用量上限、允许的模型、
 /// 元数据的限制与这个用户自己发消息时一样；被拒的消息扣住，带上原因。消息一旦作为新一轮发出，排队的行就删掉。
 /// 多个副本、事件与扫描同时处理同一条线程是安全的：每一行以「还在等待」为条件认领，认领到的一方才发。
+/// 每个成员都要实现（没有默认实现）：替换实现时漏掉一个，消息就会在某个环节静默地停住或丢掉，编译期报出来比运行时查不出来好。
 /// </remarks>
 public interface IChatQueueDelivery
 {
@@ -77,17 +78,16 @@ public interface IChatQueueDelivery
     /// <see cref="QueuedMessageState.HandedOver"/>，碰到第一条不能在运行中交出的（带文件、应用不让，见 <see cref="IChatQueueHandoverPolicy"/>）
     /// 就停：它与它后面的消息等这一轮结束，次序不乱。
     /// </summary>
-    /// <remarks>调用方接着把它们写进进程；写不进去的经 <see cref="ReturnUntakenAsync"/> 放回去。默认实现什么都不交。</remarks>
+    /// <remarks>调用方接着把它们写进进程；写不进去的经 <see cref="ReturnUntakenAsync"/> 放回去。</remarks>
     /// <param name="threadId">线程。</param>
     /// <param name="runId">正在跑、收得下运行中消息的那一轮。</param>
     /// <param name="acceptsAttachments">这一轮的 CLI 收不收附件（图片与 PDF）；false 时带附件的消息也等这一轮结束（新的一轮照常校验、说明原因）。</param>
     /// <param name="ct">取消令牌。</param>
     Task<IReadOnlyList<QueuedHandover>> ClaimForRunningTurnAsync(
-        Guid threadId, Guid runId, bool acceptsAttachments, CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<QueuedHandover>>([]);
+        Guid threadId, Guid runId, bool acceptsAttachments, CancellationToken ct = default);
 
     /// <summary>认领了却没写进进程的消息（进程此刻不收）：放回等待，次序不变。</summary>
-    Task ReturnUntakenAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken ct = default) => Task.CompletedTask;
+    Task ReturnUntakenAsync(IReadOnlyCollection<Guid> messageIds, CancellationToken ct = default);
 
     /// <summary>
     /// agent 收下了交给它的这条消息：它作为一条用户消息写进线程（附件挂到这条消息上），状态变成 <see cref="QueuedMessageState.Delivered"/>。
@@ -96,21 +96,20 @@ public interface IChatQueueDelivery
     /// <remarks>
     /// 调用方先把 agent 收下它之前那一段回答写进线程，再调这里：消息的位置（线程里的次序）就是它被收下的那一刻。
     /// </remarks>
-    Task<Guid?> MarkDeliveredAsync(Guid messageId, CancellationToken ct = default) => Task.FromResult<Guid?>(null);
+    Task<Guid?> MarkDeliveredAsync(Guid messageId, CancellationToken ct = default);
 
     /// <summary>CLI 明确不收这条交给它的消息（拒绝、会话结束时还没轮到）：扣住，写下原因，用户可以立即发送它。</summary>
-    Task HoldUntakenAsync(Guid messageId, string reason, CancellationToken ct = default) => Task.CompletedTask;
+    Task HoldUntakenAsync(Guid messageId, string reason, CancellationToken ct = default);
 
     /// <summary>
     /// 交给了运行 <paramref name="runId"/>、那一轮还没结束的消息（<see cref="QueuedMessageState.HandedOver"/> 与
-    /// <see cref="QueuedMessageState.Delivered"/>），内容与交出时相同。默认实现一条都没有。
+    /// <see cref="QueuedMessageState.Delivered"/>），内容与交出时相同。
     /// </summary>
     /// <remarks>
     /// 服务端重启后接回那一轮的进程时用：重放要把停机前写进进程的消息按原来的位置再交给适配器一次（进程早已收到，那一行不再发），
     /// 适配器才认得出 CLI 之后对它们的报告。
     /// </remarks>
-    Task<IReadOnlyList<QueuedHandover>> GetHandedOverAsync(Guid runId, CancellationToken ct = default)
-        => Task.FromResult<IReadOnlyList<QueuedHandover>>([]);
+    Task<IReadOnlyList<QueuedHandover>> GetHandedOverAsync(Guid runId, CancellationToken ct = default);
 }
 
 /// <summary>交给正在跑的一轮的一条排队消息（<see cref="IChatQueueDelivery.ClaimForRunningTurnAsync"/>）。</summary>

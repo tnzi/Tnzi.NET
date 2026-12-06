@@ -47,6 +47,9 @@ export { default as TAsidePanel } from './TAsidePanel.vue';
 export { default as TPageToolbar } from './TPageToolbar.vue';
 export { default as TToolbarSearch } from './TToolbarSearch.vue';
 export { default as TSegmented } from './TSegmented.vue';
+/* Slides seen one at a time, moved by the reader (no autoplay). */
+export { default as TCarousel } from './TCarousel.vue';
+export { clampSlide, swipeTarget, followFinger, carouselKeyTarget, CAROUSEL_SWIPE_SHARE, CAROUSEL_FLICK_SPEED } from './carousel';
 export type { ElementAttrs, PageToolbarAction, PageToolbarPrimary, SegmentedOption } from './page-toolbar';
 /* The folded menu's id scheme (`<actionId>::<itemId>`), for a page's own selectors. */
 export { FOLDED_ID_SEPARATOR, foldedItemId } from './page-toolbar';

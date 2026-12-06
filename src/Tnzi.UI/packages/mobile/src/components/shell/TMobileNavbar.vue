@@ -108,22 +108,3 @@ onUpdated(relayout);
     <slot />
   </EngineNavbar>
 </template>
-
-<style>
-/*
- * An empty side stays in the row with no width (not display: none): the
- * engine centres the title assuming the row is left / title / right spread
- * apart, and a missing third item would put the title at the far end.
- */
-.tnzi-mobile-navbar--no-left > .navbar-inner > .left,
-.tnzi-mobile-navbar--no-right > .navbar-inner > .right {
-  visibility: hidden;
-  flex: none;
-  width: 0;
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-</style>

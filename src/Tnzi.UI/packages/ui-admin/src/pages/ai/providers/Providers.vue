@@ -151,7 +151,7 @@ import { useAdminClient } from '../../../plugin/client'
 import { useAdminAuthStore } from '../../../stores/useAdminAuthStore'
 import TFormSchemaRenderer from '../../_shared/form-schema'
 import { translatePageKey } from '../../_shared/translate'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import {
   providerFormSchema,
   providerIcon,

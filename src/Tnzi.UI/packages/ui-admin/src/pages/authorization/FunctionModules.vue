@@ -130,7 +130,7 @@ import {
 } from '../../services/bridges/authorization-bridge'
 import { useAdminClient } from '../../plugin/client'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import type { ColumnDef } from '../../headless/useColumnSettings'
 import type { FunctionModuleDto } from '@tnzi/core/services/authorization'
 import { functionModuleFormSchema, type FunctionModuleRow } from './function-module-config'

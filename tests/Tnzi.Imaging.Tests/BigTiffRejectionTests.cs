@@ -118,7 +118,7 @@ public class BigTiffRejectionTests
     }
 
     /// <summary>
-    /// <see cref="QrCodeReader"/> 把格式异常映射成「这不是一张可读的图片」，BigTIFF 也走这条语义。
+    /// <see cref="QrCodeReader"/> 与其余入口一样以格式异常（400）拒绝 BigTIFF。
     /// </summary>
     [Theory]
     [InlineData(false)]
@@ -129,9 +129,8 @@ public class BigTiffRejectionTests
 
         var call = await RunWithinBudget(() => Reader.ReadAsync(bomb), "QrCodeReader.ReadAsync");
 
-        var ex = await Should.ThrowAsync<ArgumentException>(call);
-        var inner = ex.InnerException.ShouldBeOfType<UnknownImageFormatException>();
-        inner.Message.ShouldContain("BigTIFF");
+        var ex = await Should.ThrowAsync<UnknownImageFormatException>(call);
+        ex.Message.ShouldContain("BigTIFF");
     }
 
     [Theory]

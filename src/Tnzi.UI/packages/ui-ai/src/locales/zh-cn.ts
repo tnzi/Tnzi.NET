@@ -202,6 +202,7 @@ export const zhCn: AiLocaleMessages = {
     model: '模型',
     effort: '思考强度',
     effortDefault: '默认',
+    effortModelDefault: '模型默认',
     effortNames: {
       none: '不思考',
       minimal: '极低',
@@ -249,9 +250,7 @@ export const zhCn: AiLocaleMessages = {
   account: {
     signOut: '退出登录',
     email: '邮箱',
-    emailHint: '你的登录邮箱地址',
     role: '角色',
-    roleHint: '你的系统角色与权限',
     fallbackName: '用户',
     accountLabel: '账户',
     userMenu: '账户菜单',
@@ -273,9 +272,7 @@ export const zhCn: AiLocaleMessages = {
     noResults: '没有匹配的设置。',
     sections: '设置分区',
     language: '语言',
-    languageHint: '界面显示语言。',
     theme: '主题',
-    themeHint: '跟随系统，或手动指定。',
     stepUpTitle: '请确认是您本人',
     stepUpIntro: '此操作需要先验证是您本人在操作。',
     stepUpMethodPasskey: '使用通行密钥',
@@ -295,7 +292,6 @@ export const zhCn: AiLocaleMessages = {
   accountSettings: {
     profileTitle: '个人资料',
     displayName: '显示名称',
-    displayNameHint: '你在本产品中显示的名字。',
     email: '邮箱',
     emailHint: '验证码会发送到新邮箱，以证明它归你所有。',
     phone: '手机号',
@@ -700,18 +696,25 @@ export const zhCn: AiLocaleMessages = {
     region: '排队的消息',
     /** {count} = how many wait to go. */
     title: '排队中 {count} 条',
-    /** Beside the title while the turn runs and cannot take messages: they go as the next turn. */
+    /** Accessible name of the info button beside the title. */
+    about: '排队的消息怎么发出',
+    /** Behind the info button beside the title while the turn runs and cannot take messages: they go as the next turn. */
     hint: '这一轮结束后一起发出',
-    /** Beside the title while the turn runs and takes messages as it works. */
+    /** Behind the info button beside the title while the turn runs and takes messages as it works. */
     hintToAgent: '助手会在两步之间读到',
     sending: '正在发出…',
     next: '下一条发出',
     /** A queued message written to the running agent, not yet taken in. */
-    handed: '已交给助手，它做完当前这一步就会读到',
+    handed: '已交给助手',
+    /** Behind the info button beside "With the agent". */
+    handedInfo: '助手做完当前这一步就会读到',
     stopped: '这一轮被停下了，没有发出',
     /** {reason} = why its turn was refused. */
     failed: '没发出去：{reason}',
+    /** A held message whose refusal came with no reason the page can show. */
+    failedNoReason: '没发出去',
     reasonModel: '这个模型你用不了',
+    reasonEffort: '这个模型不提供所选的思考强度',
     reasonAgent: '这个助手你用不了',
     reasonLimit: '已到用量上限',
     reasonInterrupted: '发出途中中断了，可能没有送到',
@@ -790,5 +793,16 @@ export const zhCn: AiLocaleMessages = {
     uploading: '正在上传 {percent}%',
     downloading: '正在下载 {percent}%',
     transferFailed: '失败',
+    tagDuplicate: '「{value}」已在列表中',
+    tagTooLong: '每项最多 {max} 个字符',
+    tagTooMany: '最多 {max} 项',
+    carousel: '轮播',
+    slide: '幻灯片',
+    slideOf: '第 {index} 张，共 {total} 张',
+    previousSlide: '上一张',
+    nextSlide: '下一张',
+    goToSlide: '第 {index} 张',
+    increase: '增加',
+    decrease: '减少',
   },
 };

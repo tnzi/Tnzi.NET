@@ -2,6 +2,170 @@
 
 This guide collects breaking changes by version range. Read [CHANGELOG.md](./CHANGELOG.md) alongside.
 
+## `@tnzi/core` unreleased: `ChatRequestDto.reasoningEffort` is gone
+
+A chat request has one reasoning effort, `effort`, checked against the turn's model (`ChatModelDto.efforts` of
+`GET chat/models`) and the user's limits. The server ignores a `reasoningEffort` field.
+
+```ts
+// before
+await useChatApi(client).chat({ threadId, message, reasoningEffort: ReasoningEffort.High })
+// after: a value the turn's model offers
+await useChatApi(client).chat({ threadId, message, effort: 'high' })
+```
+
+A built-in agent takes `none` / `low` / `medium` / `high` / `max` (any case) and answers another value, such as
+`xhigh`, with 403 `AI_EFFORT_NOT_ALLOWED`; list only those values for the models of built-in agents.
+
+## `@tnzi/ui-ai` unreleased: `useAccountSettings().avatarMaxBytes` is a ref
+
+The account-settings controller now reads the deployment's avatar limit from `GET /auth/config` in `load()`, so the
+limit can change after the controller is created. `avatarMaxBytes` on the returned controller is a `Ref<number>`.
+
+```ts
+// before
+const mb = controller.avatarMaxBytes / (1024 * 1024)
+// after
+const mb = controller.avatarMaxBytes.value / (1024 * 1024)
+```
+
+A fake controller in a test passes `avatarMaxBytes: ref(10 * 1024 * 1024)`. Drop an `avatarMaxBytes` option that only
+repeated the backend's limit: given, it wins and the deployment's own limit is not read.
+
+## `@tnzi/ui-ai` unreleased: the design system, content pages and one word per meaning
+
+The design is in `docs/design/ui-ai-design-system.md`, the content-page rules in
+`docs/coding-standards/ui-ai-content-page.md`. The type check lists every place below.
+
+### Size tiers
+
+Controls with a height take `size` = `tiny` / `sm` / `md` / `lg` (22 / 28 / 34 / 40px); without one they take their
+scope's (`TConfigProvider`, `createAiConfig`), `sm` by default and `md` on a touch screen. Marks (tags, switches,
+spinners, progress) take the same four names, meaning the row they sit in.
+
+| Before | After |
+|---|---|
+| `TButton variant="danger"` | `variant="primary" tone="danger"` (a quiet one: `variant="ghost" tone="danger"`) |
+| a ghost button given a grey background by a class | `variant="secondary"` |
+| `TButton` / `TSelect` / `TSearchSelect` `size="sm" \| "md"` | `tiny` / `sm` / `md` / `lg`, or leave it to the scope |
+| `TIconButton size="xs"`, `danger` | `size="sm"` (still 28px), `tone="danger"` |
+| `TTag size="md"` / `size="sm"` | no `size` (`sm`, 22px) / `size="tiny"` (18px) |
+| `TSpinner size="md"` | `size="lg"` (24px) |
+| `TProgress :height="n"` | `size`: `tiny` 4 / `sm` 6 / `md` 8 / `lg` 10 |
+| `minWidth` on `TDropdownMenu`, `TPopoverMenu`, `TContextMenu`, `TActionMenu`, `TSplitButton` | `width`: `sm` / `md` / `lg` or px |
+| `TInfoTip :width` 280 / 300 / 320 / 340 | `width="sm"` (240) / `"md"` (300) / `"lg"` (360), or px |
+| `class="t-input t-input--md"`, `.t-select--md` | `class="t-input" data-size="md"` |
+| `TQrCode :size="200"` | `:pixels="200"` |
+
+To keep a page at its old density for now, wrap it in `<TConfigProvider size="md">` rather than changing each control.
+
+### Theme
+
+```ts
+// before
+applyAiTheme({ accent: '#7c3aed', codeBg: '#101014' })
+applyThemeVars({ 'tnzi-ai-modal-radius': '12px' })
+// after
+import { applyAiTheme, defineAiTheme } from '@tnzi/ui-ai/theme'
+const remove = applyAiTheme(defineAiTheme({
+  common: { accent: '#7c3aed', codeBg: '#101014', radiusModal: '12px' },
+}))
+```
+
+A theme's `common` keys are the token names in camelCase (`--tnzi-ai-code-bg` is `codeBg`); a flat key that is not
+one throws "Unknown theme key". `resetAiTheme(key?)` takes the slot key, not an element. `common.accent` must be a hex
+colour unless `accentText` and `onAccent` are given beside it. Removed tokens:
+
+| Before | After |
+|---|---|
+| `--tnzi-ai-radius-xs` / `-sm` / `-md` / `-lg` | `--tnzi-ai-radius-inner` / `--tnzi-ai-control-radius-tiny` / `--tnzi-ai-radius-control` / `--tnzi-ai-radius-surface` |
+| `--tnzi-ai-modal-radius`, `--tnzi-ai-popover-shadow`, `--tnzi-ai-dialog-shadow` | `--tnzi-ai-radius-modal`, `--tnzi-ai-shadow-md`, `--tnzi-ai-shadow-lg` |
+| `--tnzi-ai-toolbar-control-size` | `--tnzi-ai-control-height` (the scope's) or `--tnzi-ai-height-sm` |
+| `--tnzi-ai-accent-contrast` / `--tnzi-ai-on-accent-contrast` | `--tnzi-ai-fill-primary` / `--tnzi-ai-on-fill-primary` |
+| `--tnzi-ai-page-max-width` | `--tnzi-ai-page-width-default` (also `-narrow`, `-wide`) |
+| `--tnzi-ai-text-primary` (never existed) | `--tnzi-ai-text` |
+
+### Content pages
+
+| Before | After |
+|---|---|
+| `TResourcePage` | `TContentPage` (`width="default"` for the old page width, `width="full"` for none) |
+| `TResourceCard` | `TCard`: `active` is `selected`; a whole-card press needs `clickable` (or `href`); icon actions go in `#extra` |
+| `.t-resource-grid`, `.t-resource-grid--wide` | `<TCardGrid>`, `<TCardGrid min-width="lg">` |
+| `TSettingsDialog heading` | removed |
+
+### `checked` and `selected`
+
+`checked` is a state the person ticks or presses on and off; `selected` is the item that is chosen (the open card or
+row of a split view).
+
+| Before | After |
+|---|---|
+| `<TChip v-model:selected="on">` | `<TChip v-model:checked="on">`; `.t-chip.is-selected` is `.is-checked` |
+| `<TTable v-model:selected="keys">` | `<TTable v-model:checked="keys">`; a ticked row's class `is-selected` is `is-checked` |
+
+### Dictionaries
+
+A custom dictionary typed as `AiLocaleMessages` drops `settings.languageHint`.
+
+## `@tnzi/mobile` 0.2.2 → unreleased: a phone app shell drawn by Framework7
+
+**Breaking, with no compatibility layer.** `@tnzi/mobile` is no longer a Vant wrapper: it is an app shell (page stack
+with native transitions, iOS swipe back, drawer, sheets, action sheets, composer) and a set of `TMobile*` components.
+Framework7 draws it, inside the package only: apps use the package's components, composables, adapters and
+`--tnzi-mobile-*` theme variables, and never import `framework7` / `framework7-vue`. The package README describes the
+shell, its four ways of customisation and its pitfalls.
+
+### Removed, no replacement in this package
+
+- The `vant` dependency, the `V*` Vant aliases and the UnoCSS utility classes.
+- `TLoginForm`, `TRegisterForm`, `TPasswordReset`, `TForm`, `TDynamicForm`, `TSearchBar`, `TDataList`, `TSwipeCell`,
+  `TUserCard`, `TStatCard`, `TMenu`, `TNavBar`, `TTabBar`. Sign-in pages are drawn by the app with the composables that
+  stay (`useLoginForm`, `useRegisterForm`, `usePasswordReset`, `useDynamicForm`, `useDataList`, `useSwipeCell`,
+  `useMobileViewport`) and placed in `TMobileApp`'s `#outside` slot. Lists are `TMobileList` + `TMobileListItem`
+  (swipe actions in `#actions-left` / `#actions-right`), the navigation bar is `TMobilePage`'s own, the drawer is
+  `TMobilePanel`.
+
+### Renamed
+
+| Was | Now |
+| --- | --- |
+| `createVantUiAdapter` | `createMobileUiAdapter` |
+| `createVantMessageAdapter` | `createMobileMessageAdapter` |
+| `createVantDialogAdapter` | `createMobileDialogAdapter` |
+| `createVantThemeAdapter` | `createMobileThemeAdapter` |
+| `createVantRuntimeAdapter` (options `VantRuntimeAdapterOptions`) | `createMobileRuntimeAdapter` (options `MobileRuntimeAdapterOptions`) |
+
+### Changed
+
+- Dark mode is the `dark` class on `<html>` (as in `@tnzi/ui`); `van-theme-dark` / `van-theme-light` are no longer written.
+- The Pinia stores (`useAuthStore`, `useUserStore`, `useAppStore`, `useAuth`, `useUser`, `useApp`, `initStoreRuntime`
+  and the `set*` / `get*` store runtime functions) are exported from `@tnzi/mobile/stores` only, not from the root
+  entry, and `pinia` is an optional peer. An app that uses only the shell installs no Pinia.
+
+  ```ts
+  // before
+  import { useAuthStore } from '@tnzi/mobile'
+  // after
+  import { useAuthStore } from '@tnzi/mobile/stores'
+  ```
+- `MobileThemeToken` is `{ name, description }`: the `engine` field (the Framework7 variable a token drives) is gone
+  from the public token list, with the rest of the engine's names.
+- `RouterSyncView.navigate(url, mode)` also receives `'replace'` (swap the page on top for `url`): the sync uses it when
+  a guard redirects a navigation of the view. A view of your own passed to `createRouterSync` / `connectRouterSync`
+  handles it. `RouterSync` gains `routerCancelled(path, redirectedFrom?)`, and `routerChanged` / `routerRefused` take
+  `redirectedFrom`; `connectRouterSync` calls them for you.
+
+### How to migrate
+
+1. Remove `vant` (and your own `app.use(Vant)`) from the app; keep `app.use(createTnziMobile({ locale, router }))` and
+   `import '@tnzi/mobile/style.css'`. Add `viewport-fit=cover` to the viewport meta tag.
+2. Make the app root `TMobileApp` (`:active` false renders `#outside`) with `TMobilePanel` and `TMobileView :routes`;
+   make every page's root `TMobilePage`. Lazy pages are `load: () => import(...)`, not `defineAsyncComponent`.
+3. Rename the adapter factories by the table above; import stores from `@tnzi/mobile/stores` (and keep `pinia`
+   installed if you do).
+4. Replace Vant variables in your styles with the `--tnzi-mobile-*` variables or `TMobileApp`'s `primaryColor`.
+
 ## `@tnzi/*` unreleased — `@tnzi/ui` is the library-neutral common layer; the naive-rendered half moved to `@tnzi/ui-admin`
 
 **Breaking: the moved exports are gone from `@tnzi/ui` with no forwarding alias.**

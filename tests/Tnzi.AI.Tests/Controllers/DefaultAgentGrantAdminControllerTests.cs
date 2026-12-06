@@ -1,25 +1,20 @@
 using Tnzi.AI.Controllers.Admin;
-using Tnzi.AI.Engine.Controllers.Admin;
-using Tnzi.AI.Skills.Controllers.Admin;
 
 namespace Tnzi.AI.Tests.Controllers;
 
 /// <summary>
-/// The grant governance controllers - additive surface over IAgentGrantService: per-grant enable/priority and the agent's
-/// full list in the core's controller, the reverse queries ("which agents use resource X") with the modules that own each kind.
+/// The grant governance controller - additive surface over IAgentGrantService: per-grant enable/priority, the agent's
+/// full list and the reverse queries ("which agents use resource X"), which answer 501 for a kind whose module is not loaded.
 /// </summary>
 public class DefaultAgentGrantAdminControllerTests
 {
     private readonly Mock<IAgentGrantService> _grantService = new();
     private readonly DefaultAgentGrantAdminController _controller;
-    private readonly DefaultAgentEngineGrantAdminController _engineController;
-    private readonly DefaultAgentSkillGrantAdminController _skillController;
 
     public DefaultAgentGrantAdminControllerTests()
     {
+        _grantService.Setup(s => s.HasKind(It.IsAny<GrantResourceType>())).Returns(true);
         _controller = new DefaultAgentGrantAdminController(_grantService.Object);
-        _engineController = new DefaultAgentEngineGrantAdminController(_grantService.Object);
-        _skillController = new DefaultAgentSkillGrantAdminController(_grantService.Object);
     }
 
     private static AgentGrantUsageDto Usage(Guid id, string name = "Agent") => new() { AgentId = id, AgentName = name, AgentIsEnabled = true };
@@ -32,7 +27,7 @@ public class DefaultAgentGrantAdminControllerTests
         _grantService.Setup(s => s.GetAgentsUsingToolAsync("fs", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { Usage(a, "A"), Usage(b, "B") });
 
-        var result = await _engineController.ReverseByTool("fs");
+        var result = await _controller.ReverseByTool("fs");
 
         result.Succeeded.ShouldBeTrue();
         result.Data!.Select(x => x.AgentId).ShouldBe(new[] { a, b });
@@ -41,7 +36,7 @@ public class DefaultAgentGrantAdminControllerTests
     [Fact]
     public async Task ReverseTool_BlankKey_Returns400()
     {
-        var result = await _engineController.ReverseByTool(" ");
+        var result = await _controller.ReverseByTool(" ");
 
         result.Succeeded.ShouldBeFalse();
         result.Code.ShouldBe(400);
@@ -54,7 +49,7 @@ public class DefaultAgentGrantAdminControllerTests
         _grantService.Setup(s => s.GetAgentsUsingSkillAsync("writing", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { Usage(a) });
 
-        var result = await _skillController.ReverseBySkill("writing");
+        var result = await _controller.ReverseBySkill("writing");
 
         result.Succeeded.ShouldBeTrue();
         result.Data!.Select(x => x.AgentId).ShouldBe(new[] { a });
@@ -68,10 +63,44 @@ public class DefaultAgentGrantAdminControllerTests
         _grantService.Setup(s => s.GetAgentsUsingKnowledgeAsync(kbId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new[] { Usage(a) });
 
-        var result = await _engineController.ReverseByKnowledge(kbId);
+        var result = await _controller.ReverseByKnowledge(kbId);
 
         result.Succeeded.ShouldBeTrue();
         result.Data!.Select(x => x.AgentId).ShouldBe(new[] { a });
+    }
+
+    [Theory]
+    [InlineData(GrantResourceType.Tool, "Tnzi.AI.Engine")]
+    [InlineData(GrantResourceType.Skill, "Tnzi.AI.Skills")]
+    [InlineData(GrantResourceType.Knowledge, "Tnzi.AI.Engine")]
+    public async Task Reverse_KindNotLoaded_Returns501NamingTheModule(GrantResourceType kind, string module)
+    {
+        _grantService.Setup(s => s.HasKind(kind)).Returns(false);
+
+        var result = kind switch
+        {
+            GrantResourceType.Tool => await _controller.ReverseByTool("fs"),
+            GrantResourceType.Skill => await _controller.ReverseBySkill("writing"),
+            _ => await _controller.ReverseByKnowledge(Guid.NewGuid())
+        };
+
+        result.Succeeded.ShouldBeFalse();
+        result.Code.ShouldBe(501);
+        result.ErrorCode.ShouldBe(ErrorCodes.AgentGrantKindNotLoaded);
+        result.Message.ShouldNotBeNull().ShouldContain(module);
+        _grantService.Verify(s => s.GetAgentsUsingToolAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _grantService.Verify(s => s.GetAgentsUsingSkillAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _grantService.Verify(s => s.GetAgentsUsingKnowledgeAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ReverseSkill_KindNotLoaded_BlankSlug_StillAnswers501()
+    {
+        _grantService.Setup(s => s.HasKind(GrantResourceType.Skill)).Returns(false);
+
+        var result = await _controller.ReverseBySkill(" ");
+
+        result.Code.ShouldBe(501);
     }
 
     [Fact]

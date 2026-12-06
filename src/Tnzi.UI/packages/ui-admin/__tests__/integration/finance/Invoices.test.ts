@@ -136,6 +136,28 @@ describe('Finance Invoices page', () => {
     wrapper.unmount()
   })
 
+  it('saving an edited draft sends back the manual tax amount the editor does not show', async () => {
+    docSection.getById.mockResolvedValueOnce({
+      id: 'i10', status: 'Draft', customerId: 'c1', docDate: '2026-07-01', currency: 'CAD', exchangeRate: 0, memo: null,
+      lines: [{ id: 'l1', lineNumber: 1, itemId: null, description: 'Filing fee', accountId: 'a1', quantity: 1, unitPrice: 20.05, amount: 20.05, taxCodeId: 'hst', taxAmount: 2.6 }],
+    } as never)
+    docSection.updateDraft.mockClear().mockResolvedValueOnce({ id: 'i10' } as never)
+    const wrapper = mount(Page, { global: { stubs } })
+    await flushPromises()
+
+    const vm = wrapper.vm as unknown as { openEdit: (row: { id: string }) => void }
+    vm.openEdit({ id: 'i10' })
+    await flushPromises()
+    const editorVm = wrapper.findComponent({ name: 'DocumentEditor' }).vm as unknown as { memo: string; save: (post: boolean) => Promise<void> }
+    editorVm.memo = 'Receipt attached'
+    await editorVm.save(false)
+
+    expect(docSection.updateDraft).toHaveBeenCalledWith('i10', expect.objectContaining({
+      lines: [expect.objectContaining({ taxCodeId: 'hst', taxAmount: 2.6 })],
+    }))
+    wrapper.unmount()
+  })
+
   it('opens a pre-filled draft from a customer hand-off', async () => {
     routeQuery.current = { entry: 'new', party: 'p9' }
     const wrapper = mount(Page, { global: { stubs } })

@@ -13,7 +13,9 @@ namespace Tnzi.AI.Cli.Dispatch;
 /// </para>
 /// <para>
 /// 进程停在两轮之间等后台任务时不往里写（那时没有一轮可以并进去）：等这一轮的消息直接作为新的一轮发出，同线程的新运行接过这个进程
-/// （文档 §6.18 的交接），不必等后台任务。
+/// （文档 §6.18 的交接），不必等后台任务。「两轮之间」按执行器<b>处理完</b>的事件算（<see cref="Observe"/>），不按适配器的即时状态：
+/// 适配器读到 result 就进入等待，而同一帧带出的「收下」与这一轮的结束要等主循环写进线程。按即时状态发出会把 CLI 已经收下、
+/// 还没记成收下的消息放回队列再发一遍，新的一轮也可能排在上一轮的回答前面。
 /// </para>
 /// <para>
 /// <b>可重新附着的进程</b>（<see cref="CliQueuedInputRecord"/>）：每条写进去的消息连同写它那一刻的事件序号记在
@@ -34,10 +36,13 @@ internal sealed class CliRunQueuedInput
     private readonly ILogger _logger;
     private readonly CliQueuedInputRecord? _record;
 
+    // 主循环已经处理完这一轮的结束、CLI 停在两轮之间等后台任务（见 Observe）
+    private volatile bool _betweenTurns;
+
     /// <param name="runId">运行。</param>
     /// <param name="threadId">运行所在的线程。</param>
     /// <param name="input">这一次尝试的适配器。</param>
-    /// <param name="continuation">同一个适配器的交接能力（说得出此刻是不是停在两轮之间）；没有时为 null。</param>
+    /// <param name="continuation">同一个适配器的交接能力（说得出它是不是已经读到这一轮的结束）；没有时为 null。</param>
     /// <param name="acceptsAttachments">provider 收不收附件（图片、PDF）：不收时带附件的消息等这一轮结束。</param>
     /// <param name="scopeFactory">每次读库开一个作用域（同事件落库）。</param>
     /// <param name="pollInterval">多久查一次队列。</param>
@@ -90,10 +95,16 @@ internal sealed class CliRunQueuedInput
             return [];
         }
 
+        if (_betweenTurns)
+        {
+            // 两轮之间（这一轮的回答与收下的消息都已在线程里）：作为新的一轮发出，同线程的新运行接过这个进程；没有等这一轮的消息时什么都不做
+            await delivery.AdvanceAsync(_threadId, _runId, stopped: false, cancellationToken);
+            return [];
+        }
+
         if (_continuation is { IsAwaitingFollowUp: true })
         {
-            // 两轮之间：作为新的一轮发出，同线程的新运行接过这个进程；没有等这一轮的消息时什么都不做
-            await delivery.AdvanceAsync(_threadId, _runId, stopped: false, cancellationToken);
+            // 适配器已经读到这一轮的结束，主循环还没处理完：进程此刻不收，也还不能当作两轮之间。等主循环
             return [];
         }
 
@@ -138,6 +149,32 @@ internal sealed class CliRunQueuedInput
 
         return written;
     }
+
+    /// <summary>
+    /// 主循环每处理完一条事件调用：处理完这一轮的结束（<see cref="CliAgentEventType.TurnCompleted"/>，回答已写进线程）而适配器停在两轮之间
+    /// 等后台任务时，之后的消息作为新的一轮发出；适配器不再等（下一轮开始了）时回到往进程里写。
+    /// </summary>
+    /// <remarks>
+    /// 主循环处理一条事件时适配器停在产出它之后，<paramref name="awaitingFollowUp"/> 与这条事件一致。同一个 result 帧先产出它收下的消息、
+    /// 最后才是这一轮的结束，所以只在这一轮的结束处进入两轮之间：此前收下的消息都已记成收下。
+    /// </remarks>
+    /// <param name="type">刚处理完的事件。</param>
+    /// <param name="awaitingFollowUp">适配器此刻停在两轮之间（<see cref="ICliTurnContinuation.IsAwaitingFollowUp"/>）。</param>
+    /// <param name="replayed">
+    /// 这条事件是接回进程时重放的、停机前已落库的事件，且后面还有：那时之后写进进程的消息还在交出状态，此刻发新的一轮会把它们放回队列。
+    /// </param>
+    public void Observe(CliAgentEventType type, bool awaitingFollowUp, bool replayed)
+    {
+        if (!awaitingFollowUp)
+        {
+            _betweenTurns = false;
+        }
+        else if (type == CliAgentEventType.TurnCompleted && !replayed)
+        {
+            _betweenTurns = true;
+        }
+    }
+
     /// <summary>
     /// 主循环每处理完一条事件调用（持有序号闸门）：停机前写进这个进程、记在此刻序号上（或更早）的消息，原样再交给适配器一次。
     /// </summary>

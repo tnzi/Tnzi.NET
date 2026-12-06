@@ -11,6 +11,7 @@ public class InvoiceLineConfiguration : EntityTypeConfigurationBase<InvoiceLine,
         builder.Property(l => l.Quantity).HasQuantityPrecision();
         builder.Property(l => l.UnitPrice).HasMoneyPrecision();
         builder.Property(l => l.Amount).HasMoneyPrecision();
+        builder.Property(l => l.TaxAmount).HasMoneyPrecision();
 
         builder.HasIndex(l => l.InvoiceId);
         builder.HasIndex(l => l.ItemId);

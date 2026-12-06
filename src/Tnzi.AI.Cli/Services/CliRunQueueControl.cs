@@ -144,7 +144,7 @@ public class CliRunQueueControl : ICliRunQueueControl
     private readonly IOptionsMonitor<CliAgentOptions> _options;
     private readonly ILogger<CliRunQueueControl> _logger;
     private readonly IRepository<CliRunPermissionRequest, Guid>? _requests;
-    private readonly Tnzi.Security.Claims.ICurrentUser? _currentUser;
+    private readonly ICurrentUser? _currentUser;
     private readonly CliRunQueueSignal? _queueSignal;
 
     /// <summary>初始化。</summary>
@@ -154,7 +154,7 @@ public class CliRunQueueControl : ICliRunQueueControl
         IOptionsMonitor<CliAgentOptions> options,
         ILogger<CliRunQueueControl> logger,
         IRepository<CliRunPermissionRequest, Guid>? requests = null,
-        Tnzi.Security.Claims.ICurrentUser? currentUser = null,
+        ICurrentUser? currentUser = null,
         CliRunQueueSignal? queueSignal = null)
     {
         _holds = Check.NotNull(holds);

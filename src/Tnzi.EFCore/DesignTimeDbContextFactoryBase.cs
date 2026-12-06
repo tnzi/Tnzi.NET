@@ -136,7 +136,7 @@ public abstract class DesignTimeDbContextFactoryBase<TDbContext> : IDesignTimeDb
 
         // Build options using provider from configuration
         var optionsBuilder = new DbContextOptionsBuilder<TDbContext>();
-        ConfigureOptionsByProvider(optionsBuilder, effectiveConnectionString, config.Provider);
+        ConfigureOptionsByProvider(optionsBuilder, effectiveConnectionString, config);
         optionsBuilder.UseTnziMultiTenancy(multiTenancyEnabled);
         optionsBuilder.UseTnziModelWarningPolicy();
 
@@ -241,246 +241,57 @@ public abstract class DesignTimeDbContextFactoryBase<TDbContext> : IDesignTimeDb
         return modules;
     }
 
-
-
-
-
-
+    /// <summary>
+    /// 按 provider 配置数据库选项。与运行期注册走同一个配置器（<see cref="DatabaseProviderFactory"/>）：
+    /// 同样的提供程序选择（MySQL 按应用引用的包选 Oracle 或 Pomelo）、同样应用重试与命令超时，
+    /// 经 <see cref="DatabaseProviderFactory.RegisterConfigurator"/> 注册的配置器在设计期同样生效。
+    /// </summary>
+    private void ConfigureOptionsByProvider(DbContextOptionsBuilder<TDbContext> builder, string connectionString, DbContextConfiguration config)
+    {
+        PreloadProviderAssemblies(config.Provider);
+        DatabaseProviderFactory.Configure(builder, connectionString, config.Provider, config.BuildProviderConfigureOptions());
+    }
 
     /// <summary>
-    /// 根据提供者类型配置数据库选项（内部使用）
-    /// 使用反射调用扩展方法，避免直接依赖提供者包
+    /// 设计期宿主的依赖清单可能解析不到启动项目输出目录里的提供程序程序集：解析不到时从那里加载，
+    /// 配置器随后在已加载的程序集里找到它。找不到就不加载，由配置器报出要安装哪个包。
     /// </summary>
-    private void ConfigureOptionsByProvider(DbContextOptionsBuilder<TDbContext> builder, string connectionString, DatabaseProvider provider)
+    private void PreloadProviderAssemblies(DatabaseProvider provider)
     {
-        // 使用反射调用扩展方法，避免直接依赖提供者包
-        var assemblyName = provider switch
+        string[] assemblyNames = provider switch
         {
-            DatabaseProvider.SqlServer => "Microsoft.EntityFrameworkCore.SqlServer",
-            DatabaseProvider.PostgreSQL => "Npgsql.EntityFrameworkCore.PostgreSQL",
-            DatabaseProvider.MySql => "Pomelo.EntityFrameworkCore.MySql",
-            DatabaseProvider.Sqlite => "Microsoft.EntityFrameworkCore.Sqlite",
-            _ => throw new NotSupportedException($"Database provider {provider} is not supported.")
+            DatabaseProvider.SqlServer => ["Microsoft.EntityFrameworkCore.SqlServer"],
+            DatabaseProvider.PostgreSQL => ["Npgsql.EntityFrameworkCore.PostgreSQL"],
+            DatabaseProvider.MySql => [MySqlConfigurator.OracleAssemblyName, MySqlConfigurator.PomeloAssemblyName],
+            DatabaseProvider.Sqlite => ["Microsoft.EntityFrameworkCore.Sqlite"],
+            _ => [],
         };
 
-        var methodName = provider switch
+        foreach (var assemblyName in assemblyNames)
         {
-            DatabaseProvider.SqlServer => "UseSqlServer",
-            DatabaseProvider.PostgreSQL => "UseNpgsql",
-            DatabaseProvider.MySql => "UseMySql",
-            DatabaseProvider.Sqlite => "UseSqlite",
-            _ => throw new NotSupportedException($"Database provider {provider} is not supported.")
-        };
+            if (AppDomain.CurrentDomain.GetAssemblies().Any(a => a.GetName().Name == assemblyName))
+            {
+                continue;
+            }
 
-        // 首先尝试从已加载的程序集中查找
-        var assembly = AppDomain.CurrentDomain.GetAssemblies()
-            .FirstOrDefault(a => a.GetName().Name == assemblyName);
-
-        // 如果未找到，尝试多种方式加载程序集
-        if (assembly == null)
-        {
-            // 方法1: 尝试通过 AssemblyName 加载（.NET 会自动解析版本）
             try
             {
-                assembly = Assembly.Load(new AssemblyName(assemblyName));
+                Assembly.Load(new AssemblyName(assemblyName));
             }
             catch
             {
-                // 方法2: 尝试查找程序集文件并加载
-                assembly = TryLoadAssemblyFromPath(assemblyName);
+                TryLoadAssemblyFromPath(assemblyName);
             }
-
-            // 如果仍然失败，抛出详细错误
-            if (assembly == null)
-            {
-                throw new InvalidOperationException(
-                    $"Database provider assembly '{assemblyName}' is not loaded. " +
-                    $"Please ensure the EF Core provider package is installed. " +
-                    $"Try running 'dotnet restore' and 'dotnet build' before executing migration commands.");
-            }
-        }
-
-        // 确保程序集的所有类型都被加载
-        Type[]? allTypes = null;
-        try
-        {
-            allTypes = assembly.GetTypes();
-        }
-        catch (ReflectionTypeLoadException ex)
-        {
-            // 使用可加载的类型继续查找
-            allTypes = ex.Types.Where(t => t != null).Cast<Type>().ToArray();
-        }
-
-        if (allTypes == null)
-        {
-            allTypes = Array.Empty<Type>();
-        }
-
-        // 直接在所有类型中查找扩展方法
-        // 扩展方法接受 DbContextOptionsBuilder（非泛型）作为第一个参数
-        MethodInfo? extensionMethod = null;
-        foreach (var type in allTypes)
-        {
-            try
-            {
-                if (type == null || !type.IsClass || !type.IsSealed || type.IsGenericType)
-                    continue;
-
-                var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static)
-                    .Where(m => m.Name == methodName)
-                    .ToList();
-
-                if (methods.Count == 0)
-                    continue;
-
-                // 优先查找 2 个参数的重载: (DbContextOptionsBuilder, string)
-                extensionMethod = methods.FirstOrDefault(m =>
-                {
-                    var parameters = m.GetParameters();
-                    if (parameters.Length != 2)
-                        return false;
-
-                    var firstParam = parameters[0].ParameterType;
-                    var secondParam = parameters[1].ParameterType;
-
-                    // 扩展方法第一个参数是 DbContextOptionsBuilder（非泛型）
-                    // DbContextOptionsBuilder<TDbContext> 可以隐式转换为 DbContextOptionsBuilder
-                    return firstParam == typeof(DbContextOptionsBuilder) &&
-                           secondParam == typeof(string);
-                });
-
-                // 如果找不到 2 个参数的重载，尝试查找 3 个参数的重载（第三个参数是 Action）
-                if (extensionMethod == null)
-                {
-                    extensionMethod = methods.FirstOrDefault(m =>
-                    {
-                        var parameters = m.GetParameters();
-                        if (parameters.Length != 3)
-                            return false;
-
-                        var firstParam = parameters[0].ParameterType;
-                        var secondParam = parameters[1].ParameterType;
-                        var thirdParam = parameters[2].ParameterType;
-
-                        return firstParam == typeof(DbContextOptionsBuilder) &&
-                               secondParam == typeof(string) &&
-                               thirdParam.IsGenericType &&
-                               thirdParam.GetGenericTypeDefinition() == typeof(Action<>);
-                    });
-                }
-
-                if (extensionMethod != null)
-                    break;
-            }
-            catch
-            {
-                // 忽略单个类型的错误，继续查找
-            }
-        }
-
-        // MySql 特殊处理：如果未找到标准方法，尝试查找需要 ServerVersion 的重载
-        if (extensionMethod == null && provider == DatabaseProvider.MySql)
-        {
-            foreach (var type in allTypes)
-            {
-                try
-                {
-                    if (type == null || !type.IsClass || !type.IsSealed || type.IsGenericType)
-                        continue;
-
-                    var methods = type.GetMethods(BindingFlags.Public | BindingFlags.Static)
-                        .Where(m => m.Name == methodName)
-                        .ToList();
-
-                    if (methods.Count == 0)
-                        continue;
-
-                    // 查找需要 ServerVersion 的方法
-                    var serverVersionMethod = methods.FirstOrDefault(m =>
-                    {
-                        var parameters = m.GetParameters();
-                        if (parameters.Length != 3)
-                            return false;
-
-                        var firstParam = parameters[0].ParameterType;
-                        var secondParam = parameters[1].ParameterType;
-                        var thirdParam = parameters[2].ParameterType;
-
-                        return firstParam == typeof(DbContextOptionsBuilder) &&
-                               secondParam == typeof(string) &&
-                               thirdParam.Name == "ServerVersion";
-                    });
-
-                    if (serverVersionMethod != null)
-                    {
-                        // 尝试自动检测 ServerVersion
-                        var serverVersionType = assembly.GetTypes()
-                            .FirstOrDefault(t => t.Name == "ServerVersion");
-                        if (serverVersionType != null)
-                        {
-                            var autoDetectMethod = serverVersionType.GetMethod("AutoDetect",
-                                new[] { typeof(string) });
-                            if (autoDetectMethod != null)
-                            {
-                                var serverVersion = autoDetectMethod.Invoke(null, new object[] { connectionString });
-                                if (serverVersion != null)
-                                {
-                                    // 直接调用并返回
-                                    serverVersionMethod.Invoke(null, new object[] { builder, connectionString, serverVersion });
-                                    return;
-                                }
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                    // 忽略错误，继续查找
-                }
-            }
-        }
-
-        if (extensionMethod == null)
-        {
-            throw new InvalidOperationException(
-                $"Extension method '{methodName}' not found in '{assemblyName}'. " +
-                $"Please ensure the package version is compatible.");
-        }
-
-        // 调用方法
-        var parameters = extensionMethod.GetParameters();
-        if (parameters.Length == 2)
-        {
-            // 标准调用：builder, connectionString
-            // DbContextOptionsBuilder<TDbContext> 可以隐式转换为 DbContextOptionsBuilder
-            extensionMethod.Invoke(null, new object[] { builder, connectionString });
-        }
-        else if (parameters.Length == 3)
-        {
-            // 检查第三个参数类型
-            var thirdParam = parameters[2].ParameterType;
-            if (thirdParam.IsGenericType && thirdParam.GetGenericTypeDefinition() == typeof(Action<>))
-            {
-                // 调用：builder, connectionString, action (第三个参数可以是 null)
-                extensionMethod.Invoke(null, new object[] { builder, connectionString, null! });
-            }
-            else
-            {
-                throw new InvalidOperationException(
-                    $"Extension method '{methodName}' has unsupported third parameter type '{thirdParam.Name}'.");
-            }
-        }
-        else
-        {
-            throw new InvalidOperationException(
-                $"Extension method '{methodName}' has {parameters.Length} parameters, which is not supported.");
         }
     }
 
     /// <summary>
     /// 尝试从文件路径加载程序集（用于设计时场景）
     /// </summary>
+    /// <remarks>
+    /// 只在框架程序集所在目录与启动项目的输出目录里找，也就是应用自己部署的那一份。
+    /// 不去 NuGet 全局缓存找：那里有的包未必是应用引用的，版本也未必对得上框架的 EF Core。
+    /// </remarks>
     private Assembly? TryLoadAssemblyFromPath(string assemblyName)
     {
         try
@@ -519,65 +330,6 @@ public abstract class DesignTimeDbContextFactoryBase<TDbContext> : IDesignTimeDb
                     if (File.Exists(binPath))
                     {
                         return Assembly.LoadFrom(binPath);
-                    }
-                }
-            }
-
-            // 方法3: 查找 NuGet 包缓存目录
-            var nugetPaths = new List<string>();
-
-            // 从环境变量获取 NuGet 包路径
-            var nugetPackagesEnv = Environment.GetEnvironmentVariable("NUGET_PACKAGES");
-            if (!string.IsNullOrEmpty(nugetPackagesEnv))
-            {
-                nugetPaths.Add(nugetPackagesEnv);
-            }
-
-            // 从用户目录查找
-            var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-            if (!string.IsNullOrEmpty(userProfile))
-            {
-                nugetPaths.Add(Path.Combine(userProfile, ".nuget", "packages"));
-            }
-
-            // 从项目目录查找 NuGet 包
-            if (!string.IsNullOrEmpty(configPath))
-            {
-                var projectDir = Directory.GetParent(configPath)?.Parent?.FullName;
-                if (!string.IsNullOrEmpty(projectDir))
-                {
-                    nugetPaths.Add(Path.Combine(projectDir, "packages"));
-                }
-            }
-
-            foreach (var nugetBasePath in nugetPaths.Where(Directory.Exists))
-            {
-                var nugetPath = Path.Combine(nugetBasePath, assemblyName.ToLower());
-                if (Directory.Exists(nugetPath))
-                {
-                    // 查找最新版本目录
-                    var versionDirs = Directory.GetDirectories(nugetPath)
-                        .OrderByDescending(d => d)
-                        .ToList();
-
-                    foreach (var versionDir in versionDirs)
-                    {
-                        var libPaths = new[]
-                        {
-                            Path.Combine(versionDir, "lib", "net10.0", $"{assemblyName}.dll"),
-                            Path.Combine(versionDir, "lib", "net9.0", $"{assemblyName}.dll"),
-                            Path.Combine(versionDir, "lib", "net8.0", $"{assemblyName}.dll"),
-                            Path.Combine(versionDir, "lib", "netstandard2.1", $"{assemblyName}.dll"),
-                            Path.Combine(versionDir, "lib", "netstandard2.0", $"{assemblyName}.dll"),
-                        };
-
-                        foreach (var libPath in libPaths)
-                        {
-                            if (File.Exists(libPath))
-                            {
-                                return Assembly.LoadFrom(libPath);
-                            }
-                        }
                     }
                 }
             }

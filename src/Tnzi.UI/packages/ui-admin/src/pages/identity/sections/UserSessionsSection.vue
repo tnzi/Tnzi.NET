@@ -79,7 +79,7 @@ import TItemCard, { type ItemCardTag } from '../../../components/data/TItemCard.
 import { EMPTY_DASH } from '../../../utils/placeholders'
 import { createIdentityBridge } from '../../../services/bridges/identity-bridge'
 import { useAdminClient } from '../../../plugin/client'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import type { UserSessionDto } from '@tnzi/core/services/identity'
 
 const props = defineProps<{

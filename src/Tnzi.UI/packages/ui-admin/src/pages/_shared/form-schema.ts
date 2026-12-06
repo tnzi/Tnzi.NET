@@ -1,12 +1,11 @@
 /**
  * `TFormSchemaRenderer` admin wrapper.
  *
- * The renderer (`TSchemaForm`) lives in `@tnzi/ui/components/form`
- * (sunk in 0.2.x). This admin wrapper:
- *   - Renames the default export to `TFormSchemaRenderer` so existing
- *     admin pages (~30 .vue + ~30 *-config.ts files) keep their
- *     `import TFormSchemaRenderer from '../../_shared/form-schema'`
- *     paths working unchanged.
+ * The renderer (`TSchemaForm`) is this package's
+ * `components/forms/TSchemaForm`. This admin wrapper:
+ *   - Exports it as `TFormSchemaRenderer`, the name the admin pages and their
+ *     `*-config.ts` files use (`import TFormSchemaRenderer from
+ *     '../../_shared/form-schema'`).
  *   - Accepts an explicit `translate` prop so per-page page-scoped
  *     translators (e.g. `translatePageKey('ai.agents', k)`) pass straight
  *     through - falls back to a global-namespace `translatePageKey('', k)`
@@ -17,12 +16,12 @@
  *     A page can register more (or override these) via the `fieldRenderers`
  *     prop - the page-supplied map wins on key collision.
  *   - Re-exports the `FormSchemaItem` / `FieldRenderer` types so config files
- *     keep their existing import paths.
+ *     import them from the same module.
  *
- * New code outside the admin shell should import directly from
- * `@tnzi/ui`:
+ * Code outside the admin pages that wants the bare renderer, without these
+ * admin field renderers, imports it from this package:
  *
- *   import { TSchemaForm, type FormSchemaItem } from '@tnzi/ui'
+ *   import { TSchemaForm, type FormSchemaItem } from '@tnzi/ui-admin'
  */
 import { EMPTY_DASH } from '../../utils/placeholders'
 import { defineComponent, h, type PropType } from 'vue'

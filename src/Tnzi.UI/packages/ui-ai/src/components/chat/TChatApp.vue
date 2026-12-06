@@ -74,7 +74,7 @@ import TAppearanceAdmin from '../layout/TAppearanceAdmin.vue'
 import type { UseGlobalAiThemeReturn } from '../../headless/useGlobalAiTheme'
 import type { HttpClient } from '@tnzi/core/http'
 import { fetchServerCapabilities, serverSupports } from '@tnzi/core/http'
-import { AiServerCapabilities } from '@tnzi/core/services/ai'
+import { AiServerCapabilities, offersEffortChoice, resolveChosenModel } from '@tnzi/core/services/ai'
 import type { UserDto } from '@tnzi/core/services/identity'
 import { useAccountSettings } from '../../headless/useAccountSettings'
 import { useAiPersonalization } from '../../headless/useAiPersonalization'
@@ -1608,8 +1608,7 @@ if (usage) {
 
 const showModelPicker = computed(() => {
   if (props.models.length > 1) return true
-  const current = props.models.find((m) => m.id === props.model) ?? props.models[0]
-  return (current?.efforts?.length ?? 0) > 0
+  return offersEffortChoice(resolveChosenModel(props.models, props.model))
 })
 
 const themeOptions = computed<ReadonlyArray<{ id: ThemePref; label: string }>>(() => [
@@ -2936,14 +2935,12 @@ function onArtifactWidthChange(w: number): void {
               <TSettingRow
                 v-if="accountEmail"
                 :label="t.account.email"
-                :description="t.account.emailHint"
               >
                 <span class="t-chat-app__account-value">{{ accountEmail }}</span>
               </TSettingRow>
               <TSettingRow
                 v-if="accountRole"
                 :label="t.account.role"
-                :description="t.account.roleHint"
               >
                 <span class="t-chat-app__account-badge">{{ accountRole }}</span>
               </TSettingRow>
@@ -2959,7 +2956,6 @@ function onArtifactWidthChange(w: number): void {
             <TSettingRow
               v-if="locales.length > 0"
               :label="t.settings.language"
-              :description="t.settings.languageHint"
             >
               <select
                 class="t-chat-app__select"
@@ -2970,7 +2966,7 @@ function onArtifactWidthChange(w: number): void {
               </select>
             </TSettingRow>
 
-            <TSettingRow :label="t.settings.theme" :description="t.settings.themeHint" stacked>
+            <TSettingRow :label="t.settings.theme" stacked>
               <div class="t-chat-app__theme-tiles">
                 <button
                   v-for="opt in themeOptions"

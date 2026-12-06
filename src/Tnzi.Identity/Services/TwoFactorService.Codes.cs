@@ -72,8 +72,7 @@ public partial class TwoFactorService
             var lastSent = await _cache.GetAsync<DateTime?>(resendCacheKey);
             if (lastSent.HasValue && lastSent.Value.AddSeconds(_otpOptions.ResendIntervalSeconds) > DateTime.UtcNow)
             {
-                var remaining = (int)(lastSent.Value.AddSeconds(_otpOptions.ResendIntervalSeconds) - DateTime.UtcNow).TotalSeconds;
-                return Fail($"Verification code sent too frequently, please wait {remaining} seconds", 429, ErrorCodes.VALIDATION_ERROR);
+                return ResendThrottled(lastSent.Value.AddSeconds(_otpOptions.ResendIntervalSeconds) - DateTime.UtcNow);
             }
         }
 
@@ -87,8 +86,7 @@ public partial class TwoFactorService
 
             if (lastCode != null && lastCode.CreationTime.AddSeconds(_otpOptions.ResendIntervalSeconds) > DateTime.UtcNow)
             {
-                var remainingSeconds = (int)(lastCode.CreationTime.AddSeconds(_otpOptions.ResendIntervalSeconds) - DateTime.UtcNow).TotalSeconds;
-                return Fail($"Verification code sent too frequently, please wait {remainingSeconds} seconds", 429, ErrorCodes.VALIDATION_ERROR);
+                return ResendThrottled(lastCode.CreationTime.AddSeconds(_otpOptions.ResendIntervalSeconds) - DateTime.UtcNow);
             }
         }
 
@@ -149,6 +147,24 @@ public partial class TwoFactorService
         }
     }
 
+    /// <summary>
+    /// 重发节流的统一回答：429 + <see cref="ErrorCodes.RATE_LIMIT_EXCEEDED"/>，
+    /// 错误详情带 <c>RetryAfterSeconds</c>，消息里也写明要等几秒。
+    /// </summary>
+    /// <remarks>
+    /// ★ 错误码不能是 VALIDATION_ERROR：调用方与前端要靠它分辨「请稍等」与「发不出去」，
+    /// 这两件事给用户的指引完全相反。剩余秒数向上取整，免得出现「请等待 0 秒」。
+    /// </remarks>
+    private Result ResendThrottled(TimeSpan remaining)
+    {
+        var seconds = Math.Max(1, (int)Math.Ceiling(remaining.TotalSeconds));
+        return Fail(
+            $"Verification code sent too frequently, please wait {seconds} seconds",
+            429,
+            ErrorCodes.RATE_LIMIT_EXCEEDED,
+            new { RetryAfterSeconds = seconds });
+    }
+
     /// <inheritdoc />
     public async Task<Result<string?>> SendCodeToUserAsync(Guid userId, TwoFactorType type, VerificationCodePurpose purpose)
     {
@@ -175,7 +191,7 @@ public partial class TwoFactorService
         var sendResult = await SendCodeByAddressAsync(address, type, purpose, userId);
         if (!sendResult.Succeeded)
         {
-            return Fail<string?>(sendResult.Message ?? "Failed to send verification code", sendResult.Code ?? 500, sendResult.ErrorCode);
+            return Fail<string?>(sendResult.Message ?? "Failed to send verification code", sendResult.Code ?? 500, sendResult.ErrorCode, sendResult.ErrorDetails);
         }
 
         return Ok<string?>(ContactAddressMasking.Mask(address, type));

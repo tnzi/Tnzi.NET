@@ -119,7 +119,7 @@ import {
 import { useAdminClient } from '../../../plugin/client'
 import { EMPTY_DASH } from '../../../utils/placeholders'
 import { makePageTranslator } from '../../_shared/translate'
-import { useSafeMessage } from '../../_shared/safe-message'
+import { useSafeMessage } from '../../../headless/useSafeMessage'
 import {
   USAGE_PERIOD_OPTIONS,
   USAGE_TOP_OPTIONS,

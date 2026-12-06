@@ -54,7 +54,9 @@
  * `aria-expanded`); Enter, Space or ArrowRight open it and move focus to its
  * checked choice (else its first item); ArrowUp / ArrowDown / Home / End move
  * within it; ArrowLeft or Escape go back to the item that opened it, with the
- * rest of the menu still open.
+ * rest of the menu still open. Escape at the top closes the menu and gives
+ * focus back to the trigger, and goes no further, so a dialog or drawer
+ * around the menu stays open.
  *
  * ```vue
  * <TUserMenu :extra-items="[
@@ -65,7 +67,7 @@
  * ]" />
  * ```
  */
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { TAvatar } from '@tnzi/ui/components'
 import { useOverlayLayer } from '@tnzi/ui/headless'
@@ -73,9 +75,7 @@ import TPopoverMenu from './TPopoverMenu.vue'
 import { useAiI18n, formatAiMessage } from '../../i18n/index'
 import { opensSubmenu, resolveMenuLevel } from './user-menu'
 import { vTooltip } from '../../headless/tooltip'
-import { placeBeside } from '../../headless/place-beside'
-import { createSubmenuIntent, type MenuPoint } from '../../headless/submenu-intent'
-import { useViewportBelow } from '../../headless/useViewportBelow'
+import { useMenuFlyout } from './menu-flyout'
 
 export interface UserMenuItem {
   readonly id: string
@@ -218,42 +218,21 @@ const parentItem = computed(() => level.value.trail[level.value.trail.length - 1
 
 /* ---- Submenus: beside the menu (fly-out) ---- */
 
-/** Below this width a submenu drills in place: the shell's phone layout. */
-const FLYOUT_MIN_WIDTH = 768
-/** Space between the menu and a fly-out. */
-const FLYOUT_GAP = 4
-/** The menu's padding plus its border: a fly-out's first row lines up with its item. */
-const FLYOUT_ROW_OFFSET = 7
-const FINE_HOVER_QUERY = '(hover: hover) and (pointer: fine)'
-
 const host = ref<HTMLDivElement | null>(null)
+const triggerEl = ref<HTMLButtonElement | null>(null)
 const flyoutEl = ref<HTMLDivElement | null>(null)
 const flyoutDomId = `t-user-menu-sub-${useId()}`
-const narrowViewport = useViewportBelow(FLYOUT_MIN_WIDTH)
-const fineHover = ref(false)
-let hoverQuery: MediaQueryList | null = null
-const onHoverQueryChange = (event: MediaQueryListEvent): void => {
-  fineHover.value = event.matches
+
+function itemElement(id: string): HTMLElement | null {
+  const rows = host.value?.querySelectorAll<HTMLElement>('[data-user-menu-item]') ?? []
+  return Array.from(rows).find((el) => el.dataset.userMenuItem === id && !flyoutEl.value?.contains(el)) ?? null
 }
 
-onMounted(() => {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
-  hoverQuery = window.matchMedia(FINE_HOVER_QUERY)
-  fineHover.value = hoverQuery.matches
-  hoverQuery.addEventListener?.('change', onHoverQueryChange)
-})
-
-/* Whether submenus fly out on this device. A tap still drills in place even
-   then (`lastPointerType`): a hybrid laptop reports a fine hovering pointer
-   while its user is using the touch screen. */
-const flyoutMode = computed(() => fineHover.value && !narrowViewport.value)
-let lastPointerType = ''
-
-const flyoutId = ref<string | null>(null)
-const intent = createSubmenuIntent({
-  submenuRect: () => flyoutEl.value?.getBoundingClientRect() ?? null,
-  onChange: (id) => (flyoutId.value = id),
-})
+const flyout = useMenuFlyout({ menuOpen: open, panel: flyoutEl, itemElement })
+const flyoutId = flyout.openId
+const flyoutMode = flyout.flyoutMode
+const flyoutPlaced = flyout.placed
+const placeFlyout = flyout.place
 
 const flyoutItem = computed(() =>
   flyoutId.value === null ? null : level.value.items.find((i) => i.id === flyoutId.value && opensSubmenu(i)) ?? null,
@@ -262,111 +241,26 @@ const flyoutItem = computed(() =>
 const flyoutPath = ref<string[]>([])
 const flyoutLevel = computed(() => resolveMenuLevel(flyoutItem.value?.children ?? [], flyoutPath.value))
 const flyoutBack = computed(() => flyoutLevel.value.trail[flyoutLevel.value.trail.length - 1] ?? null)
-const flyoutPlaced = ref(false)
 
 // Closing the menu returns it to the top: the next open starts where it always does.
 watch(open, (isOpen) => {
-  if (isOpen) return
-  path.value = []
-  intent.close()
+  if (!isOpen) path.value = []
 })
-watch(flyoutMode, () => intent.close())
-watch(flyoutId, (id) => {
+watch(flyoutId, () => {
   flyoutPath.value = []
-  flyoutPlaced.value = false
-  if (id === null) unlistenFlyout()
-  else listenFlyout()
 })
-
-function itemElement(id: string): HTMLElement | null {
-  const rows = host.value?.querySelectorAll<HTMLElement>('[data-user-menu-item]') ?? []
-  return Array.from(rows).find((el) => el.dataset.userMenuItem === id && !flyoutEl.value?.contains(el)) ?? null
-}
-
-/**
- * Beside the menu, its first row level with the item that opened it; on the
- * left when the right has no room, and kept inside the window (a menu rising
- * from the bottom of the sidebar pushes it up). It is `position: fixed` inside
- * the menu, so neither the menu's scrolling nor the sidebar's overflow clips
- * it; it is measured at the origin first in case an ancestor is transformed.
- */
-function placeFlyout(): void {
-  const panel = flyoutEl.value
-  const item = flyoutId.value === null ? null : itemElement(flyoutId.value)
-  const menu = item?.closest<HTMLElement>('.t-popover-menu')
-  if (!panel || !item || !menu || typeof window === 'undefined') return
-  panel.style.top = '0px'
-  panel.style.left = '0px'
-  const origin = panel.getBoundingClientRect()
-  const menuBox = menu.getBoundingClientRect()
-  const itemBox = item.getBoundingClientRect()
-  const position = placeBeside(
-    { top: itemBox.top - FLYOUT_ROW_OFFSET, left: menuBox.left, width: menuBox.width, height: itemBox.height },
-    { width: panel.offsetWidth, height: panel.offsetHeight },
-    { width: window.innerWidth, height: window.innerHeight },
-    { side: 'right', align: 'start', gap: FLYOUT_GAP, edge: 8 },
-  )
-  panel.style.top = `${position.top - origin.top}px`
-  panel.style.left = `${position.left - origin.left}px`
-  panel.dataset.side = position.side
-  flyoutPlaced.value = true
-}
-
-let frame = 0
-function schedulePlaceFlyout(): void {
-  if (frame || typeof window === 'undefined') return
-  frame = window.requestAnimationFrame(() => {
-    frame = 0
-    placeFlyout()
-  })
-}
-
-function listenFlyout(): void {
-  if (typeof window === 'undefined') return
-  window.addEventListener('resize', schedulePlaceFlyout)
-  window.addEventListener('scroll', schedulePlaceFlyout, true)
-  void nextTick(placeFlyout)
-}
-
-function unlistenFlyout(): void {
-  if (typeof window === 'undefined') return
-  window.removeEventListener('resize', schedulePlaceFlyout)
-  window.removeEventListener('scroll', schedulePlaceFlyout, true)
-  if (frame) window.cancelAnimationFrame(frame)
-  frame = 0
-}
-
-onBeforeUnmount(() => {
-  intent.destroy()
-  unlistenFlyout()
-  hoverQuery?.removeEventListener?.('change', onHoverQueryChange)
-})
-
-/* Pointer events, mouse only: a finger has no hover, and its tap is a click. */
-const hovers = (event: PointerEvent): boolean => flyoutMode.value && event.pointerType !== 'touch'
-const pointOf = (event: PointerEvent): MenuPoint => ({ x: event.clientX, y: event.clientY })
 
 function onRowEnter(item: UserMenuItem, event: PointerEvent): void {
-  if (hovers(event)) intent.enterItem(opensSubmenu(item) ? item.id : null)
+  flyout.onRowEnter(opensSubmenu(item) ? item.id : null, event)
 }
 function onRowLeave(item: UserMenuItem, event: PointerEvent): void {
-  if (hovers(event)) intent.leaveItem(item.id, pointOf(event))
+  flyout.onRowLeave(item.id, event)
 }
-function onMenuPointerDown(event: PointerEvent): void {
-  lastPointerType = event.pointerType
-}
-function onMenuEnter(event: PointerEvent): void {
-  if (hovers(event)) intent.enterMenus()
-}
-function onMenuMove(event: PointerEvent): void {
-  if (hovers(event)) intent.move(pointOf(event))
-}
-function onMenuLeave(event: PointerEvent): void {
-  if (hovers(event)) intent.leaveMenus()
-}
-function onFlyoutEnter(event: PointerEvent): void {
-  if (hovers(event)) intent.enterSubmenu()
-}
+const onMenuPointerDown = flyout.onMenuPointerDown
+const onMenuEnter = flyout.onMenuEnter
+const onMenuMove = flyout.onMenuMove
+const onMenuLeave = flyout.onMenuLeave
+const onFlyoutEnter = flyout.onFlyoutEnter
 
 /* ---- Focus and keys ---- */
 
@@ -390,7 +284,7 @@ function focusRow(id: string): void {
 }
 
 async function openFlyout(item: UserMenuItem, moveFocus: boolean): Promise<void> {
-  intent.openNow(item.id)
+  flyout.openNow(item.id)
   if (!moveFocus) return
   await nextTick()
   placeFlyout()
@@ -400,7 +294,7 @@ async function openFlyout(item: UserMenuItem, moveFocus: boolean): Promise<void>
 
 function closeFlyout(returnFocus: boolean): void {
   const id = flyoutId.value
-  intent.close()
+  flyout.close()
   if (returnFocus && id !== null) void nextTick(() => focusRow(id))
 }
 
@@ -410,11 +304,11 @@ const fromKeyboard = (event: MouseEvent): boolean => event.detail === 0
 function selectItem(item: UserMenuItem, event: MouseEvent): void {
   if (item.static) return
   if (opensSubmenu(item)) {
-    if (flyoutMode.value && lastPointerType !== 'touch') {
+    if (flyout.flies()) {
       void openFlyout(item, fromKeyboard(event))
       return
     }
-    intent.close()
+    flyout.close()
     path.value = [...path.value, item.id]
     if (fromKeyboard(event)) void nextTick(() => focusFirstIn(host.value?.querySelector('.t-popover-menu')))
     return
@@ -502,10 +396,16 @@ function onMenuKeydown(event: KeyboardEvent): void {
   }
 }
 
-/* Escape goes back a level while one is open, through the page's overlay
-   stack, so it is not also taken by a dialog or a drawer underneath. */
-useOverlayLayer(() => open.value && (flyoutId.value !== null || path.value.length > 0), {
-  onEscape: () => void stepBack(),
+/* Escape goes back a level while one is open, else closes the menu and gives
+   focus back to the trigger. It goes through the page's overlay stack for as
+   long as the menu is open, so a dialog or a drawer underneath does not take it too. */
+useOverlayLayer(() => open.value, {
+  onEscape: () => {
+    if (stepBack()) return
+    open.value = false
+    void nextTick(() => triggerEl.value?.focus())
+  },
+  root: () => host.value,
 })
 
 function selectBadge(item: UserMenuItem): void {
@@ -530,6 +430,7 @@ function onAction(id: string, event: MouseEvent): void {
   <div ref="host" class="t-user-menu" :class="{ 't-user-menu--compact': compact }">
     <div class="t-user-menu__bar">
       <button
+        ref="triggerEl"
         type="button"
         v-tooltip="triggerTooltip"
         class="t-user-menu__trigger"

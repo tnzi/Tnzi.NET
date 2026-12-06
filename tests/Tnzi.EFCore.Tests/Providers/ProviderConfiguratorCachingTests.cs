@@ -88,7 +88,7 @@ public class ProviderConfiguratorCachingTests
         public Delegate? Extra(Type optionsBuilderType) => BuildExtraOptionsAction(optionsBuilderType);
     }
 
-    private sealed class ExposedMySqlConfigurator : MySqlConfigurator
+    private sealed class ExposedMySqlConfigurator : PomeloMySqlConfigurator
     {
         public void Invoke(MethodInfo method, DbContextOptionsBuilder builder, string connectionString)
             => InvokeExtensionMethod(method, builder, connectionString, null);
@@ -114,7 +114,7 @@ public class ProviderConfiguratorCachingTests
     }
 }
 
-/// <summary>按名字被 <see cref="MySqlConfigurator"/> 认出的 Pomelo 版本类型替身。</summary>
+/// <summary>按名字被 <see cref="PomeloMySqlConfigurator"/> 认出的 Pomelo 版本类型替身。</summary>
 public sealed class ServerVersion
 {
     private static readonly ConcurrentDictionary<string, int> Detections = new();

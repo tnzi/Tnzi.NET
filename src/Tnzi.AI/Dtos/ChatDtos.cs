@@ -51,19 +51,13 @@ public class ChatRequestDto
     public DateTime? SentAt { get; set; }
 
     /// <summary>
-    /// Per-request reasoning effort for built-in agents (None = no reasoning). Not validated against the model list and not
-    /// passed to external CLI runtimes; clients that offer a choice per model send <see cref="Effort"/> instead. When both are
-    /// given on a built-in agent, this one wins.
-    /// </summary>
-    public ReasoningEffort? ReasoningEffort { get; set; }
-
-    /// <summary>
     /// This turn's reasoning effort, a runtime-native value from the turn's model (<c>ChatModelDto.Efforts</c> of
     /// <c>GET chat/models</c>). A value the model does not offer to this user (or any value when the model offers no choice)
     /// is answered with 403 <c>AI_EFFORT_NOT_ALLOWED</c>. Null keeps the agent's own setting (the binding's
     /// <c>ThinkingLevel</c> on an external CLI runtime). On an external CLI runtime it is passed as <c>--effort</c>
-    /// (stream-json) or the <c>thought_level</c> session option (ACP); on a built-in agent a value named like a
-    /// <c>ReasoningEffort</c> member (none / low / medium / high / max) applies, other values are ignored.
+    /// (stream-json) or the <c>thought_level</c> session option (ACP). A built-in agent takes a value named like a
+    /// <c>ReasoningEffort</c> member (none / low / medium / high / max, any case; none = no reasoning) and answers any
+    /// other value with 403 <c>AI_EFFORT_NOT_ALLOWED</c>. This is the request's only reasoning effort.
     /// </summary>
     [MaxLength(64)]
     public string? Effort { get; set; }

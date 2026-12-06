@@ -125,16 +125,31 @@ public class QrCodeReaderTests
     }
 
     [Fact]
-    public async Task ReadAsync_OnBytesThatAreNotAnImage_Throws()
+    public async Task ReadAsync_OnBytesThatAreNotAnImage_ThrowsTheSame400AsEveryOtherDecodeEntryPoint()
     {
-        // 与「没找到」刻意区分开：这一条是调用方给错了东西。
-        await Should.ThrowAsync<ArgumentException>(
+        // 与「没找到」刻意区分开：这一条是对方给错了东西。输入是外来的（扫描或拍照回传），
+        // 所以它与上传、编辑一样是一次被拒绝的请求（400），不是调用方的编程错误（未处理时 500）。
+        var ex = await Should.ThrowAsync<ImageFormatException>(
             () => Reader.ReadAsync("this is not an image"u8.ToArray()));
+
+        ex.HttpStatusCode.ShouldBe(400);
     }
 
     [Fact]
-    public async Task ReadAsync_WithoutBytes_Throws()
-        => await Should.ThrowAsync<ArgumentException>(() => Reader.ReadAsync([]));
+    public async Task ReadAsync_OnATruncatedImage_ThrowsTheFormatException()
+    {
+        var png = ToPng(Code());
+
+        await Should.ThrowAsync<ImageFormatException>(() => Reader.ReadAsync(png[..(png.Length / 2)]));
+    }
+
+    [Fact]
+    public async Task ReadAsync_WithoutBytes_ThrowsArgumentException()
+    {
+        // 空数组与 null 是调用方的编程错误，不是外来输入的问题：照旧是 ArgumentException。
+        await Should.ThrowAsync<ArgumentException>(() => Reader.ReadAsync([]));
+        await Should.ThrowAsync<ArgumentException>(() => Reader.ReadAsync(null!));
+    }
 
     [Fact]
     public async Task ReadAsync_OnAnOversizedImage_RefusesBeforeDecodingIt()
@@ -147,8 +162,11 @@ public class QrCodeReaderTests
 
         bytes.Length.ShouldBeLessThan(5_000, "这张图本身很小 —— 危险的是它声明的尺寸，不是它的体积");
 
-        var ex = await Should.ThrowAsync<ArgumentException>(() => Reader.ReadAsync(bytes));
+        var ex = await Should.ThrowAsync<ImageDecodeLimitExceededException>(() => Reader.ReadAsync(bytes));
+        ex.HttpStatusCode.ShouldBe(400);
         ex.Message.ShouldContain("10000");
+        ex.Message.ShouldNotContain("pixel decode limit", Case.Insensitive, "超的是边长上限，不是像素上限");
+        ex.Limit.ShouldBeNull();
     }
 
     [Fact]
@@ -166,15 +184,15 @@ public class QrCodeReaderTests
     }
 
     [Fact]
-    public async Task ReadAsync_OnAnImageAboveTheScanPixelLimit_ThrowsArgumentException()
+    public async Task ReadAsync_OnAnImageAboveTheScanPixelLimit_ThrowsTheDecodeLimitException()
     {
-        // 两边都在边长上限内，像素数却超过读码的上限（10000 × 7300 = 7300 万）：
-        // 契约说「大到不值得读」抛 ArgumentException，而不是把解码器的上限异常原样漏给调用方。
+        // 两边都在边长上限内，像素数却超过读码的上限（10000 × 7300 = 7300 万）。
         // 只有文件头的 PNG：尺寸写在头里，判超限不需要真的有这么多像素。
         var bytes = PngTestFiles.File(PngTestFiles.Chunk("IHDR", PngTestFiles.Header(10_000, 7_300)), PngTestFiles.Chunk("IEND", []));
 
-        var ex = await Should.ThrowAsync<ArgumentException>(() => Reader.ReadAsync(bytes));
-        ex.InnerException.ShouldBeOfType<ImageDecodeLimitExceededException>();
+        var ex = await Should.ThrowAsync<ImageDecodeLimitExceededException>(() => Reader.ReadAsync(bytes));
+        ex.HttpStatusCode.ShouldBe(400);
+        ex.Limit.ShouldBe(72_000_000L);
     }
 
     /// <summary>
@@ -245,12 +263,58 @@ public class QrCodeReaderTests
         // 参数取自实测：整页拍照（光照渐变）+ 1.5 度歪斜 + 模糊 + 每模块 1.9 个采样像素。
         var hard = PhotographedAtLowResolution();
 
-        QrCodeReader.DecodeSinglePass(hard).ShouldBeNull(
+        QrCodeReader.DecodeSinglePass(BitmapLuminanceSource.FromImage(hard)).ShouldBeNull(
             "这个夹具必须是第一级读不出来的，否则本测试退化成恒真");
 
         var result = await Reader.ReadAsync(ToPng(hard));
 
         result.Payload.ShouldBe(Payload);
+    }
+
+    [Fact]
+    public void LuminanceSource_HoldsTheBt709LuminanceOfTheImage()
+    {
+        var image = Noise(37, 23);
+
+        BitmapLuminanceSource.FromImage(image).Matrix.ShouldBe(RasterProcessing.ToLuminance(image));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(3)]
+    public void LuminanceUpscale_MatchesNearestNeighbourResizeOfTheImage(int factor)
+    {
+        // 放大那一级直接放大亮度平面（每像素 1 字节），而不是先放大 RGBA 再取亮度（每像素 4 + 1 字节）：
+        // 两条路给 ZXing 的字节必须完全相同，否则「放大这一级救回多少」的实测结论就不再适用。
+        var image = Noise(37, 23);
+
+        var upscaled = BitmapLuminanceSource.FromImage(image).Upscale(factor, CancellationToken.None);
+
+        upscaled.Width.ShouldBe(image.Width * factor);
+        upscaled.Height.ShouldBe(image.Height * factor);
+        var resized = RasterProcessing.Resize(image, image.Width * factor, image.Height * factor, ResamplingFilter.NearestNeighbor);
+        upscaled.Matrix.ShouldBe(RasterProcessing.ToLuminance(resized));
+    }
+
+    [Fact]
+    public void LuminanceUpscale_HonoursCancellation()
+    {
+        var source = BitmapLuminanceSource.FromImage(Noise(8, 8));
+
+        Should.Throw<OperationCanceledException>(() => source.Upscale(3, new CancellationToken(canceled: true)));
+    }
+
+    /// <summary>每个像素颜色各不相同的图：亮度或位置哪里错了一个都看得出来。</summary>
+    private static RasterImage Noise(int width, int height)
+    {
+        var random = new Random(20261129);
+        var image = new RasterImage(width, height);
+        foreach (ref var pixel in image.GetPixelSpan())
+        {
+            pixel = new Rgba32((byte)random.Next(256), (byte)random.Next(256), (byte)random.Next(256));
+        }
+
+        return image;
     }
 
     /// <summary>造一张「用手机拍下来的整页」：光照渐变 + 歪斜 + 模糊 + 粗采样。</summary>

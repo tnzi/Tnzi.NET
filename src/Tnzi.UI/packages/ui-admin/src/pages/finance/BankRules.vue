@@ -163,7 +163,7 @@ import TRuleBuilder, { type RuleConditionRow } from '../../components/finance/TR
 import { useCrudPage } from '../../headless/useCrudPage'
 import { usePermissionGuard } from '../../headless/usePermissionGuard'
 import { editAction, deleteAction, type RowAction } from '../../headless/row-actions'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { makePageTranslator } from '../_shared/translate'
 import { useAdminClient } from '../../plugin/client'
 import { createFinanceOptionSources } from './options'

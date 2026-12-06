@@ -31,7 +31,8 @@ internal sealed class FrameworkKeyConvention : IModelFinalizingConvention
 {
     /// <summary>
     /// provider 记值生成策略的注解名后缀（<c>SqlServer:ValueGenerationStrategy</c>、<c>Npgsql:ValueGenerationStrategy</c>、
-    /// <c>MySql:ValueGenerationStrategy</c>）。按名字认而不引用 provider 程序集：本包不依赖任何一个 provider。
+    /// Pomelo 的 <c>MySql:ValueGenerationStrategy</c>、Oracle MySQL 提供程序的 <c>MySQL:ValueGenerationStrategy</c>）。
+    /// 按名字认而不引用 provider 程序集：本包不依赖任何一个 provider。
     /// </summary>
     private const string ValueGenerationStrategyAnnotationSuffix = ":ValueGenerationStrategy";
 

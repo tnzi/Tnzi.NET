@@ -131,7 +131,7 @@ import { useAdminClient } from '../../plugin/client'
 import { makePageTranslator } from '../_shared/translate'
 import DocumentCollaborationPanel from './components/DocumentCollaborationPanel.vue'
 import { FinanceDocToken } from './source-type'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import { buildDocumentColumns, buildDocumentSearchFields, DOC_STATUS_META, type FinanceDocRow } from './document-config'
 import { createFinanceOptionSources } from './options'
 import { amountCell, fmtAmount, fmtDate, roundMoney } from './money'
@@ -268,7 +268,8 @@ async function saveEditor(payload: DocumentEditorPayload, post: boolean) {
     docDate: payload.docDate,
     dueDate: payload.dueDate,
     currency: payload.currency,
-    // Carried by the editor: the update replaces the draft, rate included.
+    // Carried by the editor: the update replaces the draft, rate and per-line
+    // tax override included, even though the editor has no control for them.
     exchangeRate: payload.exchangeRate,
     memo: payload.memo,
     lines: payload.lines.map((l) => ({
@@ -278,6 +279,7 @@ async function saveEditor(payload: DocumentEditorPayload, post: boolean) {
       quantity: l.quantity,
       unitPrice: l.unitPrice,
       taxCodeId: l.taxCodeId,
+      taxAmount: l.taxAmount,
     })),
   }
 

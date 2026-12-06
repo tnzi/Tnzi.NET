@@ -100,27 +100,8 @@ export function useChatModels(options: UseChatModelsOptions = {}): UseChatModels
   const loading = ref(false);
   let seq = 0;
 
+  /** Where the model pick for an agent is remembered; empty when nothing is (`storageKey` ''). */
   const keyFor = (agentId: string | null) => (storagePrefix ? `${storagePrefix}:${agentId ?? ''}` : '');
-
-  function readRemembered(agentId: string | null): string | null {
-    const key = keyFor(agentId);
-    if (!key || typeof localStorage === 'undefined') return null;
-    try {
-      return localStorage.getItem(key);
-    } catch {
-      return null;
-    }
-  }
-
-  function remember(agentId: string | null, modelId: string): void {
-    const key = keyFor(agentId);
-    if (!key || typeof localStorage === 'undefined') return;
-    try {
-      localStorage.setItem(key, modelId);
-    } catch {
-      /* Storage full or blocked: the pick still holds for this page. */
-    }
-  }
 
   const effortKeyFor = (agentId: string | null, modelId: string) =>
     (storagePrefix ? `${storagePrefix}-effort:${agentId ?? ''}:${modelId}` : '');
@@ -193,7 +174,7 @@ export function useChatModels(options: UseChatModelsOptions = {}): UseChatModels
       const data = result?.succeeded ? result.data : null;
       models.value = data?.models ?? [];
       defaultModel.value = data?.defaultModel ?? null;
-      picked.value = readRemembered(agentId);
+      picked.value = readStored(keyFor(agentId));
       pickedEfforts.value = readRememberedEfforts(agentId, models.value);
     } catch {
       if (mine !== seq) return;
@@ -209,7 +190,7 @@ export function useChatModels(options: UseChatModelsOptions = {}): UseChatModels
   function select(modelId: string): void {
     if (!isAllowed(modelId)) return;
     picked.value = modelId;
-    remember(readAgent(), modelId);
+    store(keyFor(readAgent()), modelId);
   }
 
   function selectEffort(value: string, modelId?: string): void {

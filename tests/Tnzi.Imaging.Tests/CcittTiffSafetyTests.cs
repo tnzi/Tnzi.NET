@@ -136,7 +136,7 @@ public class CcittTiffSafetyTests
     }
 
     [Fact]
-    public async Task QrCodeReader_TurnsACorruptCcittTiffIntoNotAReadableImage_OrReadsIt()
+    public async Task QrCodeReader_TurnsACorruptCcittTiffIntoAFormatException_OrReadsIt()
     {
         var tiff = TiffSamples.Pages(bigEndian: false, TiffSamples.Ccitt(TiffSamples.CompressionCcittT6, tiled: true));
 
@@ -145,9 +145,9 @@ public class CcittTiffSafetyTests
             var result = await Reader.ReadAsync(tiff);
             result.Found.ShouldBeFalse();
         }
-        catch (ArgumentException ex)
+        catch (ImageFormatException ex)
         {
-            ex.InnerException.ShouldBeAssignableTo<ImageFormatException>();
+            ex.HttpStatusCode.ShouldBe(400);
         }
     }
 

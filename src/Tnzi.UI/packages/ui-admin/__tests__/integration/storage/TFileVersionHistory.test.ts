@@ -15,7 +15,7 @@ vi.mock('@tnzi/core', async (importOriginal) => ({
 }))
 
 const message = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }))
-vi.mock('../../../src/pages/_shared/safe-message', () => ({ useSafeMessage: () => message }))
+vi.mock('../../../src/headless/useSafeMessage', () => ({ useSafeMessage: () => message }))
 vi.mock('../../../src/plugin/client', () => ({ useAdminClient: () => ({}) }))
 
 const versionsApi = vi.hoisted(() => ({

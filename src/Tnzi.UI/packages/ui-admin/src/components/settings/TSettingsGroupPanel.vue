@@ -36,7 +36,9 @@
         :value="form[field.key] ?? null"
         :error="errors[field.key]"
         :readonly="readonly"
+        v-bind="modelChoiceProps(field)"
         @update:value="(v) => setValue(field, v)"
+        @update:effort="(v) => setEffort(field, v)"
         @preview="previewSound(field)"
       />
 
@@ -62,7 +64,9 @@
               :value="form[field.key] ?? null"
               :error="errors[field.key]"
               :readonly="readonly"
+              v-bind="modelChoiceProps(field)"
               @update:value="(v) => setValue(field, v)"
+              @update:effort="(v) => setEffort(field, v)"
               @preview="previewSound(field)"
             />
           </div>
@@ -82,15 +86,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch, type Component } from 'vue'
 import { NAlert, NButton, NCollapse, NCollapseItem, NPopconfirm, NTag } from 'naive-ui'
 import type { SettingsCenterFieldDto, SettingsCenterGroupDto } from '@tnzi/core/services/system'
+import type { ModelChoicesDto } from '@tnzi/core/services/ai'
 import TDetailSection from '../detail/TDetailSection.vue'
 import TSettingsField from './TSettingsField.vue'
 import { useSafeMessage } from '../../headless/useSafeMessage'
 import { interpolate, resolveBackendLabel, translatePageKey } from '../../i18n/translate'
 import { playSoundEffect } from '../../headless/chat-sounds'
 import { lastSettingsChange } from '../../headless/useSettingsRealtime'
+import { findEffortField, isModelChoiceField, loadSettingsModelPicker } from '../../headless/settings-model-choice'
 
 type FieldValue = string | number | boolean | null
 
@@ -98,6 +104,11 @@ const props = defineProps<{
   group: SettingsCenterGroupDto
   saveGroup: (groupKey: string, changed: Record<string, string | null>) => Promise<SettingsCenterGroupDto>
   resetGroup: (groupKey: string) => Promise<SettingsCenterGroupDto>
+  /**
+   * The candidates of a model setting (`editor: 'ModelChoice'`). Without it, or
+   * when it fails, or without `@tnzi/ui-ai` installed, model settings stay text boxes.
+   */
+  loadModelChoices?: (settingKey: string) => Promise<ModelChoicesDto>
 }>()
 
 const emit = defineEmits<{ updated: [group: SettingsCenterGroupDto]; refresh: [] }>()
@@ -146,17 +157,79 @@ const groupTitle = computed(() => {
   return mod && !name.toLowerCase().startsWith(mod.toLowerCase()) ? `${mod} ${name}` : name
 })
 
+// Model settings: one picker per model field, its paired effort field inside
+// the same row. Until the picker and a field's candidates are both in (and for
+// good when either cannot be had) the fields render as text boxes, the effort
+// field in its own row as before.
+const modelPicker = shallowRef<Component | null>(null)
+const modelChoices = reactive<Record<string, ModelChoicesDto>>({})
+
+async function loadModelChoices(group: SettingsCenterGroupDto): Promise<void> {
+  const loader = props.loadModelChoices
+  // Once per field: a save hands back a new group object, the candidates stay the same.
+  const modelFields = group.fields.filter((f) => isModelChoiceField(f) && !modelChoices[f.key])
+  if (!loader || !modelFields.length) return
+  const picker = await loadSettingsModelPicker()
+  if (!picker) return
+  modelPicker.value = picker
+  await Promise.all(
+    modelFields.map(async (field) => {
+      try {
+        modelChoices[field.key] = await loader(field.key)
+      } catch {
+        // No candidates (backend without Tnzi.AI, no permission): the text box stays.
+      }
+    }),
+  )
+}
+
+watch(() => props.group, (group) => void loadModelChoices(group), { immediate: true })
+
+/** Model fields rendered as a picker: the component is loaded and their candidates are in. */
+const pickerFieldKeys = computed(
+  () => new Set(props.group.fields.filter((f) => isModelChoiceField(f) && !!modelPicker.value && !!modelChoices[f.key]).map((f) => f.key)),
+)
+
+/** Effort fields drawn inside their model field's picker rather than in rows of their own. */
+const mergedEffortKeys = computed(() => {
+  const keys = new Set<string>()
+  for (const field of props.group.fields) {
+    if (!pickerFieldKeys.value.has(field.key)) continue
+    const effort = findEffortField(props.group.fields, field)
+    if (effort) keys.add(effort.key)
+  }
+  return keys
+})
+
+/** What a model field's row needs; nothing for any other field (it renders as before). */
+function modelChoiceProps(field: SettingsCenterFieldDto): Record<string, unknown> {
+  if (!pickerFieldKeys.value.has(field.key)) return {}
+  const effort = findEffortField(props.group.fields, field)
+  return {
+    modelPicker: modelPicker.value,
+    modelChoices: modelChoices[field.key],
+    effortField: effort,
+    effortValue: effort ? (form[effort.key] ?? null) : null,
+    effortError: effort ? errors[effort.key] : undefined,
+  }
+}
+
+function setEffort(modelField: SettingsCenterFieldDto, value: string | null): void {
+  const effort = findEffortField(props.group.fields, modelField)
+  if (effort) setValue(effort, value)
+}
+
 // Split fields into a default area (no subsection) and ordered subsection
 // groups (first appearance wins the ordering). Presentation only - the form /
 // dirty / save state below still spans the whole group.
-const defaultFields = computed(() => props.group.fields.filter((f) => !f.subsection))
+const defaultFields = computed(() => props.group.fields.filter((f) => !f.subsection && !mergedEffortKeys.value.has(f.key)))
 
 const subsectionGroups = computed<{ name: string; fields: SettingsCenterFieldDto[] }[]>(() => {
   const order: string[] = []
   const map = new Map<string, SettingsCenterFieldDto[]>()
   for (const f of props.group.fields) {
     const sub = f.subsection
-    if (!sub) continue
+    if (!sub || mergedEffortKeys.value.has(f.key)) continue
     if (!map.has(sub)) {
       map.set(sub, [])
       order.push(sub)

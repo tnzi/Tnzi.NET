@@ -112,7 +112,7 @@ import { useAdminClient } from '../../plugin/client'
 import { EMPTY_DASH } from '../../utils/placeholders'
 import TFormSchemaRenderer, { type FieldRenderer } from '../_shared/form-schema'
 import { makePageTranslator } from '../_shared/translate'
-import { useSafeMessage } from '../_shared/safe-message'
+import { useSafeMessage } from '../../headless/useSafeMessage'
 import {
   PLAN_CODE_LOCKED_TYPE,
   STORAGE_GB_TYPE,

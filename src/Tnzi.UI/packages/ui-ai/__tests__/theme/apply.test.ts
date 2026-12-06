@@ -70,3 +70,52 @@ describe('createScopedAiTheme', () => {
     expect(currentAiThemeCss()).not.toContain('t-cfg-');
   });
 });
+
+describe('an accent in a scope', () => {
+  it('brings its family and the focus styles into the scope, per mode', () => {
+    const scope = createScopedAiTheme({ common: { accent: '#f5c400' } });
+    const css = currentAiThemeCss();
+    const light = new RegExp(`\\.${scope.className} \\{[^}]*--tnzi-ai-focus-ring: 0 0 0 var\\(--tnzi-ai-focus-ring-width\\) var\\(--tnzi-ai-focus-ring-color\\);[^}]*\\}`);
+    expect(css).toMatch(light);
+    expect(css).toMatch(new RegExp(`\\.${scope.className} \\{[^}]*--tnzi-ai-on-accent: #141414;`));
+    expect(css).toMatch(new RegExp(`\\.dark \\.${scope.className}, \\[data-theme='dark'\\] \\.${scope.className} \\{[^}]*--tnzi-ai-accent-text: #`));
+    scope.dispose();
+  });
+});
+
+describe('the managed style element', () => {
+  function watchWrites(): () => number {
+    const element = document.head.querySelector('style[data-tnzi-ai-themes]')!;
+    const observer = new MutationObserver(() => undefined);
+    observer.observe(element, { childList: true, characterData: true, subtree: true });
+    return () => {
+      const count = observer.takeRecords().length;
+      observer.disconnect();
+      return count;
+    };
+  }
+
+  it('is rewritten once when a scope changes, and not at all when it compiles to the same rules', () => {
+    const scope = createScopedAiTheme({ common: { sidebarBg: '#aaaaaa' } });
+    let writes = watchWrites();
+    scope.update({ common: { sidebarBg: '#aaaaaa' } });
+    expect(writes()).toBe(0);
+    writes = watchWrites();
+    scope.update({ common: { sidebarBg: '#bbbbbb' } });
+    expect(writes()).toBeLessThanOrEqual(2);
+    expect(styleText()).toContain('#bbbbbb');
+    const before = styleText();
+    writes = watchWrites();
+    scope.update({ common: { sidebarBg: '#bbbbbb' } });
+    expect(writes()).toBe(0);
+    expect(styleText()).toBe(before);
+    scope.dispose();
+  });
+
+  it('is left alone when the page theme is applied again unchanged', () => {
+    applyAiTheme({ common: { sidebarBg: '#123123' } });
+    const writes = watchWrites();
+    applyAiTheme({ common: { sidebarBg: '#123123' } });
+    expect(writes()).toBe(0);
+  });
+});

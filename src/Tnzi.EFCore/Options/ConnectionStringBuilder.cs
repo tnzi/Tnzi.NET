@@ -87,14 +87,20 @@ public static class ConnectionStringBuilder
     /// </summary>
     private static void ApplyMySqlOptions(DbConnectionStringBuilder builder, ConnectionPoolOptions options)
     {
-        // MySql.Data / MySqlConnector 连接池参数
+        // MySql.Data（Oracle 的 MySql.EntityFrameworkCore）与 MySqlConnector（Pomelo）共有的连接池参数
+        // https://dev.mysql.com/doc/connector-net/en/connector-net-8-0-connection-options.html
         // https://mysqlconnector.net/connection-options/
 
         SetIfNotExists(builder, "Max Pool Size", options.MaxPoolSize);
         SetIfNotExists(builder, "Min Pool Size", options.MinPoolSize);
         SetIfNotExists(builder, "Connection Timeout", options.ConnectionTimeout);
         SetIfNotExists(builder, "Default Command Timeout", options.CommandTimeout);
-        SetIfNotExists(builder, "Connection Idle Timeout", options.ConnectionIdleTimeout);
+        // ★ 只有 MySqlConnector 认 Connection Idle Timeout；MySql.Data 遇到它在第一次打开连接时抛「Option not supported」。
+        // 应用引用了 Oracle 的提供程序（驱动是 MySql.Data）时不写，空闲超时取驱动默认。
+        if (!ProviderAssemblyLocator.IsInstalled(MySqlConfigurator.OracleAssemblyName))
+        {
+            SetIfNotExists(builder, "Connection Idle Timeout", options.ConnectionIdleTimeout);
+        }
         SetIfNotExists(builder, "Pooling", options.Pooling);
     }
 

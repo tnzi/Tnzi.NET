@@ -524,7 +524,7 @@ public partial class AIEngineModule : TnziApplicationModule
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>必须在 PostConfigure 阶段注册，不能挪到 Configure。</b>本模块 LoadOrder=50，业务模块在其后；
+    /// <b>必须在 PostConfigure 阶段注册，不能挪到 Configure。</b>本模块 LoadOrder=54，业务模块在其后；
     /// 若在 Configure 阶段 <c>TryAdd</c>，本回退会<b>先</b>落地，之后应用模块同样用 <c>TryAdd</c> 注册
     /// 真实工厂时会看到「已存在」而被静默跳过——应用明明接了数据库，跑起来却撞上本回退的异常。
     /// 放在 PostConfigure（框架保证晚于所有模块的 Configure）则相反：应用的注册先到，这里见到即跳过。
