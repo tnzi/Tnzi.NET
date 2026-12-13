@@ -39,8 +39,17 @@ internal sealed class FakeCliAgentTransport : ICliAgentTransport
         }
     }
 
-    /// <summary>适配器写到 stdin 的全部内容。</summary>
-    public IReadOnlyList<string> Written => _written;
+    /// <summary>适配器写到 stdin 的全部内容（快照：适配器可能从读循环与主流程同时写）。</summary>
+    public IReadOnlyList<string> Written
+    {
+        get
+        {
+            lock (_written)
+            {
+                return [.. _written];
+            }
+        }
+    }
 
     /// <summary>stdin 是否已被显式关闭。</summary>
     public bool InputClosed { get; private set; }
@@ -55,7 +64,10 @@ internal sealed class FakeCliAgentTransport : ICliAgentTransport
     /// <inheritdoc />
     public Task WriteLineAsync(string line, CancellationToken cancellationToken)
     {
-        _written.Add(line);
+        lock (_written)
+        {
+            _written.Add(line);
+        }
 
         if (_onWrite is not null)
         {
@@ -87,6 +99,9 @@ internal sealed class FakeCliAgentTransport : ICliAgentTransport
 
     /// <summary>写出了、还没被读走的行数。</summary>
     public int PendingLines => _lines.Reader.Count;
+
+    /// <summary>测试让读取断开：还在读的一方收到 <paramref name="error"/>（通道关掉、远程连接断开时传输层交出的那种异常）。</summary>
+    public void Break(Exception error) => _lines.Writer.TryComplete(error);
 
     /// <summary>测试主动结束 stdout 流。</summary>
     public void CompleteOutput() => _lines.Writer.TryComplete();

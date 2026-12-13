@@ -11,7 +11,8 @@ namespace Tnzi.AI.Cli.Services;
 /// </para>
 /// <para>
 /// 凭据必须是运行范围的：绑到一次运行，随它结束失效；能调用的工具由部署方的
-/// <c>AI:Cli:WriteBack:AllowedTools</c> 决定（MCP server 按它过滤 <c>tools/list</c>、拒绝越界的 <c>tools/call</c>），
+/// <c>AI:Cli:WriteBack:AllowedTools</c> 决定，启动档案的 <c>PlatformTools</c> 可以为一次运行再收窄
+/// （MCP server 按两者的交集过滤 <c>tools/list</c>、拒绝越界的 <c>tools/call</c>），
 /// 不来自 Agent 的权限，<b>更不是</b>派发这次运行的那个人的完整权限：外部 agent 能执行任意代码，
 /// 把派发者的权限交给它等于把那个人的账号交出去。
 /// </para>
@@ -97,7 +98,7 @@ public class CliRunTokenService : IRunScopedCredentialValidator
                         && r.WriteBackTokenExpiresAt != null
                         && r.WriteBackTokenExpiresAt > now
                         && (r.Status == CliRunStatus.Dispatched || r.Status == CliRunStatus.Running))
-            .Select(r => new { r.Id, r.AgentId, r.TenantId, r.CreatorId, r.ThreadId })
+            .Select(r => new { r.Id, r.AgentId, r.TenantId, r.CreatorId, r.ThreadId, r.WriteBackToolNames })
             .FirstOrDefaultAsync(cancellationToken);
 
         if (match is null)
@@ -107,12 +108,13 @@ public class CliRunTokenService : IRunScopedCredentialValidator
 
         _logger.LogDebug("Accepted run-scoped credential for CLI run {RunId} (agent {AgentId})", match.Id, match.AgentId);
 
-        // 调用面来自配置而不是运行记录：它是部署方的安全决定，不随单次派发变化。
+        // 调用面的上限来自配置：它是部署方的安全决定，不随单次派发变化。运行记录上的收窄（启动档案的 PlatformTools）只能取它的子集。
         // 配置缺席时是空列表 —— 凭据仍然有效但一个工具都不许调（失败关闭）。
-        var allowedTools = _options?.CurrentValue.WriteBack.AllowedTools
+        var deployment = _options?.CurrentValue.WriteBack.AllowedTools
             .Where(t => !string.IsNullOrWhiteSpace(t))
             .Select(t => t.Trim())
             .ToList() ?? [];
+        var allowedTools = Narrow(deployment, ReadRunTools(match.WriteBackToolNames, match.Id));
 
         return new RunScopedCredential
         {
@@ -125,6 +127,44 @@ public class CliRunTokenService : IRunScopedCredentialValidator
             ThreadId = match.ThreadId,
             AllowedToolNames = allowedTools
         };
+    }
+
+    /// <summary>
+    /// 部署允许的工具与运行的收窄取交集。运行没有收窄（null）或点了 <c>*</c>：部署的原样。
+    /// 部署是 <c>*</c> 时运行点名的普通工具都在内；<c>@user-mcp</c> 只在部署也点了它时才在内（<c>*</c> 不涵盖它）。
+    /// </summary>
+    internal static List<string> Narrow(IReadOnlyList<string> deployment, IReadOnlyList<string>? run)
+    {
+        if (run is null || run.Contains(RunScopedCredential.AllTools))
+        {
+            return [.. deployment];
+        }
+
+        var deploymentAll = deployment.Contains(RunScopedCredential.AllTools);
+        return run
+            .Where(name => deployment.Contains(name, StringComparer.OrdinalIgnoreCase)
+                           || (deploymentAll && !string.Equals(name, RunScopedCredential.UserMcpTools, StringComparison.OrdinalIgnoreCase)))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    /// <summary>运行记录上的收窄；读不出来按「一个都不给」（失败关闭），而不是退回部署的全部。</summary>
+    private List<string>? ReadRunTools(string? json, Guid runId)
+    {
+        if (json is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<List<string>>(json, TnziJsonDefaults.Options) ?? [];
+        }
+        catch (JsonException ex)
+        {
+            _logger.LogWarning(ex, "CLI run {RunId} has an unreadable platform tool list; no tool is allowed", runId);
+            return [];
+        }
     }
 
     private static string Hash(string secret)

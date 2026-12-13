@@ -36,8 +36,14 @@ export { default as TFollowUpList } from './TFollowUpList.vue';
 export type { FollowUpItem } from './TFollowUpList.vue';
 export { default as TUpgradeBanner } from './TUpgradeBanner.vue';
 export { default as TThreadComposer } from './TThreadComposer.vue';
+export { default as TThreadFindBar } from './TThreadFindBar.vue';
 export { default as TComposerChip } from './TComposerChip.vue';
+export { default as TReplyQuoteBar } from './TReplyQuoteBar.vue';
 export { default as TQueuedMessages } from './TQueuedMessages.vue';
+export { default as TTurnChanges } from './TTurnChanges.vue';
+export { default as TTaskDock } from './TTaskDock.vue';
+export { expandedTurns, foldReply, isTurnFoldable, turnDurationMs } from './turn-fold';
+export type { FoldedReply } from './turn-fold';
 export { default as TSlashCommandMenu } from './TSlashCommandMenu.vue';
 export type { SlashCommandsState } from './TSlashCommandMenu.vue';
 export { default as TThreadMessage } from './TThreadMessage.vue';
@@ -47,10 +53,10 @@ export type { ModelPickerOption } from './TModelPicker.vue';
 export { default as TComposerModelPicker } from './TComposerModelPicker.vue';
 export type { ComposerModelOption } from './TComposerModelPicker.vue';
 export { default as TThreadLoading } from './TThreadLoading.vue';
-export type { ComposerAction } from './composer-types';
+export type { ComposerAction, ComposerQueueOptions, DictationSilenceStop } from './composer-types';
 export type { ComposerSuggestionContext, ComposerTextRange } from './composer-suggestions';
 export { tokenBeforeCaret, replaceTextRange } from './composer-suggestions';
-export { DEFAULT_COMPOSER_ACCEPT, DEFAULT_SEND_ICON } from './composer-types';
+export { DEFAULT_COMPOSER_ACCEPT, DEFAULT_DICTATION_SILENCE_STOP, DEFAULT_SEND_ICON } from './composer-types';
 export { canQueueContent, composerPrimaryAction } from './composer-primary-action';
 export type {
   ComposerPrimaryAction,
@@ -68,7 +74,7 @@ export { default as TPromoCard } from './TPromoCard.vue';
    The `@tnzi/ui-ai/chat` subpath still exists (see src/chat-app.ts); only the
    file moved. */
 export { default as TChatApp } from './TChatApp.vue';
-export type { ThemePref, ChatAppView, BuiltinViewId, ChatAppAttachmentsResult } from './TChatApp.vue';
+export type { ThemePref, ChatAppView, BuiltinViewId, ChatAppAttachmentsResult, ChatNavLayout, CommandPaletteOptions } from './TChatApp.vue';
 export { default as TThreadList } from './TThreadList.vue';
 export type { ThreadItem } from './TThreadList.vue';
 export { default as TRecentsPage } from './TRecentsPage.vue';
@@ -97,6 +103,7 @@ export {
 export type {
   ChatRenderContext,
   ChatFileRef,
+  FileChangeTarget,
   ToolRenderer,
   ToolRendererEntry,
   ToolRendererMap,

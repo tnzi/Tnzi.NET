@@ -393,3 +393,61 @@ describe('a reload in the middle of a run that answered several times and took q
     more?.();
   });
 });
+
+describe('a turn that moved to another CLI', () => {
+  it('puts the handoff line on that turn’s answer, and only on it', async () => {
+    streamRunner = async (opts) => {
+      const onEvent = opts.onEvent as Cb<Record<string, unknown>>;
+      onEvent({ eventType: 'run_started', runId: 'r-1', userMessageId: 'srv-u', threadId: 't-1', sequence: 1 });
+      onEvent({
+        eventType: 'handoff',
+        sequence: 2,
+        eventData: {
+          fromProvider: 'claude', fromProviderName: 'Claude Code', toProvider: 'codex', toProviderName: 'Codex',
+          turns: 4, resumed: false, level: 'compact', text: 'Switched from Claude Code to Codex, handed over the last 4 turn(s).',
+        },
+      });
+      (opts.onDelta as Cb<string>)('Picking up from here.');
+      (opts.onDone as Cb<Record<string, unknown>>)({ assistantMessageId: 'srv-a', runId: 'r-1', threadId: 't-1' });
+      return { text: 'Picking up from here.' };
+    };
+
+    const chat = useChatThreads(deps() as never);
+    await chat.send('continue');
+
+    const reply = chat.messages.value.find((m) => m.role === 'assistant')!;
+    expect(reply.status).toBe('done');
+    expect(reply.content).toBe('Picking up from here.');
+    expect(reply.handoff).toEqual({
+      text: 'Switched from Claude Code to Codex, handed over the last 4 turn(s).',
+      fromProviderName: 'Claude Code',
+      toProviderName: 'Codex',
+      turns: 4,
+      resumed: false,
+    });
+    expect(chat.messages.value.find((m) => m.role === 'user')!.handoff).toBeUndefined();
+  });
+});
+
+describe('a notice the application left during a turn', () => {
+  it('adds the line to that turn’s answer, in order, and ignores an empty one', async () => {
+    streamRunner = async (opts) => {
+      const onEvent = opts.onEvent as Cb<Record<string, unknown>>;
+      onEvent({ eventType: 'run_started', runId: 'r-1', userMessageId: 'srv-u', threadId: 't-1', sequence: 1 });
+      onEvent({ eventType: 'notice', sequence: 2, eventData: { text: 'Switched from account A to account B and continued' } });
+      onEvent({ eventType: 'notice', sequence: 3, eventData: { text: '   ' } });
+      onEvent({ eventType: 'notice', sequence: 4, eventData: { text: 'Another' } });
+      (opts.onDelta as Cb<string>)('Done.');
+      (opts.onDone as Cb<Record<string, unknown>>)({ assistantMessageId: 'srv-a', runId: 'r-1', threadId: 't-1' });
+      return { text: 'Done.' };
+    };
+
+    const chat = useChatThreads(deps() as never);
+    await chat.send('continue');
+
+    const reply = chat.messages.value.find((m) => m.role === 'assistant')!;
+    expect(reply.notices?.map((n) => n.text)).toEqual(['Switched from account A to account B and continued', 'Another']);
+    expect(chat.messages.value.find((m) => m.role === 'user')!.notices).toBeUndefined();
+  });
+});
+

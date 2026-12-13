@@ -11,6 +11,7 @@
     :default-advanced-mode="defaultAdvancedMode"
     :hide-simple-mode="hideSimpleMode"
     :show-create="showCreate"
+    :create-text="createText"
     :show-export="showExport"
     :show-import="showImport"
     :show-refresh="showRefresh"
@@ -70,6 +71,7 @@
 
 <script setup lang="ts" generic="T, TId extends string | number = string | number">
 import TListShell from './TListShell.vue'
+import type { DrawerWidth, OverlayWidth } from '../overlay/overlay-width'
 import TCardRenderer from './renderers/TCardRenderer.vue'
 import type { CardReorderPayload } from './renderers/card-reorder'
 import type { UseCrudPageReturn } from '../../headless/useCrudPage'
@@ -107,6 +109,8 @@ export interface TCardPageProps<T, TId extends string | number = string | number
   defaultAdvancedMode?: boolean
   hideSimpleMode?: boolean
   showCreate?: boolean
+  /** The create button's label, naming what it creates ("New application"); also the empty list's create button. Default the generic "New". */
+  createText?: string
   showExport?: boolean
   showImport?: boolean
   showRefresh?: boolean
@@ -135,10 +139,10 @@ export interface TCardPageProps<T, TId extends string | number = string | number
   /** Allow dragging while a column sort is active (off by default). */
   dragWhileSorted?: boolean
   showPagination?: boolean
-  formModalWidth?: number
+  formModalWidth?: OverlayWidth
   /** Width of the read-only view drawer (the `#detail` slot). Default 640.
       Accepts a string (e.g. `'100vw'`) for responsive full-screen on phones. */
-  detailWidth?: number | string
+  detailWidth?: DrawerWidth
   /** Title for the view drawer, derived from the viewed record. */
   detailTitle?: (data: T) => string
   titleHelp?: string
@@ -170,6 +174,7 @@ const props = withDefaults(defineProps<TCardPageProps<T, TId>>(), {
   defaultAdvancedMode: false,
   hideSimpleMode: false,
   showCreate: true,
+  createText: undefined,
   showExport: false,
   showImport: false,
   showRefresh: true,

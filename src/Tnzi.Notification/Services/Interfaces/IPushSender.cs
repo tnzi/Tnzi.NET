@@ -39,9 +39,9 @@ public interface IPushSender
     {
         Check.NotNull(content);
 
-        return content.HasLinkOrData
+        return content.HasExtras
             ? Task.FromResult(SendResult.CreateFailure(
-                $"{GetType().Name} does not support push click targets or data. "
+                $"{GetType().Name} does not support push click targets or data (nor notification tags). "
                 + "Implement IPushSender.SendToAsync(string, PushContent, CancellationToken) to deliver PushContent.Link and PushContent.Data, "
                 + "or load the Tnzi.Notification.Push module."))
             : SendToAsync(deviceToken, content.Title, content.Body, cancellationToken);
@@ -97,9 +97,9 @@ public interface IPushSender
     {
         Check.NotNull(content);
 
-        return content.HasLinkOrData
+        return content.HasExtras
             ? Task.FromResult(SendResult.CreateFailure(
-                $"{GetType().Name} does not support push click targets or data. "
+                $"{GetType().Name} does not support push click targets or data (nor notification tags). "
                 + "Implement IPushSender.SendToTopicAsync(string, PushContent, CancellationToken) to deliver PushContent.Link and PushContent.Data, "
                 + "or load the Tnzi.Notification.Push module."))
             : SendToTopicAsync(topic, content.Title, content.Body, cancellationToken);

@@ -48,6 +48,7 @@ const emit = defineEmits<{
 const t = useAiI18n();
 const textareaRef = ref<HTMLTextAreaElement | null>(null);
 const fileInputRef = ref<HTMLInputElement | null>(null);
+const dropZoneRef = ref<HTMLElement | null>(null);
 
 const {
   files,
@@ -60,12 +61,10 @@ const {
   getPreviewUrl,
   isImageFile,
   onPaste: handlePaste,
-  onDrop: handleDrop,
-  onDragOver: handleDragOver,
-  onDragLeave: handleDragLeave,
 } = useComposerAttachments({
   maxFileSize: props.maxFileSize,
   enabled: () => props.enableAttachments,
+  dropZone: () => dropZoneRef.value,
 });
 
 watch(
@@ -152,11 +151,9 @@ watch(textareaRef, (el) => {
 
 <template>
   <div
+    ref="dropZoneRef"
     class="t-prompt-input relative rounded-xl border border-tnzi-border bg-tnzi-container transition-colors"
     :class="{ 't-prompt-input--drag-over': isDragOver }"
-    @drop="handleDrop"
-    @dragover="handleDragOver"
-    @dragleave="handleDragLeave"
   >
     <!-- Oversized files are refused; say so instead of dropping them silently. -->
     <div v-if="rejectedMessage" class="t-prompt-input__reject" role="status">
@@ -188,8 +185,8 @@ watch(textareaRef, (el) => {
           class="size-4 text-tnzi-muted"
         />
 
-        <span class="max-w-[120px] truncate text-xs">{{ file.name }}</span>
-        <span class="text-[10px] text-tnzi-muted">{{ formatFileSize(file.size) }}</span>
+        <span class="max-w-[120px] truncate text-chat-caption">{{ file.name }}</span>
+        <span class="text-chat-badge text-tnzi-muted">{{ formatFileSize(file.size) }}</span>
 
         <!-- Remove button -->
         <TIconButton icon="lucide:x" size="sm" :label="t.composer.removeAttachment" @click="removeFile(index)" />
@@ -216,7 +213,7 @@ watch(textareaRef, (el) => {
         :placeholder="placeholderText"
         :disabled="disabled"
         rows="1"
-        class="min-h-[36px] max-h-[200px] flex-1 resize-none bg-transparent py-2 text-sm text-tnzi-base placeholder:text-tnzi-muted focus:outline-none disabled:opacity-50"
+        class="min-h-[36px] max-h-[200px] flex-1 resize-none bg-transparent py-2 text-chat-body text-tnzi-base placeholder:text-tnzi-muted focus:outline-none disabled:opacity-[var(--tnzi-ai-disabled-opacity)]"
         style="field-sizing: content"
         @input="updateValue"
         @keydown="handleKeyDown"
@@ -282,7 +279,7 @@ watch(textareaRef, (el) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--tnzi-ai-font-size-lg);
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   cursor: pointer;
   transition:
     background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
@@ -295,10 +292,10 @@ watch(textareaRef, (el) => {
 .t-prompt-input__send.is-stop {
   background: var(--tnzi-ai-text);
   color: var(--tnzi-ai-surface);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
 .t-prompt-input__send.is-stop:hover {
-  opacity: 0.85;
+  background: color-mix(in srgb, var(--tnzi-ai-text) 85%, var(--tnzi-ai-surface));
 }
 .t-prompt-input__send:disabled {
   cursor: not-allowed;
@@ -316,7 +313,7 @@ watch(textareaRef, (el) => {
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-warning) 32%, transparent);
   background: color-mix(in srgb, var(--tnzi-ai-warning) 10%, transparent);
   border-radius: var(--tnzi-ai-radius-control);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
 .t-prompt-input__reject-icon {
   flex-shrink: 0;

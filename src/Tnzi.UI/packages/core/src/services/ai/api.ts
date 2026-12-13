@@ -24,11 +24,19 @@ import type {
   ChatRequestDto,
   ChatResponseDto,
   ChatRunDto,
+  ContinueRunRequestDto,
+  ContinuedRunDto,
   ChatPermissionRequestDto,
   QueuedMessageDto,
+  QueuedMessageDelivery,
   QueueMessageRequestDto,
+  ClientMessageDto,
   ThreadMessagePageDto,
   ThreadMessagePageQuery,
+  RewindThreadRequestDto,
+  RewindThreadResultDto,
+  ForkThreadRequestDto,
+  ForkThreadResultDto,
   // Agents
   AgentDto,
   CreateAgentDto,
@@ -53,6 +61,9 @@ import type {
   ThreadListQueryDto,
   UpdateThreadTitleDto,
   ThreadAttentionDto,
+  ThreadSearchQueryDto,
+  ThreadSearchResultDto,
+  ThreadFindResultDto,
   ThreadAttentionQueryDto,
   ThreadExportDto,
   MessageFeedbackDto,
@@ -194,9 +205,47 @@ export function useChatApi(client: HttpClient) {
     getRunStreamUrl: (runId: string, fromSequence = 0) =>
       client.resolveUrl(`${base}/runs/${encodeURIComponent(runId)}/stream?fromSequence=${fromSequence}`),
 
+    /**
+     * Which stored messages of one of the current user's threads contain `q` (case-insensitive, message
+     * text and tool output), oldest first, with the count in each: the server half of find in the
+     * conversation, for history not loaded yet.
+     */
+    findInThread: (threadId: string, q: string, options: { signal?: AbortSignal } = {}) =>
+      client.get<ThreadFindResultDto>(`${base}/threads/${encodeURIComponent(threadId)}/search`, {
+        params: { q },
+        ...(options.signal ? { signal: options.signal } : {}),
+      }),
+
+    /**
+     * Go back to before one of the user's own messages in a thread, without sending: it and everything after it leave
+     * the thread, and the next turn continues from before it (an external CLI no longer remembers the dropped turns).
+     * Answers the message (text, attachments, metadata) for the composer and the dropped runs. 409 `AI_THREAD_BUSY`
+     * while a turn runs, a request waits or messages are queued.
+     */
+    rewindThread: (threadId: string, data: RewindThreadRequestDto) =>
+      client.post<RewindThreadResultDto>(`${base}/threads/${encodeURIComponent(threadId)}/rewind`, data),
+
+    /**
+     * Fork a new conversation from an answer that ended a completed turn: same agent and metadata, the messages up to
+     * and including it; the source is unchanged. 400 `AI_MESSAGE_NOT_FORKABLE` for any other message.
+     */
+    forkThread: (threadId: string, data: ForkThreadRequestDto) =>
+      client.post<ForkThreadResultDto>(`${base}/threads/${encodeURIComponent(threadId)}/fork`, data),
+
     /** Cancel a run on the server. What it had written stays in the thread as a stopped reply. */
     cancelRun: (runId: string) =>
       client.post<void>(`${base}/runs/${encodeURIComponent(runId)}/cancel`),
+
+    /**
+     * Continue a turn that was interrupted (its reply has status `interrupted`: the service restarted, or the CLI process
+     * exited mid-turn). A new turn starts with the platform's prompt (check whether the last step finished, do not redo
+     * finished steps, carry on), stored as a user message with status `continuation`; the user's own message is not sent
+     * again. Follow the returned run at `getRunStreamUrl`. Once per interruption: 409 `AI_TURN_NOT_CONTINUABLE` after
+     * that or when the conversation moved on, 409 `AI_THREAD_RUN_IN_PROGRESS` / `AI_THREAD_QUEUE_NOT_EMPTY` while a turn
+     * runs or the queue holds messages. `request` picks the continuing turn's model and effort like any turn.
+     */
+    continueRun: (runId: string, request: ContinueRunRequestDto = {}) =>
+      client.post<ContinuedRunDto>(`${base}/runs/${encodeURIComponent(runId)}/continue`, request),
 
     /**
      * Stop one task of the thread's running external agent (a sub-agent or a background command; `taskId` is
@@ -244,6 +293,31 @@ export function useChatApi(client: HttpClient) {
     queueMessage: (threadId: string, data: QueueMessageRequestDto) =>
       client.post<QueuedMessageDto>(`${base}/threads/${encodeURIComponent(threadId)}/queue`, data),
 
+    /**
+     * One queued message as it is now, also once `Sent` (for `AI:Chat:Queue:SentRetention`). 404
+     * `AI_QUEUED_MESSAGE_NOT_FOUND` when it was removed or is long gone.
+     */
+    getQueuedMessage: (threadId: string, messageId: string) =>
+      client.get<QueuedMessageDto>(`${base}/threads/${encodeURIComponent(threadId)}/queue/${encodeURIComponent(messageId)}`),
+
+    /**
+     * Change how a queued message goes while a turn runs. `IntoTurn` hands it to the running agent when that turn can
+     * take it (otherwise it keeps waiting; `sendNowStopsTurn` says whether sending it now would stop the turn). 409
+     * `AI_QUEUED_MESSAGE_DELIVERING` once it was handed over or went.
+     */
+    setQueuedMessageDelivery: (threadId: string, messageId: string, delivery: QueuedMessageDelivery) =>
+      client.put<QueuedMessageDto>(
+        `${base}/threads/${encodeURIComponent(threadId)}/queue/${encodeURIComponent(messageId)}/delivery`,
+        { delivery },
+      ),
+
+    /**
+     * Where a message sent (`ChatRequestDto.clientMessageId`) or queued with a client id got to: ask this when the
+     * request broke off, instead of sending again. 404 `AI_CLIENT_MESSAGE_NOT_FOUND` when it did not get through.
+     */
+    getClientMessage: (clientMessageId: string) =>
+      client.get<ClientMessageDto>(`${base}/messages/by-client-id/${encodeURIComponent(clientMessageId)}`),
+
     /** Change a queued message's words. 409 `AI_QUEUED_MESSAGE_DELIVERING` once it is going out or handed over; 404 once it went. */
     updateQueuedMessage: (threadId: string, messageId: string, text: string) =>
       client.put<QueuedMessageDto>(`${base}/threads/${encodeURIComponent(threadId)}/queue/${encodeURIComponent(messageId)}`, { text }),
@@ -259,6 +333,13 @@ export function useChatApi(client: HttpClient) {
      */
     sendQueuedMessageNow: (threadId: string, messageId: string) =>
       client.post<QueuedMessageDto>(`${base}/threads/${encodeURIComponent(threadId)}/queue/${encodeURIComponent(messageId)}/send-now`),
+
+    /**
+     * Resume the held messages: all of them go back in the queue, and go as one turn in the order written (at once when
+     * no turn runs; after the running turn otherwise, which is not stopped). Returns the queue as it stands after.
+     */
+    resumeQueue: (threadId: string) =>
+      client.post<QueuedMessageDto[]>(`${base}/threads/${encodeURIComponent(threadId)}/queue/resume`),
   };
 }
 
@@ -274,6 +355,14 @@ export function useThreadApi(client: HttpClient) {
     /** Get current user's threads (paged) */
     getList: (data: ThreadListQueryDto) =>
       client.post<PagedList<AgentThreadDto>>(`${base}/query`, data),
+
+    /**
+     * Full-text search over the current user's conversations (their message text, optionally tool
+     * output), best match first; page with `nextCursor`. A misspelt word with no results is searched
+     * corrected and the result says so (`correction`); `exact` turns that off.
+     */
+    search: (data: ThreadSearchQueryDto) =>
+      client.post<ThreadSearchResultDto>(`${base}/search`, data),
 
     /** Get thread detail with recent messages */
     getDetail: (id: string, messageLimit = 50) =>

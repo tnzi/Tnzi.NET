@@ -67,6 +67,21 @@ describe('TUsageLimitNotice', () => {
     expect(el.textContent).not.toContain(en.usageLimits.reached);
   });
 
+  it('a subscription close to its limit is an account warning with the reset', async () => {
+    const el = await mount(TUsageLimitNotice, { scope: 'account', tone: 'warning', resetsAt: inMinutes(60) }, zhCn);
+    expect(el.textContent).toContain(zhCn.usageLimits.subscriptionWarning);
+    expect(el.textContent).toContain('1 小时 1 分钟后重置');
+    expect(el.textContent).not.toContain(zhCn.chat.usageLimit);
+    expect(el.querySelector('[role="status"]')).not.toBeNull();
+  });
+
+  it('an own key gives what it spent of its monthly cap', async () => {
+    const el = await mount(TUsageLimitNotice, { scope: 'ownKey', tone: 'limit', usedPercent: 100, spentUsd: 51.2, limitUsd: 50 }, zhCn);
+    expect(el.textContent).toContain('你的 API key 已达到本月上限');
+    expect(el.textContent).toContain('51.20');
+    expect(el.textContent).not.toMatch(/\{\w+\}/);
+  });
+
   it('a zero limit (no reset) points at an administrator', async () => {
     const el = await mount(TUsageLimitNotice, { window: 'Session', resetsAt: null });
     expect(el.textContent).toContain(en.usageLimits.noReset);

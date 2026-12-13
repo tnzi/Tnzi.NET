@@ -24,11 +24,13 @@ public class ChatModule : TnziApplicationModule
         services.AddScoped<IChatAccessService, ChatAccessService>();
         services.AddScoped<ChatAccessGuardFilter>();
         services.AddScoped<IChatConfigService, ChatConfigService>();
+        services.AddScoped<ChatRoleLabelResolver>();
         services.AddScoped<IChatContactService, ChatContactService>();
         services.AddScoped<IConversationService, ConversationService>();
         services.AddScoped<IGroupService, GroupService>();
         services.AddScoped<IBroadcastService, BroadcastService>();
         services.AddScoped<IChatAdminService, ChatAdminService>();
+        services.AddScoped<IChatAccessAdminService, ChatAccessAdminService>();
 
         // 让会话成员读得到会话里的文件。Storage 自己只认识"创建者 / storage.file.view",
         // 接收方两样都不是 —— 没有这条,同一张图在发的人那里能看、在收的人那里 404。

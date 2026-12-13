@@ -1,3 +1,5 @@
+using Tnzi.EventBus;
+
 namespace Tnzi.AI.Cli.Tests;
 
 /// <summary>
@@ -106,6 +108,149 @@ public class CliRunApprovalsTests : IntegratedTestBase<CliBudgetDbContext>
         await Task.Delay(300);
         watchdog.CheckAndTrip().ShouldBeTrue();
         watchdog.Failure.ShouldBe(CliRunFailureReason.IdleTimeout);
+    }
+
+    /// <summary>
+    /// 等人回答的请求宣告一次（<see cref="CliRunPermissionRequestedEvent"/>）：在它的事件落库之后（<c>AnnounceAsync</c>），带着运行的线程、主人、种类与工具；
+    /// 重复调用不再发，服务端重启后重放里认回的同一个请求也不再发。
+    /// </summary>
+    [Fact]
+    public async Task ANewRequest_IsAnnouncedOnceAfterItIsRecorded_AndNotAgainWhenTheReplayMeetsIt()
+    {
+        var run = NewRun();
+        var published = new List<IEvent>();
+        var bus = RecordingBus(published);
+
+        using var sequence = new CliEventSequence(0);
+        using var watchdog = new CliRunWatchdog(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), null, CancellationToken.None);
+        var approvals = NewApprovals(run, sequence, watchdog, int.MinValue, bus.Object);
+
+        sequence.Current = 1;
+        var opened = await approvals.OpenAsync(QuestionRequest(), 1);
+        published.ShouldBeEmpty("the request is announced once its event is recorded, not when its row is made");
+
+        await approvals.AnnounceAsync(opened);
+        await approvals.AnnounceAsync(opened);
+
+        var requested = published.OfType<CliRunPermissionRequestedEvent>().ShouldHaveSingleItem();
+        requested.RunId.ShouldBe(run.Id);
+        requested.RequestId.ShouldBe(opened.Permission!.RequestId!.Value);
+        requested.AgentId.ShouldBe(run.AgentId);
+        requested.ThreadId.ShouldBe(run.ThreadId);
+        requested.UserId.ShouldBe(run.CreatorId);
+        requested.Kind.ShouldBe(CliInteractionKinds.Question);
+        requested.Tool.ShouldBe("AskUserQuestion");
+        requested.ExpiresAt.ShouldBe(opened.Permission.ExpiresAt!.Value);
+
+        // 服务端重启：新的一次尝试重放到同一个序号，认回同一行
+        using var replaySequence = new CliEventSequence(0);
+        using var replayWatchdog = new CliRunWatchdog(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), null, CancellationToken.None);
+        var replay = NewApprovals(run, replaySequence, replayWatchdog, persistedThrough: 1, bus.Object);
+        replaySequence.Current = 1;
+        var reopened = await replay.OpenAsync(QuestionRequest(), 1);
+        reopened.Permission!.RequestId.ShouldBe(opened.Permission.RequestId);
+        await replay.AnnounceAsync(reopened);
+
+        published.OfType<CliRunPermissionRequestedEvent>().Count().ShouldBe(1, "the replay meets a request that was announced before the restart");
+    }
+
+    /// <summary>请求有了结局（这里是回答）发一条 <see cref="CliRunPermissionResolvedEvent"/>；之后这一次尝试结束时不再为它发。</summary>
+    [Fact]
+    public async Task AnAnsweredRequest_IsReportedResolvedOnce()
+    {
+        var run = NewRun();
+        var published = new List<IEvent>();
+        var bus = RecordingBus(published);
+        var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var adapter = new Mock<ICliProtocolAdapter>();
+        adapter.Setup(a => a.AnswerPermissionAsync(It.IsAny<string>(), It.IsAny<CliPermissionDecision>(), It.IsAny<CancellationToken>()))
+            .Callback(() => written.TrySetResult())
+            .ReturnsAsync(true);
+
+        using var sequence = new CliEventSequence(0);
+        using var watchdog = new CliRunWatchdog(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), null, CancellationToken.None);
+        var approvals = NewApprovals(run, sequence, watchdog, int.MinValue, bus.Object, adapter.Object);
+
+        sequence.Current = 1;
+        var opened = await approvals.OpenAsync(QuestionRequest(), 1);
+        await approvals.AnnounceAsync(opened);
+        await DbContext.Set<CliRunPermissionRequest>().IgnoreQueryFilters().Where(r => r.Id == opened.Permission!.RequestId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, CliPermissionStatus.Denied));
+
+        await RunUntilAsync(approvals, written.Task);
+        await approvals.CloseAsync();
+
+        var resolved = published.OfType<CliRunPermissionResolvedEvent>().ShouldHaveSingleItem();
+        resolved.RequestId.ShouldBe(opened.Permission!.RequestId!.Value);
+        resolved.Status.ShouldBe(CliPermissionStatus.Denied);
+        resolved.Kind.ShouldBe(CliInteractionKinds.Question);
+        resolved.UserId.ShouldBe(run.CreatorId);
+        resolved.ThreadId.ShouldBe(run.ThreadId);
+    }
+
+    /// <summary>运行在回答之前结束：还在等的请求随它关掉，也报一条结局（<c>Cancelled</c>），消费方据此收回「需要你」。</summary>
+    [Fact]
+    public async Task ARequestStillWaitingWhenTheAttemptEnds_IsReportedCancelled()
+    {
+        var run = NewRun();
+        var published = new List<IEvent>();
+        using var sequence = new CliEventSequence(0);
+        using var watchdog = new CliRunWatchdog(TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(1), null, CancellationToken.None);
+        var approvals = NewApprovals(run, sequence, watchdog, int.MinValue, RecordingBus(published).Object);
+
+        sequence.Current = 1;
+        var opened = await approvals.OpenAsync(QuestionRequest(), 1);
+        await approvals.AnnounceAsync(opened);
+        await approvals.CloseAsync();
+
+        var resolved = published.OfType<CliRunPermissionResolvedEvent>().ShouldHaveSingleItem();
+        resolved.RequestId.ShouldBe(opened.Permission!.RequestId!.Value);
+        resolved.Status.ShouldBe(CliPermissionStatus.Cancelled);
+    }
+
+    private static CliRun NewRun() => new()
+    {
+        Id = Guid.NewGuid(),
+        AgentId = Guid.NewGuid(),
+        ThreadId = Guid.NewGuid(),
+        CreatorId = Guid.NewGuid(),
+        Status = CliRunStatus.Running,
+        Prompt = "p"
+    };
+
+    private static CliAgentEvent QuestionRequest() => new()
+    {
+        Type = CliAgentEventType.PermissionRequest,
+        Tool = "AskUserQuestion",
+        Permission = new CliAgentPermission
+        {
+            ProtocolKey = "req-q",
+            Kind = CliInteractionKinds.Question,
+            Options = [new CliPermissionOption("allow_once", "Answer", CliPermissionOptionKinds.AllowOnce)]
+        }
+    };
+
+    private CliRunApprovals NewApprovals(
+        CliRun run, CliEventSequence sequence, CliRunWatchdog watchdog, int persistedThrough, IEventBus bus, ICliProtocolAdapter? adapter = null)
+        => new(
+            run, adapter ?? Mock.Of<ICliProtocolAdapter>(), sequence, watchdog, ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+            new CliRunSignalHub(),
+            new CliApprovalOptions { Timeout = TimeSpan.FromMinutes(5), PollInterval = TimeSpan.FromMilliseconds(20) },
+            persistedThrough,
+            (_, _) => Task.CompletedTask,
+            NullLogger.Instance,
+            bus);
+
+    private static Mock<IEventBus> RecordingBus(List<IEvent> published)
+    {
+        var bus = new Mock<IEventBus>();
+        bus.Setup(b => b.PublishAsync(It.IsAny<CliRunPermissionRequestedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CliRunPermissionRequestedEvent, CancellationToken>((e, _) => { lock (published) { published.Add(e); } })
+            .Returns(Task.CompletedTask);
+        bus.Setup(b => b.PublishAsync(It.IsAny<CliRunPermissionResolvedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CliRunPermissionResolvedEvent, CancellationToken>((e, _) => { lock (published) { published.Add(e); } })
+            .Returns(Task.CompletedTask);
+        return bus;
     }
 
     private static async Task RunForAsync(CliRunApprovals approvals, TimeSpan duration)

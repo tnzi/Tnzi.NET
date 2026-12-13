@@ -43,11 +43,27 @@ public sealed record PushContent(string Title, string Body)
     }
 
     /// <summary>
-    /// 是否带着标题与正文以外的东西（点击目标或数据）。
+    /// 获取或设置 通知标签：设备上同一标签的通知只留一条，后到的替换先到的；撤回一条通知也按它找。空白视为没有。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 内置的 FCM 实现把它写进各平台自己的字段：web 推送的 <c>notification.tag</c>、Android 的
+    /// <c>notification.tag</c>、APNs 的 <c>apns-collapse-id</c>。最后那个上限是 64 字节，所以标签的长度与
+    /// 字符集按它定，见 <c>Tnzi.Notification.Push</c> 的 <c>PushTag</c>。
+    /// </para>
+    /// <para>
+    /// ★ 与 <see cref="Link"/>、<see cref="Data"/> 同一条取舍：只认三参数方法的发送器收到带标签的内容时失败，
+    /// 不丢掉标签照发。丢掉的话通知照样弹出，但它从此撤不回、也不会被同一条的更新替换，而发送结果是成功的。
+    /// </para>
+    /// </remarks>
+    public string? Tag { get; init; }
+
+    /// <summary>
+    /// 是否带着标题与正文以外的东西（点击目标、数据或标签）。
     /// </summary>
     /// <remarks>
     /// 为 <see langword="false"/> 时这条内容与三参数的发法等价，只认三参数方法的发送器照样发得出去；
-    /// 为 <see langword="true"/> 时转交给三参数方法就会把点击目标与数据安静地丢掉。
+    /// 为 <see langword="true"/> 时转交给三参数方法就会把它们安静地丢掉。
     /// </remarks>
-    internal bool HasLinkOrData => !string.IsNullOrWhiteSpace(Link) || Data is { Count: > 0 };
+    internal bool HasExtras => !string.IsNullOrWhiteSpace(Link) || Data is { Count: > 0 } || !string.IsNullOrWhiteSpace(Tag);
 }

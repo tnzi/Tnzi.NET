@@ -27,6 +27,12 @@ public class CliRuntimeDto
     public CliRuntimeStatus Status { get; set; }
     /// <summary>最近心跳</summary>
     public DateTime? LastSeenAt { get; set; }
+    /// <summary>远程运行时：使用方说执行目标还活着、只是忙的这一段从什么时候开始（没说过或已上线时为 null）</summary>
+    public DateTime? BusySince { get; set; }
+    /// <summary>使用方最近一次说它忙的时间</summary>
+    public DateTime? BusyReportedAt { get; set; }
+    /// <summary>使用方给的忙碌原因（给使用者看）</summary>
+    public string? BusyReason { get; set; }
     /// <summary>宿主信息 JSON（OS、架构等），仅供展示</summary>
     public string? HostInfoJson { get; set; }
     /// <summary>本 runtime 最大并发运行数</summary>
@@ -227,6 +233,91 @@ public class CliPermissionAnswerDto
     /// 多选的至少一个。回答通常是选项的标签，也可以是用户自己写的一句话。其余请求忽略。
     /// </summary>
     public Dictionary<string, List<string>>? Answers { get; set; }
+
+    /// <summary>
+    /// 回答是在哪台设备或哪个客户端上给出的（可选，至多 64 字，例如 <c>phone</c>、<c>desktop</c> 或设备名），
+    /// 原样记进结局（<see cref="CliAgentPermission.ResolvedOn"/>），对话里的回执据此写「在手机上回答」。
+    /// </summary>
+    public string? ResolvedOn { get; set; }
+}
+
+/// <summary>
+/// 一个请求已有的结局：回答被拒为 409 <c>AI_CLI_PERMISSION_REQUEST_CLOSED</c> 时的错误详情（<c>errorDetails</c>）。
+/// </summary>
+/// <remarks>
+/// 另一台设备、另一段对话先答了，或者请求超时、随运行结束：卡片据此写「已经批准」「已经拒绝」，而不是报错。
+/// 字段与流上的 <c>permission_resolved</c> 事件同名。
+/// </remarks>
+public sealed class CliPermissionResolutionDto
+{
+    /// <summary>请求 id。</summary>
+    public Guid RequestId { get; init; }
+
+    /// <summary>请求的种类（<see cref="CliInteractionKinds"/>）。</summary>
+    public string Kind { get; init; } = CliInteractionKinds.Permission;
+
+    /// <summary>结局：<c>Allowed</c> / <c>Denied</c> / <c>TimedOut</c> / <c>Cancelled</c>。</summary>
+    public CliPermissionStatus Status { get; init; }
+
+    /// <summary>选中的选项 id；超时、随运行结束时为 null。</summary>
+    public string? OptionId { get; init; }
+
+    /// <summary>选中的选项在请求里的名字。</summary>
+    public string? OptionLabel { get; init; }
+
+    /// <summary>回答的人。</summary>
+    public Guid? AnsweredBy { get; init; }
+
+    /// <summary>回答给出的设备或客户端（回答里的 <see cref="CliPermissionAnswerDto.ResolvedOn"/>）。</summary>
+    public string? ResolvedOn { get; init; }
+
+    /// <summary>有了结局的时刻（UTC）。</summary>
+    public DateTime? ResolvedAt { get; init; }
+}
+
+/// <summary>
+/// 不经当前用户回答一个请求时，以谁的名义、凭什么（<c>ICliAgentDispatcher.AnswerPermissionOnBehalfAsync</c>）。
+/// </summary>
+/// <remarks>
+/// 例如一段对话把工作交给另一段对话里的外部运行，在自己这边替用户回答那次运行的卡片：调用方在后台作用域里，没有当前用户。
+/// </remarks>
+public sealed record CliPermissionAnswerAuthority
+{
+    /// <summary>以谁的名义回答。必须就是派出这次运行的人，否则答 404：这一道由框架守着。</summary>
+    public required Guid UserId { get; init; }
+
+    /// <summary>
+    /// 消费方自己的检查（例如「这段对话确实把工作交给了那次运行所在的对话」）；返回 false 答 404。null = 只看同一个人。
+    /// </summary>
+    public Func<CliPermissionAnswerScope, CancellationToken, Task<bool>>? Authorize { get; init; }
+}
+
+/// <summary>交给 <see cref="CliPermissionAnswerAuthority.Authorize"/> 的事实，全部取自运行与请求记录。</summary>
+public sealed record CliPermissionAnswerScope
+{
+    /// <summary>运行 id。</summary>
+    public required Guid RunId { get; init; }
+
+    /// <summary>请求 id。</summary>
+    public required Guid RequestId { get; init; }
+
+    /// <summary>运行的租户。</summary>
+    public Guid? TenantId { get; init; }
+
+    /// <summary>运行所属的 Agent。</summary>
+    public Guid AgentId { get; init; }
+
+    /// <summary>运行所在的线程；不属于线程时为 null。</summary>
+    public Guid? ThreadId { get; init; }
+
+    /// <summary>派出运行的人。</summary>
+    public Guid? CreatorId { get; init; }
+
+    /// <summary>请求的种类（<see cref="CliInteractionKinds"/>）。</summary>
+    public required string Kind { get; init; }
+
+    /// <summary>工具名。</summary>
+    public string? Tool { get; init; }
 }
 
 /// <summary>
@@ -258,6 +349,8 @@ public class CliRunDto
     public string? Error { get; set; }
     /// <summary>失败分类</summary>
     public CliRunFailureReason? FailureReason { get; set; }
+    /// <summary>失败分类为 Interrupted 时为什么被中断（服务重启、进程中途退出）；<see cref="Error"/> 写着细节</summary>
+    public CliRunInterruptionCause? InterruptionCause { get; set; }
     /// <summary>provider 侧会话 ID</summary>
     public string? ProviderSessionId { get; set; }
     /// <summary>工作目录绝对路径</summary>
@@ -290,6 +383,18 @@ public class CliRunDto
     public DateTime? UsageLimitResetsAt { get; set; }
     /// <summary>已产生的事件条数（最后一条事件的序号）</summary>
     public int MessageCount { get; set; }
+    /// <summary>
+    /// 最后一次收到 CLI 事件的时间（UTC，还没收到过时为 null）。按每 30 秒最多一次落库，最多比真正的最后一条事件早 30 秒；
+    /// 等人回答、等后台任务期间不前进。
+    /// </summary>
+    public DateTime? LastEventAt { get; set; }
+    /// <summary>
+    /// 运行在等它的执行目标（排队中，或等着接回进程），而使用方说那个目标还活着、只是忙（<c>CliActivationResult.Busy</c>）时，
+    /// 忙碌这一段的开始时间（UTC）；否则 null。界面据此显示「工作区忙，正在等」而不是一个不说话的转圈。
+    /// </summary>
+    public DateTime? TargetBusySince { get; set; }
+    /// <summary>与 <see cref="TargetBusySince"/> 同时给出：使用方说的忙碌原因</summary>
+    public string? TargetBusyReason { get; set; }
     /// <summary>创建时间</summary>
     public DateTime CreationTime { get; set; }
 }
@@ -335,6 +440,10 @@ public class CliRunMessageDto
     public CliTask? Task { get; set; }
     /// <summary>线程消息队列交给这一轮的一条用户消息有了着落（UserMessage 事件）</summary>
     public CliUserMessage? UserMessage { get; set; }
+    /// <summary>账号额度窗口的读数（Status 事件，Status 为 rate_limit 或 usage_limit）</summary>
+    public CliRateLimitReading? RateLimit { get; set; }
+    /// <summary>对话从另一个 CLI 换到这一个时的交接（Handoff 事件）</summary>
+    public CliHandoff? Handoff { get; set; }
     /// <summary>产生时间</summary>
     public DateTime CreationTime { get; set; }
 }

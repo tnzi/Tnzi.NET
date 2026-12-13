@@ -24,7 +24,7 @@
             :name="ctx.profile.value?.nickname || ctx.profile.value?.userName || t('title')"
             :size="36"
             color="rgb(var(--tnzi-primary-rgb) / 0.12)"
-            text-color="var(--tnzi-primary)"
+            text-color="var(--tnzi-primary-text, var(--tnzi-primary))"
           />
           <div class="t-user-center__head-text">
             <span class="t-user-center__head-name">

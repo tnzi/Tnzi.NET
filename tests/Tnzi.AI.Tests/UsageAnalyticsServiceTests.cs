@@ -6,6 +6,55 @@ namespace Tnzi.AI.Tests;
 /// </summary>
 public class UsageAnalyticsServiceTests : AIAnalyticsTestBase
 {
+    #region MeteringSource
+
+    [Fact]
+    public async Task Logs_And_Summary_SplitByMeteringSource()
+    {
+        var now = new DateTime(2026, 3, 13, 0, 0, 0, DateTimeKind.Utc);
+        var threadA = Guid.NewGuid();
+        var threadB = Guid.NewGuid();
+        await SeedLogsAsync([
+            new() { CreationTime = now.AddHours(-3), InputTokens = 100, OutputTokens = 50, TotalTokens = 150, IsSuccess = true, Provider = "claude", Model = "sonnet", EstimatedCostUsd = 0.5m },
+            new() { CreationTime = now.AddHours(-2), InputTokens = 300, OutputTokens = 100, TotalTokens = 400, IsSuccess = true, Provider = "claude", Model = "sonnet", ThreadId = threadA, MeteringSource = UsageMeteringSource.Subscription },
+            new() { CreationTime = now.AddHours(-1), InputTokens = 60, OutputTokens = 40, TotalTokens = 100, IsSuccess = true, Provider = "claude", Model = "sonnet", ThreadId = threadB, MeteringSource = UsageMeteringSource.Subscription },
+        ]);
+
+        var subscription = await Service.GetLogsAsync(new UsageLogQueryDto { MeteringSource = UsageMeteringSource.Subscription, PageSize = 50 });
+        subscription.Data!.Items.Count.ShouldBe(2);
+        subscription.Data.Items.ShouldAllBe(l => l.MeteringSource == UsageMeteringSource.Subscription && l.EstimatedCostUsd == null);
+        subscription.Data.Items.Single(l => l.ThreadId == threadA).TotalTokens.ShouldBe(400);
+
+        var platform = await Service.GetSummaryAsync(new UsageSummaryQueryDto
+        {
+            StartTime = now.AddDays(-1), EndTime = now, MeteringSource = UsageMeteringSource.Platform
+        });
+        platform.Data!.TotalTokens.ShouldBe(150);
+        platform.Data.TotalEstimatedCostUsd.ShouldBe(0.5m);
+
+        var all = await Service.GetSummaryAsync(new UsageSummaryQueryDto { StartTime = now.AddDays(-1), EndTime = now });
+        all.Data!.TotalTokens.ShouldBe(650);
+    }
+
+    [Fact]
+    public async Task Logs_FilterByRun_AndCarryTheRunId()
+    {
+        var now = new DateTime(2026, 3, 13, 0, 0, 0, DateTimeKind.Utc);
+        var run = Guid.NewGuid();
+        await SeedLogsAsync([
+            new() { CreationTime = now.AddHours(-2), InputTokens = 10, OutputTokens = 5, TotalTokens = 15, IsSuccess = true, Provider = "claude", Model = "sonnet", RunId = run },
+            new() { CreationTime = now.AddHours(-1), InputTokens = 20, OutputTokens = 5, TotalTokens = 25, IsSuccess = true, Provider = "claude", Model = "haiku", RunId = run },
+            new() { CreationTime = now.AddHours(-1), InputTokens = 30, OutputTokens = 5, TotalTokens = 35, IsSuccess = true, Provider = "claude", Model = "sonnet", RunId = Guid.NewGuid() },
+        ]);
+
+        var logs = await Service.GetLogsAsync(new UsageLogQueryDto { RunId = run, PageSize = 50 });
+
+        logs.Data!.Items.Count.ShouldBe(2);
+        logs.Data.Items.ShouldAllBe(l => l.RunId == run);
+    }
+
+    #endregion
+
     #region GetUsageTrendAsync
 
     [Fact]

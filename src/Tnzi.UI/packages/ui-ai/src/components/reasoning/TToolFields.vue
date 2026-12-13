@@ -54,7 +54,7 @@ withDefaults(
   min-width: 0;
 }
 .t-tool-fields__label {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary);
 }
@@ -65,7 +65,7 @@ withDefaults(
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 4px 12px;
   margin: 0;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 1.5;
 }
 .t-tool-fields__row { display: contents; }

@@ -255,7 +255,9 @@ const scopeAttrs = useConfigScopeAttrs()
         data-docked-dialog
         :data-state="state"
         @keydown="onKeydown"
-       :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
+        :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']"
+        :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']"
+      >
         <header class="t-docked-dialog__header" @click="onHeaderClick">
           <h2 :id="titleId" class="t-docked-dialog__title">{{ title }}</h2>
           <button
@@ -317,6 +319,13 @@ const scopeAttrs = useConfigScopeAttrs()
   width: min(var(--t-docked-width), calc(100vw - 2 * var(--t-docked-edge)));
   height: min(var(--t-docked-height), calc(100dvh - var(--tnzi-overlay-inset-top, 0px) - 2 * var(--t-docked-edge)));
   border-radius: var(--tnzi-ai-radius-surface);
+}
+/* No `dvh`: the value holds `var()`, so a `vh` pair would not be kept as a
+   fallback; without this the panel has no height bound. */
+@supports not (height: 1dvh) {
+  .t-docked-dialog {
+    height: min(var(--t-docked-height), calc(100vh - var(--tnzi-overlay-inset-top, 0px) - 2 * var(--t-docked-edge)));
+  }
 }
 .t-docked-dialog--bottom-right {
   right: var(--t-docked-edge);

@@ -90,6 +90,52 @@ public class CachedInputUsageAndCostTests
     }
 
     [Fact]
+    public async Task UsageLogService_StoresTheRunId()
+    {
+        var repository = new Mock<IRepository<UsageLog, Guid>>();
+        UsageLog? logged = null;
+        repository.Setup(r => r.InsertAsync(It.IsAny<UsageLog>(), It.IsAny<CancellationToken>()))
+            .Callback<UsageLog, CancellationToken>((log, _) => logged = log)
+            .Returns(Task.CompletedTask);
+        var service = new UsageLogService(
+            repository.Object, new HttpContextAccessor(), new ServiceCollection().AddLogging().BuildServiceProvider(), CreateCalculator(cachedRate: 0.5m));
+        var runId = Guid.NewGuid();
+
+        await service.LogUsageAsync(new UsageLogEntry
+        {
+            OperationType = "AgentRun", Provider = "OpenAI", Model = "gpt-4o", InputTokens = 10, OutputTokens = 5, RunId = runId
+        });
+
+        logged.ShouldNotBeNull();
+        logged.RunId.ShouldBe(runId);
+    }
+
+    [Theory]
+    [InlineData(UsageMeteringSource.Subscription)]
+    [InlineData(UsageMeteringSource.OwnKey)]
+    public async Task UsageLogService_UsagePaidByTheUser_KeepsTokensWithoutCost(UsageMeteringSource source)
+    {
+        var repository = new Mock<IRepository<UsageLog, Guid>>();
+        UsageLog? logged = null;
+        repository.Setup(r => r.InsertAsync(It.IsAny<UsageLog>(), It.IsAny<CancellationToken>()))
+            .Callback<UsageLog, CancellationToken>((log, _) => logged = log)
+            .Returns(Task.CompletedTask);
+        var service = new UsageLogService(
+            repository.Object, new HttpContextAccessor(), new ServiceCollection().AddLogging().BuildServiceProvider(), CreateCalculator(cachedRate: 0.5m));
+
+        await service.LogUsageAsync(new UsageLogEntry
+        {
+            OperationType = "AgentRun", Provider = "OpenAI", Model = "gpt-4o", InputTokens = 1000, OutputTokens = 500,
+            EstimatedCostUsd = 1.25m, MeteringSource = source
+        });
+
+        logged.ShouldNotBeNull();
+        logged.MeteringSource.ShouldBe(source);
+        logged.TotalTokens.ShouldBe(1500);
+        logged.EstimatedCostUsd.ShouldBeNull("neither the given cost nor the configured rates apply to usage the user paid for");
+    }
+
+    [Fact]
     public async Task UsageLogService_CachedOverload_PassesTheCachedCountToTheCalculator()
     {
         var calculator = new RecordingCalculator();

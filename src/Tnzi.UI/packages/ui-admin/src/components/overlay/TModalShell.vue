@@ -84,9 +84,11 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch, type CSSProperties } from 'vue'
+import { resolveOverlayWidth, type OverlayWidth } from './overlay-width'
 import { NModal, NSpin } from 'naive-ui'
 import { useBreakpoint } from '@tnzi/ui/headless'
 import TOverlayTheme from './TOverlayTheme.vue'
+import { vh } from '../../headless/viewport-height'
 
 interface Props {
   /** Open state (controlled). */
@@ -96,8 +98,8 @@ interface Props {
    * wins, and the modal renders no plain title alongside it.
    */
   title?: string
-  /** Desktop width (px); capped at 95vw so a too-large value still shows a mask strip. */
-  width?: number
+  /** Desktop width: px or a preset (`sm` 440, `md` 560, `lg` 720, `xl` 860); capped at 95vw so a too-large value still shows a mask strip. */
+  width?: OverlayWidth
   /**
    * Card padding scale (forwarded to naive's card preset). Default `small`
    * (12/16/12px) - the admin-compact chrome. naive's own default is `medium`
@@ -198,13 +200,15 @@ const bp = useBreakpoint()
 // on either way (a11y).
 const autoFocus = computed<boolean>(() => !bp.isSm.value)
 
+const widthPx = computed(() => resolveOverlayWidth(props.width))
+
 // Auto-fullscreen when the viewport can't fit the configured width with room:
 //   - width + 32 → never crop at the sides
 //   - 640 (sm)  → catch large phones in portrait where even a 560px modal
 //                 would visually compete with the whole screen
 const isFullscreen = computed<boolean>(() => {
   if (typeof props.fullscreen === 'boolean') return props.fullscreen
-  const threshold = Math.max(props.width + 32, 640)
+  const threshold = Math.max(widthPx.value + 32, 640)
   return bp.width.value > 0 && bp.width.value < threshold
 })
 
@@ -232,14 +236,16 @@ const isTopAnchored = computed<boolean>(() => props.align === 'top' && !isFullsc
 const modalStyle = computed<CSSProperties>(() => {
   if (isFullscreen.value) return { width: '100vw', maxWidth: '100vw' }
   // Cap at 95vw so a too-large `width` still leaves a visible mask strip.
-  const style: CSSProperties = { width: `min(${props.width}px, 95vw)` }
+  const style: CSSProperties = { width: `min(${widthPx.value}px, 95vw)` }
   // The CARD is bounded to the viewport, not just its scrolling body. Capping
   // only the body (`contentMaxHeightVh`) left the top offset, the header and
   // the footer to stack on top of that cap, so the card ran past the bottom
   // edge and took the Save / Cancel row with it - measured in Chromium at
   // `contentMaxHeightVh: 88` on an 820px viewport: card bottom 911, i.e. 91px
   // of it, footer included, below the fold. `dvh` so a mobile URL bar or soft
-  // keyboard shrinks the bound rather than hiding the footer behind itself.
+  // keyboard shrinks the bound rather than hiding the footer behind itself;
+  // `vh` where the browser has no `dvh`, since an inline value it cannot parse
+  // is dropped and leaves the card with no bound at all (see `vh()`).
   if (isTopAnchored.value) {
     // These two margins are the FALLBACK placement. The stylesheet's spacer
     // pair below normally owns it and zeroes them; they are what a browser
@@ -254,11 +260,11 @@ const modalStyle = computed<CSSProperties>(() => {
     // letting the bottom one keep absorbing the slack is what pins the top.
     style.marginTop = TOP_ANCHOR
     style.marginBottom = 'auto'
-    style.maxHeight = `calc(100dvh - ${TOP_ANCHOR} - ${VIEWPORT_GUTTER})`
+    style.maxHeight = `calc(${vh(100)} - ${TOP_ANCHOR} - ${VIEWPORT_GUTTER})`
   } else {
     // Centred: naive's own `margin: auto` splits the slack, so one gutter at
     // each end.
-    style.maxHeight = `calc(100dvh - ${VIEWPORT_GUTTER} * 2)`
+    style.maxHeight = `calc(${vh(100)} - ${VIEWPORT_GUTTER} * 2)`
   }
   return style
 })
@@ -266,8 +272,9 @@ const modalStyle = computed<CSSProperties>(() => {
 const contentMaxHeight = computed(() =>
   // Fullscreen leaves room for header (~56) + footer (~64) + safe area (~24).
   // `dvh` so the soft keyboard / mobile address bar shrinks the height instead
-  // of the footer buttons ending up below the fold and unreachable.
-  isFullscreen.value ? 'calc(100dvh - 144px)' : `${props.contentMaxHeightVh}vh`,
+  // of the footer buttons ending up below the fold and unreachable (`vh` where
+  // the browser has no `dvh`).
+  isFullscreen.value ? `calc(${vh(100)} - 144px)` : `${props.contentMaxHeightVh}vh`,
 )
 
 // -- Settling the body height ------------------------------------------------
@@ -529,21 +536,33 @@ onBeforeUnmount(stopObserving)
 .t-modal-shell--fullscreen {
   position: fixed !important;
   inset: 0 !important;
-  height: 100vh !important;
   height: 100dvh !important; /* dvh: shrink with the mobile URL bar / keyboard */
-  max-height: 100vh !important;
   max-height: 100dvh !important;
   border-radius: 0 !important;
   margin: 0 !important;
 }
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-modal-shell--fullscreen {
+    height: 100vh !important;
+    max-height: 100vh !important;
+  }
+}
 .t-modal-shell--fullscreen .n-card {
   border-radius: 0;
-  height: 100vh;
   height: 100dvh;
-  max-height: 100vh;
   max-height: 100dvh;
   display: flex;
   flex-direction: column;
+}
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-modal-shell--fullscreen .n-card {
+    height: 100vh;
+    max-height: 100vh;
+  }
 }
 .t-modal-shell--fullscreen .n-card__content,
 .t-modal-shell--fullscreen .n-card-content {

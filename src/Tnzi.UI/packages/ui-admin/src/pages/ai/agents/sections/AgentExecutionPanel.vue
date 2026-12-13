@@ -493,6 +493,6 @@ function nullIfBlank(value: string | null): string | null {
 
 .t-agent-exec__error {
   font-size: 12px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>

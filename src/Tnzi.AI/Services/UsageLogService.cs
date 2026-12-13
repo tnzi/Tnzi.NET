@@ -118,10 +118,13 @@ public class UsageLogService : ApplicationService, IUsageLogService
     {
         Check.NotNull(entry);
 
-        // 调用方给的成本优先，没给按配置的单价算
-        var estimatedCostUsd = entry.EstimatedCostUsd
-                               ?? _costCalculator?.CalculateCost(entry.Provider, entry.Model, entry.InputTokens,
-                                   entry.OutputTokens, entry.CachedInputTokens, entry.CacheCreationTokens);
+        // 用户自己付费的用量不计成本：带上成本，预算与成本汇总就把别人的钱算成了平台的花费。
+        // 平台的用量：调用方给的成本优先，没给按配置的单价算
+        var estimatedCostUsd = entry.MeteringSource != UsageMeteringSource.Platform
+            ? null
+            : entry.EstimatedCostUsd
+              ?? _costCalculator?.CalculateCost(entry.Provider, entry.Model, entry.InputTokens,
+                  entry.OutputTokens, entry.CachedInputTokens, entry.CacheCreationTokens);
         return LogUsageCoreAsync(entry, estimatedCostUsd, ct);
     }
 
@@ -145,9 +148,11 @@ public class UsageLogService : ApplicationService, IUsageLogService
                 DurationMs = entry.DurationMs,
                 IsSuccess = entry.IsSuccess,
                 ErrorMessage = entry.ErrorMessage,
+                MeteringSource = entry.MeteringSource,
                 UserId = userId,
                 AgentId = entry.AgentId,
                 ThreadId = entry.ThreadId,
+                RunId = entry.RunId,
                 EstimatedCostUsd = estimatedCostUsd,
                 CachedInputTokens = entry.CachedInputTokens,
                 CacheCreationTokens = entry.CacheCreationTokens,

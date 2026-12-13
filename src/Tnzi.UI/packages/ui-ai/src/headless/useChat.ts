@@ -42,7 +42,7 @@ import {
   type DeepReadonly,
   type ComputedRef,
 } from 'vue';
-import type { ToolResultBlockDto, ToolTaskDetailDto, UsageLimitWindow } from '@tnzi/core/services/ai';
+import type { ToolFileChangeDto, ToolInteractionDetailDto, ToolResultBlockDto, ToolTaskDetailDto, UsageLimitWindow } from '@tnzi/core/services/ai';
 import { scheduleFrame } from '../utils/scheduleFrame';
 
 // ---------------------------------------------------------------------------
@@ -98,6 +98,16 @@ export interface ToolCallInfo {
    * kind, description, state and usage, and for a sub-agent its steps and report.
    */
   task?: ToolTaskDetailDto | null;
+  /**
+   * Set when the call waited on the user (external CLI agents): the permission, questions or plan, and how it was
+   * resolved. A resolved one is shown as a receipt (`TResolutionReceipt`) instead of the call's own card.
+   */
+  interaction?: ToolInteractionDetailDto | null;
+  /**
+   * The files the call changed as the CLI reported them (external CLI agents). Absent when it reported none:
+   * `turn-changes` then works the change out from `input`.
+   */
+  fileChanges?: ToolFileChangeDto[] | null;
 }
 
 export interface MessageAttachment {
@@ -119,6 +129,61 @@ export interface ChatCompaction {
   trigger?: string;
   preTokens?: number;
   postTokens?: number;
+}
+
+/**
+ * The conversation moved to another external CLI at this turn (`handoff` stream event): shown as a quiet line at the
+ * start of the turn's answer.
+ */
+export interface ChatHandoff {
+  /** The line to show, as the server worded it ("Switched from Claude Code to Codex, handed over the last 4 turn(s)."). */
+  text?: string | null;
+  /** The CLI that answered until now, and the one that answers from this turn on (display names). */
+  fromProviderName?: string | null;
+  toProviderName?: string | null;
+  /** Turns handed over; with `resumed`, the turns the CLI missed. */
+  turns?: number | null;
+  /** The CLI continued its own earlier session of this conversation. */
+  resumed?: boolean | null;
+}
+
+/**
+ * A quiet line shown before a message, left by the application rather than said by anyone ("Switched from account A to
+ * account B and continued"): the `notice` stream event, or `notices` of a stored message.
+ */
+export interface ChatNotice {
+  /** The line, shown as is. */
+  text: string;
+  /** The application's own kind; the framework does not interpret it. */
+  kind?: string | null;
+  /** When it happened (ISO). */
+  at?: string | null;
+}
+
+/** The line a {@link ChatHandoff} shows: its own `text`, else "Switched from {from} to {to}" in `fallback`; '' when neither. */
+export function handoffLine(handoff: ChatHandoff | null | undefined, fallback: string): string {
+  if (!handoff) return '';
+  const text = handoff.text?.trim();
+  if (text) return text;
+  const from = handoff.fromProviderName?.trim();
+  const to = handoff.toProviderName?.trim();
+  return from && to ? fallback.replace('{from}', from).replace('{to}', to) : '';
+}
+
+/**
+ * How an interrupted turn was cut off (a reply with status 'interrupted').
+ * `cause`: `service_restart` (the service stopped mid-turn, e.g. a deploy) or
+ * `process_exited` (the external CLI process exited before it finished); absent
+ * when the server did not say.
+ */
+export interface ChatInterruption {
+  cause?: string | null;
+  /** What the server knew beyond the cause (an exit code, say), for an info tip. */
+  detail?: string | null;
+  /** The run that was cut off: what `continueRun` takes. */
+  runId?: string | null;
+  /** When the turn was continued (ISO); a turn continues once. */
+  continuedAt?: string | null;
 }
 
 /** A background task an external CLI agent is waiting on before it answers again (`turn_completed` stream event). */
@@ -166,13 +231,31 @@ export interface ChatMessage {
    *  answers again by itself when they finish. Not a turn in progress: the row
    *  is not `isStreaming`, has no content and the conversation is free. It
    *  turns 'streaming' when that next answer begins, and goes when a new turn
-   *  is sent (the server hands the tasks to that turn). */
-  status?: 'streaming' | 'waiting' | 'done' | 'stopped' | 'error' | 'usage_limit' | 'compacted';
+   *  is sent (the server hands the tasks to that turn).
+   *  'interrupted': the turn was cut off from outside (the service restarted, or the
+   *  external CLI process exited) before it finished; `interruption` says how, and
+   *  whether it was already continued.
+   *  'continuation': on a user message, the platform's prompt that continued an
+   *  interrupted turn (`POST /chat/runs/{runId}/continue`); the user wrote nothing,
+   *  so renderers show a short notice instead of a bubble. */
+  status?: 'streaming' | 'waiting' | 'done' | 'stopped' | 'error' | 'usage_limit' | 'compacted' | 'interrupted' | 'continuation';
+  /** With status 'interrupted': what cut the turn off, and whether it was continued. */
+  interruption?: ChatInterruption | null;
   /** With status 'waiting': the background tasks the run waits on, as the server reported them (may be empty). */
   backgroundTasks?: ChatBackgroundTask[] | null;
   /** The context compaction this turn did (`compacted` stream event), when there was one. */
   compaction?: ChatCompaction | null;
-  /** Error message shown when status === 'error'. */
+  /**
+   * On a reply: the conversation moved to another external CLI at this turn (`handoff` stream event), shown as a quiet
+   * line above the answer. `useChatThreads` fills it from the live stream; a product mapping stored messages may set it.
+   */
+  handoff?: ChatHandoff | null;
+  /**
+   * Quiet lines shown before the message, in order (`ChatNotice`). `useChatThreads` fills them from the live `notice`
+   * stream event and from stored messages; a product may set its own.
+   */
+  notices?: readonly ChatNotice[] | null;
+  /** Error message shown when status === 'error', or why a user message with delivery 'rejected' was not sent. */
   error?: string | null;
   /**
    * With status 'error' or 'usage_limit': the server's error code, when it gave one
@@ -184,13 +267,41 @@ export interface ChatMessage {
   errorDetails?: Record<string, unknown> | null;
   /** With status 'usage_limit': when the limit resets (ISO), if the server knew. */
   usageLimitResetsAt?: string | null;
+  /**
+   * When the turn this answer belongs to started working, and when it ended (ISO). Set together, by whoever saw both
+   * ends: the server on a stored reply (`turnStartTime` / `turnEndTime`), `useChatThreads` on a turn it sent and saw
+   * end. Absent when nobody did (a turn joined midway, built-in engine replies): the turn then shows no duration and
+   * does not fold its steps.
+   */
+  turnStartedAt?: string | null;
+  turnEndedAt?: string | null;
   /** With status 'usage_limit' and `AI_USAGE_LIMIT_REACHED`: the window at its limit, if the server said. */
   usageLimitWindow?: UsageLimitWindow | null;
   /** Position in the stored thread; absent on a message not stored yet. */
   order?: number | null;
   /** On a user message: the per-turn metadata it was sent with. */
   metadata?: Record<string, unknown> | null;
+  /**
+   * On a user message this client sent (`useChatThreads` writes it): whether it reached the server.
+   * Absent on messages read from the server, which got there. See {@link MessageDelivery}.
+   */
+  delivery?: MessageDelivery | null;
+  /** On a user message this client sent: the client's own id for it (`ChatRequestDto.clientMessageId`). */
+  clientMessageId?: string | null;
 }
+
+/**
+ * Where a user message the client sent stands:
+ *  - `'uploading'`: its attachments are still being read or uploaded; nothing was sent yet.
+ *  - `'sending'`: sent, and the server has not answered yet.
+ *  - `'sent'`: the server took it.
+ *  - `'unconfirmed'`: the connection broke and the server could not be asked whether it arrived;
+ *    asking again (`useChatThreads().checkDelivery`) settles it. Nothing is sent again by itself.
+ *  - `'rejected'`: the server refused it before its turn started (a usage limit, a rule), or it proved
+ *    not to have arrived (`AI_CLIENT_MESSAGE_NOT_FOUND`). `error` / `errorCode` say why;
+ *    `useChatThreads().resendMessage` sends it again under the same client id, and an edit sends the new text.
+ */
+export type MessageDelivery = 'uploading' | 'sending' | 'sent' | 'unconfirmed' | 'rejected';
 
 export interface UseChatOptions {
   /** Initial thread ID to load. */

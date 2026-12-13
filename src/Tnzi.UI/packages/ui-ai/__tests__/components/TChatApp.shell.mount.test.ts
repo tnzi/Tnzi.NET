@@ -201,3 +201,64 @@ describe('TChatApp top bar on a new chat', () => {
     expect(title(el)).toBe('Agents');
   });
 });
+
+describe('TChatApp command palette entry', () => {
+  it('opens from the sidebar search entry, reports it through v-model, and from openCommandPalette()', async () => {
+    const onOpen = vi.fn()
+    const el = mountShell({
+      enableCommandPalette: true,
+      commandActions: [{ id: 'a', label: 'Alpha', run: vi.fn() }],
+      'onUpdate:commandPaletteOpen': onOpen,
+    })
+    await settle()
+    const entry = el.querySelector<HTMLButtonElement>('.t-chat-app__brand-search')
+    expect(entry).not.toBeNull()
+    expect(entry!.getAttribute('aria-keyshortcuts')).toMatch(/^(Control|Meta)\+K$/)
+    entry!.click()
+    await settle()
+    expect(onOpen).toHaveBeenLastCalledWith(true)
+    expect(document.querySelector('.t-cmdk')).not.toBeNull()
+  })
+
+  it('opens when the page sets command-palette-open, and has no entry when the palette is off', async () => {
+    let el = mountShell({ enableCommandPalette: true, commandPaletteOpen: true, commandActions: [] })
+    await settle()
+    expect(document.querySelector('.t-cmdk')).not.toBeNull()
+    app?.unmount()
+    host?.remove()
+    document.body.innerHTML = ''
+
+    el = mountShell({ enableCommandPalette: false })
+    await settle()
+    expect(el.querySelector('[data-palette-entry]')).toBeNull()
+  })
+
+  it('puts a search entry at the top of the collapsed rail', async () => {
+    const onOpen = vi.fn()
+    const el = mountShell({ enableCommandPalette: true, initialSidebarMode: 'icon', commandActions: [], 'onUpdate:commandPaletteOpen': onOpen })
+    await settle()
+    const entry = el.querySelector<HTMLElement>('.t-chat-rail [data-palette-entry]')
+    expect(entry).not.toBeNull()
+    entry!.click()
+    await settle()
+    expect(onOpen).toHaveBeenLastCalledWith(true)
+  })
+
+  it('passes the palette options on and forwards what is typed', async () => {
+    const onQuery = vi.fn()
+    mountShell({
+      enableCommandPalette: true,
+      commandPaletteOpen: true,
+      commandActions: [{ id: 'a', label: 'Alpha', category: 'Go', run: vi.fn() }],
+      commandPaletteOptions: { placeholder: 'Find anything', categoryOrder: ['Go'] },
+      'onCommandPaletteQuery': onQuery,
+    })
+    await settle()
+    const input = document.querySelector<HTMLInputElement>('.t-cmdk__input')!
+    expect(input.placeholder).toBe('Find anything')
+    input.value = 'al'
+    input.dispatchEvent(new Event('input'))
+    await settle()
+    expect(onQuery).toHaveBeenLastCalledWith('al')
+  })
+})

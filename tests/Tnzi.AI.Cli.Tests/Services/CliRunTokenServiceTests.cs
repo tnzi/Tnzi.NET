@@ -122,6 +122,42 @@ public class CliRunTokenServiceTests : IntegratedTestBase<CliQueueDbContext>
     }
 
     [Fact]
+    public async Task Validate_NarrowsTheConfiguredToolsToTheRunsOwnList()
+    {
+        // 只读的一轮：启动档案的 PlatformTools 记在运行上，凭据只带交集，部署没放行的名字不会因此放行
+        var run = await SeedRunAsync(CliRunStatus.Running);
+        await DbContext.Set<CliRun>().IgnoreQueryFilters().Where(r => r.Id == run.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.WriteBackToolNames, "[\"read_ticket\",\"delete_everything\"]"));
+        var options = new Mock<IOptionsMonitor<CliAgentOptions>>();
+        options.Setup(o => o.CurrentValue).Returns(new CliAgentOptions
+        {
+            WriteBack = new CliWriteBackOptions { Enabled = true, AllowedTools = ["READ_TICKET", "create_ticket"] }
+        });
+        var service = new CliRunTokenService(
+            ServiceProvider.GetRequiredService<IRepository<CliRun, Guid>>(),
+            NullLogger<CliRunTokenService>.Instance,
+            options.Object);
+        var token = await service.IssueAsync(run, TimeSpan.FromHours(1), CancellationToken.None);
+
+        var credential = await service.ValidateAsync(token);
+
+        credential.ShouldNotBeNull();
+        credential!.AllowedToolNames.ShouldBe(["read_ticket"]);
+        credential.AllowsTool("create_ticket").ShouldBeFalse();
+        credential.AllowsTool("delete_everything").ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(new[] { "*" }, null, new[] { "*" })]
+    [InlineData(new[] { "*" }, new[] { "a", "@user-mcp" }, new[] { "a" })]
+    [InlineData(new[] { "*", "@user-mcp" }, new[] { "a", "@user-mcp" }, new[] { "a", "@user-mcp" })]
+    [InlineData(new[] { "a", "b" }, new[] { "*" }, new[] { "a", "b" })]
+    [InlineData(new[] { "a", "b" }, new string[0], new string[0])]
+    [InlineData(new[] { "a", "b" }, new[] { "B", "c" }, new[] { "B" })]
+    public void Narrow_IsTheIntersection(string[] deployment, string[]? run, string[] expected)
+        => CliRunTokenService.Narrow(deployment, run).ShouldBe(expected);
+
+    [Fact]
     public async Task Validate_WithoutConfiguration_AllowsNoTool()
     {
         // 没配就是关闭的那一边：凭据有效，但一个工具都不许调

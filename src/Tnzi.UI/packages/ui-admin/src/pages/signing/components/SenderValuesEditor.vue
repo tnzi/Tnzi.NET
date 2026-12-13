@@ -92,7 +92,7 @@ function patch(key: string, value: string | null): void {
 }
 .ssv-row__required {
   margin-left: 2px;
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 
 @media (max-width: 767px) {

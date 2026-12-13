@@ -41,6 +41,33 @@ export interface ApprovalCode {
   hint?: string | null;
 }
 
+/** A refusal with words for the agent (`ApprovalCardModel.feedback`). */
+export interface ApprovalFeedback {
+  /** The refusing choice the words go with. */
+  choiceId: string;
+  /** The button that opens the box. */
+  label: string;
+  placeholder: string;
+  send: string;
+  cancel: string;
+}
+
+/**
+ * Where a card comes from when that is not the conversation on screen ("From session Billing fixes"): a card asked in
+ * another conversation and answered from this one. Shown as is, under the title.
+ */
+export interface ApprovalCardSource {
+  /** The whole line, in the page's words. */
+  label: string;
+  /** Where the source is opened: the line is a link. */
+  href?: string | null;
+  /**
+   * Opens the source the page's own way (a route change, a side panel): a plain click calls it instead of following
+   * `href`; a modified click on a link is left to the browser.
+   */
+  open?: (() => void) | null;
+}
+
 export interface ApprovalCardModel {
   /** Unique among the cards on screen. */
   key: string;
@@ -50,12 +77,19 @@ export interface ApprovalCardModel {
   title: string;
   /** One more line: what it is for. */
   summary?: string | null;
+  /** Where the card comes from, when not from the conversation on screen. */
+  source?: ApprovalCardSource | null;
   /** What must be read before answering, shown above everything else and set apart. */
   warning?: string | null;
   fields: ApprovalField[];
   /** The text or command at stake, shown as is (scrolls when long). */
   detail?: { text: string; mono?: boolean } | null;
   choices: ApprovalChoice[];
+  /**
+   * A refusal that goes with words for the agent: a button that opens a box, then sends the
+   * refusal (`choiceId`) with what was written.
+   */
+  feedback?: ApprovalFeedback | null;
   code?: ApprovalCode | null;
   /** ISO time after which no answer is a no. */
   expiresAt: string;

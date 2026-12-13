@@ -12,13 +12,23 @@
  * default white does not, e.g. on yellow).
  *
  * A swatch is a circle as tall as its tier (`size`, else its scope's: 28px at
- * `sm`). For any colour at all, this is not the control; a palette is the
- * point.
+ * `sm`). Without `options` it offers the package's palette
+ * (`--tnzi-ai-palette-*`, values `red` ... `grey`, named in the interface's
+ * language), so the colours a page stores are names that follow the theme.
+ *
+ * `custom` adds a last swatch for any colour: it opens a panel with the
+ * system's colour picker and a hex field, and its choice is the value as
+ * `#rrggbb`. While the value is not one of the options, that swatch shows it
+ * and carries the check. A palette still comes first: `custom` is for the one
+ * colour the palette lacks (a brand's).
  */
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { vTooltip } from '../../headless/tooltip'
 import { useControlSize, type ControlSize } from '../../headless/control-config'
+import TPopover from '../overlay/TPopover.vue'
+import { useControlsText } from './controls-text'
+import { normalizeHex, paletteSwatches, readsDarkOn, type PaletteColor } from './palette'
 
 export interface SwatchOption<V extends string = string> {
   readonly value: V
@@ -33,20 +43,42 @@ export interface SwatchOption<V extends string = string> {
 
 const props = withDefaults(
   defineProps<{
-    options: readonly SwatchOption<T>[]
+    /** The colours to choose from; the package's palette when unset. */
+    options?: readonly SwatchOption<T>[]
     /** Names the group for screen readers. */
     label: string
     disabled?: boolean
+    /** A last swatch for any colour (`#rrggbb`), through the system's picker or a hex field. */
+    custom?: boolean
     size?: ControlSize
   }>(),
-  { disabled: false, size: undefined },
+  { options: undefined, disabled: false, custom: false, size: undefined },
 )
 
 const value = defineModel<T | null>({ default: null })
+const words = useControlsText()
+const colorName = (color: PaletteColor) => words.value[`color${color[0]!.toUpperCase()}${color.slice(1)}` as 'colorRed']
+const options = computed<readonly SwatchOption<T>[]>(
+  () => props.options ?? (paletteSwatches(colorName) as unknown as readonly SwatchOption<T>[]),
+)
+
+/* The custom swatch: the value when it is none of the options. */
+const customValue = computed(() =>
+  value.value !== null && !options.value.some((o) => o.value === value.value) ? normalizeHex(value.value) : null,
+)
+const hexDraft = ref('')
+watch(customValue, (hex) => (hexDraft.value = hex ?? ''), { immediate: true })
+const hexInvalid = computed(() => hexDraft.value.trim() !== '' && normalizeHex(hexDraft.value) === null)
+
+function chooseCustom(input: string): void {
+  const hex = normalizeHex(input)
+  if (!hex || props.disabled) return
+  value.value = hex as T
+}
 const resolvedSize = useControlSize(() => props.size)
 const root = ref<HTMLElement | null>(null)
 
-const enabled = computed(() => (props.disabled ? [] : props.options.filter((o) => !o.disabled)))
+const enabled = computed(() => (props.disabled ? [] : options.value.filter((o) => !o.disabled)))
 /* The group's one tab stop: the chosen swatch, or the first that can be chosen. */
 const tabStop = computed(() => {
   const chosen = enabled.value.find((o) => o.value === value.value)
@@ -104,6 +136,48 @@ function onKeydown(event: KeyboardEvent): void {
     >
       <Icon v-if="option.value === value" icon="lucide:check" class="t-swatch-picker__check" aria-hidden="true" />
     </button>
+    <TPopover v-if="custom" :label="words.customColor" :width="220">
+      <template #trigger="{ toggle, attrs }">
+        <button
+          v-bind="attrs"
+          v-tooltip="customValue ? `${words.customColor}: ${customValue}` : words.customColor"
+          type="button"
+          class="t-swatch-picker__swatch t-swatch-picker__custom"
+          :class="{ 'is-selected': !!customValue, 'is-empty': !customValue }"
+          :style="customValue ? { '--t-swatch': customValue, '--t-swatch-check': readsDarkOn(customValue) ? '#1f1f1f' : '#fff' } : undefined"
+          :aria-label="customValue ? `${words.customColor}: ${customValue}` : words.customColor"
+          :disabled="disabled"
+          data-swatch-custom
+          @click="toggle"
+        >
+          <Icon v-if="customValue" icon="lucide:check" class="t-swatch-picker__check" aria-hidden="true" />
+          <Icon v-else icon="lucide:plus" class="t-swatch-picker__plus" aria-hidden="true" />
+        </button>
+      </template>
+      <div class="t-swatch-picker__panel">
+        <input
+          type="color"
+          class="t-swatch-picker__native"
+          :value="customValue ?? '#3e63dd'"
+          :aria-label="words.customColor"
+          data-swatch-native
+          @input="chooseCustom(($event.target as HTMLInputElement).value)"
+        />
+        <input
+          v-model="hexDraft"
+          class="t-input t-swatch-picker__hex"
+          data-size="sm"
+          :aria-label="words.hexColor"
+          :aria-invalid="hexInvalid || undefined"
+          placeholder="#3e63dd"
+          spellcheck="false"
+          maxlength="7"
+          data-swatch-hex
+          @keydown.enter.prevent="chooseCustom(hexDraft)"
+          @blur="chooseCustom(hexDraft)"
+        />
+      </div>
+    </TPopover>
   </div>
 </template>
 
@@ -148,6 +222,45 @@ function onKeydown(event: KeyboardEvent): void {
 .t-swatch-picker__swatch:disabled {
   opacity: var(--tnzi-ai-disabled-opacity);
   cursor: default;
+}
+.t-swatch-picker__custom.is-empty {
+  background: conic-gradient(
+    var(--tnzi-ai-palette-red),
+    var(--tnzi-ai-palette-yellow),
+    var(--tnzi-ai-palette-green),
+    var(--tnzi-ai-palette-blue),
+    var(--tnzi-ai-palette-purple),
+    var(--tnzi-ai-palette-red)
+  );
+}
+.t-swatch-picker__plus {
+  width: 55%;
+  height: 55%;
+  padding: 1px;
+  border-radius: 50%;
+  background: var(--tnzi-ai-surface);
+  color: var(--tnzi-ai-text);
+}
+.t-swatch-picker__panel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+}
+.t-swatch-picker__native {
+  flex: none;
+  width: 36px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tnzi-ai-radius-control);
+  background: none;
+  cursor: pointer;
+}
+.t-swatch-picker__hex {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--tnzi-ai-font-mono);
 }
 .t-swatch-picker__check {
   width: 55%;

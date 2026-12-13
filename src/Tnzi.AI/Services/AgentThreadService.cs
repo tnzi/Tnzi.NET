@@ -162,11 +162,29 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
             Running = await IsRunningAsync(id),
             AwaitingOwner = await IsAwaitingOwnerAsync(id, entity.CreatorId),
             Unread = IsUnread(entity.ReplyTime, entity.ReadTime),
+            ForkedFrom = await ForkOriginWithTitleAsync(entity),
             Messages = ToMessageDtos(recentMessages)
         };
 
         await FillAttachmentsAsync(dto.Messages);
         return Ok(dto);
+    }
+
+    /// <summary>
+    /// 分叉来源，带源线程此刻的标题：只在源线程仍在、且与这条线程同一个主人时给（标题是别人对话里的内容，不跨主人带出）。
+    /// </summary>
+    private async Task<ThreadForkOriginDto?> ForkOriginWithTitleAsync(AgentThreadEntity entity)
+    {
+        if (ForkOrigin(entity.ForkedFromThreadId, entity.ForkedFromMessageId) is not { } origin)
+        {
+            return null;
+        }
+
+        origin.ThreadTitle = await _repository
+            .Where(t => t.Id == origin.ThreadId && t.CreatorId == entity.CreatorId)
+            .Select(t => t.Title)
+            .FirstOrDefaultAsync();
+        return origin;
     }
 
     /// <inheritdoc />
@@ -208,6 +226,8 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
         for (var i = 0; i < dtos.Count; i++)
         {
             dtos[i].Metadata = ChatTurnMetadata.Parse(entities[i].MetadataJson);
+            dtos[i].Handoff = ThreadMessageNotes.ReadHandoff(entities[i].HandoffJson);
+            dtos[i].Notices = ThreadMessageNotes.ReadNotices(entities[i].NoticesJson);
         }
 
         return dtos;
@@ -258,10 +278,10 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
 
         var message = messageId is { } id
             ? await userMessages.Where(m => m.Id == id)
-                .Select(m => new ThreadMessageRef(m.Id, m.Order, m.Content) { MetadataJson = m.MetadataJson })
+                .Select(m => new ThreadMessageRef(m.Id, m.Order, m.Content) { MetadataJson = m.MetadataJson, Status = m.Status })
                 .FirstOrDefaultAsync(ct)
             : await userMessages.OrderByDescending(m => m.Order)
-                .Select(m => new ThreadMessageRef(m.Id, m.Order, m.Content) { MetadataJson = m.MetadataJson })
+                .Select(m => new ThreadMessageRef(m.Id, m.Order, m.Content) { MetadataJson = m.MetadataJson, Status = m.Status })
                 .FirstOrDefaultAsync(ct);
 
         return message;
@@ -298,8 +318,210 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
             .Where(m => m.ThreadId == threadId && m.Order >= fromOrder)
             .ExecuteDeleteAsync(ct);
 
+        // 删到了分叉复制过来的历史：源会话不再是这条线程的会话，以后的轮次不再从那里分叉续接
+        await _repository.AsQueryable()
+            .IgnoreQueryFilters()
+            .Where(t => t.Id == threadId && t.ForkPointOrder != null && t.ForkPointOrder >= fromOrder)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.ForkPointOrder, (int?)null), ct);
+
         Logger.LogInformation("Thread {ThreadId} rewound: removed {Count} messages from order {Order}", threadId, deleted, fromOrder);
         return deleted;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 与 <see cref="SaveMessageAsync"/> 共用同一把按线程的锁，并在删除之前加入物理事务：<paramref name="stillIdle"/> 的判断与删除之间，
+    /// 同一副本上不会有一条用户消息写进来；它失败时什么都还没删。锁是进程内的：别的副本同一时刻开始的一轮，由调用方在删除之后再核一次
+    /// （失败时抛出，让事务回滚）。
+    /// </remarks>
+    public async Task<Result<ThreadRewindCut>> RewindToUserMessageAsync(
+        Guid threadId, Guid messageId, Func<CancellationToken, Task<Result>> stillIdle, CancellationToken ct = default)
+    {
+        Check.NotNull(stillIdle);
+        await using var _ = await _messageOrderLock.LockAsync($"thread-msg:{threadId:N}", ct);
+
+        var target = await _messageRepository
+            .Where(m => m.ThreadId == threadId && m.Id == messageId && m.Role == MessageRole.User)
+            .Select(m => new { m.Id, m.Order, m.Content, m.MetadataJson })
+            .FirstOrDefaultAsync(ct);
+        if (target is null)
+        {
+            return Fail<ThreadRewindCut>(
+                "Only your own messages in this conversation can be rewound to.", 400, ErrorCodes.MessageNotRewindable);
+        }
+
+        await _messageRepository.EnsureTransactionStartedAsync(ct);
+
+        var idle = await stillIdle(ct);
+        if (!idle.Succeeded)
+        {
+            return Fail<ThreadRewindCut>(idle.Message!, idle.Code ?? 409, idle.ErrorCode ?? ErrorCodes.ThreadBusy);
+        }
+
+        var removedUserMessages = await _messageRepository
+            .Where(m => m.ThreadId == threadId && m.Order >= target.Order && m.Role == MessageRole.User)
+            .OrderBy(m => m.Order)
+            .Select(m => m.Id)
+            .ToListAsync(ct);
+
+        // 附件随消息删掉，先读出来交还给输入框：只要用户自己上传的那些（工具返回的图片不是这条消息的内容）
+        var attachments = _attachmentRepository is null
+            ? []
+            : await _attachmentRepository.AsQueryable()
+                .Where(a => a.MessageId == target.Id && a.Origin == AttachmentOrigin.Upload)
+                .OrderBy(a => a.CreationTime)
+                .Select(a => new { a.FileName, a.MediaType, a.Content })
+                .ToListAsync(ct);
+
+        if (_attachmentRepository is not null)
+        {
+            var removed = await _messageRepository
+                .Where(m => m.ThreadId == threadId && m.Order >= target.Order)
+                .Select(m => m.Id)
+                .ToListAsync(ct);
+            await _attachmentRepository.AsQueryable()
+                .Where(a => a.MessageId != null && removed.Contains(a.MessageId.Value))
+                .ExecuteDeleteAsync(ct);
+        }
+
+        var deleted = await _messageRepository.AsQueryable()
+            .Where(m => m.ThreadId == threadId && m.Order >= target.Order)
+            .ExecuteDeleteAsync(ct);
+
+        var order = target.Order;
+        await _repository.AsQueryable()
+            .IgnoreQueryFilters()
+            .Where(t => t.Id == threadId)
+            .ExecuteUpdateAsync(u => u
+                .SetProperty(t => t.TurnsRewound, true)
+                .SetProperty(t => t.ForkPointOrder, t => t.ForkPointOrder != null && t.ForkPointOrder >= order ? null : t.ForkPointOrder), ct);
+
+        Logger.LogInformation(
+            "Thread {ThreadId} rewound to message {MessageId}: removed {Count} messages from order {Order}", threadId, messageId, deleted, order);
+
+        return Ok(new ThreadRewindCut(
+            target.Id,
+            target.Content,
+            target.MetadataJson,
+            attachments.Select(a => new RewoundAttachmentDto
+            {
+                FileName = a.FileName,
+                MediaType = a.MediaType,
+                Data = Convert.ToBase64String(a.Content)
+            }).ToList(),
+            removedUserMessages));
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> ConsumeTurnsRewoundAsync(Guid threadId, CancellationToken ct = default)
+    {
+        var cleared = await _repository.AsQueryable()
+            .IgnoreQueryFilters()
+            .Where(t => t.Id == threadId && t.TurnsRewound)
+            .ExecuteUpdateAsync(u => u.SetProperty(t => t.TurnsRewound, false), ct);
+        return cleared > 0;
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 复制的是线程里存下的样子：顺序号原样（新线程的下一条接在后面）、角色、正文、工具调用、用量、结局、每轮元数据、组件引用与检索列，
+    /// 附件连同内容另存一份挂到副本上。不复制的：客户端消息 id（按线程唯一，副本不是客户端发来的）与反馈（那是对源线程那条回答的评价）。
+    /// 新线程立刻进主人的列表，排在最前（<see cref="AgentThread.LastUserMessageTime"/> 记为此刻：分叉是主人刚做的事）。
+    /// </remarks>
+    public async Task<Guid> CopyThroughAsync(
+        Guid sourceThreadId, Guid throughMessageId, int throughOrder, Guid ownerId, CancellationToken ct = default)
+    {
+        var source = await _repository.Where(t => t.Id == sourceThreadId).FirstOrDefaultAsync(ct)
+            ?? throw new BusinessException("Thread not found", ErrorCodes.ThreadNotFound, 404);
+
+        var messages = await _messageRepository
+            .Where(m => m.ThreadId == sourceThreadId && m.Order <= throughOrder)
+            .OrderBy(m => m.Order)
+            .AsNoTracking()
+            .ToListAsync(ct);
+
+        var now = DateTime.UtcNow;
+        var fork = new AgentThreadEntity
+        {
+            Id = SequentialGuid.NewGuid(),
+            AgentId = source.AgentId,
+            CreatorId = ownerId,
+            Title = source.Title,
+            TitleSource = source.TitleSource == ThreadTitleSource.Generating ? ThreadTitleSource.Fallback : source.TitleSource,
+            Origin = source.Origin,
+            Listing = ThreadListing.Listed,
+            Metadata = source.Metadata,
+            LastActivityTime = now,
+            LastUserMessageTime = now,
+            ReadTime = now,
+            ForkedFromThreadId = sourceThreadId,
+            ForkedFromMessageId = throughMessageId,
+            ForkPointOrder = messages.Count > 0 ? messages[^1].Order : null
+        };
+        await _repository.InsertAsync(fork, ct);
+
+        var idMap = new Dictionary<Guid, Guid>(messages.Count);
+        foreach (var message in messages)
+        {
+            var copyId = SequentialGuid.NewGuid();
+            idMap[message.Id] = copyId;
+            await _messageRepository.InsertAsync(new AgentThreadMessage
+            {
+                Id = copyId,
+                TenantId = message.TenantId,
+                ThreadId = fork.Id,
+                Role = message.Role,
+                Content = message.Content,
+                ToolCalls = message.ToolCalls,
+                Usage = message.Usage,
+                Order = message.Order,
+                Status = message.Status,
+                UsageLimitResetsAt = message.UsageLimitResetsAt,
+                TurnStartTime = message.TurnStartTime,
+                TurnEndTime = message.TurnEndTime,
+                MetadataJson = message.MetadataJson,
+                HandoffJson = message.HandoffJson,
+                NoticesJson = message.NoticesJson,
+                SearchIdentifiers = message.SearchIdentifiers,
+                SearchCjk = message.SearchCjk,
+                SearchToolText = message.SearchToolText,
+                ComponentRefs = message.ComponentRefs
+            }, ct);
+        }
+
+        if (_attachmentRepository is not null && idMap.Count > 0)
+        {
+            var sourceIds = idMap.Keys.ToList();
+            var attachments = await _attachmentRepository.AsQueryable()
+                .Where(a => a.MessageId != null && sourceIds.Contains(a.MessageId.Value))
+                .AsNoTracking()
+                .ToListAsync(ct);
+            foreach (var attachment in attachments)
+            {
+                await _attachmentRepository.InsertAsync(new AgentAttachment
+                {
+                    Id = SequentialGuid.NewGuid(),
+                    TenantId = attachment.TenantId,
+                    ThreadId = fork.Id,
+                    MessageId = idMap[attachment.MessageId!.Value],
+                    RunId = attachment.RunId,
+                    ToolCallId = attachment.ToolCallId,
+                    OwnerId = ownerId,
+                    Origin = attachment.Origin,
+                    MediaType = attachment.MediaType,
+                    FileName = attachment.FileName,
+                    Size = attachment.Size,
+                    Content = attachment.Content
+                }, ct);
+            }
+        }
+
+        await _repository.SaveChangesAsync(ct);
+
+        Logger.LogInformation(
+            "Thread {SourceThreadId} forked at message {MessageId} into {ThreadId} ({Count} messages copied)",
+            sourceThreadId, throughMessageId, fork.Id, messages.Count);
+        return fork.Id;
     }
 
     public async Task<Result<IPagedList<AgentThreadDto>>> GetListAsync(ThreadListQueryDto query)
@@ -373,7 +595,10 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
                 CreationTime = t.CreationTime,
                 ArchivedTime = t.ArchivedTime,
                 Listing = t.Listing,
-                Unread = t.ReplyTime != null && (t.ReadTime == null || t.ReadTime < t.ReplyTime)
+                Unread = t.ReplyTime != null && (t.ReadTime == null || t.ReadTime < t.ReplyTime),
+                ForkedFrom = t.ForkedFromThreadId != null && t.ForkedFromMessageId != null
+                    ? new ThreadForkOriginDto { ThreadId = t.ForkedFromThreadId.Value, MessageId = t.ForkedFromMessageId.Value }
+                    : null
             })
             .CreateAsync(query);
 
@@ -577,8 +802,15 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
     {
         var dto = entity.MapTo<AgentThreadDto>();
         dto.Unread = IsUnread(entity.ReplyTime, entity.ReadTime);
+        dto.ForkedFrom = ForkOrigin(entity.ForkedFromThreadId, entity.ForkedFromMessageId);
         return dto;
     }
+
+    /// <summary>分叉来源的 DTO（不带源线程标题）；不是分叉出来的线程为 null。</summary>
+    private static ThreadForkOriginDto? ForkOrigin(Guid? threadId, Guid? messageId)
+        => threadId is { } source && messageId is { } message
+            ? new ThreadForkOriginDto { ThreadId = source, MessageId = message }
+            : null;
 
     /// <summary>服务端写下的回答晚于主人最近一次看过这条线程。与列表与关注状态里的查询谓词是同一条判定。</summary>
     private static bool IsUnread(DateTime? replyTime, DateTime? readTime)
@@ -826,6 +1058,50 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
             ChatTurnMetadata.Serialize(metadata), ct, sentAt);
 
     /// <inheritdoc />
+    public Task<Guid> SaveUserMessageWithClientIdAsync(
+        Guid threadId, string content, IReadOnlyDictionary<string, JsonElement>? metadata, Guid clientMessageId,
+        Guid? messageId = null, DateTime? sentAt = null, CancellationToken ct = default)
+        => SaveMessageCoreAsync(threadId, MessageRole.User, content, toolCalls: null, usage: null, messageId,
+            ChatTurnMetadata.Serialize(metadata), ct, sentAt, clientMessageId);
+
+    /// <inheritdoc />
+    public Task<Guid> SaveContinuationMessageAsync(
+        Guid threadId, string content, IReadOnlyDictionary<string, JsonElement>? metadata, CancellationToken ct = default)
+        => SaveMessageCoreAsync(threadId, MessageRole.User, content, toolCalls: null, usage: null, messageId: null,
+            ChatTurnMetadata.Serialize(metadata), ct, status: ThreadMessageStatuses.Continuation);
+
+    /// <inheritdoc />
+    public async Task<bool> AddMessageNoticeAsync(Guid threadId, Guid messageId, ThreadMessageNotice notice, CancellationToken ct = default)
+    {
+        Check.NotNull(notice);
+        if (string.IsNullOrWhiteSpace(notice.Text))
+        {
+            return false;
+        }
+
+        // 与写消息同一把按线程的锁：两条说明同时加进同一条消息时，后一条读到的是前一条写下之后的那份
+        await using var _ = await _messageOrderLock.LockAsync($"thread-msg:{threadId:N}", ct);
+
+        var existing = await _messageRepository
+            .Where(m => m.ThreadId == threadId && m.Id == messageId)
+            .IgnoreQueryFilters()
+            .Select(m => new { m.NoticesJson })
+            .FirstOrDefaultAsync(ct);
+        if (existing is null)
+        {
+            return false;
+        }
+
+        var json = ThreadMessageNotes.AppendNotices(existing.NoticesJson, [notice]);
+        await _messageRepository.EnsureTransactionStartedAsync(ct);
+        await _messageRepository.AsQueryable()
+            .IgnoreQueryFilters()
+            .Where(m => m.Id == messageId)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.NoticesJson, json), ct);
+        return true;
+    }
+
+    /// <inheritdoc />
     public async Task MarkUserMessageAsync(Guid threadId, DateTime sentAt, CancellationToken ct = default)
     {
         await _repository.EnsureTransactionStartedAsync(ct);
@@ -839,7 +1115,7 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
 
     private async Task<Guid> SaveMessageCoreAsync(
         Guid threadId, string role, string content, string? toolCalls, string? usage, Guid? messageId, string? metadataJson, CancellationToken ct,
-        DateTime? sentAt = null)
+        DateTime? sentAt = null, Guid? clientMessageId = null, string? status = null)
     {
         // Existence probe via GetAsync (DbSet.FindAsync). FindAsync consults the
         // ChangeTracker first - a ChangeTracker hit returns the entity without issuing a
@@ -859,21 +1135,37 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
         // 唯一索引 (ThreadId, Order) 作为多实例部署的最后防线
         await using var _ = await _messageOrderLock.LockAsync($"thread-msg:{threadId:N}", ct);
 
+        // 同一个客户端 id 已经写下过（客户端重发了一条已经到了的消息）：不再写，调用方据此不开这一轮。
+        // 进程内的锁挡住同一副本上的并发；别的副本同一时刻写下的，由唯一索引 (ClientMessageId, ThreadId) 在下面的插入处挡住
+        if (clientMessageId is { } clientId && await _messageRepository
+                .Where(m => m.ThreadId == threadId && m.ClientMessageId == clientId)
+                .IgnoreQueryFilters()
+                .AnyAsync(ct))
+        {
+            throw DuplicateClientMessage(threadId, clientId);
+        }
+
         var maxOrder = await _messageRepository
             .Where(m => m.ThreadId == threadId)
             .IgnoreQueryFilters()
             .Select(m => (int?)m.Order)
             .MaxAsync(ct) ?? 0;
 
+        var searchText = ThreadMessageSearchText.For(content, toolCalls);
         var message = new AgentThreadMessage
         {
             ThreadId = threadId,
             Role = role,
             Content = content,
             ToolCalls = toolCalls,
+            SearchIdentifiers = searchText.Identifiers,
+            SearchCjk = searchText.Cjk,
+            SearchToolText = searchText.ToolText,
             Usage = usage,
             MetadataJson = metadataJson,
-            Order = maxOrder + 1
+            Order = maxOrder + 1,
+            ClientMessageId = clientMessageId,
+            Status = status
         };
         if (messageId.HasValue && messageId.Value != Guid.Empty)
         {
@@ -886,7 +1178,18 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
         // Without this, ShouldSaveImmediately() returns false under an active UoW
         // transaction and both user + assistant messages end up with Order=1, violating
         // the (ThreadId, Order) unique index.
-        await _messageRepository.SaveChangesAsync(ct);
+        try
+        {
+            await _messageRepository.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (clientMessageId is { } refusedId)
+        {
+            // 另一个副本同一时刻写下了同一个客户端 id（唯一索引挡住了这一行）。失败的实体丢出变更跟踪器，免得下一次 SaveChanges 再提交它。
+            // 同一时刻撞上 (ThreadId, Order) 的也落在这里：这条消息同样没写下，答「重复」后客户端按 id 去问，问不到就会再发
+            _messageRepository.Discard(message);
+            Logger.LogInformation(ex, "User message with client id {ClientMessageId} was not stored in thread {ThreadId}", refusedId, threadId);
+            throw DuplicateClientMessage(threadId, refusedId);
+        }
 
         // 更新线程最后活动时间 - 同样跳过 query filter（见上方注释）。
         // 用户在已归档的线程里接着说话 = 这段对话又在进行，取消归档；否则它是屏幕上开着的会话，却不在「最近对话」里。
@@ -912,6 +1215,12 @@ public class AgentThreadService : ApplicationService, IAgentThreadService, IAgen
         Logger.LogDebug("Message saved to thread: {ThreadId}, Role: {Role}, Order: {Order}, MessageId: {MessageId}", threadId, role, message.Order, message.Id);
         return message.Id;
     }
+
+    private static BusinessException DuplicateClientMessage(Guid threadId, Guid clientMessageId)
+        => new("This message was already sent to the conversation.", ErrorCodes.DuplicateClientMessage, 409)
+        {
+            ErrorDetails = new ClientMessageDto { ClientMessageId = clientMessageId, ThreadId = threadId }
+        };
 
     /// <summary>
     /// 获取线程消息历史

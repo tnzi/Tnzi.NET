@@ -14,17 +14,20 @@ public class DefaultThreadController : ApiControllerBase
     protected readonly IMessageFeedbackService FeedbackService;
     protected readonly ISuggestionService? SuggestionService;
     protected readonly IAgentAttachmentService? AttachmentService;
+    protected readonly IThreadSearchService? SearchService;
 
     public DefaultThreadController(
         IAgentThreadService threadService,
         IMessageFeedbackService feedbackService,
         ISuggestionService? suggestionService = null,
-        IAgentAttachmentService? attachmentService = null)
+        IAgentAttachmentService? attachmentService = null,
+        IThreadSearchService? searchService = null)
     {
         ThreadService = Check.NotNull(threadService);
         FeedbackService = Check.NotNull(feedbackService);
         SuggestionService = suggestionService;
         AttachmentService = attachmentService;
+        SearchService = searchService;
     }
 
     /// <summary>
@@ -36,6 +39,22 @@ public class DefaultThreadController : ApiControllerBase
         var userId = GetCurrentUserId();
         query.CreatorId = userId;
         var result = await ThreadService.GetListAsync(query);
+        return result.ToApiResult();
+    }
+
+    /// <summary>
+    /// 搜当前用户的对话：标题与消息正文（<see cref="ThreadSearchQueryDto.Scope"/> 为 <c>All</c> 时也搜工具输出），按相关度分页。
+    /// 只搜本人在列表里的线程，别人的线程永远不出现。照原样搜不到时自动按拼写修正再搜一次，结果里带 <c>correction</c>。
+    /// </summary>
+    [HttpPost("search")]
+    public virtual async Task<ApiResult<ThreadSearchResultDto>> Search([FromBody] ThreadSearchQueryDto query, CancellationToken cancellationToken = default)
+    {
+        if (SearchService is null)
+        {
+            return ApiResult<ThreadSearchResultDto>.Error("Conversation search is not available.", 501);
+        }
+
+        var result = await SearchService.SearchAsync(query, GetCurrentUserId(), cancellationToken);
         return result.ToApiResult();
     }
 

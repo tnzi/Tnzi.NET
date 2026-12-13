@@ -349,10 +349,10 @@ function buildPieOption(mode: 'light' | 'dark'): EChartsOption {
   font-weight: 500;
 }
 .t-dashboard-page__kpi-delta[data-trend='up'] {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-dashboard-page__kpi-delta[data-trend='down'] {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 .t-dashboard-page__kpi-delta[data-trend='flat'] {
   color: var(--tnzi-base-text-muted);
@@ -367,23 +367,23 @@ function buildPieOption(mode: 'light' | 'dark'): EChartsOption {
   flex-shrink: 0;
   border-radius: var(--tnzi-admin-radius-md, 8px);
   background-color: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.12);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-dashboard-page__kpi-icon[data-tone='info'] {
   background-color: rgb(var(--tnzi-info-rgb, 32 128 240) / 0.12);
-  color: var(--tnzi-info);
+  color: var(--tnzi-info-text, var(--tnzi-info));
 }
 .t-dashboard-page__kpi-icon[data-tone='success'] {
   background-color: rgb(var(--tnzi-success-rgb, 24 160 88) / 0.12);
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-dashboard-page__kpi-icon[data-tone='warning'] {
   background-color: rgb(var(--tnzi-warning-rgb, 240 160 32) / 0.12);
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
 }
 .t-dashboard-page__kpi-icon[data-tone='error'] {
   background-color: rgb(var(--tnzi-error-rgb, 208 48 80) / 0.12);
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 
 .t-dashboard-page__chart-card {

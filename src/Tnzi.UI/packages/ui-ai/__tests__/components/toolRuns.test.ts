@@ -28,11 +28,25 @@ import type { ToolCallInfo } from '../../src/headless/useChat';
 
 const parts = (content: string, calls: ToolCallInfo[]) =>
   replyParts(segmentReply(content, calls)).map((part) =>
-    part.kind === 'text' ? `text:${part.text}${part.last ? '|last' : ''}` : `run:${part.toolCalls.map((c) => c.id).join(',')}`,
+    part.kind === 'text'
+      ? `text:${part.text}${part.last ? '|last' : ''}`
+      : part.kind === 'receipt'
+        ? `receipt:${part.toolCall.id}`
+        : `run:${part.toolCalls.map((c) => c.id).join(',')}`,
   );
 
 describe('what counts as one run', () => {
   const at = (id: string, textOffset: number): ToolCallInfo => ({ id, name: 'read_file', textOffset });
+
+  it('a call that waited on the user, once resolved, is a receipt of its own between the runs; one still waiting stays in its run', () => {
+    const asked = (id: string, status: string): ToolCallInfo => ({ ...at(id, 0), name: 'AskUserQuestion', interaction: { kind: 'question', status } });
+    expect(parts('Done.', [at('a', 0), asked('q', 'Allowed'), at('b', 0), asked('w', 'Pending')])).toEqual([
+      'run:a',
+      'receipt:q',
+      'run:b,w',
+      'text:Done.|last',
+    ]);
+  });
 
   it('calls with no reply text between them are one run, also across positions with only blank lines between', () => {
     const content = 'Looking.\n\n\n\nFound it.';

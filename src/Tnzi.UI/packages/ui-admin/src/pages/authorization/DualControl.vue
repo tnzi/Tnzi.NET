@@ -9,6 +9,7 @@
     :detail-width="720"
     :detail-title="detailTitle"
     :show-create="false"
+    v-bind="$attrs"
   >
     <template #item="{ item }">
       <TItemCard
@@ -163,6 +164,11 @@ import {
   isSpent,
 } from './dual-control-config'
 import { DualControlStatus, type DualControlRequestDto } from '@tnzi/core/services/authorization'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createDualControlBridge({ client: useAdminClient() })
 const t = makePageTranslator('authorization.dualControl')

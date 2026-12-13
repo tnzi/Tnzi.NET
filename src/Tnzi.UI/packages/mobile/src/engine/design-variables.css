@@ -1,0 +1,143 @@
+/*
+ * The package's own design variables: text sizes, secondary text colours,
+ * a set of category colours, shadows and the scrim, light and dark. They
+ * are not theme tokens (those map onto engine variables in
+ * src/engine/theme-tokens.css); the components and the app read them
+ * directly, and the scrim also dims behind dialogs, sheets, popups and
+ * popovers (src/engine/components.css).
+ *
+ * Declared in :where() so they weigh nothing: an app's rule on :root, on
+ * .dark or on any element replaces a value whatever the stylesheet order.
+ * Kept in step with MOBILE_TEXT_STYLES / MOBILE_CATEGORY_COLORS
+ * (src/theme/variables.ts); a unit test compares them. It lives here
+ * because it names the document's `dark` class, which the engine owns.
+ */
+
+:where(:root) {
+  /* Text sizes, after the iOS text styles. */
+  --tnzi-mobile-font-large-title: 34px;
+  --tnzi-mobile-font-title1: 28px;
+  --tnzi-mobile-font-title2: 22px;
+  --tnzi-mobile-font-title3: 20px;
+  --tnzi-mobile-font-headline: 17px;
+  --tnzi-mobile-font-body: 17px;
+  --tnzi-mobile-font-callout: 16px;
+  --tnzi-mobile-font-subheadline: 15px;
+  --tnzi-mobile-font-footnote: 13px;
+  --tnzi-mobile-font-caption1: 12px;
+  --tnzi-mobile-font-caption2: 11px;
+
+  /* Secondary text and fills. */
+  --tnzi-mobile-text-secondary: rgba(60, 60, 67, 0.6);
+  --tnzi-mobile-text-tertiary: rgba(60, 60, 67, 0.3);
+  --tnzi-mobile-fill: rgba(120, 120, 128, 0.12);
+
+  /* A form field's label (TMobileInput, TMobileSelect) on the iOS theme. */
+  --tnzi-mobile-input-label: var(--tnzi-mobile-text, #000);
+
+  /* Category colours (files by type, ledger categories, mail labels). */
+  --tnzi-mobile-color-red: #ff3b30;
+  --tnzi-mobile-color-orange: #ff9500;
+  --tnzi-mobile-color-yellow: #ffcc00;
+  --tnzi-mobile-color-green: #34c759;
+  --tnzi-mobile-color-mint: #00c7be;
+  --tnzi-mobile-color-teal: #30b0c7;
+  --tnzi-mobile-color-cyan: #32ade6;
+  --tnzi-mobile-color-blue: #007aff;
+  --tnzi-mobile-color-indigo: #5856d6;
+  --tnzi-mobile-color-purple: #af52de;
+  --tnzi-mobile-color-pink: #ff2d55;
+  --tnzi-mobile-color-brown: #a2845e;
+  --tnzi-mobile-color-gray: #8e8e93;
+
+  /* Status colours: a fill (a bar, a dot, a badge) and a text colour that reads on the page
+     and on lists (4.5:1 or better). The fills are the category colours. */
+  --tnzi-mobile-success: var(--tnzi-mobile-color-green);
+  --tnzi-mobile-success-text: #1e7d36;
+  --tnzi-mobile-warning: var(--tnzi-mobile-color-orange);
+  --tnzi-mobile-warning-text: #c93400;
+  --tnzi-mobile-danger: var(--tnzi-mobile-color-red);
+  --tnzi-mobile-danger-text: #d70015;
+
+  /* Text and icons on a coloured fill: `on-color` on the accent colour or
+     any saturated fill (a tinted avatar, a filled badge); `on-color-<name>`
+     on that category colour, white or dark ink, whichever reads (3:1 or
+     better), in light and in dark. */
+  --tnzi-mobile-on-color: #fff;
+  --tnzi-mobile-on-color-ink: rgba(0, 0, 0, 0.8);
+  --tnzi-mobile-on-color-red: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-orange: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-yellow: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-green: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-mint: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-teal: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-cyan: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-blue: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-indigo: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-purple: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-pink: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-brown: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-gray: var(--tnzi-mobile-on-color);
+
+  /* A grey that white text reads on (5:1): grey swipe actions. */
+  --tnzi-mobile-swipe-gray: #6e6e73;
+
+  /* Shadows by height: raised (a card, a lifted chip), floating (a floating
+     button, a row being dragged), overlay (a menu or popover of the app's own). */
+  --tnzi-mobile-shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.08);
+  --tnzi-mobile-shadow-floating: 0 4px 12px rgba(0, 0, 0, 0.15), 0 1px 3px rgba(0, 0, 0, 0.1);
+  --tnzi-mobile-shadow-overlay: 0 10px 30px rgba(0, 0, 0, 0.2), 0 2px 8px rgba(0, 0, 0, 0.1);
+
+  /* Dimming behind a modal (dialog, sheet, popup, popover, action sheet). */
+  --tnzi-mobile-scrim: rgba(0, 0, 0, 0.4);
+}
+
+:where(.dark) {
+  --tnzi-mobile-text-secondary: rgba(235, 235, 245, 0.6);
+  --tnzi-mobile-text-tertiary: rgba(235, 235, 245, 0.3);
+  --tnzi-mobile-fill: rgba(120, 120, 128, 0.24);
+
+  --tnzi-mobile-input-label: #fff;
+
+  --tnzi-mobile-color-red: #ff453a;
+  --tnzi-mobile-color-orange: #ff9f0a;
+  --tnzi-mobile-color-yellow: #ffd60a;
+  --tnzi-mobile-color-green: #30d158;
+  --tnzi-mobile-color-mint: #63e6e2;
+  --tnzi-mobile-color-teal: #40c8e0;
+  --tnzi-mobile-color-cyan: #64d2ff;
+  --tnzi-mobile-color-blue: #0a84ff;
+  --tnzi-mobile-color-indigo: #5e5ce6;
+  --tnzi-mobile-color-purple: #bf5af2;
+  --tnzi-mobile-color-pink: #ff375f;
+  --tnzi-mobile-color-brown: #ac8e68;
+  --tnzi-mobile-color-gray: #98989d;
+
+  --tnzi-mobile-success-text: #30db5b;
+  --tnzi-mobile-warning-text: #ffb340;
+  --tnzi-mobile-danger-text: #ff6961;
+
+  --tnzi-mobile-on-color: #fff;
+  --tnzi-mobile-on-color-ink: rgba(0, 0, 0, 0.8);
+  --tnzi-mobile-on-color-red: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-orange: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-yellow: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-green: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-mint: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-teal: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-cyan: var(--tnzi-mobile-on-color-ink);
+  --tnzi-mobile-on-color-blue: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-indigo: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-purple: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-pink: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-brown: var(--tnzi-mobile-on-color);
+  --tnzi-mobile-on-color-gray: var(--tnzi-mobile-on-color-ink);
+
+  --tnzi-mobile-swipe-gray: #636366;
+
+  --tnzi-mobile-shadow-raised: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --tnzi-mobile-shadow-floating: 0 4px 12px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --tnzi-mobile-shadow-overlay: 0 10px 30px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
+
+  --tnzi-mobile-scrim: rgba(0, 0, 0, 0.4);
+}

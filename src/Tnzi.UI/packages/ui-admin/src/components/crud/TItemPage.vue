@@ -11,6 +11,7 @@
     :default-advanced-mode="defaultAdvancedMode"
     :hide-simple-mode="hideSimpleMode"
     :show-create="showCreate"
+    :create-text="createText"
     :show-export="showExport"
     :show-import="showImport"
     :show-refresh="showRefresh"
@@ -75,6 +76,7 @@
  * three is a one-line change with no loss of behaviour.
  */
 import TListShell from './TListShell.vue'
+import type { DrawerWidth, OverlayWidth } from '../overlay/overlay-width'
 import TItemRenderer from './renderers/TItemRenderer.vue'
 import type { UseCrudPageReturn } from '../../headless/useCrudPage'
 import type { RowAction } from '../../headless/row-actions'
@@ -95,6 +97,8 @@ export interface TItemPageProps<T, TId extends string | number = string | number
   defaultAdvancedMode?: boolean
   hideSimpleMode?: boolean
   showCreate?: boolean
+  /** The create button's label, naming what it creates ("New application"); also the empty list's create button. Default the generic "New". */
+  createText?: string
   showExport?: boolean
   showImport?: boolean
   showRefresh?: boolean
@@ -111,8 +115,8 @@ export interface TItemPageProps<T, TId extends string | number = string | number
    */
   rowActions?: RowAction<T>[]
   showPagination?: boolean
-  formModalWidth?: number
-  detailWidth?: number | string
+  formModalWidth?: OverlayWidth
+  detailWidth?: DrawerWidth
   detailTitle?: (data: T) => string
   titleHelp?: string
   titleHelpTitle?: string
@@ -140,6 +144,7 @@ const props = withDefaults(defineProps<TItemPageProps<T, TId>>(), {
   defaultAdvancedMode: false,
   hideSimpleMode: false,
   showCreate: true,
+  createText: undefined,
   showExport: false,
   showImport: false,
   showRefresh: true,

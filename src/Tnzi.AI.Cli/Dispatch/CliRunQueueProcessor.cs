@@ -505,6 +505,8 @@ public class CliRunQueueProcessor : BackgroundService
         var inProcess = coverage.InProcessRuntimes;
         var targets = coverage.RemoteTargets.ToList();
         var givenUpBefore = now - options.Reattach.Timeout;
+        var busyGivenUpBefore = now - options.Activation.BusyTimeout;
+        var busyFreshAfter = CliTargetBusyState.FreshAfter(now, options);
 
         var candidates = await repository.AcrossTenants()
             .Where(r => r.Status == CliRunStatus.Running
@@ -517,7 +519,13 @@ public class CliRunQueueProcessor : BackgroundService
                                            && ((rt.Mode == CliRuntimeMode.InProcess && inProcess)
                                                || (rt.Mode == CliRuntimeMode.RemoteDaemon && targets.Contains(rt.HostId))))
                         || (inProcess && !runtimes.Any(rt => rt.Id == r.CliRuntimeId))
-                        || (r.DetachedAt ?? r.LeaseExpiresAt) < givenUpBefore)
+                        // 使用方说目标还活着、只是忙：等到忙碌的上限再判（见 ICliTargetActivator 与 CliActivationResult.Busy）
+                        || ((r.DetachedAt ?? r.LeaseExpiresAt) < givenUpBefore
+                            && !runtimes.Any(rt => rt.Id == r.CliRuntimeId
+                                                   && rt.BusySince != null
+                                                   && rt.BusyReportedAt != null
+                                                   && rt.BusyReportedAt >= busyFreshAfter
+                                                   && (r.DetachedAt ?? r.LeaseExpiresAt) >= busyGivenUpBefore)))
             .OrderBy(r => r.LeaseExpiresAt)
             .Take(10)
             .Select(r => r.Id)
@@ -572,6 +580,16 @@ public class CliRunQueueProcessor : BackgroundService
         var refreshedAfter = now - options.Activation.OnlineTtl / 3;
         var runtimes = scope.ServiceProvider.GetRequiredService<IRepository<Entities.CliRuntime, Guid>>();
 
+        // 连回来的目标不再忙：先逐个清掉忙碌状态（在等它的运行各收到一条「不再忙」），再标在线
+        var busyServed = await runtimes.AsQueryable()
+            .Where(rt => rt.Mode == CliRuntimeMode.RemoteDaemon && targets.Contains(rt.HostId) && rt.BusySince != null)
+            .Select(rt => new { rt.Id, rt.HostId })
+            .ToListAsync(cancellationToken);
+        foreach (var busy in busyServed)
+        {
+            await CliTargetBusyState.ClearAsync(scope.ServiceProvider, busy.Id, busy.HostId, now, _logger);
+        }
+
         var refreshed = await runtimes.AsQueryable()
             .Where(rt => rt.Mode == CliRuntimeMode.RemoteDaemon
                          && targets.Contains(rt.HostId)
@@ -604,6 +622,10 @@ public class CliRunQueueProcessor : BackgroundService
     /// 唤起按运行时记录去重：一条条件更新（上一次请求已经过了 <c>RetryInterval</c>）写下这次请求的时间，受影响 1 行的副本才去调用使用方，
     /// 所以多个副本、每个轮询间隔都看到它，也只问一次。第一次请求的时间是这一轮等待的起点，过了 <c>Activation:Timeout</c> 还没上线，
     /// 排队中的运行以 <see cref="CliRunFailureReason.TargetUnavailable"/> 结束；等着接回进程的运行不在此列，它们按重新附着的时限处理。
+    /// </para>
+    /// <para>
+    /// 使用方答 <see cref="CliActivationResult.Busy"/>（目标还活着、只是此刻连不上）时记下忙碌状态（<see cref="CliTargetBusyState"/>），
+    /// 期限换成 <c>Activation:BusyTimeout</c>，起点不变；使用方改答别的、或这一轮等待结束，忙碌状态清掉。
     /// </para>
     /// <para>
     /// 远程运行时被停用时，排在它上面的运行在这里结束：本机运行时的这件事由执行器在认领之后做，而一个没人服务的远程目标上的运行永远不会被认领。
@@ -640,8 +662,9 @@ public class CliRunQueueProcessor : BackgroundService
                                                   && r.LeaseExpiresAt != null && r.LeaseExpiresAt < now))))
             .OrderBy(rt => rt.ActivationRequestedAt)
             .Take(20)
-            .Select(rt => new { rt.Id, rt.HostId, rt.ProviderKey, rt.Status, rt.ActivationStartedAt })
+            .Select(rt => new { rt.Id, rt.HostId, rt.ProviderKey, rt.Status, rt.ActivationStartedAt, rt.BusySince, rt.BusyReportedAt, rt.BusyReason })
             .ToListAsync(cancellationToken);
+        var busyFreshAfter = CliTargetBusyState.FreshAfter(now, options);
 
         foreach (var runtime in waiting)
         {
@@ -652,17 +675,23 @@ public class CliRunQueueProcessor : BackgroundService
                 continue;
             }
 
+            // 使用方说目标还活着、只是忙（最近一次唤起答了 Busy）：等到忙碌的上限，而不是唤起的期限
+            var busy = runtime.BusySince is not null && runtime.BusyReportedAt is { } busyReportedAt && busyReportedAt >= busyFreshAfter;
+
             // 暂停认领时这里只为等着接回进程的运行唤起目标：目标起不来时排着的运行不跟着结束，它们本来就没在等它
-            if (runtime.ActivationStartedAt is { } startedAt && now - startedAt >= options.Activation.Timeout)
+            if (runtime.ActivationStartedAt is { } startedAt && now - startedAt >= options.Activation.Timeout
+                && !(busy && now - startedAt < options.Activation.BusyTimeout))
             {
                 if (includeQueuedRuns)
                 {
-                    await FailQueuedRunsAsync(runRepository, runtime.Id, CliRunFailureReason.TargetUnavailable,
-                        $"The execution target '{runtime.HostId}' did not come online within {CliRunExecutor.FormatDuration(options.Activation.Timeout)}.",
-                        services);
+                    var message = busy
+                        ? $"The execution target '{runtime.HostId}' did not come online within {CliRunExecutor.FormatDuration(options.Activation.BusyTimeout)} while it was reported busy: {runtime.BusyReason}"
+                        : $"The execution target '{runtime.HostId}' did not come online within {CliRunExecutor.FormatDuration(options.Activation.Timeout)}.";
+                    await FailQueuedRunsAsync(runRepository, runtime.Id, CliRunFailureReason.TargetUnavailable, message, services);
                 }
 
                 await ResetActivationAsync(runtimeRepository, runtime.Id);
+                await CliTargetBusyState.ClearAsync(services, runtime.Id, runtime.HostId, now, _logger);
                 continue;
             }
 
@@ -714,9 +743,17 @@ public class CliRunQueueProcessor : BackgroundService
                 }
 
                 await ResetActivationAsync(runtimeRepository, runtime.Id);
+                await CliTargetBusyState.ClearAsync(services, runtime.Id, runtime.HostId, now, _logger);
                 continue;
             }
 
+            if (result.BusyReason is { } busyReason)
+            {
+                await CliTargetBusyState.MarkBusyAsync(services, runtime.Id, runtime.HostId, busyReason, now, _logger);
+                continue;
+            }
+
+            await CliTargetBusyState.ClearAsync(services, runtime.Id, runtime.HostId, now, _logger);
             _logger.LogInformation("Asked for execution target {TargetId} to be started for CLI run {RunId}", runtime.HostId, first?.Id);
         }
     }

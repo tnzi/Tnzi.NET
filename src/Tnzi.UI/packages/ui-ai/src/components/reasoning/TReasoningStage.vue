@@ -82,7 +82,7 @@ withDefaults(
   align-items: center;
   justify-content: center;
   border-radius: var(--tnzi-ai-radius-pill);
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   flex-shrink: 0;
 }
 .t-reasoning-stage__status--running {
@@ -94,16 +94,16 @@ withDefaults(
 .t-reasoning-stage__status--done {
   background: var(--tnzi-ai-text, #1a1a1a);
   color: var(--tnzi-ai-bg, #ffffff);
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
 }
 .t-reasoning-stage__status--error {
   background: var(--tnzi-ai-danger);
   color: var(--tnzi-ai-on-status);
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
 }
 .t-reasoning-stage__title {
   flex: 1;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
 }
@@ -119,7 +119,7 @@ withDefaults(
   margin-top: 10px;
   padding: 2px 0 2px 28px;
   margin-left: 8px;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 1.6;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
   border-left: 2px solid var(--tnzi-ai-border, #e5e5e5);

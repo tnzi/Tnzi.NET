@@ -8,7 +8,7 @@
   >
     <template #title>
       <span class="t-agent-detail__head">
-        <TSvgIcon icon="mdi:robot-happy-outline" :size="18" color="var(--tnzi-primary, #6d5ce7)" />
+        <TSvgIcon icon="mdi:robot-happy-outline" :size="18" color="var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7))" />
         <span class="t-agent-detail__name">{{ agent?.name ?? EMPTY_DASH }}</span>
         <NTag
           v-if="agent"
@@ -1804,7 +1804,7 @@ defineExpose({
 .t-agent-detail__kb-hit-score {
   font-size: 12px;
   font-weight: 600;
-  color: var(--tnzi-primary, #6d5ce7);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
   flex-shrink: 0;
 }
 .t-agent-detail__kb-hit-text {
@@ -1826,8 +1826,8 @@ defineExpose({
   border-top: 1px solid var(--tnzi-border);
   font-size: 12px;
 }
-.t-agent-detail__status-bar[data-state="ok"] { color: var(--tnzi-success); }
-.t-agent-detail__status-bar[data-state="err"] { color: var(--tnzi-error); }
+.t-agent-detail__status-bar[data-state="ok"] { color: var(--tnzi-success-text, var(--tnzi-success)); }
+.t-agent-detail__status-bar[data-state="err"] { color: var(--tnzi-error-text, var(--tnzi-error)); }
 .t-agent-detail__head {
   display: flex;
   align-items: center;
@@ -1869,7 +1869,7 @@ defineExpose({
   color: var(--tnzi-base-text-muted);
 }
 .t-agent-detail__error {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   font-size: 13px;
   margin: 12px 0;
 }
@@ -1883,10 +1883,10 @@ defineExpose({
   font-size: 12px;
 }
 .t-agent-detail__status[data-state="ok"] {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-agent-detail__status[data-state="err"] {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 
 /* Versions / A-B / Validation sections */

@@ -1,15 +1,33 @@
+using System.Data.Common;
+
 namespace Tnzi.Notification.Push.Services;
 
 /// <inheritdoc cref="IPushDeviceService"/>
 public class PushDeviceService : ApplicationService, IPushDeviceService
 {
-    private readonly IRepository<PushDevice, Guid> _repository;
+    private static readonly NotificationPushOptions DefaultOptions = new();
 
-    public PushDeviceService(IServiceProvider serviceProvider, IRepository<PushDevice, Guid> repository)
+    private readonly IRepository<PushDevice, Guid> _repository;
+    private readonly INotificationProviderResolver? _providers;
+    private readonly IOptionsMonitor<NotificationPushOptions>? _options;
+
+    /// <param name="serviceProvider">服务提供者。</param>
+    /// <param name="repository">设备仓储。</param>
+    /// <param name="providers">
+    /// 发送器解析，用于注册时向网关验证令牌。可空：取不到时不验证（与关掉 <c>ValidateTokenOnRegister</c> 相同）。
+    /// ★ 它在<b>调用时</b>才解析发送器，不在构造时：发送器的工厂要取本服务来退役死令牌，构造时互取就是一个环。
+    /// </param>
+    /// <param name="options">本模块配置；可空时用默认值。</param>
+    public PushDeviceService(IServiceProvider serviceProvider, IRepository<PushDevice, Guid> repository,
+        INotificationProviderResolver? providers = null, IOptionsMonitor<NotificationPushOptions>? options = null)
         : base(serviceProvider)
     {
         _repository = Check.NotNull(repository);
+        _providers = providers;
+        _options = options;
     }
+
+    private NotificationPushOptions Options => _options?.CurrentValue ?? DefaultOptions;
 
     /// <inheritdoc />
     public async Task<Result<PushDeviceDto>> RegisterAsync(RegisterPushDeviceDto input, CancellationToken cancellationToken = default)
@@ -23,7 +41,6 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
             return Fail<PushDeviceDto>(externalFailure!, 400);
 
         var userId = GetRequiredCurrentUser().Id!.Value;
-        var now = DateTime.UtcNow;
 
         // 按令牌定位，不按 (用户, 令牌)：一台设备换人登录时，这一行要**改挂**到新用户，
         // 而不是多出一行。多出一行的后果是前一个用户继续收到本该发给新用户的推送，
@@ -51,31 +68,65 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
                     + "Sign out of that account first, or reinstall the app to obtain a new token.",
                     409);
             }
-
-            // UserId 为空的行是**无主**的（登出后摘掉归属的、或纯匿名的），认领它是本意。
-            existing.UserId = userId;
-            existing.Platform = input.Platform;
-            existing.DeviceName = input.DeviceName;
-            existing.ExternalDeviceId = ExternalDeviceIdOf(input) ?? existing.ExternalDeviceId;
-            existing.LastSeenAt = now;
-            // ★ 刻意不动 DeviceKeyHash。这台设备可能先以匿名身份提交过表单、用户后来才注册账号，
-            // 清掉它就让那些表单的回执静默停发。两种身份并存，各管各的寻址维度。
-            await _repository.UpdateAsync(existing, cancellationToken);
-            return Ok(existing.MapTo<PushDeviceDto>());
         }
 
-        var device = new PushDevice
-        {
-            UserId = userId,
-            Token = token!,
-            Platform = input.Platform,
-            DeviceName = input.DeviceName,
-            ExternalDeviceId = ExternalDeviceIdOf(input),
-            LastSeenAt = now
-        };
+        // 归属校验在验证之前：一个注定被拒的请求不必先花一次网关调用。
+        var gatewayFailure = await CheckTokenWithGatewayAsync(token!, cancellationToken);
+        if (gatewayFailure != null)
+            return Fail<PushDeviceDto>(gatewayFailure.Message, gatewayFailure.Code, gatewayFailure.ErrorCode, gatewayFailure.Details);
 
-        await _repository.InsertAsync(device, cancellationToken);
-        return Ok(device.MapTo<PushDeviceDto>());
+        var now = DateTime.UtcNow;
+        var device = existing ?? new PushDevice { Token = token! };
+
+        // UserId 为空的行是**无主**的（登出后摘掉归属的、或纯匿名的），认领它是本意。
+        device.UserId = userId;
+        device.Platform = input.Platform;
+        device.DeviceName = input.DeviceName;
+        device.ExternalDeviceId = ExternalDeviceIdOf(input) ?? device.ExternalDeviceId;
+        device.LastSeenAt = now;
+        device.ExpiresAt = now + Options.LeaseDuration;
+        // ★ 刻意不动 DeviceKeyHash。这台设备可能先以匿名身份提交过表单、用户后来才注册账号，
+        // 清掉它就让那些表单的回执静默停发。两种身份并存，各管各的寻址维度。
+
+        var storeFailure = await PersistAsync([device], async () =>
+        {
+            if (existing != null)
+                await _repository.UpdateAsync(device, cancellationToken);
+            else
+                await _repository.InsertAsync(device, cancellationToken);
+        }, cancellationToken);
+        if (storeFailure != null)
+            return Fail<PushDeviceDto>(storeFailure.Message, storeFailure.Code, storeFailure.ErrorCode, storeFailure.Details);
+
+        return Ok(ToDto(device, now));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<PushDeviceDto>> RenewAsync(RenewPushDeviceDto input, CancellationToken cancellationToken = default)
+    {
+        Check.NotNull(input);
+
+        var token = input.Token?.Trim();
+        if (string.IsNullOrEmpty(token))
+            return Fail<PushDeviceDto>("Push token is required.", 400);
+
+        var userId = GetRequiredCurrentUser().Id!.Value;
+        var device = await _repository.FirstOrDefaultAsync(d => d.Token == token && d.UserId == userId, cancellationToken);
+
+        // 找不到就是要重新注册：行已经被退役、清理，或令牌换了。续期不替客户端补建一行：
+        // 补建需要的平台与设备名续期请求里没有，而注册接口本来就是 upsert。
+        if (device == null)
+            return Fail<PushDeviceDto>("This device is not registered (or its registration was removed). Register it again.", 404);
+
+        var now = DateTime.UtcNow;
+        device.LastSeenAt = now;
+        device.ExpiresAt = now + Options.LeaseDuration;
+
+        var storeFailure = await PersistAsync([device], () => _repository.UpdateAsync(device, cancellationToken), cancellationToken);
+        if (storeFailure != null)
+            return Fail<PushDeviceDto>(storeFailure.Message, storeFailure.Code, storeFailure.ErrorCode, storeFailure.Details);
+
+        return Ok(ToDto(device, now));
     }
 
     /// <inheritdoc />
@@ -148,7 +199,8 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
             .OrderByDescending(d => d.LastSeenAt)
             .ToListAsync(cancellationToken);
 
-        return Ok(devices.MapToList<PushDeviceDto>());
+        var now = DateTime.UtcNow;
+        return Ok(devices.Select(d => ToDto(d, now)).ToList());
     }
 
     /// <inheritdoc />
@@ -178,8 +230,9 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
             .Take(query.Take)
             .ToListAsync(cancellationToken);
 
+        var now = DateTime.UtcNow;
         var paged = new PagedList<PushDeviceDto>(
-            items.MapToList<PushDeviceDto>(),
+            items.Select(d => ToDto(d, now)).ToList(),
             query.PageIndex,
             query.PageSize,
             totalCount);
@@ -235,8 +288,22 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
         // ★ 从密钥现算，不接受客户端上报的设备 Id：Id 是公开值，谁都能报别人的。
         var deviceId = AnonymousDeviceId.From(key);
 
-        var upsert = await UpsertAnonymousAsync(deviceId, keyHash, token!, input, cancellationToken);
-        if (!upsert.Succeeded)
+        // 网关验证在落库之前：被拒、节流、不可达时什么都不改，这台设备原来的令牌照常收推送。
+        // 签发路径上这意味着这次不签发密钥：客户端下次不带密钥重来，与真的首次相同。
+        var gatewayFailure = await CheckTokenWithGatewayAsync(token!, cancellationToken);
+        if (gatewayFailure != null)
+            return Fail<AnonymousDeviceRegistrationDto>(gatewayFailure.Message, gatewayFailure.Code, gatewayFailure.ErrorCode, gatewayFailure.Details);
+
+        var touched = new List<PushDevice>();
+        Result<PushDevice>? upsert = null;
+        var storeFailure = await PersistAsync(touched, async () =>
+        {
+            upsert = await UpsertAnonymousAsync(deviceId, keyHash, token!, input, touched, cancellationToken);
+        }, cancellationToken);
+        if (storeFailure != null)
+            return Fail<AnonymousDeviceRegistrationDto>(storeFailure.Message, storeFailure.Code, storeFailure.ErrorCode, storeFailure.Details);
+
+        if (!upsert!.Succeeded)
             return Fail<AnonymousDeviceRegistrationDto>(upsert.Message!, upsert.Code ?? 409);
 
         return Ok(new AnonymousDeviceRegistrationDto
@@ -244,8 +311,40 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
             DeviceId = deviceId,
             // ★ 明文只在签发那一次出现，之后无从取回。带着密钥来刷新的不回它 ——
             // 回一份对方已经有的东西，只是让它多走一趟网络、多进一次日志。
-            DeviceKey = issuing ? key : null
+            DeviceKey = issuing ? key : null,
+            ExpiresAt = upsert.Data!.ExpiresAt!.Value
         });
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<AnonymousDeviceRegistrationDto>> RenewAnonymousAsync(string? deviceKey, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(deviceKey))
+            return Fail<AnonymousDeviceRegistrationDto>("Device key is required.", 401);
+
+        var trimmedKey = deviceKey.Trim();
+        if (!AnonymousDeviceKey.IsWellFormed(trimmedKey))
+        {
+            return Fail<AnonymousDeviceRegistrationDto>(
+                "The device key is not in the issued format. Send the key the registration endpoint handed you.", 400);
+        }
+
+        var keyHash = OneTimeToken.Hash(trimmedKey);
+        var device = await _repository.FirstOrDefaultAsync(d => d.DeviceKeyHash == keyHash, cancellationToken);
+
+        // 找不到：行被退役或清理了。重新注册（带同一枚密钥）会用同一个 Id 把它建回来，所以这里只说「去注册」。
+        if (device == null)
+            return Fail<AnonymousDeviceRegistrationDto>("This device is not registered (or its registration was removed). Register it again with the same key.", 404);
+
+        var now = DateTime.UtcNow;
+        device.LastSeenAt = now;
+        device.ExpiresAt = now + Options.LeaseDuration;
+
+        var storeFailure = await PersistAsync([device], () => _repository.UpdateAsync(device, cancellationToken), cancellationToken);
+        if (storeFailure != null)
+            return Fail<AnonymousDeviceRegistrationDto>(storeFailure.Message, storeFailure.Code, storeFailure.ErrorCode, storeFailure.Details);
+
+        return Ok(new AnonymousDeviceRegistrationDto { DeviceId = device.Id, ExpiresAt = device.ExpiresAt.Value });
     }
 
     /// <inheritdoc />
@@ -292,9 +391,10 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
     /// 签发与刷新共用同一段，差别只在密钥是新造的还是客户端带来的 —— 要处理的落库情形完全相同。
     /// </remarks>
     private async Task<Result<PushDevice>> UpsertAnonymousAsync(
-        Guid deviceId, string keyHash, string token, RegisterPushDeviceDto input, CancellationToken cancellationToken)
+        Guid deviceId, string keyHash, string token, RegisterPushDeviceDto input, List<PushDevice> touched, CancellationToken cancellationToken)
     {
         var now = DateTime.UtcNow;
+        var expiresAt = now + Options.LeaseDuration;
 
         var byIdentity = await _repository.FirstOrDefaultAsync(d => d.DeviceKeyHash == keyHash, cancellationToken);
         var byToken = await _repository.FirstOrDefaultAsync(d => d.Token == token, cancellationToken);
@@ -322,6 +422,7 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
                     409);
             }
 
+            touched.Add(byToken);
             await _repository.DeleteAsync(byToken, cancellationToken);
 
             // ★ 显式 flush。下面要让同一个 Token 值出现在另一行上，而唯一索引不认
@@ -337,9 +438,11 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
             byIdentity.Platform = input.Platform;
             byIdentity.DeviceName = input.DeviceName;
             byIdentity.LastSeenAt = now;
+            byIdentity.ExpiresAt = expiresAt;
             // 没带就保留原值，不清空：这是可选的辨认信息，某个客户端版本不上报它，
             // 不该让运维手上那条线索凭空消失。
             byIdentity.ExternalDeviceId = ExternalDeviceIdOf(input) ?? byIdentity.ExternalDeviceId;
+            touched.Add(byIdentity);
             await _repository.UpdateAsync(byIdentity, cancellationToken);
             return Ok(byIdentity);
         }
@@ -356,17 +459,19 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
             Platform = input.Platform,
             DeviceName = input.DeviceName,
             ExternalDeviceId = ExternalDeviceIdOf(input),
-            LastSeenAt = now
+            LastSeenAt = now,
+            ExpiresAt = expiresAt
         };
 
         // ★ 这里刻意**不**捕获唯一索引冲突去重试。两个请求同时为同一个令牌建行会撞一次，
-        // 结果是一次 500、客户端重试即成 —— 而加一段容错要付两笔代价：它在单线程测试里
+        // 结果是一次「存储失败、请重试」（见 PersistAsync）、客户端重试即成，而加一段容错要付两笔代价：它在单线程测试里
         // 造不出那个并发窗口（也就无从验证），而一段测不到的容错代码本身就是风险。
         //
         // 也不需要 IRepository.Discard：它解决的是「插入失败的实体仍留在跟踪器里，
         // 被本作用域**后续**的 SaveChanges 重放到一个无关位置」，那个形态出现在批处理循环里
         // （框架已为此撞过三次）。这里是单次操作：异常直接出栈、请求结束、作用域销毁，
         // 没有后续的 SaveChanges 可供重放。
+        touched.Add(device);
         await _repository.InsertAsync(device, cancellationToken);
         return Ok(device);
     }
@@ -383,10 +488,13 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
         if (requested.Count == 0)
             return resolution;
 
+        // ★ 过期的设备不投递，也不算「有设备」：全部设备都过期的用户进 UsersWithoutDevices，
+        // 否则他在报表上是「通知到了」，而实际上一台设备都没发。
         var devices = await _repository
             .AsQueryable()
             .AsNoTracking()
             .Where(d => d.UserId.HasValue && requested.Contains(d.UserId.Value))
+            .Where(PushDeviceLease.ActiveAt(DateTime.UtcNow, Options.LeaseDuration))
             .ToListAsync(cancellationToken);
 
         var byUser = devices.ToLookup(d => d.UserId!.Value);
@@ -437,9 +545,17 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
             .ToListAsync(cancellationToken);
 
         var byId = devices.ToDictionary(d => d.Id);
+        var now = DateTime.UtcNow;
 
         foreach (var deviceId in requested)
         {
+            if (byId.TryGetValue(deviceId, out var expired) && PushDeviceLease.ExpiryOf(expired, Options.LeaseDuration) <= now)
+            {
+                // 行还在，只是租约过期了：客户端续期或重新注册就回来，与「找不到」分开报。
+                resolution.DeviceIdsExpired.Add(deviceId);
+                continue;
+            }
+
             if (!byId.TryGetValue(deviceId, out var device))
             {
                 // ★ 报出来，不要只少返回一条。这台设备退役过（卸载、令牌被判死）而它的 Id
@@ -480,6 +596,112 @@ public class PushDeviceService : ApplicationService, IPushDeviceService
             "Retired {Count} push device row(s) whose token was rejected as permanently invalid.", dead.Count);
 
         return dead.Count;
+    }
+
+    /// <summary>一台设备的展示形态，到期时间按配置里的租约时长算。</summary>
+    private PushDeviceDto ToDto(PushDevice device, DateTime now)
+    {
+        var dto = device.MapTo<PushDeviceDto>();
+        dto.ExpiresAt = PushDeviceLease.ExpiryOf(device, Options.LeaseDuration);
+        dto.IsExpired = dto.ExpiresAt <= now;
+        return dto;
+    }
+
+    /// <summary>一次注册失败要回给客户端的全部东西。</summary>
+    private sealed record RegistrationFailure(string Message, int Code, string ErrorCode, PushRegistrationFailureDetails Details);
+
+    /// <summary>
+    /// 向推送网关验证令牌；通过（或无从验证）返回 <see langword="null"/>，否则返回要回给客户端的失败。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ★ <b>节流与不可达时什么都不改</b>：这台设备原来的注册（旧令牌、旧租约）照常收推送，客户端稍后重试。
+    /// 在这时把新令牌写进去，等于在不知道它能不能用的情况下顶掉一个确定能用的地址。
+    /// </para>
+    /// <para>
+    /// ★ <b>被拒时顺手退役库里同一令牌的行</b>：网关已经说它死了，留着它只会让下一次投递再失败一次才删。
+    /// </para>
+    /// <para>
+    /// 用默认发送器验证。多个服务商并存时令牌可能属于另一个项目，那种回答归为「未验证」（见
+    /// <c>PushSender.ClassifyValidationFailure</c>），照常注册。
+    /// </para>
+    /// </remarks>
+    private async Task<RegistrationFailure?> CheckTokenWithGatewayAsync(string token, CancellationToken cancellationToken)
+    {
+        if (!Options.ValidateTokenOnRegister)
+            return null;
+
+        if (_providers?.Resolve<IPushSender>(null) is not IPushControlSender control)
+            return null;
+
+        var check = await control.ValidateTokenAsync(token, cancellationToken);
+        switch (check.Outcome)
+        {
+            case PushTokenCheckOutcome.Rejected:
+                var retired = await RetireAsync(token, cancellationToken);
+                Logger.LogInformation("Push registration refused: the gateway rejected token {DeviceToken} ({Reason}).",
+                    PushTokenMask.Of(token), check.Reason);
+                return new RegistrationFailure(
+                    "The push gateway rejected this token. Obtain a new token from the push SDK and register that one.",
+                    422, ErrorCodes.NOTIFICATION_PUSH_TOKEN_REJECTED,
+                    new PushRegistrationFailureDetails { Retryable = false, PreviousRegistrationKept = retired == 0 });
+
+            case PushTokenCheckOutcome.Throttled:
+                var seconds = check.RetryAfter is { } wait ? Math.Max(1, (int)Math.Ceiling(wait.TotalSeconds)) : (int?)null;
+                return new RegistrationFailure(
+                    seconds is { } s
+                        ? $"The push gateway is throttling requests; nothing was changed. Retry in {s} seconds."
+                        : "The push gateway is throttling requests; nothing was changed. Retry later.",
+                    429, ErrorCodes.NOTIFICATION_PUSH_GATEWAY_THROTTLED,
+                    new PushRegistrationFailureDetails { Retryable = true, RetryAfterSeconds = seconds, PreviousRegistrationKept = true });
+
+            case PushTokenCheckOutcome.Unreachable:
+                return new RegistrationFailure(
+                    "The push gateway could not be reached; nothing was changed. Retry later.",
+                    503, ErrorCodes.NOTIFICATION_PUSH_GATEWAY_UNAVAILABLE,
+                    new PushRegistrationFailureDetails { Retryable = true, PreviousRegistrationKept = true });
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// 执行一次注册写入并立刻落库；存储失败时丢弃涉及的实体并返回「请重试」，其余异常照常抛出。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// ★ <b>显式 <c>SaveChangesAsync</c></b>：启用了事务的工作单元里仓储把写入推迟到提交，那时的失败发生在本方法返回之后，
+    /// 客户端拿到的是一个说不清原因的 500，分不出「该重试」与「别重试」。在这里落库，失败才能被归成一条可重试的回答。
+    /// </para>
+    /// <para>
+    /// ★ <b>失败后 <c>Discard</c></b>：留在跟踪器里的实体会被本作用域下一次 SaveChanges 重放（见 <c>IRepository.Discard</c>），
+    /// 那一次的异常会在一个无关的位置冒出来。
+    /// </para>
+    /// <para>
+    /// 只归类存储层的异常（<c>DbUpdateException</c>：唯一索引撞车、约束；<c>DbException</c>：连接、超时；<c>TimeoutException</c>）。
+    /// 其余是代码缺陷，照常抛出。
+    /// </para>
+    /// </remarks>
+    private async Task<RegistrationFailure?> PersistAsync(List<PushDevice> touched, Func<Task> write, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await write();
+            await _repository.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+        catch (Exception ex) when (ex is DbUpdateException or DbException or TimeoutException)
+        {
+            foreach (var entity in touched)
+                _repository.Discard(entity);
+
+            Logger.LogError(ex, "Push device registration could not be stored; the client is told to retry.");
+            return new RegistrationFailure(
+                "The registration could not be stored. Retry.",
+                503, ErrorCodes.NOTIFICATION_PUSH_STORE_FAILED,
+                new PushRegistrationFailureDetails { Retryable = true, PreviousRegistrationKept = true });
+        }
     }
 
     /// <summary>

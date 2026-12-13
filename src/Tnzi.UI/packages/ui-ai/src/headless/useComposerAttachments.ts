@@ -1,4 +1,5 @@
-import { ref, shallowRef, onScopeDispose, type Ref } from 'vue'
+import { ref, shallowRef, onScopeDispose, type MaybeRefOrGetter, type Ref } from 'vue'
+import { useFileDropZone } from './file-drop-owner'
 
 /**
  * Headless attachment state for chat composers - file selection, drag/drop,
@@ -57,6 +58,14 @@ export interface UseComposerAttachmentsOptions {
    * for inline rendering.
    */
   onReject?: (rejected: readonly RejectedAttachment[]) => void
+  /**
+   * The element that takes dropped files, registered as a file drop zone
+   * (`useFileDropZone`): a drop is attached only when this is the innermost
+   * zone under it, and `isDragOver` is true only while it owns the drag. With
+   * it, the element needs no drag listeners of its own and `onDrop` /
+   * `onDragOver` / `onDragLeave` are not used.
+   */
+  dropZone?: MaybeRefOrGetter<Element | null | undefined>
 }
 
 export interface UseComposerAttachmentsReturn {
@@ -75,8 +84,12 @@ export interface UseComposerAttachmentsReturn {
   isImageFile: (file: File) => boolean
   /** Attach the files on the clipboard (see `clipboardFiles`); text pastes as usual. */
   onPaste: (e: ClipboardEvent) => void
+  /** Element-level drop handling, for a composer without `dropZone`. It does
+   *  not take part in choosing one owner per drop: prefer `dropZone`. */
   onDrop: (e: DragEvent) => void
+  /** See `onDrop`. */
   onDragOver: (e: DragEvent) => void
+  /** See `onDrop`. */
   onDragLeave: (e: DragEvent) => void
 }
 
@@ -237,6 +250,16 @@ export function useComposerAttachments(
     const related = e.relatedTarget as Node | null
     if (current && related && current.contains(related)) return
     isDragOver.value = false
+  }
+
+  if (options.dropZone !== undefined) {
+    useFileDropZone(options.dropZone, {
+      onFiles: (dropped) => void addFiles(dropped),
+      enabled: isEnabled,
+      onOverChange: (over) => {
+        isDragOver.value = over
+      },
+    })
   }
 
   onScopeDispose(clearFiles, true)

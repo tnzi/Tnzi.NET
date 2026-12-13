@@ -4,8 +4,10 @@
  * happen, or why something cannot.
  *
  * Tinted with its tone (the tone's 12% wash), an icon of the tone before the
- * words. `error` is announced (`role="alert"`); the other tones are read in
- * place. `size` sets its type and padding by the scope it sits in (`tiny` and
+ * words. `danger` (also spelled `error`, its older name) is announced
+ * (`role="alert"`); the other tones are read in place. `#actions` holds one or
+ * two buttons at the notice's end (a question the page asks: "Allow" /
+ * "Not now"); they move under the words when the notice is narrow. `size` sets its type and padding by the scope it sits in (`tiny` and
  * `sm` 12px for a dense panel, `md` 13px, the default, `lg` 14px); without
  * one it is `md` whatever its scope, since a notice is read, not clicked. The
  * `Notice` theme block sets its font size and corner for a whole scope.
@@ -14,25 +16,42 @@ import { computed } from 'vue'
 import { Icon } from '@iconify/vue'
 import type { ControlSize } from '../../headless/control-config'
 
-const props = withDefaults(defineProps<{ tone?: 'info' | 'warning' | 'error' | 'success'; size?: ControlSize }>(), {
-  tone: 'info',
-  size: 'md',
-})
+const props = withDefaults(
+  defineProps<{
+    /** `danger` and `error` are the same tone; `danger` is the word `TTag` and `TButton` use. */
+    tone?: 'info' | 'warning' | 'danger' | 'error' | 'success'
+    size?: ControlSize
+  }>(),
+  {
+    tone: 'info',
+    size: 'md',
+  },
+)
+
+defineSlots<{ default?: () => unknown; actions?: () => unknown }>()
 
 const ICONS = {
   info: 'lucide:info',
   warning: 'lucide:triangle-alert',
-  error: 'lucide:circle-alert',
+  danger: 'lucide:circle-alert',
   success: 'lucide:circle-check',
 } as const
 
-const icon = computed(() => ICONS[props.tone])
+const resolvedTone = computed(() => (props.tone === 'error' ? 'danger' : props.tone))
+const icon = computed(() => ICONS[resolvedTone.value])
 </script>
 
 <template>
-  <div class="t-notice" :data-size="size" :class="`t-notice--${tone}`" :role="tone === 'error' ? 'alert' : undefined">
+  <div
+    class="t-notice"
+    :data-size="size"
+    :data-tone="resolvedTone"
+    :class="[`t-notice--${resolvedTone}`, { 't-notice--actions': $slots.actions }]"
+    :role="resolvedTone === 'danger' ? 'alert' : undefined"
+  >
     <Icon :icon="icon" class="t-notice__icon" aria-hidden="true" />
     <div class="t-notice__body"><slot /></div>
+    <div v-if="$slots.actions" class="t-notice__actions"><slot name="actions" /></div>
   </div>
 </template>
 
@@ -68,6 +87,25 @@ const icon = computed(() => ICONS[props.tone])
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* With actions the notice wraps: the buttons sit at the end of the line, or
+   under the words (aligned with them) when there is no room beside. */
+.t-notice--actions {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.t-notice--actions .t-notice__icon {
+  align-self: flex-start;
+}
+.t-notice--actions .t-notice__body {
+  flex: 1 1 14rem;
+}
+.t-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tnzi-ai-gap-xs, 6px);
+  margin-left: auto;
+}
 .t-notice--info {
   background: var(--tnzi-ai-info-soft);
 }
@@ -80,10 +118,10 @@ const icon = computed(() => ICONS[props.tone])
 .t-notice--warning .t-notice__icon {
   color: var(--tnzi-ai-warning);
 }
-.t-notice--error {
+.t-notice--danger {
   background: var(--tnzi-ai-danger-soft);
 }
-.t-notice--error .t-notice__icon {
+.t-notice--danger .t-notice__icon {
   color: var(--tnzi-ai-danger);
 }
 .t-notice--success {

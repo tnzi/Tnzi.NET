@@ -4,8 +4,9 @@
  *
  * A pill tinted with its tone (the tone's 12% wash), the words in the tone's
  * text colour (`accent` uses the accent as text, so a light brand colour still
- * reads). `dot` puts a dot of the tone before the words. Read-only: a pill to
- * click or toggle is a different control. It never shrinks in a row: the name
+ * reads). `dot` puts a dot of the tone before the words. Read-only by default;
+ * `clickable` makes it a button that emits `click` (a status that opens its
+ * details), still a mark, not a toggle (that is `TChip`). It never shrinks in a row: the name
  * beside it gives way, not the tag.
  *
  * `size` names the row it sits in, not its own height: `tiny` 18, `sm` 22
@@ -18,19 +19,27 @@ const props = withDefaults(
   defineProps<{
     tone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info'
     dot?: boolean
+    /** A button: the tag can be pressed (a label that filters by itself, a status that opens its details); emits `click`. */
+    clickable?: boolean
     size?: ControlSize
   }>(),
-  { tone: 'neutral', dot: false, size: undefined },
+  { tone: 'neutral', dot: false, clickable: false, size: undefined },
 )
 
 const resolvedSize = useControlSize(() => props.size)
 </script>
 
 <template>
-  <span class="t-tag" :data-size="resolvedSize" :class="[`t-tag--${tone}`, { 't-tag--dot': dot }]">
+  <component
+    :is="clickable ? 'button' : 'span'"
+    :type="clickable ? 'button' : undefined"
+    class="t-tag"
+    :data-size="resolvedSize"
+    :class="[`t-tag--${tone}`, { 't-tag--dot': dot, 't-tag--clickable': clickable }]"
+  >
     <span v-if="dot" class="t-tag__dot" aria-hidden="true" />
     <slot />
-  </span>
+  </component>
 </template>
 
 <style scoped>
@@ -109,5 +118,22 @@ const resolvedSize = useControlSize(() => props.size)
   --t-tag-text: var(--tnzi-ai-info-text);
   --t-tag-wash: var(--tnzi-ai-info-soft);
   --t-tag-solid: var(--tnzi-ai-info);
+}
+.t-tag--clickable {
+  border: 0;
+  font-family: inherit;
+  cursor: pointer;
+  transition: filter var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
+}
+.t-tag--clickable:hover:not(:disabled) {
+  filter: brightness(0.95);
+}
+.t-tag--clickable:focus-visible {
+  outline: var(--tnzi-ai-focus-outline);
+  outline-offset: 1px;
+}
+.t-tag--clickable:disabled {
+  opacity: var(--tnzi-ai-disabled-opacity);
+  cursor: default;
 }
 </style>

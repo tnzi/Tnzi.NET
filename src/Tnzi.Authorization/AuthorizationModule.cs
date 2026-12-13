@@ -52,6 +52,8 @@ public class AuthorizationModule : TnziApplicationModule
         services.AddScoped<IRoleFunctionService>(sp => sp.GetRequiredService<FunctionAuthorizationService>());
         services.AddScoped<Tnzi.Security.Authorization.IFunctionAuthorizationService>(sp => sp.GetRequiredService<FunctionAuthorizationService>());
         services.AddScoped<IUserFunctionService, UserFunctionService>();
+        // 按权限码授 / 收单条角色权限（核心契约），给模块自己的管理页用，走同一条委托护栏。
+        services.AddScoped<IRolePermissionGrantService, RolePermissionGrantService>();
         services.AddScoped<IDualControlService, DualControlService>();
         services.AddSingleton<FunctionAuthCache>();
         // Authorization:SuperAdminBypassScope. Singleton: the scope registry is built once

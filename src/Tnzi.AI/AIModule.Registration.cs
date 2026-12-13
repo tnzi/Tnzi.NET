@@ -57,6 +57,7 @@ public partial class AIModule
         services.TryAddScoped<ICliAgentDispatcher, NoOpCliAgentDispatcher>();
         services.TryAddScoped<ICliAgentBindingService, BuiltInOnlyCliAgentBindingService>();
         services.TryAddScoped<ICliRuntimeService, NoOpCliRuntimeService>();
+        services.TryAddScoped<ICliThreadSessions, NoOpCliThreadSessions>();
     }
 
     // ───────────────────────── 核心服务注册（Configure 阶段） ─────────────────────────
@@ -220,6 +221,13 @@ public partial class AIModule
         services.AddScoped<IMessageFeedbackService, MessageFeedbackService>();
         services.AddScoped<IAgentAttachmentService, AgentAttachmentService>();
 
+        // 对话搜索：跨线程（标题与正文）与线程内查找；维护任务回填旧消息的搜索列并每日重建拼写词表。
+        // 词表来源可以有多个（消费方为自己的消息表再注册一个 ISearchVocabularySource）
+        services.TryAddScoped<IThreadSearchService, ThreadSearchService>();
+        services.TryAddScoped<IThreadSearchMaintenance, ThreadSearchMaintenance>();
+        services.TryAddEnumerable(ServiceDescriptor.Scoped<ISearchVocabularySource, ThreadMessageVocabularySource>());
+        services.AddHostedService<ThreadSearchMaintenanceHostedService>();
+
         // 聊天入口与执行路由门面：全框架唯一的「内建 vs 外部 CLI」分支点。ChatService / AgentService
         // 注入门面而不是 IAgentRuntime，于是「这个 Agent 走哪条路」的判断只存在于一个类里。
         // 内建执行（IAgentRuntime）由引擎注册；没有引擎时 PostConfigure 阶段的回退对没有外部绑定的 Agent 答 501。
@@ -229,8 +237,16 @@ public partial class AIModule
         // 线程的消息队列：一轮还在跑时写下的消息在服务端排队，运行结束事件推动它往前走，定时扫描补上漏掉的事件
         services.AddScoped<IChatQueueService, ChatQueueService>();
         services.AddScoped<IChatQueueDelivery, ChatQueueDelivery>();
+
+        // 对话的回退（回到一条用户消息之前、不发送）与分叉（从一条回答处另开一个对话）：应用可以替换，或从自己的端点调用
+        services.TryAddScoped<IChatThreadRewind, ChatThreadRewindService>();
+        services.TryAddScoped<IChatThreadFork, ChatThreadForkService>();
         services.AddEventHandler<CliRunFinishedEvent, ChatQueueRunFinishedHandler>();
         services.AddHostedService<ChatQueueSweepHostedService>();
+
+        // 按用户的外部运行活动流：进程内发布订阅（单个活动副本的部署前提见 ICliRunActivityFeed），由外部运行的领域事件喂入
+        services.TryAddSingleton<ICliRunActivityFeed, CliRunActivityFeed>();
+        services.AddEventHandler<CliRunActivityHandler>();
 
         // 后续建议生成服务
         services.TryAddScoped<ISuggestionService, SuggestionService>();

@@ -22,6 +22,7 @@
  */
 import { computed, ref, useId } from 'vue'
 import { Icon } from '@iconify/vue'
+import TTag from '../controls/TTag.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -33,6 +34,8 @@ const props = withDefaults(
     thumbnail?: string
     /** A short status word beside the title. */
     tag?: string
+    /** The tag's tone, as a `TTag`'s (`success`, `warning`, ...); a plain grey word when unset. */
+    tagTone?: 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'info'
     selected?: boolean
     clickable?: boolean
     /** The card is a link to this address. */
@@ -46,6 +49,7 @@ const props = withDefaults(
     icon: '',
     thumbnail: '',
     tag: '',
+    tagTone: undefined,
     selected: false,
     clickable: false,
     href: undefined,
@@ -109,7 +113,8 @@ function onCardClick(event: MouseEvent): void {
         @click="clickable && emit('select')"
       >{{ title }}</component>
       <span v-else class="t-card__title">{{ title }}</span>
-      <span v-if="tag" class="t-card__tag">{{ tag }}</span>
+      <TTag v-if="tag && tagTone" :tone="tagTone" size="tiny" data-card-tag>{{ tag }}</TTag>
+      <span v-else-if="tag" class="t-card__tag" data-card-tag>{{ tag }}</span>
       <span v-if="$slots.extra" class="t-card__extra t-card__control" @click.stop>
         <slot name="extra" />
       </span>

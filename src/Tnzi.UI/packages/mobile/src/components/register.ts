@@ -20,11 +20,18 @@ import TMobileSelect from './form/TMobileSelect.vue';
 import TMobileToggle from './form/TMobileToggle.vue';
 import TMobileSegmented from './form/TMobileSegmented.vue';
 import TMobileChips from './form/TMobileChips.vue';
+import TMobileSwatchPicker from './form/TMobileSwatchPicker.vue';
+import TMobileDateTimeRow from './form/TMobileDateTimeRow.vue';
 import TMobileModelPicker from './form/TMobileModelPicker.vue';
 import TMobileButton from './form/TMobileButton.vue';
 import TMobileSearchbar from './form/TMobileSearchbar.vue';
 import TMobileSheet from './overlay/TMobileSheet.vue';
 import TMobileSheetHandle from './overlay/TMobileSheetHandle.vue';
+import TMobileSheetBar from './overlay/TMobileSheetBar.vue';
+import TMobileInfoTip from './overlay/TMobileInfoTip.vue';
+import TMobileEmptyState from './state/TMobileEmptyState.vue';
+import TMobilePageState from './state/TMobilePageState.vue';
+import TMobileProgress from './state/TMobileProgress.vue';
 import TMobileActions from './overlay/TMobileActions.vue';
 import TMobileActionsButton from './overlay/TMobileActionsButton.vue';
 import TMobilePreloader from './overlay/TMobilePreloader.vue';
@@ -47,11 +54,18 @@ export const MOBILE_COMPONENTS: Readonly<Record<string, Component>> = {
   TMobileToggle,
   TMobileSegmented,
   TMobileChips,
+  TMobileSwatchPicker,
+  TMobileDateTimeRow,
   TMobileModelPicker,
   TMobileButton,
   TMobileSearchbar,
   TMobileSheet,
   TMobileSheetHandle,
+  TMobileSheetBar,
+  TMobileInfoTip,
+  TMobileEmptyState,
+  TMobilePageState,
+  TMobileProgress,
   TMobileActions,
   TMobileActionsButton,
   TMobilePreloader,

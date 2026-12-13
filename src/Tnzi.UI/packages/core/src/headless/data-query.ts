@@ -66,6 +66,33 @@ export type DataQueryStatus = 'idle' | 'loading' | 'success' | 'error';
 export type DataQueryFetchResult<TItem> = ApiResult<PagedList<TItem>> | PagedList<TItem>;
 
 /**
+ * One page of a cursor-paged list: the rows, and the cursor that asks for the
+ * page after them (`null` or absent on the last page). `totalCount` is
+ * optional: a cursor endpoint often cannot count cheaply.
+ */
+export interface CursorPage<TItem> {
+  items: TItem[];
+  nextCursor?: string | null;
+  totalCount?: number;
+}
+
+/** What `fetchFn` may resolve to in cursor mode: the page or its envelope. */
+export type DataQueryCursorFetchResult<TItem> = ApiResult<CursorPage<TItem>> | CursorPage<TItem>;
+
+/**
+ * How the list pages.
+ *
+ * - `offset` (default): page numbers; the request carries `pageIndex` and the
+ *   answer a `totalCount`, so any page can be asked for.
+ * - `cursor`: each answer names the next page with an opaque `nextCursor`
+ *   (a log, a feed, a table too large to count). The request carries the
+ *   cursor of the page asked for (`cursor` unless {@link DataQueryOptions.cursorParam}
+ *   says otherwise) and `pageSize`. Only the pages already seen and the next
+ *   one can be reached, so a pager shows Previous / Next rather than numbers.
+ */
+export type DataQueryPaging = 'offset' | 'cursor';
+
+/**
  * Retry policy for {@link DataQueryController.fetch}.
  *
  * Only transient failures are retried: a rejection or failed envelope without
@@ -86,6 +113,8 @@ export interface DataQueryBuildContext<TFilter extends object> {
   pagination: PaginationController;
   sort: SortController;
   filter: TFilter;
+  /** Cursor mode: the cursor of the page asked for (`null` for the first page). Always `null` in offset mode. */
+  cursor: string | null;
 }
 
 export interface DataQueryOptions<TItem, TFilter extends object = Record<string, unknown>> {
@@ -107,7 +136,14 @@ export interface DataQueryOptions<TItem, TFilter extends object = Record<string,
    * `PagedList` - see {@link DataQueryFetchResult}. A rejection is treated as
    * a failed fetch and, when {@link DataQueryOptions.retry} is set, retried.
    */
-  fetchFn: (query: Record<string, unknown>, signal?: AbortSignal) => Promise<DataQueryFetchResult<TItem>>;
+  fetchFn: (
+    query: Record<string, unknown>,
+    signal?: AbortSignal,
+  ) => Promise<DataQueryFetchResult<TItem> | DataQueryCursorFetchResult<TItem>>;
+  /** Offset (default) or cursor paging; see {@link DataQueryPaging}. */
+  paging?: DataQueryPaging;
+  /** Cursor mode: the query key the cursor is sent under. Default `cursor`. */
+  cursorParam?: string;
   /** Whether to auto-load on initialization */
   immediate?: boolean;
   /** Extract unique key from item (default: item.id) */
@@ -216,6 +252,10 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
   errorObject: Error | null;
   /** Current filter values */
   filter: TFilter;
+  /** Cursor mode: the cursor of the page after the current one; `null` on the last page (and always in offset mode). */
+  nextCursor: string | null;
+  /** How the list pages (fixed at construction). */
+  readonly paging: DataQueryPaging;
 
   /** Pagination controller */
   readonly pagination: PaginationController;
@@ -234,6 +274,13 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
   private readonly _buildQuery: DataQueryOptions<TItem, TFilter>['buildQuery'];
   private readonly _onError: DataQueryOptions<TItem, TFilter>['onError'];
   private readonly _defaultFilter: TFilter;
+  private readonly _cursorParam: string;
+  /**
+   * Cursor mode: `_cursors[i]` asks for page `i + 1`. Page 1's is always
+   * `null`; each answer records the next page's, and drops any deeper ones
+   * (they belonged to an earlier read of the list).
+   */
+  private _cursors: (string | null)[] = [null];
   private _abortController: AbortController | null = null;
 
   constructor(options: DataQueryOptions<TItem, TFilter>) {
@@ -243,6 +290,9 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
     this.errorObject = null;
     this._defaultFilter = copyPlain(options.defaultFilter ?? {} as TFilter);
     this.filter = copyPlain(this._defaultFilter);
+    this.nextCursor = null;
+    this.paging = options.paging ?? 'offset';
+    this._cursorParam = options.cursorParam ?? 'cursor';
     this._fetchFn = options.fetchFn;
     this._rowKey = options.rowKey;
     this._resetPageOnSort = options.resetPageOnSort ?? true;
@@ -292,12 +342,48 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
     return this.items.length > 0;
   }
 
+  /** Whether a page follows the current one: the next cursor in cursor mode, the page count otherwise. */
+  get hasNextPage(): boolean {
+    return this.paging === 'cursor' ? this.nextCursor !== null : this.pagination.hasNextPage;
+  }
+
+  /** Whether a page precedes the current one. */
+  get hasPrevPage(): boolean {
+    return this.pagination.pageIndex > 1;
+  }
+
+  /** The cursor that asks for the current page (`null` for page 1, and in offset mode). */
+  private get _currentCursor(): string | null {
+    if (this.paging !== 'cursor') return null;
+    return this._cursors[this.pagination.pageIndex - 1] ?? null;
+  }
+
+  /** Back to page 1 without fetching; in cursor mode the cursors seen so far are dropped. */
+  private _toFirstPage(): void {
+    if (this.paging === 'cursor') {
+      this.pagination.pageIndex = 1;
+      this._cursors = [null];
+      this.nextCursor = null;
+    } else {
+      this.pagination.goTo(1);
+    }
+  }
+
   // Actions
 
   /** Build the request payload from the current pagination / sort / filter state. */
   private _toQuery(): Record<string, unknown> {
+    const cursor = this._currentCursor;
     if (this._buildQuery) {
-      return this._buildQuery({ pagination: this.pagination, sort: this.sort, filter: this.filter });
+      return this._buildQuery({ pagination: this.pagination, sort: this.sort, filter: this.filter, cursor });
+    }
+    if (this.paging === 'cursor') {
+      return {
+        pageSize: this.pagination.pageSize,
+        ...(cursor !== null ? { [this._cursorParam]: cursor } : {}),
+        ...this.sort.toQuery(),
+        ...this.filter,
+      };
     }
     return {
       ...this.pagination.toQuery(),
@@ -307,9 +393,19 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
   }
 
   /** Commit a successful page of data. */
-  private _applyPage(page: PagedList<TItem> | undefined): void {
+  private _applyPage(page: PagedList<TItem> | CursorPage<TItem> | undefined): void {
     this.items = page?.items ?? [];
-    this.pagination.updateFromResponse(page?.totalCount ?? 0);
+    if (this.paging === 'cursor') {
+      const next = (page as CursorPage<TItem> | undefined)?.nextCursor;
+      this.nextCursor = typeof next === 'string' && next !== '' ? next : null;
+      const index = this.pagination.pageIndex;
+      this._cursors = [...this._cursors.slice(0, index), ...(this.nextCursor !== null ? [this.nextCursor] : [])];
+      // A count is a bonus here: kept when sent, never used to move the page.
+      if (typeof page?.totalCount === 'number') this.pagination.totalCount = page.totalCount;
+    } else {
+      this.nextCursor = null;
+      this.pagination.updateFromResponse(page?.totalCount ?? 0);
+    }
     const keyExtractor = this._rowKey ?? ((item: TItem) => String((item as Record<string, unknown>)['id'] ?? ''));
     this.selection.setAllKeys(this.items.map(keyExtractor));
     this.status = 'success';
@@ -363,15 +459,15 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
         if (signal.aborted) return false;
 
         // Envelope or bare page: only the envelope carries `succeeded`.
-        let page: PagedList<TItem> | undefined;
+        let page: PagedList<TItem> | CursorPage<TItem> | undefined;
         if (result && typeof result === 'object' && 'succeeded' in result) {
-          const envelope = result as ApiResult<PagedList<TItem>>;
+          const envelope = result as ApiResult<PagedList<TItem> | CursorPage<TItem>>;
           // An HttpError, like the one a bridge throws for the same answer,
           // so the status survives for the retry decision and for `errorObject`.
           if (!envelope.succeeded) throw new HttpError({ ...envelope, message: envelope.message ?? 'Fetch failed' });
           page = envelope.data;
         } else {
-          page = result as PagedList<TItem>;
+          page = result as PagedList<TItem> | CursorPage<TItem>;
         }
 
         // The page asked for is past the end: the list shrank under it (the
@@ -384,9 +480,9 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
         // be clicked to recover. At most once: a server whose totals keep
         // disagreeing with its pages must not turn this into a loop. The
         // corrective request gets the full retry budget of its own.
-        if (!corrected && this._isPastEnd(page, requestedPage)) {
+        if (this.paging === 'offset' && !corrected && this._isPastEnd(page as PagedList<TItem> | undefined, requestedPage)) {
           corrected = true;
-          this.pagination.updateFromResponse(page?.totalCount ?? 0);
+          this.pagination.updateFromResponse((page as PagedList<TItem> | undefined)?.totalCount ?? 0);
           attempt = -1;
           continue;
         }
@@ -422,9 +518,18 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
     return requestedPage > Math.ceil(totalCount / this.pagination.pageSize);
   }
 
-  /** Change page and re-fetch */
+  /**
+   * Change page and re-fetch.
+   *
+   * In cursor mode only a page already seen or the one after the current page
+   * can be reached (its cursor is known); any other target is ignored.
+   */
   async changePage(page: number): Promise<void> {
-    if (this._clampPageToTotal) {
+    if (this.paging === 'cursor') {
+      const target = Math.max(1, Math.trunc(page));
+      if (target > this._cursors.length) return;
+      this.pagination.pageIndex = target;
+    } else if (this._clampPageToTotal) {
       this.pagination.goTo(page);
     } else {
       this.pagination.pageIndex = Math.max(1, page);
@@ -433,9 +538,22 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
     await this.fetch();
   }
 
+  /** Go to the next page, when there is one. */
+  async nextPage(): Promise<void> {
+    if (!this.hasNextPage) return;
+    await this.changePage(this.pagination.pageIndex + 1);
+  }
+
+  /** Go to the previous page, when there is one. */
+  async prevPage(): Promise<void> {
+    if (!this.hasPrevPage) return;
+    await this.changePage(this.pagination.pageIndex - 1);
+  }
+
   /** Change page size and re-fetch */
   async changePageSize(size: number): Promise<void> {
     this.pagination.setPageSize(size);
+    if (this.paging === 'cursor') this._toFirstPage();
     if (this._clearSelectionOnPageChange) this.selection.clear();
     await this.fetch();
   }
@@ -443,7 +561,8 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
   /** Change sort and re-fetch */
   async changeSort(field: string): Promise<void> {
     this.sort.toggle(field);
-    if (this._resetPageOnSort) this.pagination.goTo(1);
+    // A cursor belongs to one ordering, so cursor mode always starts over.
+    if (this._resetPageOnSort || this.paging === 'cursor') this._toFirstPage();
     if (this._clearSelectionOnPageChange) this.selection.clear();
     await this.fetch();
   }
@@ -461,7 +580,8 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
     } else {
       this.sort.clear();
     }
-    if (this._resetPageOnSort) this.pagination.goTo(1);
+    // A cursor belongs to one ordering, so cursor mode always starts over.
+    if (this._resetPageOnSort || this.paging === 'cursor') this._toFirstPage();
     if (this._clearSelectionOnPageChange) this.selection.clear();
     await this.fetch();
   }
@@ -469,7 +589,7 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
   /** Apply filter and re-fetch */
   async applyFilter(filter: Partial<TFilter>): Promise<void> {
     this.filter = { ...this.filter, ...filter };
-    this.pagination.goTo(1);
+    this._toFirstPage();
     this.selection.clear();
     await this.fetch();
   }
@@ -480,9 +600,18 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
    */
   async resetFilter(defaultFilter?: TFilter): Promise<void> {
     this.filter = defaultFilter ?? copyPlain(this._defaultFilter);
-    this.pagination.goTo(1);
+    this._toFirstPage();
     this.selection.clear();
     await this.fetch();
+  }
+
+  /**
+   * Back to page 1 without fetching, for a caller that changes the query and
+   * fetches later itself. In cursor mode the cursors seen so far are dropped,
+   * since they belong to the old query.
+   */
+  restart(): void {
+    this._toFirstPage();
   }
 
   /** Refresh current page data */
@@ -501,6 +630,8 @@ export class DataQueryController<TItem, TFilter extends object = Record<string, 
     this._abortController = null;
 
     this.pagination.reset();
+    this._cursors = [null];
+    this.nextCursor = null;
     this.sort.clear();
     this.filter = defaultFilter ?? copyPlain(this._defaultFilter);
     this.selection.clear();

@@ -173,6 +173,19 @@ public class AgentRunRequest
     /// </summary>
     public DateTime? SentAt { get; init; }
 
+    /// <summary>
+    /// 客户端给这条用户消息起的 id（<c>ChatRequestDto.ClientMessageId</c>）：随用户消息存下，同一条线程里同一个 id 只写得下一条，
+    /// 写不下时以 409 <c>AI_DUPLICATE_CLIENT_MESSAGE</c> 拒绝这一轮。null = 不去重。
+    /// </summary>
+    public Guid? ClientMessageId { get; init; }
+
+    /// <summary>
+    /// 这一轮继续一条被中断的外部运行（<c>POST chat/runs/{runId}/continue</c>，或对这样一轮的重新生成）：
+    /// <see cref="UserMessage"/> 是平台的提示，存成状态为 <see cref="ThreadMessageStatuses.Continuation"/> 的用户消息。
+    /// 只由 <c>ChatService</c> 设置，从不映射自请求体。
+    /// </summary>
+    public bool IsContinuation { get; init; }
+
     /// <summary>是否启用计划模式（启用 Todo 追踪）</summary>
     public bool PlanMode { get; init; }
 

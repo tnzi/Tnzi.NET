@@ -72,6 +72,13 @@ export const CliAgentEventType = {
    * declined by the CLI (it is held in the queue with the reason).
    */
   UserMessage: 'UserMessage',
+  /**
+   * The conversation moved to another CLI at this turn (`handoff`): first event of the turn. `handoff.text` is a line
+   * to show as is ("Switched from Claude Code to Codex, handed over the last 4 turns.").
+   */
+  Handoff: 'Handoff',
+  /** A quiet line the application leaves in the conversation (`content`), e.g. after switching accounts. */
+  Notice: 'Notice',
 } as const;
 export type CliAgentEventType = (typeof CliAgentEventType)[keyof typeof CliAgentEventType];
 
@@ -208,6 +215,11 @@ export interface CliPermissionAnswerDto {
    * a single-choice question exactly one. Usually option labels, or the user's own words.
    */
   answers?: Record<string, string[]> | null;
+  /**
+   * The device or client the answer is given on (at most 64 characters, e.g. `phone`, `desktop` or a device name).
+   * Kept on the outcome as `resolvedOn`, so a receipt can say where it was answered.
+   */
+  resolvedOn?: string | null;
 }
 
 /**
@@ -257,6 +269,16 @@ export const CliRunFailureReason = {
 } as const;
 export type CliRunFailureReason =
   (typeof CliRunFailureReason)[keyof typeof CliRunFailureReason];
+
+/** Why a run that failed as `Interrupted` was cut off (`CliRunDto.interruptionCause`). */
+export const CliRunInterruptionCause = {
+  /** The service stopped or restarted while the turn ran, and its process could not be kept or reattached. */
+  ServiceRestart: 'ServiceRestart',
+  /** The CLI process exited mid-turn after it had already answered or called tools. */
+  ProcessExited: 'ProcessExited',
+} as const;
+export type CliRunInterruptionCause =
+  (typeof CliRunInterruptionCause)[keyof typeof CliRunInterruptionCause];
 
 /** Where a runtime executes. */
 export const CliRuntimeMode = {
@@ -319,6 +341,15 @@ export interface CliRuntimeDto {
   mode: CliRuntimeMode;
   status: CliRuntimeStatus;
   lastSeenAt?: string | null;
+  /**
+   * Remote runtimes: when the stretch began in which the integration reported the execution target alive but busy
+   * (`CliActivationResult.Busy`). Null when it never said so, or once the target came online.
+   */
+  busySince?: string | null;
+  /** When the integration last reported the target busy. */
+  busyReportedAt?: string | null;
+  /** The reason the integration gave for the target being busy (for people to read). */
+  busyReason?: string | null;
   hostInfoJson?: string | null;
   maxConcurrentRuns: number;
   launchHeader?: string | null;
@@ -444,6 +475,8 @@ export interface CliRunDto {
   output?: string | null;
   error?: string | null;
   failureReason?: CliRunFailureReason | null;
+  /** Why the run was interrupted (`failureReason` is `Interrupted`); `error` has the details. */
+  interruptionCause?: CliRunInterruptionCause | null;
   providerSessionId?: string | null;
   workDirectory?: string | null;
   dispatchedAt?: string | null;
@@ -462,7 +495,69 @@ export interface CliRunDto {
   contextTokens?: number | null;
   /** The size of that model's context window, when the CLI reports it. */
   contextWindow?: number | null;
+  /** The user message this run answers. */
+  userMessageId?: string | null;
+  /** The reply message written to the thread when the run ended (null when none was written). */
+  assistantMessageId?: string | null;
+  /** When the account's usage limit resets, for runs that failed with `UsageLimit` (null when the CLI did not say). */
+  usageLimitResetsAt?: string | null;
+  /** Events produced so far (the sequence of the last one). */
+  messageCount: number;
+  /**
+   * When the last CLI event arrived (null before the first). Stored at most every 30 seconds, so it can trail the real last
+   * event by up to 30 seconds; it does not move while the run waits for an answer or for a background task.
+   */
+  lastEventAt?: string | null;
+  /**
+   * While the run waits for its execution target (queued, or waiting to reattach to its process) and the integration reports
+   * that target alive but busy: when the busy stretch began. Null otherwise. Lets a UI say "the workspace is busy, waiting"
+   * instead of showing a silent spinner.
+   */
+  targetBusySince?: string | null;
+  /** Given together with `targetBusySince`: the reason the integration gave. */
+  targetBusyReason?: string | null;
   creationTime: string;
+}
+
+/**
+ * Kinds on the run activity stream (`GET /ai/cli-runs/activity`, `CliRunActivity.type`). Every kind except the two
+ * `stream.*` ones says that a run changed: re-read it.
+ */
+export const CliRunActivityType = {
+  /** First frame of the stream: the epoch at subscription and the last sequence; later sequences count on from it. */
+  Opened: 'stream.opened',
+  /** The stream failed on the server and ends here: reconnect and re-read everything under the new epoch. */
+  Error: 'stream.error',
+  /** A turn started: the run was queued. */
+  Started: 'run.started',
+  /** The run started waiting for an answer: a permission, a question or a plan. */
+  Waiting: 'run.waiting',
+  /** A request the run waited on was settled. The run may still wait on another; the re-read decides. */
+  Resumed: 'run.resumed',
+  /**
+   * The execution target the run waits for was reported alive but busy: the re-read run carries `targetBusySince` and
+   * `targetBusyReason`.
+   */
+  TargetBusy: 'run.target-busy',
+  /** The target the run waits for is no longer busy (it came online, or the integration answered otherwise). */
+  TargetBack: 'run.target-back',
+  /** The run reached a terminal state. */
+  Finished: 'run.finished',
+} as const;
+export type CliRunActivityType = (typeof CliRunActivityType)[keyof typeof CliRunActivityType];
+
+/** One frame of the run activity stream. */
+export interface CliRunActivity {
+  type: CliRunActivityType;
+  /** The stream's epoch: when it changes, re-read everything. */
+  epoch: string;
+  /** Counts up by one from 1; a gap means frames were lost: re-read everything. */
+  sequence: number;
+  /** The run that changed; null for `stream.opened`. */
+  runId?: string | null;
+  /** The thread that changed; null for one-off runs and `stream.opened`. */
+  threadId?: string | null;
+  at: string;
 }
 
 /** One persisted event of an external run. */
@@ -491,6 +586,10 @@ export interface CliRunMessageDto {
   task?: CliTask | null;
   /** A queued message handed to the turn and what became of it (`UserMessage`). */
   userMessage?: CliUserMessage | null;
+  /** The conversation moved to another CLI at this turn (`Handoff`). */
+  handoff?: CliHandoff | null;
+  /** The CLI account's rate-limit window reading (`Status` events whose `status` is `rate_limit` or `usage_limit`). */
+  rateLimit?: CliRateLimitReading | null;
   creationTime: string;
 }
 
@@ -580,6 +679,33 @@ export interface CliAgentEvent {
   task?: CliTask | null;
   /** A queued message handed to the turn and what became of it (`UserMessage`). */
   userMessage?: CliUserMessage | null;
+  /** The conversation moved to another CLI at this turn (`Handoff`). */
+  handoff?: CliHandoff | null;
+  /** The CLI account's rate-limit window reading (`Status` events whose `status` is `rate_limit` or `usage_limit`). */
+  rateLimit?: CliRateLimitReading | null;
+}
+
+/** Window states of a {@link CliRateLimitReading}. Unknown states pass through as the CLI said them. */
+export const CliRateLimitStatus = {
+  Allowed: 'allowed',
+  /** Close to the limit, still usable. */
+  Warning: 'allowed_warning',
+  /** At the limit: refused until the reset. */
+  Rejected: 'rejected',
+} as const;
+export type CliRateLimitStatus = (typeof CliRateLimitStatus)[keyof typeof CliRateLimitStatus];
+
+/**
+ * A rate-limit window of the account behind an external CLI (the user's own subscription): its state, which window and
+ * when it resets. Not the deployment's per-user usage windows (`/usage-limits/me`).
+ */
+export interface CliRateLimitReading {
+  /** A {@link CliRateLimitStatus}, or the CLI's own word for a state it does not know. */
+  status: CliRateLimitStatus | (string & {});
+  /** Which window (claude: `five_hour`, `seven_day`, ...); null when the CLI did not say. */
+  rateLimitType?: string | null;
+  /** When the window resets (ISO); null when not known. */
+  resetsAt?: string | null;
 }
 
 /**
@@ -587,6 +713,29 @@ export interface CliAgentEvent {
  * answer up to that point is stored as its own message (`assistantMessageId`), the user's message after it
  * (`threadMessageId`), and the rest of the answer as another: the conversation reads the same after a reload.
  */
+/**
+ * The conversation moved to another CLI at this turn. A fresh session gets the last turns of the thread verbatim
+ * (`turns`); a CLI going back to its own earlier session continues it (`resumed`) and gets only the turns it missed.
+ */
+export interface CliHandoff {
+  /** The CLI that answered until now (provider key, e.g. `claude`). */
+  fromProvider: string;
+  fromProviderName: string;
+  /** The CLI that answers from this turn on (provider key, e.g. `codex`). */
+  toProvider: string;
+  toProviderName: string;
+  /** Turns handed over; with `resumed`, the turns it missed (0: none). */
+  turns: number;
+  /** The CLI continued its own earlier session of this conversation. */
+  resumed: boolean;
+  /** `compact` (recent turns) or `full` (also a file with the whole conversation). */
+  level: 'compact' | 'full' | string;
+  /** The whole conversation's file on the execution target (`full` only). */
+  transcriptPath?: string | null;
+  /** A line to show as is. */
+  text?: string | null;
+}
+
 export interface CliUserMessage {
   /** The queued message (also the uuid it was handed to the CLI with). */
   messageId: string;

@@ -143,9 +143,9 @@ public class StreamJsonTurnContinuationTests
     public async Task WhileWaiting_TheNextTurnIsWrittenToTheSameProcess_AndCountedOnItsOwn()
     {
         var adapter = NewAdapter();
-        var transport = new FakeCliAgentTransport(FirstTurnWithServer(), onWrite: line => line.Contains("what is 17*3")
-            ? [Init(), Text("msg_2", "51", 3), Result("51", totalOutput: 13, turnOutput: 3)]
-            : []);
+        // the next turn's frames are emitted by the test once it has looked at the adapter: emitted on the write, the
+        // background reader could take in the whole turn (and wait for the server again) before the test looks
+        var transport = new FakeCliAgentTransport(FirstTurnWithServer(), onWrite: _ => []);
         var reader = new Reader(adapter, transport, Context("start the dev server"));
 
         await reader.UntilAsync(e => e.Type == CliAgentEventType.TurnCompleted);
@@ -161,6 +161,8 @@ public class StreamJsonTurnContinuationTests
         (await adapter.ContinueAsync(Context("what is 17*3"), CancellationToken.None)).ShouldBeTrue();
         adapter.IsAwaitingFollowUp.ShouldBeFalse();
         transport.Written.Count.ShouldBe(2, "the first prompt and the next run's prompt, on the same stdin");
+        transport.Written[^1].ShouldContain("what is 17*3");
+        transport.Emit(Init(), Text("msg_2", "51", 3), Result("51", totalOutput: 13, turnOutput: 3));
 
         // 服务器还在跑：下一条运行的这一轮结束时它也在等后台任务
         var boundary = await reader.UntilAsync(e => e.Type == CliAgentEventType.TurnCompleted);

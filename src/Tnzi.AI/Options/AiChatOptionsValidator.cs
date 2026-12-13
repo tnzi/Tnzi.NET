@@ -83,6 +83,11 @@ public class AiChatOptionsValidator : OptionsValidatorBase<AiChatOptions>
                 errors.Add("AI:Chat:Queue:DeliveringTimeout must be greater than 0.");
             }
 
+            if (options.Queue.SentRetention <= TimeSpan.Zero)
+            {
+                errors.Add("AI:Chat:Queue:SentRetention must be greater than 0.");
+            }
+
             foreach (var (key, ranking) in options.Queue.StrictestValues ?? [])
             {
                 if (ranking is not { Count: > 0 } || ranking.Any(string.IsNullOrEmpty))

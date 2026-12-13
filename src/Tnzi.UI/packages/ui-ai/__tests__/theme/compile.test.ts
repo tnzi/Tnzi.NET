@@ -173,6 +173,16 @@ describe('tokens composed from other tokens', () => {
     expect(out.light['--tnzi-ai-chat-assistant-text']).toBe('var(--tnzi-ai-text)');
   });
 
+  it('carry the five conversation sizes with their root, in a scope and under scale', () => {
+    const rooted = compileAiTheme({ common: { chatFontSizeRoot: '16px' } }).light;
+    expect(rooted['--tnzi-ai-chat-font-size-root']).toBe('16px');
+    expect(rooted['--tnzi-ai-chat-font-size-body']).toBe('var(--tnzi-ai-chat-font-size-root)');
+    expect(rooted['--tnzi-ai-chat-font-size-caption']).toBe('calc(var(--tnzi-ai-chat-font-size-root) * 12 / 15)');
+    const scaled = compileAiTheme({ common: { scale: 1.2 } }).light;
+    expect(scaled['--tnzi-ai-chat-font-size-root']).toBe('18px');
+    expect(scaled['--tnzi-ai-chat-font-size-label']).toBe('calc(var(--tnzi-ai-chat-font-size-root) * 13 / 15)');
+  });
+
   it('are not written when nothing they read changes', () => {
     expect(compileAiTheme({ common: { heightSm: '30px' } }).light).toEqual({ '--tnzi-ai-height-sm': '30px' });
   });

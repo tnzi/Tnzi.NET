@@ -46,8 +46,11 @@ import { computed, nextTick, useTemplateRef } from 'vue'
 import { Icon } from '@iconify/vue'
 import TThreadComposer from './TThreadComposer.vue'
 import { useAiI18n } from '../../i18n/index'
-import type { ComposerAction } from './composer-types'
-import { DEFAULT_COMPOSER_ACCEPT } from './composer-types'
+import type { ComposerAction, DictationSilenceStop } from './composer-types'
+import { DEFAULT_COMPOSER_ACCEPT, DEFAULT_DICTATION_SILENCE_STOP } from './composer-types'
+import { DEFAULT_DICTATION_SHORTCUT, type DictationMode } from '../../headless/useDictationShortcut'
+import type { Hotkey } from '../../headless/hotkey'
+import type { TranscribeAudio } from '../../headless/useVoiceInput'
 import type { AddAttachmentsResult, RejectedAttachment } from '../../headless/useComposerAttachments'
 
 export interface LandingChip {
@@ -90,6 +93,14 @@ const props = withDefaults(
     maxFileSize?: number
     /** Voice recognition language (BCP-47). */
     voiceLang?: string
+    /** Dictation by upload (see TThreadComposer `transcribe`). Without it, the browser's speech recognition. */
+    transcribe?: TranscribeAudio | null
+    /** Dictation shortcut, or false for none (see TThreadComposer `dictationShortcut`). Default `Ctrl+Shift+Space`. */
+    dictationShortcut?: Hotkey | false
+    /** How the dictation shortcut works: `auto` (default), `toggle` or `hold`. */
+    dictationMode?: DictationMode
+    /** With `transcribe`: seconds of silence that end a recording (`'off'`, 30, 60, 120). Default 60. */
+    dictationSilenceStop?: DictationSilenceStop
     /** Refuse to send, e.g. while a previous submit is still being read or
      *  uploaded. The text stays editable. */
     disabled?: boolean
@@ -114,6 +125,10 @@ const props = withDefaults(
     accept: DEFAULT_COMPOSER_ACCEPT,
     maxFileSize: 10 * 1024 * 1024,
     voiceLang: 'en-US',
+    transcribe: null,
+    dictationShortcut: () => DEFAULT_DICTATION_SHORTCUT,
+    dictationMode: 'auto',
+    dictationSilenceStop: DEFAULT_DICTATION_SILENCE_STOP,
     compact: false,
     disabled: false,
     inputAttrs: undefined,
@@ -208,6 +223,10 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
         :accept="accept"
         :max-file-size="maxFileSize"
         :voice-lang="voiceLang"
+        :transcribe="transcribe"
+        :dictation-shortcut="dictationShortcut"
+        :dictation-mode="dictationMode"
+        :dictation-silence-stop="dictationSilenceStop"
         :always-show-send="alwaysShowSend"
         :send-icon="sendIcon"
         :input-attrs="inputAttrs"
@@ -338,7 +357,7 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
 .t-landing__subline {
   font-size: var(--tnzi-ai-font-size-lg);
   line-height: 1.5;
-  color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.48));
+  color: var(--tnzi-ai-text-tertiary);
   margin: -16px 0 28px;
   text-align: center;
 }
@@ -378,7 +397,7 @@ defineExpose({ addAttachments, focus: () => composerRef.value?.focus() })
   background: var(--tnzi-ai-fill-secondary-hover);
 }
 .t-landing__suggestion > .iconify {
-  color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
+  color: var(--tnzi-ai-text-secondary);
   font-size: var(--tnzi-ai-control-icon-size-sm);
 }
 

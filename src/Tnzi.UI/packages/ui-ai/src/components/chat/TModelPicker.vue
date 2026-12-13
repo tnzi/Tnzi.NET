@@ -60,6 +60,7 @@ import {
   type ModelChoiceOption,
 } from '@tnzi/core/services/ai'
 import TPopoverMenu from '../overlay/TPopoverMenu.vue'
+import TPickerTrigger from '../controls/TPickerTrigger.vue'
 import TMenuPanel from '../overlay/TMenuPanel.vue'
 import { opensSubmenu, resolveMenuLevel } from '../overlay/user-menu'
 import { useMenuFlyout } from '../overlay/menu-flyout'
@@ -193,6 +194,10 @@ const inSubmenu = computed(() => level.value.trail.length > 0)
 
 const host = ref<HTMLDivElement | null>(null)
 const triggerEl = ref<HTMLButtonElement | null>(null)
+function bindTrigger(target: unknown): void {
+  const el = (target as { $el?: unknown } | null)?.$el ?? target
+  triggerEl.value = el instanceof HTMLButtonElement ? el : null
+}
 const flyoutPanel = ref<InstanceType<typeof TMenuPanel> | null>(null)
 const flyoutEl = computed<HTMLElement | null>(() => (flyoutPanel.value?.$el as HTMLElement | undefined) ?? null)
 const flyoutDomId = `t-model-picker-sub-${useId()}`
@@ -441,11 +446,11 @@ useOverlayLayer(() => open.value, {
     :data-width="bordered && width !== undefined ? '' : undefined"
   >
     <button
+      v-if="bordered"
       ref="triggerEl"
       type="button"
-      class="t-model-picker__trigger"
-      :class="{ 't-select': bordered }"
-      :data-size="bordered ? resolvedSize : undefined"
+      class="t-model-picker__trigger t-select"
+      :data-size="resolvedSize"
       :disabled="disabled"
       :aria-label="`${pickerLabel}: ${triggerText}`"
       aria-haspopup="menu"
@@ -454,8 +459,21 @@ useOverlayLayer(() => open.value, {
       @keydown="onTriggerKeydown"
     >
       <span class="t-model-picker__name">{{ triggerText }}</span>
-      <Icon v-if="!bordered" icon="lucide:chevron-down" class="t-model-picker__chevron" />
     </button>
+    <!-- The quiet trigger is the shared picker trigger, so a project or branch
+         picker beside it looks the same. -->
+    <TPickerTrigger
+      v-else
+      :ref="bindTrigger"
+      class="t-model-picker__trigger"
+      :label="pickerLabel"
+      :text="triggerText"
+      :disabled="disabled"
+      aria-haspopup="menu"
+      :aria-expanded="open"
+      @click="toggle"
+      @keydown="onTriggerKeydown"
+    />
     <TPopoverMenu
       v-model="open"
       class="t-model-picker__menu"
@@ -596,29 +614,6 @@ useOverlayLayer(() => open.value, {
   width: 100%;
   min-width: 0;
 }
-.t-model-picker--borderless .t-model-picker__trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 32px;
-  max-width: 220px;
-  padding: 0 8px 0 10px;
-  border: none;
-  border-radius: var(--tnzi-ai-radius-control);
-  background: transparent;
-  color: var(--tnzi-ai-text-secondary);
-  font-family: inherit;
-  font-size: var(--tnzi-ai-font-size-sm);
-  cursor: pointer;
-}
-.t-model-picker--borderless .t-model-picker__trigger:hover:not(:disabled) {
-  background: var(--tnzi-ai-hover);
-  color: var(--tnzi-ai-text);
-}
-.t-model-picker--borderless .t-model-picker__trigger:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
 .t-model-picker--bordered .t-model-picker__trigger {
   display: block;
   text-align: left;
@@ -628,10 +623,6 @@ useOverlayLayer(() => open.value, {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.t-model-picker__chevron {
-  flex-shrink: 0;
-  font-size: var(--tnzi-ai-control-icon-size-tiny);
 }
 /* A two-line row (name + description) needs more than the menu's 32px row
    (qualified so it outranks the menu's own item rule). */
@@ -659,13 +650,13 @@ useOverlayLayer(() => open.value, {
   text-align: left;
 }
 .t-model-picker__item-desc {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 1.4;
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-model-picker__default {
   margin-left: 6px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
 }
 /* The row whose fly-out is open keeps the hover fill, so the fly-out reads as

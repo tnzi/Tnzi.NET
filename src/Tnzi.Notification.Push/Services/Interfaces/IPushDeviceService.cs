@@ -45,8 +45,25 @@ public interface IPushDeviceService
     /// ★ <b>不动那一行的匿名身份</b>：这台设备可能是先以匿名身份提交过表单、
     /// 用户后来才注册账号的，清掉它就会让那些表单的回执静默停发。两种身份并存。
     /// </para>
+    /// <para>
+    /// ★ <b>每次注册都给出一份租约</b>（<see cref="PushDeviceDto.ExpiresAt"/>，默认 30 天，<c>Notification:Push:LeaseDuration</c>）。
+    /// 到期未续的设备不再投递，再过 <c>ExpiredDeviceRetention</c>（默认 7 天）由后台删除。
+    /// </para>
+    /// <para>
+    /// ★ <b>写入之前先向网关验证令牌</b>（<c>ValidateTokenOnRegister</c>，默认开；发送器不支持时跳过）。失败分四种，
+    /// 错误码与 <see cref="PushRegistrationFailureDetails"/> 告诉客户端要不要重试：被拒（422，不入库，换令牌）、
+    /// 节流（429，什么都没改，原注册照常收推送）、网关不可达（503，同上）、存储失败（503，重试）。
+    /// </para>
     /// </remarks>
     Task<Result<PushDeviceDto>> RegisterAsync(RegisterPushDeviceDto input, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 给当前登录用户的一台设备（按令牌）续租约，不向网关验证。
+    /// </summary>
+    /// <remarks>
+    /// 找不到这台设备（被退役、清理，或令牌已换）答 404，客户端应当重新注册。存储失败与注册同一种回答。
+    /// </remarks>
+    Task<Result<PushDeviceDto>> RenewAsync(RenewPushDeviceDto input, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// 按<b>令牌</b>注销当前登录用户名下的这台设备 —— 退出登录时调用这个。
@@ -153,6 +170,14 @@ public interface IPushDeviceService
     Task<Result> UnregisterAnonymousAsync(string? deviceKey, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// 凭设备密钥给一台匿名设备续租约。
+    /// </summary>
+    /// <remarks>
+    /// 找不到对应的行答 404：带同一枚密钥重新注册会用同一个 Id 把它建回来。密钥缺失 401、形态不对 400。
+    /// </remarks>
+    Task<Result<AnonymousDeviceRegistrationDto>> RenewAnonymousAsync(string? deviceKey, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// 把一组用户展开成推送收件人，一台设备一条。
     /// </summary>
     /// <remarks>
@@ -163,6 +188,7 @@ public interface IPushDeviceService
     /// 返回原始类型而不是 <c>Result</c>：它由消费方的服务层调用而不是控制器，
     /// 遵循 docs/coding-standards 的返回类型分层。
     /// </para>
+    /// <para>租约过期的设备不在结果里；全部设备都过期的用户算作没有设备。</para>
     /// </remarks>
     Task<PushRecipientResolution> ResolveRecipientsAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken = default);
 

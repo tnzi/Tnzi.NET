@@ -5,9 +5,11 @@
     :layout="layout"
     :sections="sections"
     :title="resolvedTitle"
+    :title-is-text="titleIsText"
     :icon="icon"
     :back="back"
     :content-max-width="contentMaxWidth"
+    :card="card"
     :active-section="state.activeSection.value"
     :translate="translate"
     @update:active-section="state.setSection"
@@ -97,13 +99,20 @@ import TModalShell from '../overlay/TModalShell.vue'
 import TDrawerShell from '../overlay/TDrawerShell.vue'
 import { provideFormHost } from '../../headless/form-host'
 import TDetailLayout from './TDetailLayout.vue'
+import type { OverlayWidth } from '../overlay/overlay-width'
 import { useRetainedFormState } from '../../headless/useFormModal'
 import type { UseDetailReturn, DetailSection, DetailLayout } from '../../headless/useDetail'
 
 export interface TDetailHostProps<T> {
   state: UseDetailReturn<T>
-  title?: string
-  width?: number
+  /**
+   * The title, in every mode: a string, or a getter given the record (`null`
+   * while it loads) that returns its name, e.g. `(u) => u?.displayName`. A
+   * getter re-reads as the record loads and changes; while it returns nothing
+   * the title falls back to the action's ("View", "Edit").
+   */
+  title?: string | ((data: T | null) => string | null | undefined)
+  width?: OverlayWidth
   layout?: DetailLayout
   sections?: DetailSection[]
   translate?: (key: string) => string
@@ -131,6 +140,8 @@ export interface TDetailHostProps<T> {
   back?: boolean | string | { fallback?: string }
   /** Page-mode content max-width (forwarded to `TDetailLayout`). */
   contentMaxWidth?: number | string
+  /** Page mode, `tabs` layout: the tab strip and the body on one card (forwarded to `TDetailLayout`). */
+  card?: boolean
   /**
    * Modal-mode cap on the BODY's height, in vh (forwarded to `TModalShell`).
    * Raise it for a content-heavy overlay: the body is the only thing that
@@ -156,6 +167,7 @@ const props = withDefaults(defineProps<TDetailHostProps<T>>(), {
   icon: undefined,
   back: true,
   contentMaxWidth: undefined,
+  card: false,
   contentMaxHeightVh: undefined,
 })
 
@@ -230,8 +242,16 @@ const slots = useSlots()
  */
 const hasOverlayHeader = computed(() => Boolean(slots.title) || Boolean(props.icon))
 
+const resolvedRecordTitle = computed(() => typeof props.title === 'function'
+  ? props.title(props.state.mode.value === 'page' ? props.state.data.value : rendered.formData.value)
+  : null)
+
+/** A title from the getter is the record's own text (its name), never an i18n key. */
+const titleIsText = computed(() => typeof props.title === 'function' && !!resolvedRecordTitle.value)
+
 const resolvedTitle = computed(() => {
-  if (props.title) return props.title
+  const title = typeof props.title === 'function' ? resolvedRecordTitle.value : props.title
+  if (title) return title
   const a = rendered.mode.value
   return a ? t(`admin.crud.${a}Title`) : ''
 })
@@ -246,6 +266,6 @@ const resolvedTitle = computed(() => {
    our scope - that one has to live in polish.css.)
    Mirrors `TPageHeader`'s identity row: 8px gap, primary glyph. */
 .t-detail-host__header { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.t-detail-host__header-icon { color: var(--tnzi-primary); flex-shrink: 0; }
+.t-detail-host__header-icon { color: var(--tnzi-primary-text, var(--tnzi-primary)); flex-shrink: 0; }
 .t-detail-host__header-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 </style>

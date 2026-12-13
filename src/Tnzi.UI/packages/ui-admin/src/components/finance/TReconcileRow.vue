@@ -403,7 +403,7 @@ function confirm() {
   gap: 4px;
   font-size: 11px;
   line-height: 1.3;
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   min-width: 0;
 }
 

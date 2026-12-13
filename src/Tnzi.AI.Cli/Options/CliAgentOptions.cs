@@ -39,6 +39,12 @@ public class CliAgentOptions
     /// <summary>本进程最大并发外部运行数。</summary>
     public int MaxConcurrentRuns { get; set; } = 4;
 
+    /// <summary>
+    /// 一条运行停在 CLI 账号的用量上限上之后，最多换几次登录接着跑（每次都问 <c>ICliUsageLimitHandler</c>）。缺省 1；0 = 不接着跑。
+    /// 消费方每个 CLI 有几个账号时可以调大，让 A 停下换 B、B 再停下换 C。
+    /// </summary>
+    public int MaxUsageLimitContinuations { get; set; } = 1;
+
     /// <summary>队列轮询间隔。</summary>
     public TimeSpan PollInterval { get; set; } = TimeSpan.FromSeconds(3);
 
@@ -412,6 +418,22 @@ public class CliActivationOptions
 
     /// <summary>远程运行时最近一次被服务（<c>LastSeenAt</c>）距今不超过它才算在线。默认 30 秒，须大于两个 <see cref="CliAgentOptions.PollInterval"/>。</summary>
     public TimeSpan OnlineTtl { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// 使用方说目标还活着、只是忙（<c>CliActivationResult.Busy</c>）时，在等它的运行最多等多久。默认 60 分钟。
+    /// </summary>
+    /// <remarks>
+    /// 只要使用方一直这么说（每次唤起都答 Busy），<see cref="Timeout"/> 与 <see cref="CliReattachOptions.Timeout"/> 就不结束运行；
+    /// 到了这个上限照样结束，免得一个永远忙的目标让运行永远挂着。起点与被它延长的那个期限相同：排队中的运行从第一次请求唤起算，
+    /// 等着接回进程的运行从断开算。须不小于那两个期限，否则说忙反而等得更短。
+    /// </remarks>
+    public TimeSpan BusyTimeout { get; set; } = TimeSpan.FromMinutes(60);
+
+    /// <summary>
+    /// 使用方最近一次说「忙」之后多久内仍按忙对待：两个 <see cref="RetryInterval"/> 加两个 <see cref="CliAgentOptions.PollInterval"/>，
+    /// 唤起按 <see cref="RetryInterval"/> 一次、在队列循环的一轮里发出，中间漏掉一次回答也不会误判。
+    /// </summary>
+    internal TimeSpan BusyFreshness(TimeSpan pollInterval) => RetryInterval * 2 + pollInterval * 2;
 }
 
 /// <summary>

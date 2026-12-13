@@ -68,10 +68,13 @@ const HOST_PAGE = (runner: string, html: string) => `<!DOCTYPE html><html><body>
 
 type Playwright = typeof import('playwright')
 let playwright: Playwright | null = null
+// A variable, not a literal: Vite resolves a literal specifier when it transforms this file,
+// so a machine without Playwright would fail the whole file instead of skipping it.
+const PLAYWRIGHT = 'playwright'
 let browser: Awaited<ReturnType<Playwright['chromium']['launch']>> | null = null
 let skipReason = ''
 try {
-  playwright = (await import(/* @vite-ignore */ 'playwright' as string)) as Playwright
+  playwright = (await import(/* @vite-ignore */ PLAYWRIGHT)) as Playwright
   browser = await playwright.chromium.launch()
 } catch (error) {
   skipReason = `Playwright with Chromium is not available here (${(error as Error).message.split('\n')[0]})`

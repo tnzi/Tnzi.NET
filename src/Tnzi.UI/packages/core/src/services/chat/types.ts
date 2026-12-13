@@ -33,12 +33,16 @@ export interface ConversationListItemDto {
    */
   peerDisabled?: boolean;
   isSticky: boolean; remark?: string | null;
+  /** Direct peer's role names to show (only when `showUserRoles` is on). Backend: PeerRoles. */
+  peerRoles?: string[] | null;
   /** Group composite avatar: earliest N joined members (Group only; null otherwise). */
   memberAvatars?: ChatContactDto[] | null;
 }
 export interface ConversationMemberDto {
   userId: string; name: string; avatarFileId?: string | null; role: MemberRole;
   status?: UserPresenceStatus | null; lastSeenAt?: string | null; alias?: string | null;
+  /** Role names to show beside the user (only when `ChatClientConfigDto.showUserRoles` is on; never super admin roles). */
+  roles?: string[] | null;
 }
 export interface ConversationDto {
   id: string; type: ConversationType; title: string; avatarFileId?: string | null;
@@ -68,7 +72,11 @@ export interface AddMembersDto { userIds: string[]; }
 export interface MuteRequestDto { muted: boolean; }
 export interface RenameGroupDto { title: string; }
 export interface BroadcastDto { content: string; roleIds?: string[]; userIds?: string[]; all?: boolean; }
-export interface ChatContactDto { userId: string; name: string; avatarFileId?: string | null; }
+export interface ChatContactDto {
+  userId: string; name: string; avatarFileId?: string | null;
+  /** Role names to show beside the user (only when `ChatClientConfigDto.showUserRoles` is on; never super admin roles). */
+  roles?: string[] | null;
+}
 
 /**
  * Message sound preset (synthesised client-side via WebAudio - no binary assets).
@@ -129,11 +137,13 @@ export interface ChatClientConfigDto {
   /** Flash the browser tab title when a message arrives and the tab is unfocused. */
   flashTitleOnMessage: boolean;
   enableFileMessages: boolean;
+  /** Show users' role names (department) beside their names in chat. */
+  showUserRoles: boolean;
 }
 
 export { UserPresenceStatus };
 export type { UserPresenceDto, SetPresenceDto };
-export interface ChatContactProfileDto { userId: string; name: string; avatarFileId?: string | null; status: UserPresenceStatus; lastSeenAt?: string | null; email?: string | null; phone?: string | null; bio?: string | null }
+export interface ChatContactProfileDto { userId: string; name: string; avatarFileId?: string | null; status: UserPresenceStatus; lastSeenAt?: string | null; email?: string | null; phone?: string | null; bio?: string | null; roles?: string[] | null }
 export interface ConversationMemberSettingsDto { isMuted?: boolean; isSticky?: boolean; isHidden?: boolean; remark?: string | null; alias?: string | null }
 export interface UpdateNoticeDto { notice?: string | null }
 export interface SearchMessagesParams { keyword: string; before?: string; limit?: number }
@@ -249,3 +259,27 @@ export interface BroadcastLogDto {
   source?: string | null;
   creationTime: string;
 }
+
+/** Chat use (`chat.use`) per role. Backend: ChatAccessOverviewDto (GET /admin/chat/access) */
+export interface ChatAccessOverviewDto {
+  /** The chat.use gate is in force (Authorization loaded). False: everyone may use chat. */
+  gateActive: boolean;
+  /** Role grants can be changed here. */
+  canManage: boolean;
+  roles: ChatRoleAccessDto[];
+}
+
+/** One role's chat use. Backend: ChatRoleAccessDto */
+export interface ChatRoleAccessDto {
+  roleId: string;
+  name: string;
+  description?: string | null;
+  memberCount: number;
+  /** The role holds chat.use. */
+  canUse: boolean;
+  /** Super admin role: members bypass every check, always have access, read-only here. */
+  isSuperAdmin: boolean;
+}
+
+/** Backend: SetChatRoleAccessDto (PUT /admin/chat/access/roles/{roleId}) */
+export interface SetChatRoleAccessDto { canUse: boolean }

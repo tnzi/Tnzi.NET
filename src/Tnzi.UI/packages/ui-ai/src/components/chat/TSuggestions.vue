@@ -63,7 +63,7 @@ const emit = defineEmits<{
   background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
   font-family: inherit;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   white-space: nowrap;
   cursor: pointer;
   animation: t-suggestions-in var(--tnzi-ai-duration-base) var(--tnzi-ai-easing) both;

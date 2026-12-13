@@ -9,6 +9,7 @@
     :field-renderers="fieldRenderers"
     :form-schema="recurringFormSchema"
     row-key-field="id"
+    v-bind="$attrs"
   >
     <template #toolbarRight>
       <NButton v-if="canRun" size="small" tertiary :loading="sweeping" @click="runDue">
@@ -112,6 +113,11 @@ import {
   type RecurringRunDto,
   type RecurringSweepResultDto,
 } from '../../services/bridges/finance-bridge'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const tp = makePageTranslator('finance.recurring')

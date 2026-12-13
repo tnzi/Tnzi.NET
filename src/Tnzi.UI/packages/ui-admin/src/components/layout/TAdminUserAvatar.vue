@@ -207,7 +207,7 @@ function confirmLogout(): void {
         :icon="avatarIcon"
         :size="24"
         color="rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.12)"
-        text-color="var(--tnzi-primary)"
+        text-color="var(--tnzi-primary-text, var(--tnzi-primary))"
       >
         <template v-if="presenceEnabled" #badge>
           <TPresenceDot :status="presence" :size="9" class="t-admin-user-avatar__dot" />

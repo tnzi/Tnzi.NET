@@ -144,7 +144,7 @@ const BRIDGE_SOURCE = `(function (initial) {
   function openLink(href) {
     var url;
     try { url = new URL(String(href)); } catch (e) { return Promise.reject(new Error('Not an absolute link: ' + href)); }
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') return Promise.reject(new Error('Only http and https links open'));
+    if (url.protocol !== 'http:' && url.protocol !== 'https:' && url.protocol !== 'mailto:') return Promise.reject(new Error('Only http, https and mailto links open'));
     return request('ui/open-link', { url: url.href });
   }
   var api = {

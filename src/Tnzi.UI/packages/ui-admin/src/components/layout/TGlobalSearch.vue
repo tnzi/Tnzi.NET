@@ -312,8 +312,23 @@ defineExpose({ highlighted })
   border-radius: 0 !important;
   margin: 0 !important;
 }
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-global-search--fullscreen {
+    height: 100vh !important;
+    max-height: 100vh !important;
+  }
+}
 .t-global-search--fullscreen .n-card {
   border-radius: 0;
   height: 100dvh;
+}
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-global-search--fullscreen .n-card {
+    height: 100vh;
+  }
 }
 </style>

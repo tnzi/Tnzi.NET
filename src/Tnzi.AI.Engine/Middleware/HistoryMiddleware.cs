@@ -59,7 +59,11 @@ public class HistoryMiddleware : IAiMiddleware
                 if (!string.IsNullOrWhiteSpace(userTurnText))
                 {
                     var preGenUserId = SequentialGuid.NewGuid();
-                    userMessageId = context.Request.TurnMetadata is { Count: > 0 } || context.Request.SentAt is not null
+                    userMessageId = context.Request.ClientMessageId is { } clientMessageId
+                        ? await _threadService.SaveUserMessageWithClientIdAsync(
+                            threadId.Value, userTurnText, context.Request.TurnMetadata, clientMessageId, messageId: preGenUserId,
+                            sentAt: context.Request.SentAt, ct: cancellationToken)
+                        : context.Request.TurnMetadata is { Count: > 0 } || context.Request.SentAt is not null
                         ? await _threadService.SaveUserMessageAsync(
                             threadId.Value, userTurnText, context.Request.TurnMetadata, messageId: preGenUserId,
                             sentAt: context.Request.SentAt, ct: cancellationToken)
@@ -223,7 +227,13 @@ public class HistoryMiddleware : IAiMiddleware
                 if (!string.IsNullOrWhiteSpace(userTurnText))
                 {
                     var userId = preGenUserMessageId ?? SequentialGuid.NewGuid();
-                    if (context.Request.TurnMetadata is { Count: > 0 } || context.Request.SentAt is not null)
+                    if (context.Request.ClientMessageId is { } clientMessageId)
+                    {
+                        await _threadService.SaveUserMessageWithClientIdAsync(
+                            threadId.Value, userTurnText, context.Request.TurnMetadata, clientMessageId, messageId: userId,
+                            sentAt: context.Request.SentAt, ct: CancellationToken.None);
+                    }
+                    else if (context.Request.TurnMetadata is { Count: > 0 } || context.Request.SentAt is not null)
                     {
                         await _threadService.SaveUserMessageAsync(
                             threadId.Value, userTurnText, context.Request.TurnMetadata, messageId: userId,

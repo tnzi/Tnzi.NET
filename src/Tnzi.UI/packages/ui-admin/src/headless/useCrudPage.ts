@@ -1,6 +1,6 @@
 import { computed, watch, type ComputedRef, type Ref } from 'vue'
 import type { PagedList } from '@tnzi/core'
-import { DataQueryController } from '@tnzi/core/headless'
+import { DataQueryController, type CursorPage } from '@tnzi/core/headless'
 import {
   useColumnSettings,
   type ColumnDef,
@@ -36,6 +36,11 @@ export interface CrudPageQuery {
   sortField?: string
   sortOrder?: 'asc' | 'desc' | null
   filters: Record<string, unknown>
+  /**
+   * `paging: 'cursor'` only: the cursor of the page asked for, the
+   * `nextCursor` of the page before it. Absent for the first page.
+   */
+  cursor?: string
 }
 
 /**
@@ -52,6 +57,13 @@ export interface CrudPageQuery {
  * surface.
  */
 export type CrudPageResult<T> = PagedList<T>
+
+/**
+ * What `fetchData` returns with `paging: 'cursor'`: the rows and the cursor of
+ * the page after them (`null` or absent on the last page). `totalCount` is
+ * optional and, when sent, shown beside the pager.
+ */
+export type CrudCursorResult<T> = CursorPage<T>
 
 // `CrudActionPermissions` moved to `./permissionGates` (shared with
 // `useChildCollection`); imported above and still re-exported via the headless
@@ -74,7 +86,15 @@ export interface UseCrudPageOptions<T, TId = string | number> {
   columns: ColumnDefs<NoInfer<T>>
   rowKey: (row: T) => TId
   initialPageSize?: number
-  fetchData: (query: CrudPageQuery) => Promise<CrudPageResult<T>>
+  /**
+   * How the list pages. `offset` (default): page numbers and a total.
+   * `cursor`: each answer names the next page (`nextCursor`), the query
+   * carries it back as `cursor`, and the pager shows Previous / Next; for a
+   * log or a feed too large to count. A new search, filter, sort or page size
+   * starts again from the first page.
+   */
+  paging?: 'offset' | 'cursor'
+  fetchData: (query: CrudPageQuery) => Promise<CrudPageResult<T> | CrudCursorResult<T>>
   createData?: (data: Partial<T>) => Promise<T>
   updateData?: (id: TId, data: Partial<T>) => Promise<T>
   deleteData?: (ids: TId[]) => Promise<void>
@@ -266,6 +286,10 @@ export interface UseCrudPageReturn<T, TId = string | number> {
   refresh: () => Promise<void>
   setPage: (pageIndex: number) => void
   setPageSize: (pageSize: number) => void
+  /** How the list pages (the `paging` option). Absent means `offset`. */
+  paging?: 'offset' | 'cursor'
+  /** Whether a page follows the current one (cursor mode: the last answer named a next cursor). */
+  hasNextPage?: ComputedRef<boolean>
   setSearch: (text: string) => void
   setSort: (field: string | undefined, order: 'asc' | 'desc' | null) => void
   setFilters: (filters: Record<string, unknown>) => void
@@ -360,7 +384,9 @@ export function useCrudPage<T, TId = string | number>(
    * `fetchData` returns a bare `PagedList` and signals failure by rejecting;
    * the controller accepts that shape directly.
    */
+  const paging = options.paging ?? 'offset'
   const controller = new DataQueryController<T, CrudFilterState>({
+    paging,
     pagination: { initialPageSize },
     defaultFilter: { searchText: '', filters: {} },
     fetchFn: (q) => options.fetchData(q as unknown as CrudPageQuery),
@@ -368,13 +394,14 @@ export function useCrudPage<T, TId = string | number>(
     clearSelectionOnPageChange: false,
     clampPageToTotal: false,
     retry: { attempts: retryAttempts, delayMs: retryBaseMs },
-    buildQuery: ({ pagination, sort, filter }) => ({
+    buildQuery: ({ pagination, sort, filter, cursor }) => ({
       pageIndex: pagination.pageIndex,
       pageSize: pagination.pageSize,
       searchText: filter.searchText,
       sortField: sort.sortBy ?? undefined,
       sortOrder: sort.hasSorting ? toShortDirection(sort.sortDirection) : null,
       filters: filter.filters,
+      ...(cursor !== null ? { cursor } : {}),
     } satisfies CrudPageQuery),
     onError: (err) => {
       const suppressed = options.onError?.(err, 'fetch') === false
@@ -437,6 +464,7 @@ export function useCrudPage<T, TId = string | number>(
   })
 
   const hasData = computed(() => items.value.length > 0)
+  const hasNextPage = computed(() => controller.hasNextPage)
 
   const columnSettings = useColumnSettings({
     pageId: options.pageId,
@@ -573,7 +601,7 @@ export function useCrudPage<T, TId = string | number>(
     // Deliberately does NOT refetch - the shell's Search button (or Enter)
     // drives that, so typing does not fire a request per keystroke.
     controller.filter = { ...controller.filter, searchText: text }
-    controller.pagination.goTo(1)
+    controller.restart()
   }
 
   function setSort(field: string | undefined, order: 'asc' | 'desc' | null): void {
@@ -587,7 +615,7 @@ export function useCrudPage<T, TId = string | number>(
   function setFilters(filters: Record<string, unknown>): void {
     // Same no-refetch contract as `setSearch`.
     controller.filter = { ...controller.filter, filters }
-    controller.pagination.goTo(1)
+    controller.restart()
   }
 
   function resetQuery(): void {
@@ -595,6 +623,7 @@ export function useCrudPage<T, TId = string | number>(
     // and this only resets the QUERY. The rows stay on screen until the next
     // fetch, so a zeroed total would leave the pager claiming "0 items" over a
     // list that is still showing three.
+    controller.restart()
     controller.pagination.pageIndex = 1
     controller.pagination.pageSize = initialPageSize
     controller.sort.clear()
@@ -811,6 +840,8 @@ export function useCrudPage<T, TId = string | number>(
     refresh,
     setPage,
     setPageSize,
+    paging,
+    hasNextPage,
     setSearch,
     setSort,
     setFilters,

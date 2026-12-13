@@ -510,15 +510,15 @@ onMounted(() => {
   opacity: 0.85;
 }
 .t-perm-page__decision--success {
-  color: var(--tnzi-success, #18a058);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
   background: rgba(24, 160, 88, 0.12);
 }
 .t-perm-page__decision--warning {
-  color: var(--tnzi-warning, #f0a020);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020));
   background: rgba(240, 160, 32, 0.12);
 }
 .t-perm-page__decision--error {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
   background: rgba(208, 48, 80, 0.12);
 }
 

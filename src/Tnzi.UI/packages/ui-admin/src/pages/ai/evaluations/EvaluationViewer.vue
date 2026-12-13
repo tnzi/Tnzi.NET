@@ -1042,10 +1042,10 @@ defineExpose({
   font-size: 14px;
 }
 .t-eval-page__score[data-pass="true"] {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-eval-page__score[data-pass="false"] {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 .t-eval-page__run-meta {
   font-size: 11px;
@@ -1108,9 +1108,11 @@ defineExpose({
 }
 .t-eval-page__col-label.is-left {
   background: var(--tnzi-primary);
+  color: var(--tnzi-on-primary, #fff);
 }
 .t-eval-page__col-label.is-right {
   background: var(--tnzi-warning);
+  color: var(--tnzi-on-warning, #fff);
 }
 .t-eval-page__col-score {
   margin-left: 8px;
@@ -1299,9 +1301,9 @@ defineExpose({
   color: var(--tnzi-base-text-muted);
 }
 .t-eval-page__delta[data-positive="true"] {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-eval-page__delta[data-positive="false"] {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>

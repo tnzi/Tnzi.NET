@@ -26,6 +26,7 @@ import Messagebar from 'framework7/components/messagebar';
 import Messages from 'framework7/components/messages';
 import Panel from 'framework7/components/panel';
 // framework7-vue's action sheet is created as a popup.
+import Popover from 'framework7/components/popover';
 import Popup from 'framework7/components/popup';
 import Preloader from 'framework7/components/preloader';
 import PullToRefresh from 'framework7/components/pull-to-refresh';
@@ -59,6 +60,7 @@ export function installEngine(): void {
     Messagebar,
     Messages,
     Panel,
+    Popover,
     Popup,
     Preloader,
     PullToRefresh,

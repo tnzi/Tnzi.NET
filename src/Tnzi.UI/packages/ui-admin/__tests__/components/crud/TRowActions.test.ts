@@ -85,3 +85,47 @@ describe('TRowActions (declarative)', () => {
     expect(w.find('button').attributes('disabled')).toBeDefined()
   })
 })
+
+describe('TRowActions loading', () => {
+  const loadingStubs = {
+    ...stubs,
+    Button: { name: 'Button', props: ['type', 'disabled', 'loading'], template: '<button :data-loading="String(!!loading)" :disabled="disabled" @click="$emit(\'click\')"><slot /></button>' },
+  }
+
+  it('★ a running action spins and is disabled on its row only', () => {
+    const run = vi.fn()
+    const actions: RowAction<Row>[] = [{ key: 'sync', label: 'Sync', loading: (r) => r.id === '2', onClick: run }]
+    const busy = mount(TRowActions, { props: { row: { id: '2' }, actions } as never, global: { stubs: loadingStubs } })
+    const idle = mount(TRowActions, { props: { row: { id: '1' }, actions } as never, global: { stubs: loadingStubs } })
+    expect(busy.find('button').attributes('data-loading')).toBe('true')
+    expect(busy.find('button').attributes('disabled')).toBeDefined()
+    expect(idle.find('button').attributes('data-loading')).toBe('false')
+    expect(idle.find('button').attributes('disabled')).toBeUndefined()
+  })
+
+  it('a running action ignores a click', async () => {
+    const run = vi.fn()
+    const w = mount(TRowActions, {
+      props: { row: { id: '1' }, actions: [{ key: 'sync', label: 'Sync', loading: () => true, onClick: run }] } as never,
+      global: { stubs: { ...loadingStubs, Button: { props: ['loading'], template: '<button @click="$emit(\'click\')"><slot /></button>' } } },
+    })
+    await w.find('button').trigger('click')
+    expect(run).not.toHaveBeenCalled()
+  })
+
+  it('a running action in the More menu is disabled there and the More button spins', () => {
+    const actions: RowAction<Row>[] = [
+      { key: 'a', label: 'A' },
+      { key: 'b', label: 'B' },
+      { key: 'c', label: 'C', loading: () => true },
+    ]
+    const w = mount(TRowActions, {
+      props: { row: { id: '1' }, actions } as never,
+      global: { stubs: { ...loadingStubs, Dropdown: { name: 'Dropdown', props: ['options'], template: '<div class="dropdown"><slot /></div>' } } },
+    })
+    const options = w.findComponent({ name: 'Dropdown' }).props('options') as Array<{ key: string; disabled?: boolean }>
+    expect(options.find((o) => o.key === 'c')?.disabled).toBe(true)
+    expect(options.find((o) => o.key === 'b')?.disabled).toBe(false)
+    expect(w.find('.t-row-actions__more').attributes('data-loading')).toBe('true')
+  })
+})

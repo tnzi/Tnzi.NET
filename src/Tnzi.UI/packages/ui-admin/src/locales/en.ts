@@ -27,6 +27,7 @@ export const en = {
       fetchError: 'Failed to load data',
       retry: 'Retry',
       empty: 'No data',
+      prevPage: 'Previous page', nextPage: 'Next page', page: 'Page {n}', perPage: '{n} / page',
     },
     tabs: {
       closeCurrent: 'Close current',
@@ -1997,6 +1998,13 @@ export const en = {
         settings: {
           title: 'System Settings',
           advancedGroup: 'Advanced',
+          // Left-nav module names of the [RuntimeSetting] groups, by backend module
+          // name (non-alphanumerics as `_`). Consumers add their own modules here.
+          moduleNames: {
+            App: 'App', AI: 'AI', Audit: 'Audit', Chat: 'Chat', Feature: 'Features', Finance: 'Finance',
+            Tnzi_Finance: 'Finance', Identity: 'Identity', Notification: 'Notifications', Payment: 'Payments',
+            Presence: 'Presence', Storage: 'Storage', System: 'System', Web: 'Web',
+          },
           advancedParameters: 'Parameters',
           search: 'Search settings',
           durationFormat: 'd.hh:mm:ss / hh:mm:ss',
@@ -2162,6 +2170,8 @@ export const en = {
             chatEnableFileMessages: 'File Messages',
             chatExposeContactDetails: 'Expose Contact Details',
             chatContactSearchLimit: 'Contact Search Limit',
+            chatShowUserRoles: 'Show User Roles',
+            chatDisplayRoles: 'Displayed Roles',
             defaultCurrency: 'Default Currency',
             enableRefundApproval: 'Enable Refund Approval',
             refundApprovalThreshold: 'Refund Approval Threshold',
@@ -3213,9 +3223,10 @@ export const en = {
         devices: {
           title: 'Push Devices',
           titleHelp: 'The device registry behind token-addressed push delivery. Devices report themselves, so this page is read and delete only. A row with no user is an anonymous device - an app without accounts registers by device key instead. A deployment that only uses topic broadcast stores no device identifiers at all and this table stays empty.',
-          columns: { userId: 'User', platform: 'Platform', deviceName: 'Device', externalDeviceId: 'Reported ID', tokenMask: 'Token (masked)', lastSeenAt: 'Last Seen', creationTime: 'Registered' },
+          columns: { userId: 'User', platform: 'Platform', deviceName: 'Device', externalDeviceId: 'Reported ID', tokenMask: 'Token (masked)', lastSeenAt: 'Last Seen', expiresAt: 'Lease Ends', creationTime: 'Registered' },
           platform: { android: 'Android', ios: 'iOS', web: 'Web' },
           anonymous: 'Anonymous device',
+          expired: 'Expired',
           actions: { delete: 'Delete Device' },
         },
       },
@@ -3258,6 +3269,25 @@ export const en = {
               recipients: 'Recipients',
               content: 'Content',
             },
+          },
+        },
+        access: {
+          title: 'Chat Access',
+          help: 'Chat is off for everyone until their role may use it. Super administrator roles always have access.',
+          refresh: 'Refresh',
+          noGate: 'No permission system is loaded, so everyone can use chat.',
+          showUserRoles: 'Show roles in chat',
+          showUserRolesHelp: 'Shows each person\'s role next to their name in contacts, members, profiles and group messages, e.g. their department. Choose below which roles are shown.',
+          superAdmin: 'Super admin',
+          superAdminAlways: 'Super administrators always have access',
+          superAdminHidden: 'Super administrator roles are never shown',
+          empty: 'No roles',
+          loading: 'Loading…',
+          columns: {
+            role: 'Role',
+            members: 'Members',
+            canUse: 'Can use chat',
+            shownInChat: 'Shown in chat',
           },
         },
         overview: {

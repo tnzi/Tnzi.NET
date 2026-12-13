@@ -43,6 +43,24 @@ describe('useChatApi queue endpoints', () => {
     ]);
   });
 
+  it('reads one queued message, changes how it goes and asks where a client id got to', async () => {
+    const client = mockClient();
+    const api = useChatApi(client);
+    await api.getQueuedMessage('t-1', 'q-1');
+    await api.setQueuedMessageDelivery('t-1', 'q-2', 'AfterTurn');
+    await api.getClientMessage('c/1');
+    expect(client.calls).toEqual([
+      { method: 'GET', url: '/chat/threads/t-1/queue/q-1' },
+      { method: 'PUT', url: '/chat/threads/t-1/queue/q-2/delivery', body: { delivery: 'AfterTurn' } },
+      { method: 'GET', url: '/chat/messages/by-client-id/c%2F1' },
+    ]);
+  });
+
+  it('names the client message error codes as the backend does', () => {
+    expect(AiChatErrorCodes.DuplicateClientMessage).toBe('AI_DUPLICATE_CLIENT_MESSAGE');
+    expect(AiChatErrorCodes.ClientMessageNotFound).toBe('AI_CLIENT_MESSAGE_NOT_FOUND');
+  });
+
   it('names the queue\'s error codes as the backend does', () => {
     expect(AiChatErrorCodes.QueueFull).toBe('AI_QUEUE_FULL');
     expect(AiChatErrorCodes.QueueNotAllowed).toBe('AI_QUEUE_NOT_ALLOWED');

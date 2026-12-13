@@ -83,7 +83,8 @@ public class CliRunInteractionTests : IntegratedTestBase<CliBudgetDbContext>
         var answered = await CreateDispatcher().AnswerPermissionAsync(run.Id, permission.RequestId.Value, new CliPermissionAnswerDto
         {
             OptionId = CliInteractionOptionIds.Submit,
-            Answers = new() { [ColorQuestion] = ["  Red "], [ExtrasQuestion] = ["Stripes", "Dots"] }
+            Answers = new() { [ColorQuestion] = ["  Red "], [ExtrasQuestion] = ["Stripes", "Dots"] },
+            ResolvedOn = "  phone "
         });
         answered.Succeeded.ShouldBeTrue(answered.Message);
 
@@ -109,7 +110,12 @@ public class CliRunInteractionTests : IntegratedTestBase<CliBudgetDbContext>
         outcome.Kind.ShouldBe(CliInteractionKinds.Question);
         outcome.Status.ShouldBe(CliPermissionStatus.Allowed);
         outcome.Answers![ExtrasQuestion].ShouldBe(["Stripes", "Dots"]);
-        (await RequestRowAsync(permission.RequestId.Value)).Status.ShouldBe(CliPermissionStatus.Allowed);
+        outcome.ResolvedOn.ShouldBe("phone");
+        outcome.ResolvedAt.ShouldNotBeNull();
+        outcome.OptionLabel.ShouldNotBeNullOrEmpty();
+        var answeredRow = await RequestRowAsync(permission.RequestId.Value);
+        answeredRow.Status.ShouldBe(CliPermissionStatus.Allowed);
+        answeredRow.ResolvedOn.ShouldBe("phone");
     }
 
     /// <summary>回答要对得上问题：缺了、多了、单选答了两个都 400，请求照旧等着；不答不需要回答。</summary>

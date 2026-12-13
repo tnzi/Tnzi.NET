@@ -20,6 +20,7 @@ import { getCurrentInstance, inject, onScopeDispose, provide, shallowRef, type I
 import type { ApprovalQueue } from './approval-queue';
 import type { MessageQueue } from './message-queue';
 import type { ChatMessage } from './useChat';
+import type { RewindThreadResultDto, ThreadForkOriginDto } from '@tnzi/core/services/ai';
 
 /** One `useChatThreads` instance, as the shell needs to tell it from another. */
 export interface ChatThreadsBinding {
@@ -29,6 +30,34 @@ export interface ChatThreadsBinding {
   readonly messageQueue?: MessageQueue;
   /** Stops one task of its conversation's external agent (`useChatThreads().stopTask`). */
   readonly stopTask?: (taskId: string) => Promise<boolean>;
+  /** What it does with a user message that did not get through, or whose arrival is not confirmed. */
+  readonly delivery?: ChatDeliveryActions;
+  /** Its actions on the open conversation itself: rewind and fork. */
+  readonly thread?: ChatThreadActions;
+  /** Continues an answer cut off by a restart or a process exit (`useChatThreads().continueTurn`). */
+  readonly continueTurn?: (messageId: string) => Promise<boolean>;
+}
+
+/** A threads instance's actions on its open conversation. */
+export interface ChatThreadActions {
+  /** Whether a user message can be rewound to now (`useChatThreads().canRewind`). */
+  readonly canRewind: Readonly<Ref<boolean>>;
+  /** Which conversation the open one was forked from (`useChatThreads().forkedFrom`). */
+  readonly forkedFrom: Readonly<Ref<ThreadForkOriginDto | null>>;
+  /** Go back to before a user message, sending nothing (`useChatThreads().rewindTo`). */
+  readonly rewind: (messageId: string) => Promise<RewindThreadResultDto | null>;
+  /** Start a new conversation from a completed answer and open it (`useChatThreads().forkFrom`). */
+  readonly fork: (messageId: string) => Promise<string | null>;
+}
+
+/** A threads instance's actions on a user message's delivery (`MessageDelivery`). */
+export interface ChatDeliveryActions {
+  /** Send a refused message again, under the same client id (`useChatThreads().resendMessage`). */
+  readonly resend: (messageId: string) => Promise<void>;
+  /** Ask the server again whether an unconfirmed message arrived (`useChatThreads().checkDelivery`). */
+  readonly check: (messageId: string) => Promise<void>;
+  /** Send new text in place of a refused message (`useChatThreads().editMessage`). */
+  readonly edit: (messageId: string, content: string) => Promise<void>;
 }
 
 /** The instances registered in one component, and the registry of its nearest ancestor that has one. */
@@ -109,4 +138,21 @@ export function pickChatStopTask(
 /** The message queue of the same instance `pickChatApprovals` picks; null when none is picked or it keeps none. */
 export function pickChatMessageQueue(registry: ChatThreadsRegistry | null, messages: readonly unknown[] | undefined): MessageQueue | null {
   return pick(registry, messages).binding?.messageQueue ?? null;
+}
+
+/** How the instance `pickChatApprovals` picks resends, checks and edits a message that did not get through; null when none is picked. */
+export function pickChatContinue(
+  registry: ChatThreadsRegistry | null,
+  messages: readonly unknown[] | undefined,
+): ((messageId: string) => Promise<boolean>) | null {
+  return pick(registry, messages).binding?.continueTurn ?? null;
+}
+
+export function pickChatDelivery(registry: ChatThreadsRegistry | null, messages: readonly unknown[] | undefined): ChatDeliveryActions | null {
+  return pick(registry, messages).binding?.delivery ?? null;
+}
+
+/** The open-conversation actions of the instance `pickChatApprovals` picks; null when none is picked. */
+export function pickChatThreadActions(registry: ChatThreadsRegistry | null, messages: readonly unknown[] | undefined): ChatThreadActions | null {
+  return pick(registry, messages).binding?.thread ?? null;
 }

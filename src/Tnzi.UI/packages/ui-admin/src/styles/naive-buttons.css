@@ -36,3 +36,22 @@
 .n-button.n-button.n-button--disabled {
   background-color: var(--n-color-disabled);
 }
+
+/**
+ * The text of a primary-tinted button (`type="primary" secondary`): the
+ * primary colour on a wash of itself. A light primary (a yellow, a pale green)
+ * leaves that text faint; set `--tnzi-admin-button-tinted-text` (a darker step
+ * of the primary, per light and dark) to lift it. Unset, naive's own colour.
+ *
+ * The `color` property, not naive's `--n-text-color`: naive writes its
+ * variables inline on the element, where no stylesheet can override them.
+ */
+.n-button.n-button--primary-type.n-button--secondary:not(.n-button--disabled) {
+  color: var(--tnzi-admin-button-tinted-text, var(--n-text-color));
+}
+.n-button.n-button--primary-type.n-button--secondary:not(.n-button--disabled):hover {
+  color: var(--tnzi-admin-button-tinted-text, var(--n-text-color-hover));
+}
+.n-button.n-button--primary-type.n-button--secondary:not(.n-button--disabled):active {
+  color: var(--tnzi-admin-button-tinted-text, var(--n-text-color-pressed));
+}

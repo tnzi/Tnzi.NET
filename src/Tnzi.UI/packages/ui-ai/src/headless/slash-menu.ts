@@ -22,6 +22,83 @@ export interface SlashMenuItem {
   readonly sourceLabel?: string | null;
   /** Iconify name; default a terminal. */
   readonly icon?: string | null;
+  /**
+   * Which group it is listed in: `'command'` (default) or `'skill'`. Picking a skill also puts a
+   * removable chip above the composer (`TChatApp`).
+   */
+  readonly kind?: SlashItemKind | null;
+}
+
+/** The two groups of the menu, in the order they are listed. */
+export type SlashItemKind = 'command' | 'skill';
+export const SLASH_ITEM_KINDS: readonly SlashItemKind[] = ['command', 'skill'];
+
+/** One source's items within a group, each with its place in the menu's flat order. */
+export interface SlashMenuSourceGroup<T extends SlashMenuItem> {
+  /** The items' `sourceLabel`; null for items without one. */
+  readonly source: string | null;
+  readonly items: readonly { readonly item: T; readonly index: number }[];
+}
+
+/** A group of the menu (commands or skills) with its items by source. */
+export interface SlashMenuGroup<T extends SlashMenuItem> {
+  readonly kind: SlashItemKind;
+  readonly sources: readonly SlashMenuSourceGroup<T>[];
+}
+
+function kindOf(item: SlashMenuItem): SlashItemKind {
+  return item.kind === 'skill' ? 'skill' : 'command';
+}
+
+/**
+ * `results` (best first) put in the menu's order: commands, then skills; within each, by source,
+ * the sources in the order their best match comes; within a source, best first. The arrows walk the
+ * menu in this order, so `useSlashMenu().results` is already in it.
+ */
+export function groupSlashItems<T extends SlashMenuItem>(results: readonly T[]): SlashMenuGroup<T>[] {
+  const groups: SlashMenuGroup<T>[] = [];
+  let index = 0;
+  for (const kind of SLASH_ITEM_KINDS) {
+    const order: (string | null)[] = [];
+    const bySource = new Map<string | null, T[]>();
+    for (const item of results) {
+      if (kindOf(item) !== kind) continue;
+      const source = item.sourceLabel || null;
+      const list = bySource.get(source);
+      if (list) list.push(item);
+      else {
+        order.push(source);
+        bySource.set(source, [item]);
+      }
+    }
+    if (order.length === 0) continue;
+    const sources = order.map((source) => ({
+      source,
+      items: bySource.get(source)!.map((item) => ({ item, index: index++ })),
+    }));
+    groups.push({ kind, sources });
+  }
+  return groups;
+}
+
+/** The items of `groups` in the menu's flat order. */
+function flatten<T extends SlashMenuItem>(groups: readonly SlashMenuGroup<T>[]): T[] {
+  return groups.flatMap((group) => group.sources.flatMap((source) => source.items.map((entry) => entry.item)));
+}
+
+/**
+ * The command at the very start of `text` (`/name` followed by a space or the end), or null. A skill
+ * chip lasts as long as its command leads the text.
+ */
+export function leadingCommand(text: string): string | null {
+  const match = /^\/(\S+)(?:\s|$)/.exec(text);
+  return match ? match[1]! : null;
+}
+
+/** `text` without its leading `/command` and the spaces after it. */
+export function textWithoutCommand(text: string, command: string): string {
+  if (leadingCommand(text) !== command) return text;
+  return text.slice(command.length + 1).replace(/^[ \t]+/, '');
 }
 
 /** The name being typed after the slash, or null when the box is not a command being written. */
@@ -81,7 +158,10 @@ export interface UseSlashMenuReturn<T extends SlashMenuItem> {
   open: ComputedRef<boolean>;
   /** The name being typed after the slash; null when no command is being typed. */
   query: ComputedRef<string | null>;
+  /** The matching items in the menu's order (grouped: see `groupSlashItems`). */
   results: ComputedRef<T[]>;
+  /** `results` by group and source, each item with its index in `results`. */
+  groups: ComputedRef<SlashMenuGroup<T>[]>;
   highlighted: Ref<number>;
   pick: (index?: number) => boolean;
   dismiss: () => void;
@@ -96,7 +176,8 @@ export interface UseSlashMenuReturn<T extends SlashMenuItem> {
 
 export function useSlashMenu<T extends SlashMenuItem>(options: UseSlashMenuOptions<T>): UseSlashMenuReturn<T> {
   const query = computed(() => slashQuery(options.text.value));
-  const results = computed(() => (query.value === null ? [] : filterSlashItems(options.items.value, query.value)));
+  const groups = computed(() => (query.value === null ? [] : groupSlashItems(filterSlashItems(options.items.value, query.value))));
+  const results = computed(() => flatten(groups.value));
   const highlighted = ref(0);
   /** Escape (or a click away) closes the menu until the text changes. */
   const dismissedAt = ref<string | null>(null);
@@ -146,5 +227,5 @@ export function useSlashMenu<T extends SlashMenuItem>(options: UseSlashMenuOptio
     }
   }
 
-  return { open, query, results, highlighted, pick, dismiss, handleKey };
+  return { open, query, results, groups, highlighted, pick, dismiss, handleKey };
 }

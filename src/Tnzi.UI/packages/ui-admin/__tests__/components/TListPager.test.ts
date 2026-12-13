@@ -70,3 +70,34 @@ describe('TListPager', () => {
     expect(prefix({ itemCount: 5 })).toBe('Всего 5')
   })
 })
+
+describe('TListPager cursor mode', () => {
+  const mountCursor = (props: Record<string, unknown> = {}) =>
+    mount(TListPager, { props: { page: 2, pageSize: 20, itemCount: 0, cursor: true, hasNext: true, ...props } })
+
+  it('renders Previous / page / Next instead of page numbers', () => {
+    const w = mountCursor()
+    expect(w.findComponent(NPagination).exists()).toBe(false)
+    expect(w.find('.t-list-pager__page').text()).toContain('2')
+    expect(w.find('.t-list-pager__total').exists()).toBe(false)
+  })
+
+  it('emits the neighbouring pages', async () => {
+    const w = mountCursor()
+    const buttons = w.findAll('button')
+    await buttons[0]!.trigger('click')
+    await buttons[1]!.trigger('click')
+    expect(w.emitted('update:page')).toEqual([[1], [3]])
+  })
+
+  it('disables Previous on page 1 and Next on the last page', () => {
+    const w = mountCursor({ page: 1, hasNext: false })
+    const buttons = w.findAll('button')
+    expect(buttons[0]!.attributes('disabled')).toBeDefined()
+    expect(buttons[1]!.attributes('disabled')).toBeDefined()
+  })
+
+  it('shows a total when the server sent one', () => {
+    expect(mountCursor({ itemCount: 41 }).find('.t-list-pager__total').text()).toContain('41')
+  })
+})

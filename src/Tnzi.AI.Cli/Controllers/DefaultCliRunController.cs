@@ -63,6 +63,52 @@ public class DefaultCliRunController : ApiControllerBase
         }
     }
 
+    /// <summary>
+    /// 订阅自己的运行活动（SSE）：自己的哪条运行、哪个线程开始了一轮、开始等人回答、等的请求有了结局、结束了。只说哪个变了，不带内容。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 第一帧是 <c>stream.opened</c>，带这条流的纪元与订阅时最后一个序号；之后每帧一条 <see cref="CliRunActivity"/>，序号逐条加一。
+    /// 客户端看到序号断了、纪元变了（重连之后）就全量重读一次。等待期间每 15 秒一行心跳注释。
+    /// </para>
+    /// <para>
+    /// 只推当前用户自己的运行（运行的 <c>CreatorId</c>）。服务端要把它并进自己的流时，直接注入 <see cref="ICliRunActivityFeed"/> 订阅。
+    /// 进程内发布订阅，只在单个活动副本的部署里完整（见 <see cref="ICliRunActivityFeed"/>）。
+    /// </para>
+    /// </remarks>
+    [HttpGet("activity")]
+    public virtual async Task Activity([FromServices] ICliRunActivityFeed feed, CancellationToken ct = default)
+    {
+        Check.NotNull(feed);
+        if (CurrentUser?.Id is not { } userId)
+        {
+            Response.StatusCode = Microsoft.AspNetCore.Http.StatusCodes.Status401Unauthorized;
+            return;
+        }
+
+        var format = StreamingResponseWriter.NegotiateFormat(Request);
+        using var subscription = feed.Subscribe(userId);
+        await StreamingResponseWriter.WriteFullStreamAsync(
+            Response,
+            ActivityFrames(subscription, ct),
+            activity => activity,
+            _ => false,
+            _ => new CliRunActivity(CliRunActivityTypes.Error, subscription.Epoch, 0, null, null, DateTime.UtcNow),
+            format,
+            ct);
+    }
+
+    private static async IAsyncEnumerable<CliRunActivity> ActivityFrames(
+        ICliRunActivitySubscription subscription, [EnumeratorCancellation] CancellationToken ct)
+    {
+        yield return new CliRunActivity(CliRunActivityTypes.Opened, subscription.Epoch, subscription.Sequence, null, null, DateTime.UtcNow);
+
+        await foreach (var activity in subscription.ReadAllAsync(ct).WithCancellation(ct))
+        {
+            yield return activity;
+        }
+    }
+
     /// <summary>取消自己派出的一次运行。</summary>
     [HttpPost("{id:guid}/cancel")]
     public virtual async Task<ApiResult> Cancel(Guid id, CancellationToken ct = default)

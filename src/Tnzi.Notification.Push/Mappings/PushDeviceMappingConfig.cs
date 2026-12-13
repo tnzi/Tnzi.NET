@@ -17,6 +17,9 @@ public class PushDeviceMappingConfig : IMappingConfig
     public void Configure(IMappingConfigContext context)
     {
         context.NewConfig<PushDevice, PushDeviceDto>()
-            .Map(dest => dest.TokenMask, src => PushTokenMask.Of(src.Token));
+            .Map(dest => dest.TokenMask, src => PushTokenMask.Of(src.Token))
+            // 有效到期时间要用配置里的租约时长算（到期时间可空），映射拿不到配置，由服务填。
+            .Ignore(dest => dest.ExpiresAt)
+            .Ignore(dest => dest.IsExpired);
     }
 }

@@ -199,7 +199,7 @@
   display: inline-block;
   padding: 2px 6px;
   font-size: 13px;
-  color: var(--tnzi-warning, #f0a020);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020));
   border: 1px dashed var(--tnzi-warning, #f0a020);
   border-radius: 4px;
   word-break: break-word;

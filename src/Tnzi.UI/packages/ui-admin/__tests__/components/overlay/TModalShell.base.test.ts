@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { mount } from '@vue/test-utils'
 import TModalShell from '../../../src/components/overlay/TModalShell.vue'
+import { __resetViewportHeightUnitForTests } from '../../../src/headless/viewport-height'
 
 // Capture the props naive's NModal receives so we can assert the chrome
 // defaults (size, mask-closable) the shell forwards.
@@ -188,6 +189,26 @@ describe('TModalShell', () => {
     const w = mount(TModalShell, { props: { show: true, align: 'center' }, global: { stubs } })
     const style = w.findComponent(modalStub).props('style') as Record<string, string>
     expect(style.maxHeight).toBe('calc(100dvh - 16px * 2)')
+  })
+
+  it('bounds the card in vh where the browser has no dvh, top-anchored, centred and fullscreen', () => {
+    // An inline `100dvh` is dropped whole by such a browser, leaving the card
+    // with no bound: the footer of a long dialog ends up below the screen.
+    vi.stubGlobal('CSS', { supports: () => false })
+    __resetViewportHeightUnitForTests()
+    try {
+      const top = mount(TModalShell, { props: { show: true }, global: { stubs } })
+      expect((top.findComponent(modalStub).props('style') as Record<string, string>).maxHeight)
+        .toBe('calc(100vh - min(10vh, 88px) - 16px)')
+      const centred = mount(TModalShell, { props: { show: true, align: 'center' }, global: { stubs } })
+      expect((centred.findComponent(modalStub).props('style') as Record<string, string>).maxHeight)
+        .toBe('calc(100vh - 16px * 2)')
+      const fullscreen = mount(TModalShell, { props: { show: true, fullscreen: true }, global: { stubs } })
+      expect(fullscreen.find('.t-modal-shell__scroll').attributes('style')).toContain('max-height: calc(100vh - 144px)')
+    } finally {
+      vi.unstubAllGlobals()
+      __resetViewportHeightUnitForTests()
+    }
   })
 
   it('bounds the card whatever contentMaxHeightVh the caller asks for', () => {

@@ -5,8 +5,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
  *
  * The server refuses an over-limit turn BEFORE writing anything (no thread, no
  * user message, no run), with `AI_USAGE_LIMIT_REACHED` and the window and reset
- * time in `errorDetails`. The hook must mirror that: nothing of the turn stays
- * on screen, the text goes back into the composer, and `usageLimit` says why.
+ * time in `errorDetails`. The hook must mirror that: the message stays on screen
+ * as not sent (with the reason, to resend or edit), no reply row and no sidebar
+ * row are left, and `usageLimit` says why.
  */
 type Opts = Record<string, unknown>;
 type Cb<T> = (value: T) => void;
@@ -80,7 +81,7 @@ beforeEach(() => {
 });
 
 describe('a turn refused at the usage limit', () => {
-  it('leaves nothing on screen, puts the text back and says which window and when', async () => {
+  it('leaves the message as not sent with the reason, no reply, and says which window and when', async () => {
     streamRunner = async (opts) => {
       refuse(opts, limitEnvelope);
       return { text: '' };
@@ -88,13 +89,19 @@ describe('a turn refused at the usage limit', () => {
     const onUsageLimit = vi.fn();
     const d = deps();
     const chat = useChatThreads({ ...(d as never), onUsageLimit });
-    chat.inputText.value = 'please summarise';
 
     await chat.send('please summarise');
 
-    expect(chat.messages.value).toEqual([]);
+    expect(chat.messages.value).toHaveLength(1);
+    expect(chat.messages.value[0]).toMatchObject({
+      role: 'user',
+      content: 'please summarise',
+      delivery: 'rejected',
+      error: 'You have reached your weekly usage limit.',
+      errorCode: 'AI_USAGE_LIMIT_REACHED',
+    });
     expect(chat.threads.value).toEqual([]);
-    expect(chat.inputText.value).toBe('please summarise');
+    expect(chat.inputText.value).toBe('');
     expect(chat.isStreaming.value).toBe(false);
     expect(chat.usageLimit.value).toEqual(DENIAL);
     expect(onUsageLimit).toHaveBeenCalledWith(DENIAL);
@@ -102,7 +109,7 @@ describe('a turn refused at the usage limit', () => {
     expect(d.threadApi.getList).not.toHaveBeenCalled();
   });
 
-  it('does not overwrite text typed while the request was in flight', async () => {
+  it('does not touch text typed while the request was in flight', async () => {
     const chat = useChatThreads(deps() as never);
     streamRunner = async (opts) => {
       chat.inputText.value = 'something newer';
@@ -113,6 +120,32 @@ describe('a turn refused at the usage limit', () => {
     expect(chat.inputText.value).toBe('something newer');
   });
 
+  it('Resend sends it again, with the same client id, once the limit lets it', async () => {
+    streamRunner = async (opts) => {
+      refuse(opts, limitEnvelope);
+      return { text: '' };
+    };
+    const chat = useChatThreads(deps() as never);
+    await chat.send('please summarise');
+    const refused = chat.messages.value[0]!;
+
+    streamRunner = async (opts) => {
+      (opts.onEvent as Cb<Record<string, unknown>>)({ threadId: 't-9', delta: 'ok' });
+      (opts.onDelta as Cb<string>)('ok');
+      (opts.onDone as Cb<Record<string, unknown>>)({ threadId: 't-9', userMessageId: 'u-9', assistantMessageId: 'a-9' });
+      return { text: 'ok' };
+    };
+    await chat.resendMessage(refused.id);
+
+    expect(bodies).toHaveLength(2);
+    expect(bodies[1]).toMatchObject({ message: 'please summarise', clientMessageId: bodies[0]!.clientMessageId });
+    expect(chat.messages.value.map((m) => [m.role, m.content, m.delivery ?? null])).toEqual([
+      ['user', 'please summarise', 'sent'],
+      ['assistant', 'ok', null],
+    ]);
+    expect(chat.usageLimit.value).toBeNull();
+  });
+
   it('in an open conversation only this turn goes; the earlier messages stay', async () => {
     const chat = useChatThreads(deps() as never);
     await chat.selectThread('t1');
@@ -121,7 +154,11 @@ describe('a turn refused at the usage limit', () => {
       return { text: '' };
     };
     await chat.send('one more');
-    expect(chat.messages.value.map((m) => m.content)).toEqual(['first', 'answer']);
+    expect(chat.messages.value.map((m) => [m.content, m.delivery ?? null])).toEqual([
+      ['first', null],
+      ['answer', null],
+      ['one more', 'rejected'],
+    ]);
   });
 
   it('a refused regenerate shows the thread as the server kept it', async () => {
@@ -162,14 +199,15 @@ describe('a turn refused at the usage limit', () => {
     expect(chat.usageLimit.value).toEqual({ window: 'Session', resetsAt: null });
   });
 
-  it('another refusal (a rate limit) stays a failed reply', async () => {
+  it('another refusal (a rate limit) leaves the message not sent, with its own reason and no usage notice', async () => {
     streamRunner = async (opts) => {
       refuse(opts, { succeeded: false, code: 429, errorCode: 'RATE_LIMITED', message: 'Slow down' });
       return { text: '' };
     };
     const chat = useChatThreads(deps() as never);
     await chat.send('a');
-    expect(chat.messages.value[1]).toMatchObject({ status: 'error', errorCode: 'RATE_LIMITED' });
+    expect(chat.messages.value).toHaveLength(1);
+    expect(chat.messages.value[0]).toMatchObject({ delivery: 'rejected', error: 'Slow down', errorCode: 'RATE_LIMITED' });
     expect(chat.usageLimit.value).toBeNull();
   });
 });

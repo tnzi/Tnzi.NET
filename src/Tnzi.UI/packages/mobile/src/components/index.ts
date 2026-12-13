@@ -24,6 +24,8 @@ export { default as TMobileSelect } from './form/TMobileSelect.vue';
 export { default as TMobileToggle } from './form/TMobileToggle.vue';
 export { default as TMobileSegmented } from './form/TMobileSegmented.vue';
 export { default as TMobileChips } from './form/TMobileChips.vue';
+export { default as TMobileSwatchPicker } from './form/TMobileSwatchPicker.vue';
+export { default as TMobileDateTimeRow } from './form/TMobileDateTimeRow.vue';
 export { default as TMobileModelPicker } from './form/TMobileModelPicker.vue';
 export type { ModelChoiceOption as MobileModelOption } from '@tnzi/core/services/ai';
 export { default as TMobileButton } from './form/TMobileButton.vue';
@@ -32,13 +34,21 @@ export { default as TMobileSearchbar } from './form/TMobileSearchbar.vue';
 // Overlays
 export { default as TMobileSheet } from './overlay/TMobileSheet.vue';
 export { default as TMobileSheetHandle } from './overlay/TMobileSheetHandle.vue';
+export { default as TMobileSheetBar } from './overlay/TMobileSheetBar.vue';
+export { useMobileSheet, MOBILE_SHEET_KEY, type MobileSheetContext } from './overlay/sheet-context';
+export { default as TMobileInfoTip } from './overlay/TMobileInfoTip.vue';
 export { default as TMobileActions } from './overlay/TMobileActions.vue';
 export { default as TMobileActionsButton } from './overlay/TMobileActionsButton.vue';
 export { default as TMobilePreloader } from './overlay/TMobilePreloader.vue';
+
+// States
+export { default as TMobileEmptyState } from './state/TMobileEmptyState.vue';
+export { default as TMobilePageState } from './state/TMobilePageState.vue';
+export { default as TMobileProgress } from './state/TMobileProgress.vue';
 
 // Conversation
 export { default as TMobileMessagebar } from './chat/TMobileMessagebar.vue';
 export { default as TMobileMessages } from './chat/TMobileMessages.vue';
 export { default as TMobileSendButton } from './chat/TMobileSendButton.vue';
 
-export type { MobileAction, MobileSelectOption, MobileSegmentedOption, MobileChipOption } from './types';
+export type { MobileAction, MobileSelectOption, MobileSegmentedOption, MobileChipOption, MobileButtonVariant, MobileButtonSize, MobileBadgeTone, MobileSwatchOption, MobileDateTimeType, MobileProgressTone } from './types';

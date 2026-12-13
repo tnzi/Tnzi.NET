@@ -209,7 +209,7 @@ defineExpose({ reload: load })
 }
 
 .fin-lock__icon--on {
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
 }
 
 .fin-lock__icon--off {

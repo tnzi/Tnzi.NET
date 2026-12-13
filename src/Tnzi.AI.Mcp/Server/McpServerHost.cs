@@ -2,6 +2,8 @@
 
 
 
+using System.Text.Json.Nodes;
+
 namespace Tnzi.AI.Mcp.Server;
 
 /// <summary>
@@ -180,7 +182,8 @@ public partial class McpServerHost : IMcpServerHost
         // Tool.InputSchema 的 setter 按协议校验（顶层 type 必须是 object），不合规抛 ArgumentException
         var schema = new Tool { Name = tool.Name, InputSchema = tool.InputSchema.Clone() }.InputSchema;
 
-        _customTools[tool.Name] = new CustomToolRegistration(tool.Name, tool.Description, schema, tool.Handler);
+        var meta = tool.Meta?.DeepClone().AsObject();
+        _customTools[tool.Name] = new CustomToolRegistration(tool.Name, tool.Description, schema, meta, tool.Handler);
         InvalidateToolCache();
         _logger.LogInformation("Registered custom MCP tool '{ToolName}'", tool.Name);
     }
@@ -204,9 +207,17 @@ public partial class McpServerHost : IMcpServerHost
     }
 
     /// <inheritdoc />
+    public Task<CallToolResult> CallToolAsync(
+        string name,
+        IDictionary<string, JsonElement>? arguments,
+        CancellationToken cancellationToken = default)
+        => CallToolAsync(name, arguments, toolCallId: null, cancellationToken);
+
+    /// <inheritdoc />
     public async Task<CallToolResult> CallToolAsync(
         string name,
         IDictionary<string, JsonElement>? arguments,
+        string? toolCallId,
         CancellationToken cancellationToken = default)
     {
         Check.NotNullOrWhiteSpace(name);
@@ -229,7 +240,7 @@ public partial class McpServerHost : IMcpServerHost
         {
             if (_customTools.TryGetValue(name, out var customTool))
             {
-                return await InvokeCustomToolAsync(customTool, arguments, scope, cancellationToken);
+                return await InvokeCustomToolAsync(customTool, arguments, scope, toolCallId, cancellationToken);
             }
 
             var agentRegistration = await ResolveAgentToolAsync(name, scope.TenantId, cancellationToken);
@@ -347,7 +358,7 @@ public partial class McpServerHost : IMcpServerHost
 
         foreach (var custom in customTools)
         {
-            tools.Add(new Tool { Name = custom.Name, Description = custom.Description, InputSchema = custom.InputSchema });
+            tools.Add(new Tool { Name = custom.Name, Description = custom.Description, InputSchema = custom.InputSchema, Meta = custom.Meta });
         }
 
         return new ToolSet(tools, agentToolNames, version, DateTimeOffset.UtcNow.UtcTicks);
@@ -392,6 +403,7 @@ public partial class McpServerHost : IMcpServerHost
         CustomToolRegistration registration,
         IDictionary<string, JsonElement>? arguments,
         McpCallerScope caller,
+        string? toolCallId,
         CancellationToken cancellationToken)
     {
         var payload = arguments == null
@@ -408,7 +420,8 @@ public partial class McpServerHost : IMcpServerHost
                 ToolName = registration.Name,
                 Arguments = payload,
                 Services = scope.ServiceProvider,
-                Caller = caller
+                Caller = caller,
+                ToolCallId = toolCallId
             };
 
             return await registration.Handler(call, ct)
@@ -584,7 +597,7 @@ public partial class McpServerHost : IMcpServerHost
     private sealed record AgentToolRegistration(Guid AgentId, McpToolExposureOptions? Options);
 
     private sealed record CustomToolRegistration(
-        string Name, string Description, JsonElement InputSchema, Func<McpToolCallContext, CancellationToken, Task<CallToolResult>> Handler);
+        string Name, string Description, JsonElement InputSchema, JsonObject? Meta, Func<McpToolCallContext, CancellationToken, Task<CallToolResult>> Handler);
 
     private sealed record AgentToolMatch(Guid AgentId, string ToolName);
 

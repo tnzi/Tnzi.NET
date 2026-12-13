@@ -55,7 +55,7 @@ public class NoOpCliAgentDispatcher : ICliAgentDispatcher, INoOpService
 
     /// <inheritdoc />
     /// <remarks>没有外部执行就没有外部运行：每个 id 都是不存在的运行。</remarks>
-    public Task<IReadOnlyDictionary<Guid, CliRunStatus>?> GetStatusesAsSystemAsync(
+    public Task<IReadOnlyDictionary<Guid, CliRunState>?> GetStatusesAsSystemAsync(
         IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyDictionary<Guid, CliRunStatus>?>(new Dictionary<Guid, CliRunStatus>());
+        => Task.FromResult<IReadOnlyDictionary<Guid, CliRunState>?>(new Dictionary<Guid, CliRunState>());
 }

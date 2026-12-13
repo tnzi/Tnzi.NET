@@ -12,6 +12,11 @@
       <div class="t-conv-pane__titles">
         <template v-if="conversation">
           <span class="t-conv-pane__title">{{ headerTitle }}</span>
+          <TRoleTags
+            v-if="conversation.type === ConversationType.Direct && conversation.peerRoles?.length"
+            :roles="conversation.peerRoles"
+            :max="2"
+          />
           <!-- Info panel toggle: a quiet thin-stroke gear right after the
                title (a content action, clearly apart from the window controls
                at the far right). Lucide's stroke style keeps it unobtrusive
@@ -56,6 +61,7 @@
             :my-avatar-file-id="myAvatarFileId"
             :is-group="conversation.type === ConversationType.Group"
             :is-system="conversation.type === ConversationType.System"
+            :member-roles="memberRoles"
             @retry="emit('retry', $event)"
           />
         </div>
@@ -100,6 +106,7 @@ import type { ChatMessageView } from '../../stores/useChatStore'
 import TMessageList from './TMessageList.vue'
 import TMessageComposer from './TMessageComposer.vue'
 import TConversationInfoPanel from './TConversationInfoPanel.vue'
+import TRoleTags from './TRoleTags.vue'
 
 const props = defineProps<{
   conversation: ConversationListItemDto | null
@@ -114,6 +121,8 @@ const props = defineProps<{
   infoShow?: boolean
   /** Deployment file-message toggle - false hides the attachment entry. */
   attachments?: boolean
+  /** Group members' role names by user id (when the deployment shows roles). */
+  memberRoles?: Record<string, string[]> | null
 }>()
 
 const emit = defineEmits<{

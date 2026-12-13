@@ -48,12 +48,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, onMounted, provide, ref, type Component } from 'vue'
+import { computed, defineAsyncComponent, onMounted, provide, ref, watch, type Component } from 'vue'
 import { NInput, NSpin } from 'naive-ui'
 import { Icon } from '@iconify/vue'
 import { TEmpty } from '@tnzi/ui'
 import { DETAIL_ACTIVE_SECTION_ICON } from '../detail/active-section-icon'
 import type { SettingsCenterGroupDto } from '@tnzi/core/services/system'
+import { warnUntranslatedSettings } from './settings-i18n-check'
+import { filterSettingsGroups, visibleFieldsReset } from './settings-visibility'
+import { settingsModuleLabel } from './settings-module-label'
 import TDetailHost from '../detail/TDetailHost.vue'
 import TSettingsGroupPanel from './TSettingsGroupPanel.vue'
 import { createSystemBridge } from '../../services/bridges/system-bridge'
@@ -114,12 +117,23 @@ const loading = ref(true)
 
 const saveGroup = (groupKey: string, changed: Record<string, string | null>) =>
   bridge.settingsCenter.saveGroup(groupKey, changed)
-const resetGroup = (groupKey: string) => bridge.settingsCenter.resetGroup(groupKey)
+// A group shown with some fields hidden resets only what is on screen: the
+// backend's group reset would also reset the hidden fields, which the app
+// edits somewhere else.
+const resetGroup = (groupKey: string) => {
+  const shown = visibleEntries.value.find((e) => e.group.key === groupKey)
+  return shown?.hasHiddenFields
+    ? bridge.settingsCenter.saveGroup(groupKey, visibleFieldsReset(shown.group))
+    : bridge.settingsCenter.resetGroup(groupKey)
+}
 const loadModelChoices = (settingKey: string) => bridge.settingsCenter.getModelChoices(settingKey)
 
+// `hideGroups` drops whole groups, `hideSettings` single fields (a group left
+// with none drops too); see settings-visibility.ts.
+const visibleEntries = computed(() => filterSettingsGroups(groups.value, config ?? undefined))
+
 const visibleGroups = computed(() => {
-  const hidden = new Set(config?.hideGroups ?? [])
-  let list = groups.value.filter((g) => !hidden.has(g.key))
+  let list = visibleEntries.value.map((e) => e.group)
   // Built-in-menus toggle OFF (super admin): drop ONLY the framework's built-in
   // config groups (backend `isBuiltIn`, from Tnzi.* assemblies). A consuming
   // app's own [RuntimeSetting] groups (e.g. Blog / Marketing) stay - they are
@@ -128,6 +142,10 @@ const visibleGroups = computed(() => {
   if (hideBuiltInConfig.value) list = list.filter((g) => g.isBuiltIn !== true)
   return list
 })
+
+// Development only: name the [RuntimeSetting] groups and fields whose labels
+// have no translation in the active language (see settings-i18n-check.ts).
+watch([visibleGroups, () => appStore.locale], ([list]) => warnUntranslatedSettings(list))
 
 // Consumer custom sections: gated by permission and roles (usePermissionGuard,
 // roles any-of like a route's `meta.roles`) and by module availability (hidden
@@ -149,7 +167,7 @@ const sections = computed<DetailSection[]>(() => [
     key: `custom:${s.key}`,
     label: s.label,
     icon: s.icon,
-    group: s.group ?? 'App',
+    group: settingsModuleLabel(s.group ?? 'App'),
   })),
   ...visibleGroups.value.map((g) => ({
     key: g.key,
@@ -157,7 +175,7 @@ const sections = computed<DetailSection[]>(() => [
     // name instead of TDetailLayout's humanised-key fallback.
     label: resolveBackendLabel(g.i18nKey, g.displayName),
     icon: g.icon ?? undefined,
-    group: g.moduleName,
+    group: settingsModuleLabel(g.moduleName),
   })),
   ...(canViewParameters.value
     ? [
@@ -184,12 +202,12 @@ const searchQuery = ref('')
 const searchIndex = computed<Record<string, string>>(() => {
   const idx: Record<string, string> = {}
   for (const g of visibleGroups.value) {
-    const parts = [resolveBackendLabel(g.i18nKey, g.displayName), navText(g.moduleName)]
+    const parts = [resolveBackendLabel(g.i18nKey, g.displayName), settingsModuleLabel(g.moduleName)]
     for (const f of g.fields) parts.push(resolveBackendLabel(f.i18nKey, f.label))
     idx[g.key] = parts.join(' ').toLowerCase()
   }
   for (const s of customSections.value) {
-    idx[`custom:${s.key}`] = `${navText(s.label)} ${navText(s.group ?? 'App')}`.toLowerCase()
+    idx[`custom:${s.key}`] = `${navText(s.label)} ${settingsModuleLabel(s.group ?? 'App')}`.toLowerCase()
   }
   if (canViewParameters.value) {
     idx[ADVANCED_KEY] = t('admin.modules.system.settings.advancedParameters').toLowerCase()

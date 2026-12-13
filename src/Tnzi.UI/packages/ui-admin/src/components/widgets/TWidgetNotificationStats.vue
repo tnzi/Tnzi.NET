@@ -92,11 +92,11 @@ function fmt(n: number | null): string {
   flex-shrink: 0;
   border-radius: var(--tnzi-admin-radius-md, 8px);
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.12);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-widget-notif__icon[data-tone='error'] {
   background: rgb(var(--tnzi-error-rgb, 208 48 80) / 0.12);
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 .t-widget-notif__text {
   display: flex;

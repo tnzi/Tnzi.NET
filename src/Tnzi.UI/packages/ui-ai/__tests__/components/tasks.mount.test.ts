@@ -35,6 +35,7 @@ import type { ToolRendererMap } from '../../src/components/chat/chat-render-cont
 import type { ChatMessage, ToolCallInfo } from '../../src/headless/useChat';
 import type { SubAgentView } from '../../src/components/reasoning/sub-agent-view';
 import type { AiLocaleMessages } from '../../src/locales/en';
+import type { ExternalTask } from '../../src/headless/external-tasks';
 
 let app: App | null = null;
 let host: HTMLElement | null = null;
@@ -422,8 +423,8 @@ describe('the composer’s task indicator', () => {
     const el = await mount(TTaskIndicator, () => ({ messages: conversation(), viewAll: true, onViewAll }), { view });
 
     const trigger = el.querySelector<HTMLButtonElement>('[data-task-indicator]')!;
-    expect(trigger.querySelector('.t-task-indicator__badge')?.textContent).toBe('2');
-    expect(trigger.getAttribute('aria-label')).toBe('2 tasks running');
+    expect(trigger.querySelector('.t-task-indicator__chip')?.textContent).toBe('1 command · 1 sub-agent');
+    expect(trigger.getAttribute('aria-label')).toBe('1 command · 1 sub-agent');
     trigger.click();
     await settle();
 
@@ -499,7 +500,7 @@ describe('the composer’s task indicator', () => {
   it('says nothing runs once all have finished, and lists the finished ones on demand', async () => {
     const el = await mount(TTaskIndicator, () => ({ messages: [answer([bg('b1', 'completed', 'Unit tests', { durationMs: 52_000 })])] }), { locale: zhCn });
     const trigger = el.querySelector<HTMLButtonElement>('[data-task-indicator]')!;
-    expect(trigger.querySelector('.t-task-indicator__badge')).toBeNull();
+    expect(trigger.querySelector('.t-task-indicator__chip')).toBeNull();
     expect(trigger.getAttribute('aria-label')).toBe('任务');
     trigger.click();
     await settle();
@@ -508,6 +509,154 @@ describe('the composer’s task indicator', () => {
     el.querySelector<HTMLButtonElement>('.t-task-indicator__toggle')!.click();
     await settle();
     expect(el.querySelector('.t-task-indicator__panel .t-task-row__title')?.textContent).toBe('Unit tests');
+  });
+});
+
+describe('outside tasks (delegated messages) in the task lists', () => {
+  const NOW = Date.parse('2026-12-11T17:00:00Z');
+  const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  const delegate = (id: string, status: ExternalTask['status'], minutes: number, extra: Partial<ExternalTask> = {}): ExternalTask => ({
+    id, kind: 'delegate', name: `Session ${id}`, title: `Task ${id}`, status, changedAt: ago(minutes), ...extra,
+  });
+  const delegates = (): ExternalTask[] => [
+    delegate('run', 'running', 2, { stoppable: true }),
+    delegate('fail', 'failed', 30, { reason: 'Session closed' }),
+    delegate('pending', 'pending', 1),
+    delegate('await', 'awaiting', 10, { href: '/code/s2' }),
+    delegate('stale', 'failed', 5 * 60),
+  ];
+  const titles = (el: Element) => Array.from(el.querySelectorAll('.t-external-row__title')).map((n) => n.textContent);
+
+  afterEach(() => vi.useRealTimers());
+
+  it('counts delegates apart from the run’s tasks on the chip, in either language', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const el = await mount(TTaskIndicator, () => ({
+      messages: [answer([bg('b3', 'running', 'Watch', { startedAt: ago(4) })])],
+      externalTasks: delegates(),
+    }), { locale: zhCn });
+    const trigger = el.querySelector<HTMLButtonElement>('[data-task-indicator]')!;
+    expect(trigger.querySelector('.t-task-indicator__chip')?.textContent).toBe('4 个委托 · 1 个命令');
+    expect(trigger.classList.contains('is-attention')).toBe(true);
+    expect(trigger.getAttribute('aria-label')).toBe('4 个委托 · 1 个命令, 2 项在等你');
+  });
+
+  it('shows with delegates alone, those that need the user first, and leaves out one past 4 hours', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const el = await mount(TTaskIndicator, () => ({ messages: [], externalTasks: delegates() }));
+    const trigger = el.querySelector<HTMLButtonElement>('[data-task-indicator]')!;
+    expect(trigger.querySelector('.t-task-indicator__chip')?.textContent).toBe('4 delegates');
+    trigger.click();
+    await settle();
+    const panel = el.querySelector('.t-task-indicator__panel')!;
+    expect(titles(panel)).toEqual(['Task await', 'Task fail', 'Task pending', 'Task run']);
+    expect(panel.querySelectorAll('.t-external-row__detail')[1]?.textContent).toBe('Failed · Session fail · Session closed');
+    expect(panel.querySelector('a[data-external-row]')?.getAttribute('href')).toBe('/code/s2');
+  });
+
+  it('opens the other side from a row, and Stop and Clear go to the product', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const onOpenExternal = vi.fn();
+    const onStopExternal = vi.fn();
+    const onDismissExternal = vi.fn();
+    const onDismissAllExternal = vi.fn();
+    const el = await mount(TTaskIndicator, () => ({
+      messages: [], externalTasks: delegates(), onOpenExternal, onStopExternal, onDismissExternal, onDismissAllExternal,
+    }));
+    const open = async () => { el.querySelector<HTMLButtonElement>('[data-task-indicator]')!.click(); await settle(); };
+    const rows = () => Array.from(el.querySelectorAll('.t-external-row'));
+
+    await open();
+    /* Stop only on the stoppable one under way; Clear on those that need the user or are settled. */
+    expect(rows().map((r) => !!r.querySelector('[data-external-stop]'))).toEqual([false, false, false, true]);
+    expect(rows().map((r) => !!r.querySelector('[data-external-dismiss]'))).toEqual([true, true, false, false]);
+
+    rows()[3]!.querySelector<HTMLButtonElement>('[data-external-stop]')!.click();
+    rows()[1]!.querySelector<HTMLButtonElement>('[data-external-dismiss]')!.click();
+    el.querySelector<HTMLButtonElement>('[data-external-dismiss-all]')!.click();
+    await settle();
+    expect(onStopExternal).toHaveBeenCalledWith(expect.objectContaining({ id: 'run' }));
+    expect(onDismissExternal).toHaveBeenCalledWith(expect.objectContaining({ id: 'fail' }));
+    expect(onDismissAllExternal.mock.calls[0]![0].map((t: ExternalTask) => t.id)).toEqual(['await', 'fail']);
+
+    /* A plain click on a link row is the product's to handle; a modified one is left to the browser. */
+    const link = rows()[0]!.querySelector<HTMLAnchorElement>('a[data-external-row]')!;
+    const modified = new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true });
+    link.dispatchEvent(modified);
+    expect(modified.defaultPrevented).toBe(false);
+    expect(onOpenExternal).not.toHaveBeenCalled();
+    const plain = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(plain);
+    await settle();
+    expect(plain.defaultPrevented).toBe(true);
+    expect(onOpenExternal).toHaveBeenCalledWith(expect.objectContaining({ id: 'await' }));
+    expect(el.querySelector('.t-task-indicator__panel')).toBeNull();
+  });
+
+  it('shows the progress line, the outcome in place of the status, and the product’s own status word', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const el = await mount(TBackgroundTasks, () => ({
+      messages: [],
+      externalTasks: [
+        delegate('prog', 'running', 20, { progress: { text: 'Running the migrations', at: ago(3) } }),
+        delegate('blocked', 'answered', 5, { reason: 'ignored', outcome: { kind: 'blocked', note: 'Needs the staging password' } }),
+        delegate('label', 'running', 1, { statusLabel: 'Reviewing' }),
+      ],
+    }));
+    const rows = Array.from(el.querySelectorAll('.t-external-row'));
+    /* Blocked needs the user: it comes first, in the warning tone, with the outcome's icon word and note. */
+    expect(rows.map((r) => r.querySelector('.t-external-row__title')?.textContent)).toEqual(['Task blocked', 'Task label', 'Task prog']);
+    expect(rows[0]!.classList.contains('is-attention')).toBe(true);
+    expect(rows[0]!.classList.contains('is-tone-warning')).toBe(true);
+    expect(rows[0]!.querySelector('.t-external-row__detail')?.textContent).toBe('Blocked · Session blocked · Needs the staging password');
+    expect(rows[0]!.querySelector('.t-external-row__icon')?.getAttribute('aria-label')).toBe('Blocked');
+    expect(rows[1]!.querySelector('.t-external-row__detail')?.textContent).toBe('Reviewing · Session label');
+    const progress = rows[2]!.querySelector('[data-external-progress]');
+    expect(progress?.querySelector('.t-external-row__progress-text')?.textContent).toBe('Running the migrations');
+    expect(progress?.querySelector('.t-external-row__time')?.textContent).toBe('3m');
+    expect(rows[0]!.querySelector('[data-external-progress]')).toBeNull();
+  });
+
+  it('lists them first in the side panel’s list, with the same events', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const onOpenExternal = vi.fn();
+    const el = await mount(TBackgroundTasks, () => ({
+      messages: [answer([bg('b3', 'running', 'Watch', { startedAt: ago(4) })])],
+      externalTasks: delegates(),
+      onOpenExternal,
+    }));
+    expect(el.querySelector('.t-background-tasks__empty')).toBeNull();
+    expect(titles(el)).toEqual(['Task await', 'Task fail', 'Task pending', 'Task run']);
+    const first = el.querySelector('.t-background-tasks__rows .t-external-row, .t-background-tasks__rows .t-task-row');
+    expect(first?.classList.contains('t-external-row')).toBe(true);
+    el.querySelectorAll<HTMLElement>('[data-external-row]')[2]!.click();
+    expect(onOpenExternal).toHaveBeenCalledWith(expect.objectContaining({ id: 'pending' }));
+  });
+
+  it('passes TChatApp’s externalTasks to the composer’s indicator and its events out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(NOW);
+    const onDismissExternal = vi.fn();
+    const el = await mount(TChatApp, () => ({
+      sidebarStorageKey: null,
+      asideStorageKey: null,
+      autoApplyTheme: false,
+      activeThreadId: 't1',
+      messages: [{ id: 'u1', role: 'user', content: 'go', createdAt: '2026-11-09T15:00:00Z' }],
+      externalTasks: [delegate('fail', 'failed', 3)],
+      onDismissExternal,
+    }));
+    const trigger = el.querySelector<HTMLButtonElement>('.t-thread-composer [data-task-indicator]')!;
+    expect(trigger.querySelector('.t-task-indicator__chip')?.textContent).toBe('1 delegate');
+    trigger.click();
+    await settle();
+    el.querySelector<HTMLButtonElement>('[data-external-dismiss]')!.click();
+    expect(onDismissExternal).toHaveBeenCalledWith(expect.objectContaining({ id: 'fail' }));
   });
 });
 
@@ -686,7 +835,7 @@ describe('TChatApp and a sub-agent', () => {
     });
 
     const trigger = el.querySelector<HTMLButtonElement>('.t-thread-composer [data-task-indicator]')!;
-    expect(trigger.querySelector('.t-task-indicator__badge')?.textContent).toBe('1');
+    expect(trigger.querySelector('.t-task-indicator__chip')?.textContent).toBe('1 sub-agent');
     trigger.click();
     await settle();
     el.querySelector<HTMLButtonElement>('.t-task-indicator__all')!.click();

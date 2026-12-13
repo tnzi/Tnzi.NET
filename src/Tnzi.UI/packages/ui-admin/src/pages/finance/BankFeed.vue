@@ -1,5 +1,5 @@
 <template>
-  <TContentPage :title="title" icon="mdi:bank-transfer" :translate="t" scroll="fill">
+  <TContentPage :title="title" icon="mdi:bank-transfer" :translate="t" scroll="fill" v-bind="$attrs">
     <template #actions>
       <NSelect
         v-model:value="accountId"
@@ -165,6 +165,11 @@ import { createFinanceOptionSources } from './options'
 import { tsToIsoDate, fmtDate } from './money'
 import { csvParseFormSchema, csvColumnFormSchema } from './bank-feed-config'
 import { peekCsv, guessColumns, type CsvPeek } from './csv-preview'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const t = makePageTranslator('finance.bankFeed')

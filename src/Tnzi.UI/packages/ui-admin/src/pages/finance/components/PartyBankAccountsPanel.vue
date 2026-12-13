@@ -301,6 +301,6 @@ async function remove(row: PartyBankAccountDto) {
   text-align: center;
 }
 .fin-remit__error {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 </style>

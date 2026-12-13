@@ -102,6 +102,11 @@ import { TITLE_LEVEL, type TTitleLevel } from './title-level'
 
 interface Props {
   title?: string
+  /**
+   * `title` is display text (a record name such as `acme.com`), shown as it
+   * is. Without it a title shaped like an i18n key goes through `translate`.
+   */
+  titleIsText?: boolean
   icon?: string
   help?: string
   helpTitle?: string
@@ -160,6 +165,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   title: undefined,
+  titleIsText: false,
   icon: undefined,
   help: undefined,
   helpTitle: undefined,
@@ -230,6 +236,7 @@ function t(key: string): string {
 }
 
 const resolvedTitle = computed(() => {
+  if (props.title && props.titleIsText) return props.title
   if (props.title) return maybeTranslateKey(props.translate, props.title, props.title)
   const metaTitle = route?.meta?.title as string | undefined
   return metaTitle ? maybeTranslateKey(props.translate, metaTitle, metaTitle) : ''
@@ -340,9 +347,9 @@ function onBack(): void {
   color: var(--tnzi-base-text-muted, #888); cursor: pointer; padding: 0; flex-shrink: 0;
   transition: color 0.15s ease, background 0.15s ease, transform 0.15s ease;
 }
-.t-page-header__extra-toggle:hover { color: var(--tnzi-primary); background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.08); }
+.t-page-header__extra-toggle:hover { color: var(--tnzi-primary-text, var(--tnzi-primary)); background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.08); }
 .t-page-header__extra-toggle.is-open { transform: rotate(180deg); }
-.t-page-header__icon { color: var(--tnzi-primary); flex-shrink: 0; }
+.t-page-header__icon { color: var(--tnzi-primary-text, var(--tnzi-primary)); flex-shrink: 0; }
 .t-page-header__title {
   font-size: var(--t-page-header-title-size);
   font-weight: var(--t-page-header-title-weight);
@@ -374,14 +381,14 @@ function onBack(): void {
   border: none; background: transparent; color: var(--tnzi-base-text-muted, #888);
   cursor: pointer; padding: 0; flex-shrink: 0; transition: background 0.15s ease, color 0.15s ease;
 }
-.t-page-header__back:hover { color: var(--tnzi-primary); background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.08); }
+.t-page-header__back:hover { color: var(--tnzi-primary-text, var(--tnzi-primary)); background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.08); }
 .t-page-header__help {
   display: inline-flex; align-items: center; justify-content: center;
   width: 22px; height: 22px; border-radius: 50%; border: none; background: transparent;
   color: var(--tnzi-base-text-muted, #888); cursor: pointer; padding: 0;
   transition: color 0.15s ease, background 0.15s ease;
 }
-.t-page-header__help:hover { color: var(--tnzi-primary); background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.08); }
+.t-page-header__help:hover { color: var(--tnzi-primary-text, var(--tnzi-primary)); background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.08); }
 .t-page-header__help-content { max-width: 320px; }
 .t-page-header__help-title { font-weight: 600; margin-bottom: 6px; color: var(--tnzi-base-text); }
 .t-page-header__help-body { font-size: 13px; line-height: 1.5; color: var(--tnzi-base-text-muted, #888); }
@@ -419,7 +426,9 @@ function onBack(): void {
   .t-page-header:not(.t-page-header--inline-actions) .t-page-header__bar { flex-wrap: wrap; }
   .t-page-header:not(.t-page-header--inline-actions) .t-page-header__actions {
     flex-basis: 100%;
-    justify-content: flex-start;
+    /* `--tnzi-admin-page-header-actions-justify: flex-end` keeps them on the
+       right edge. */
+    justify-content: var(--tnzi-admin-page-header-actions-justify, flex-start);
   }
   /* Zero basis, not `auto`: with an auto basis the centre column's max-content
      width does not fit beside the back control, so the bar wraps and the back

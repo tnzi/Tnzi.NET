@@ -271,6 +271,57 @@ internal sealed class InMemoryHostFileSystem : ICliHostFileSystem
         return Task.CompletedTask;
     }
 
+    private readonly Dictionary<string, string> _links = new(StringComparer.Ordinal);
+
+    /// <summary>链接不可用时抛的异常（模拟不支持链接的执行目标）；null = 支持。</summary>
+    public Exception? LinksFailWith { get; set; }
+
+    /// <summary>一个目录链接指向哪里；不是链接时为 null。</summary>
+    public string? LinkTarget(string path)
+    {
+        lock (_gate)
+        {
+            return _links.TryGetValue(Normalize(path), out var target) ? target : null;
+        }
+    }
+
+    public Task CreateDirectoryLinkAsync(string linkPath, string targetDirectory, CancellationToken cancellationToken)
+    {
+        if (LinksFailWith is { } failure)
+        {
+            return Task.FromException(failure);
+        }
+
+        lock (_gate)
+        {
+            var normalized = Normalize(linkPath);
+            if (_files.ContainsKey(normalized) || _directories.Contains(normalized))
+            {
+                return Task.FromException(new IOException($"'{linkPath}' already exists and is not a link."));
+            }
+
+            var parent = Paths.GetDirectoryName(normalized);
+            if (parent is null || !_directories.Contains(parent))
+            {
+                return Task.FromException(new DirectoryNotFoundException($"The parent directory of '{linkPath}' does not exist."));
+            }
+
+            _links[normalized] = targetDirectory;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteDirectoryLinkAsync(string linkPath, CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            _links.Remove(Normalize(linkPath));
+        }
+
+        return Task.CompletedTask;
+    }
+
     private string Normalize(string path) => Paths.GetFullPath(path);
 }
 

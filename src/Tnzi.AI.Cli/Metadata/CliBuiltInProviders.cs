@@ -100,7 +100,12 @@ public static class CliBuiltInProviders
                 TakesMessagesMidTurn = true,
                 // 实测（2.1.308）：apply_flag_settings {effortLevel} 把以 --effort high 起的会话改成别的档（get_settings 的 applied.effort 随之变），
                 // 不写设置文件；认不出的值也回 success 但不生效，effortLevel null 回到模型默认档（不是 --effort 那个值）
-                ChangesEffortInSession = true
+                ChangesEffortInSession = true,
+                // 常驻说明与 agent 说明合成一个 --append-system-prompt-file（系统提示每次启动重新给，续接的会话也用这一次的）；
+                // 技能经 --add-dir 目录里的 .claude/skills 加载（实测 2.1.308，见 AddDirectoryArg）
+                InstructionsChannel = CliInstructionsChannel.AppendSystemPromptFile,
+                InstructionsRefresh = CliInstructionsRefresh.EveryLaunch,
+                SkillsMount = CliSkillsMount.AdditionalDirectory
             },
             new CliProviderDescriptor
             {
@@ -153,7 +158,14 @@ public static class CliBuiltInProviders
                 LaunchHeader = "kimi acp",
                 ConfigDirectoryEnvironmentVariable = "KIMI_CODE_HOME",
                 Attachments = CliAttachmentKinds.Images,
-                BlockedArgs = AcpBlockedArgs
+                BlockedArgs = AcpBlockedArgs,
+                // Kimi Code 2.10（读包内代码核对）：ACP 的 session/new 不收系统提示；默认 agent（档案名 "agent"）可以由
+                // $KIMI_CODE_HOME/agents/ 下前言写 override: true 的 Markdown 档案替换，正文里的 ${base_prompt} 换成内置系统提示。
+                // 渲染出的系统提示随 profile.bind 事件记进会话，续接时沿用（--agent-file 与 --session 不能同用，报错说「agent 在建会话时绑定、续接时自动恢复」）。
+                // session/resume 忽略 additionalDirectories（只在新会话里收），按会话分的附加目录续接时就不在了，所以技能不挂载
+                InstructionsChannel = CliInstructionsChannel.AgentProfileFile,
+                InstructionsConfigFile = "agents/tnzi-standing-instructions.md",
+                InstructionsRefresh = CliInstructionsRefresh.KeptFromSessionStart
             },
             new CliProviderDescriptor
             {
@@ -220,7 +232,14 @@ public static class CliBuiltInProviders
                 LaunchHeader = "codex-acp",
                 ConfigDirectoryEnvironmentVariable = "CODEX_HOME",
                 Attachments = CliAttachmentKinds.Images,
-                BlockedArgs = AcpBlockedArgs
+                BlockedArgs = AcpBlockedArgs,
+                // codex-acp 2.14（读包内代码核对）：session/new 与 session/resume 的 systemPrompt {mode: "append"} 接在配置的
+                // developer_instructions 之后交给 codex 的 thread/start、thread/resume，应答里带回 instructions；
+                // 续接时文本变了就按新的起（会话要空闲、已落盘，每轮新起的进程正是这样）。
+                // additionalDirectories 在两者里都收，每个目录的 .agents/skills 成为额外技能根（skills/extraRoots/set）
+                InstructionsChannel = CliInstructionsChannel.SessionSystemPrompt,
+                InstructionsRefresh = CliInstructionsRefresh.EveryLaunch,
+                SkillsMount = CliSkillsMount.AdditionalDirectory
             }
         }.ToDictionary(d => d.Key, StringComparer.OrdinalIgnoreCase);
 }

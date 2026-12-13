@@ -73,14 +73,110 @@ public class ToolCallDetail
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ToolTaskDetail? Task { get; set; }
 
+    /// <summary>
+    /// Set when the call waited on the user: a permission it asked for, a question it asked or a plan it handed in, and
+    /// how that was resolved. A client shows it as a receipt that stays in the conversation after the card is gone.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ToolInteractionDetail? Interaction { get; set; }
+
+    /// <summary>
+    /// The files the call changed, as the CLI reported them (claude's <c>structuredPatch</c> with real line numbers, an ACP
+    /// <c>diff</c> content block as old and new text). Null when the CLI reported none; a client then works the change out
+    /// from <see cref="Input"/> (an <c>apply_patch</c> text, or <c>Edit</c> / <c>MultiEdit</c> / <c>Write</c> arguments).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ToolFileChange>? FileChanges { get; set; }
+
     /// <summary>A copy that shares nothing mutable with this instance.</summary>
     public ToolCallDetail Copy()
     {
         var copy = (ToolCallDetail)MemberwiseClone();
         copy.Result = Result?.ToList();
+        copy.FileChanges = FileChanges?.ToList();
         copy.Task = Task?.Copy();
+        copy.Interaction = Interaction?.Copy();
         return copy;
     }
+}
+
+/// <summary>
+/// What a tool call waited on the user for, and how it was resolved (<see cref="ToolCallDetail.Interaction"/>).
+/// </summary>
+/// <remarks>
+/// Filled from the run's request and outcome events, so the reply stored on the thread carries it and a reloaded
+/// conversation shows the same receipt the stream showed. The fields of an outcome are null while it waits.
+/// </remarks>
+public class ToolInteractionDetail
+{
+    /// <summary>The request's id (what the answer endpoint takes).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Guid? RequestId { get; set; }
+
+    /// <summary><c>permission</c>, <c>question</c> or <c>plan</c> (the request's kind).</summary>
+    public string Kind { get; set; } = "permission";
+
+    /// <summary><c>Pending</c>, <c>Allowed</c>, <c>Denied</c>, <c>TimedOut</c> or <c>Cancelled</c>.</summary>
+    public string Status { get; set; } = "Pending";
+
+    /// <summary>The title the CLI gave the request.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Title { get; set; }
+
+    /// <summary>A question request's questions, in the order asked.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ToolInteractionQuestion>? Questions { get; set; }
+
+    /// <summary>A plan request's plan (markdown).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Plan { get; set; }
+
+    /// <summary>The option chosen (its id).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OptionId { get; set; }
+
+    /// <summary>The option chosen, as the request named it (e.g. <c>Allow once</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OptionLabel { get; set; }
+
+    /// <summary>A question's answers: question text → the answers given.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<string, List<string>>? Answers { get; set; }
+
+    /// <summary>What the user told the agent with a refusal.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Feedback { get; set; }
+
+    /// <summary>The device or client the answer came from, as the answer named it (e.g. <c>phone</c>).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ResolvedOn { get; set; }
+
+    /// <summary>When it was resolved (UTC).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? ResolvedAt { get; set; }
+
+    /// <summary>A copy that shares nothing mutable with this instance.</summary>
+    public ToolInteractionDetail Copy()
+    {
+        var copy = (ToolInteractionDetail)MemberwiseClone();
+        copy.Questions = Questions?.ToList();
+        copy.Answers = Answers?.ToDictionary(a => a.Key, a => a.Value.ToList(), StringComparer.Ordinal);
+        return copy;
+    }
+}
+
+/// <summary>One question of a question request (<see cref="ToolInteractionDetail.Questions"/>).</summary>
+public class ToolInteractionQuestion
+{
+    /// <summary>The question.</summary>
+    public string Question { get; set; } = string.Empty;
+
+    /// <summary>Its short header, when the agent gave one.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Header { get; set; }
+
+    /// <summary>Whether more than one answer could be chosen.</summary>
+    public bool MultiSelect { get; set; }
 }
 
 /// <summary>
@@ -220,4 +316,162 @@ public class ToolResultBlockDto
     /// </summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? Uri { get; set; }
+}
+
+/// <summary>
+/// One file a tool call changed (<see cref="ToolCallDetail.FileChanges"/>).
+/// </summary>
+/// <remarks>
+/// Either <see cref="Hunks"/> (line ranges with their lines, each prefixed <c>' '</c>, <c>'+'</c> or <c>'-'</c>) or
+/// <see cref="OldText"/> / <see cref="NewText"/> (the whole before and after of the edited region; a client diffs them).
+/// What is stored is capped (<see cref="MaxLines"/> lines, <see cref="MaxChars"/> characters per call); <see cref="Truncated"/>
+/// says something was left out.
+/// </remarks>
+public sealed class ToolFileChange
+{
+    /// <summary>Most lines kept per call, over all its files.</summary>
+    public const int MaxLines = 2000;
+
+    /// <summary>Most characters kept per call, over all its files.</summary>
+    public const int MaxChars = 96_000;
+
+    /// <summary>The file's path as the agent named it.</summary>
+    public string Path { get; set; } = string.Empty;
+
+    /// <summary>The path it had before, when the call moved it.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OldPath { get; set; }
+
+    /// <summary><c>create</c>, <c>update</c> or <c>delete</c>; null when the CLI did not say.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Kind { get; set; }
+
+    /// <summary>The changed line ranges, in file order.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<ToolFileHunk>? Hunks { get; set; }
+
+    /// <summary>The text before the change (when the CLI gave whole texts rather than hunks).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? OldText { get; set; }
+
+    /// <summary>The text after the change (when the CLI gave whole texts rather than hunks).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? NewText { get; set; }
+
+    /// <summary>Part of the change was left out to stay within the caps.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Truncated { get; set; }
+
+    /// <summary>
+    /// The changes cut to the caps: hunks and lines are kept in order until <see cref="MaxLines"/> lines or
+    /// <see cref="MaxChars"/> characters are used, and every file that lost something is marked <see cref="Truncated"/>.
+    /// </summary>
+    public static List<ToolFileChange> Cap(IEnumerable<ToolFileChange> changes)
+    {
+        var lines = 0;
+        var chars = 0;
+        var capped = new List<ToolFileChange>();
+        foreach (var change in changes)
+        {
+            var copy = new ToolFileChange
+            {
+                Path = change.Path, OldPath = change.OldPath, Kind = change.Kind, Truncated = change.Truncated
+            };
+            if (change.Hunks is { } hunks)
+            {
+                copy.Hunks = [];
+                foreach (var hunk in hunks)
+                {
+                    var kept = new List<string>();
+                    foreach (var line in hunk.Lines)
+                    {
+                        if (lines >= MaxLines || chars + line.Length > MaxChars)
+                        {
+                            copy.Truncated = true;
+                            break;
+                        }
+
+                        kept.Add(line);
+                        lines++;
+                        chars += line.Length;
+                    }
+
+                    if (kept.Count > 0)
+                    {
+                        copy.Hunks.Add(new ToolFileHunk
+                        {
+                            OldStart = hunk.OldStart, OldLines = hunk.OldLines, NewStart = hunk.NewStart, NewLines = hunk.NewLines,
+                            Lines = kept
+                        });
+                    }
+
+                    if (copy.Truncated)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            copy.OldText = Take(change.OldText);
+            copy.NewText = Take(change.NewText);
+            capped.Add(copy);
+
+            string? Take(string? text)
+            {
+                if (text is null)
+                {
+                    return null;
+                }
+
+                var room = Math.Max(0, MaxChars - chars);
+                var lineRoom = Math.Max(0, MaxLines - lines);
+                var cut = lineRoom == 0 ? string.Empty : text.Length <= room ? text : text[..room];
+                var lineCount = 0;
+                for (var i = 0; i < cut.Length; i++)
+                {
+                    if (cut[i] != '\n')
+                    {
+                        continue;
+                    }
+
+                    lineCount++;
+                    if (lineCount >= lineRoom)
+                    {
+                        cut = cut[..i];
+                        break;
+                    }
+                }
+
+                if (cut.Length < text.Length)
+                {
+                    copy.Truncated = true;
+                }
+
+                chars += cut.Length;
+                lines += Math.Min(lineCount, lineRoom);
+                return cut;
+            }
+        }
+
+        return capped;
+    }
+}
+
+/// <summary>A changed line range of a file (<see cref="ToolFileChange.Hunks"/>), unified-diff style.</summary>
+public sealed class ToolFileHunk
+{
+    /// <summary>First line of the range in the old file (1-based; 0 for a file that did not exist).</summary>
+    public int OldStart { get; set; }
+
+    /// <summary>Lines of the range in the old file.</summary>
+    public int OldLines { get; set; }
+
+    /// <summary>First line of the range in the new file (1-based).</summary>
+    public int NewStart { get; set; }
+
+    /// <summary>Lines of the range in the new file.</summary>
+    public int NewLines { get; set; }
+
+    /// <summary>The range's lines, each starting with <c>' '</c> (unchanged), <c>'+'</c> (added) or <c>'-'</c> (removed).</summary>
+    public List<string> Lines { get; set; } = [];
 }

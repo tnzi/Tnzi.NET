@@ -33,7 +33,10 @@
 
     <div class="t-bubble-col">
       <!-- Sender name above bubble in group chats -->
-      <span v-if="showSender && !mine" class="t-bubble-sender">{{ message.senderName }}</span>
+      <span v-if="showSender && !mine" class="t-bubble-sender">
+        <span class="t-bubble-sender__name">{{ message.senderName }}</span>
+        <TRoleTags v-if="senderRoles?.length" :roles="senderRoles" :max="1" />
+      </span>
 
       <!-- The bubble line carries the WeChat-style failed marker: a red circle-!
            to the LEFT of my own failed bubble; tapping it resends the message. -->
@@ -101,6 +104,7 @@ import TFileImage from '../display/TFileImage.vue'
 import TFileLink from '../display/TFileLink.vue'
 import type { ChatMessageView } from '../../stores/useChatStore'
 import TChatAvatar from './TChatAvatar.vue'
+import TRoleTags from './TRoleTags.vue'
 
 const props = defineProps<{
   message: ChatMessageView
@@ -116,6 +120,8 @@ const props = defineProps<{
   /** Current user's avatar file id - used for the picture on own messages
    *  (own optimistic messages carry no senderAvatarFileId until round-trip). */
   myAvatarFileId?: string | null
+  /** Role names shown beside the sender's name in group chats (when the deployment shows roles). */
+  senderRoles?: readonly string[] | null
 }>()
 
 const emit = defineEmits<{
@@ -327,9 +333,21 @@ const fileSizeLabel = computed(() => {
 }
 
 .t-bubble-sender {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   font-size: 11.5px;
   color: var(--chat-text-3, #9b9b9b);
   padding: 0 2px;
+}
+
+.t-bubble-sender__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ── Bubble line (bubble + WeChat-style failed retry marker) ─────────────── */

@@ -47,22 +47,45 @@
   --tnzi-primary-text-on-dark: #0d9488;
   --tnzi-primary-text: var(--tnzi-primary-text-on-light);
 
-  /* Non-primary roles ship base+500+rgb only; createTnziUi() injects full ramps at runtime. */
+  /* Non-primary roles ship base+500+rgb only; createTnziUi() injects full ramps at runtime.
+     Each role has the same readable companions as the primary: `--tnzi-on-<role>`
+     for text / icons on a fill of it (a status icon block, a filled tag), and
+     `--tnzi-<role>-text` for the role as text on the page (status text, a KPI
+     number), which the `.dark` block repoints. The fill itself stays one colour
+     in both modes: to make dark-mode status text brighter, set
+     `--tnzi-<role>-text-on-dark`, not the fill, or white icons on the fill stop
+     reading. */
 
   --tnzi-info: #2080f0;
   --tnzi-info-rgb: 32 128 240;
+  --tnzi-on-info: #ffffff;
+  --tnzi-info-text-on-light: #0e68cf;
+  --tnzi-info-text-on-dark: #2383f0;
+  --tnzi-info-text: var(--tnzi-info-text-on-light);
   --tnzi-info-500: #2080f0;
 
   --tnzi-success: #18a058;
   --tnzi-success-rgb: 24 160 88;
+  --tnzi-on-success: #ffffff;
+  --tnzi-success-text-on-light: #127a43;
+  --tnzi-success-text-on-dark: #18a058;
+  --tnzi-success-text: var(--tnzi-success-text-on-light);
   --tnzi-success-500: #18a058;
 
   --tnzi-warning: #f0a020;
   --tnzi-warning-rgb: 240 160 32;
+  --tnzi-on-warning: #141414;
+  --tnzi-warning-text-on-light: #945f0a;
+  --tnzi-warning-text-on-dark: #f0a020;
+  --tnzi-warning-text: var(--tnzi-warning-text-on-light);
   --tnzi-warning-500: #f0a020;
 
   --tnzi-error: #d03050;
   --tnzi-error-rgb: 208 48 80;
+  --tnzi-on-error: #ffffff;
+  --tnzi-error-text-on-light: #c72d4c;
+  --tnzi-error-text-on-dark: #d95771;
+  --tnzi-error-text: var(--tnzi-error-text-on-light);
   --tnzi-error-500: #d03050;
 
   /* Functional tokens (light) */
@@ -262,6 +285,10 @@
 
 .dark {
   --tnzi-primary-text: var(--tnzi-primary-text-on-dark);
+  --tnzi-info-text: var(--tnzi-info-text-on-dark);
+  --tnzi-success-text: var(--tnzi-success-text-on-dark);
+  --tnzi-warning-text: var(--tnzi-warning-text-on-dark);
+  --tnzi-error-text: var(--tnzi-error-text-on-dark);
   --tnzi-base-text: rgb(224, 224, 224);
   --tnzi-base-text-muted: rgb(150, 150, 150);
   --tnzi-base-text-rgb: 224 224 224;

@@ -11,13 +11,23 @@ namespace Tnzi.AI.Controllers;
 public class DefaultChatController : ApiControllerBase
 {
     protected readonly IChatService ChatService;
+    protected readonly IThreadSearchService? SearchService;
+    protected readonly IChatThreadRewind? RewindService;
+    protected readonly IChatThreadFork? ForkService;
 
     /// <summary>
     /// 初始化聊天控制器
     /// </summary>
-    public DefaultChatController(IChatService chatService)
+    public DefaultChatController(
+        IChatService chatService,
+        IThreadSearchService? searchService = null,
+        IChatThreadRewind? rewindService = null,
+        IChatThreadFork? forkService = null)
     {
         ChatService = Check.NotNull(chatService);
+        SearchService = searchService;
+        RewindService = rewindService;
+        ForkService = forkService;
     }
 
     /// <summary>
@@ -45,6 +55,18 @@ public class DefaultChatController : ApiControllerBase
     }
 
     /// <summary>
+    /// 客户端 id 为 <paramref name="clientMessageId"/> 的消息到了哪里（发出的请求断在半路时，问这里而不是直接重发）。
+    /// 当前用户的对话里没有它时 404 <c>AI_CLIENT_MESSAGE_NOT_FOUND</c>。
+    /// </summary>
+    [HttpGet("messages/by-client-id/{clientMessageId:guid}")]
+    public virtual async Task<ApiResult<ClientMessageDto>> GetClientMessage(Guid clientMessageId, CancellationToken cancellationToken = default)
+    {
+        var userId = AiControllerHelpers.RequireUserId(GetRequiredCurrentUser());
+        var result = await ChatService.GetClientMessageAsync(clientMessageId, userId, cancellationToken);
+        return result.ToApiResult();
+    }
+
+    /// <summary>
     /// 线程上还没结束的运行（绑定了外部 CLI 运行时的 Agent 的回合）。刷新或断线之后，客户端据此重新接上正在写的回复。
     /// </summary>
     [HttpGet("threads/{threadId:guid}/runs")]
@@ -52,6 +74,61 @@ public class DefaultChatController : ApiControllerBase
     {
         var userId = AiControllerHelpers.RequireUserId(GetRequiredCurrentUser());
         var result = await ChatService.GetActiveRunsAsync(threadId, userId, cancellationToken);
+        return result.ToApiResult();
+    }
+
+    /// <summary>
+    /// 在当前用户的一条线程里找一段文字（不分大小写的子串，同浏览器的查找）：存下的全部消息，不论页面加载了没有，各有几处。
+    /// 读到的命中消息超过上限时 <c>complete</c> 为 false。不是本人的线程答 404 <c>AI_THREAD_NOT_FOUND</c>。
+    /// </summary>
+    [HttpGet("threads/{threadId:guid}/search")]
+    public virtual async Task<ApiResult<ThreadFindResultDto>> FindInThread(
+        Guid threadId, [FromQuery(Name = "q")][Required][StringLength(200, MinimumLength = 1)] string q, CancellationToken cancellationToken = default)
+    {
+        if (SearchService is null)
+        {
+            return ApiResult<ThreadFindResultDto>.Error("Conversation search is not available.", 501);
+        }
+
+        var userId = AiControllerHelpers.RequireUserId(GetRequiredCurrentUser());
+        var result = await SearchService.FindInThreadAsync(threadId, q, userId, cancellationToken);
+        return result.ToApiResult();
+    }
+
+    /// <summary>
+    /// 回到当前用户线程里的一条用户消息之前，不发送：它与它之后的消息从线程里去掉，下一轮从它之前接着走（外部 CLI 不再记得被去掉的轮次）。
+    /// 答被去掉的那条消息（文本、附件、每轮元数据，放回输入框用）与截断丢掉的外部运行。线程不空闲（有一轮在跑、有等回答的请求、
+    /// 队列里有消息）时 409 <c>AI_THREAD_BUSY</c>；消息不是本人在这条线程里的用户消息时 400 <c>AI_MESSAGE_NOT_REWINDABLE</c>。
+    /// </summary>
+    [HttpPost("threads/{threadId:guid}/rewind")]
+    public virtual async Task<ApiResult<RewindThreadResultDto>> RewindThread(
+        Guid threadId, [FromBody] RewindThreadRequestDto input, CancellationToken cancellationToken = default)
+    {
+        if (RewindService is null)
+        {
+            return ApiResult<RewindThreadResultDto>.Error("Going back in a conversation is not available.", 501);
+        }
+
+        var userId = AiControllerHelpers.RequireUserId(GetRequiredCurrentUser());
+        var result = await RewindService.RewindAsync(userId, threadId, input.MessageId, cancellationToken);
+        return result.ToApiResult();
+    }
+
+    /// <summary>
+    /// 从当前用户线程里一条结束了已完成一轮的回答处分叉出一个新对话（同一个 Agent 与元数据，含那条回答与它之前的消息），源线程不变。
+    /// 答新线程的 id 与写下那条回答的外部运行。消息不是这样的回答时 400 <c>AI_MESSAGE_NOT_FORKABLE</c>。
+    /// </summary>
+    [HttpPost("threads/{threadId:guid}/fork")]
+    public virtual async Task<ApiResult<ForkThreadResultDto>> ForkThread(
+        Guid threadId, [FromBody] ForkThreadRequestDto input, CancellationToken cancellationToken = default)
+    {
+        if (ForkService is null)
+        {
+            return ApiResult<ForkThreadResultDto>.Error("Forking a conversation is not available.", 501);
+        }
+
+        var userId = AiControllerHelpers.RequireUserId(GetRequiredCurrentUser());
+        var result = await ForkService.ForkAsync(userId, threadId, input.ThroughMessageId, cancellationToken);
         return result.ToApiResult();
     }
 
@@ -74,6 +151,20 @@ public class DefaultChatController : ApiControllerBase
     public virtual async Task<ApiResult> CancelRun(Guid runId, CancellationToken cancellationToken = default)
     {
         var result = await ChatService.CancelRunAsync(runId, cancellationToken);
+        return result.ToApiResult();
+    }
+
+    /// <summary>
+    /// 继续一轮被中断的回答（服务重启、CLI 进程中途退出，回复的状态为 <c>interrupted</c>）：同一线程里开新的一轮，平台的提示让 agent
+    /// 先查上一步是否已经做完、做完的不再做，再接着做；用户自己的消息不重发。一次中断只能继续一次（再点 409 <c>AI_TURN_NOT_CONTINUABLE</c>），
+    /// 线程上有一轮在跑或队列里有消息时也是 409。返回新一轮的运行，经 <c>chat/runs/{runId}/stream</c> 跟着它。
+    /// </summary>
+    [HttpPost("runs/{runId:guid}/continue")]
+    public virtual async Task<ApiResult<ContinuedRunDto>> ContinueRun(
+        Guid runId, [FromBody] ContinueRunRequestDto? request = null, CancellationToken cancellationToken = default)
+    {
+        var userId = AiControllerHelpers.RequireUserId(GetRequiredCurrentUser());
+        var result = await ChatService.ContinueRunAsync(runId, userId, request, cancellationToken);
         return result.ToApiResult();
     }
 

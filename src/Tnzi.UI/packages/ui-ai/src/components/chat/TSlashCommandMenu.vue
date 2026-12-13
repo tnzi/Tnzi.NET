@@ -4,13 +4,14 @@
  * (`useSlashMenu().results`), the highlighted one, and a line saying why the list is empty. It is
  * a listbox the composer's box controls (`aria-activedescendant` on the box, `<id>-<index>` on each
  * option): focus stays in the box while the user types and moves through the list, and a click
- * picks without taking focus away from it. `TChatApp` draws it in place of `#composer-suggestions`
+ * picks without taking focus away from it. Commands and skills are listed under a heading each
+ * (`SlashMenuItem.kind`), and within each, items of one source together. `TChatApp` draws it in place of `#composer-suggestions`
  * when it has `slashCommands`; on its own, render it in `TThreadComposer`'s `#suggestions` slot.
  */
 import { computed, nextTick, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useAiI18n } from '../../i18n/index'
-import type { SlashMenuItem } from '../../headless/slash-menu'
+import { groupSlashItems, type SlashMenuItem } from '../../headless/slash-menu'
 
 /** Where the list of commands stands: still being read, read, or the read failed. */
 export type SlashCommandsState = 'idle' | 'loading' | 'ready' | 'failed'
@@ -38,6 +39,9 @@ function fullCommand(item: SlashMenuItem): string | null {
   return item.command === item.name ? null : `/${item.command}`
 }
 
+/* The items come in the menu's order (`useSlashMenu().results`); grouping them again keeps their indexes. */
+const groups = computed(() => groupSlashItems(props.items))
+
 const status = computed(() => {
   if (props.items.length > 0) return ''
   if (props.state === 'loading' || props.state === 'idle') return t.value.slash.loading
@@ -56,32 +60,46 @@ watch(
 
 <template>
   <div class="t-slash-menu" data-slash-menu>
-    <div class="t-slash-menu__head">{{ t.slash.title }}</div>
     <div v-if="items.length > 0" :id="id" ref="list" class="t-slash-menu__list t-ai-scroll" role="listbox" :aria-label="t.slash.title">
       <div
-        v-for="(item, index) in items"
-        :id="`${id}-${index}`"
-        :key="item.command"
-        role="option"
-        class="t-slash-menu__item"
-        :class="{ 'is-active': index === highlighted }"
-        :aria-selected="index === highlighted"
-        :data-index="index"
-        :data-command="item.command"
-        @mousedown.prevent
-        @mousemove="index !== highlighted && emit('highlight', index)"
-        @click="emit('pick', index)"
+        v-for="group in groups"
+        :key="group.kind"
+        class="t-slash-menu__group"
+        role="group"
+        :aria-labelledby="`${id}-${group.kind}`"
+        :data-group="group.kind"
       >
-        <Icon :icon="item.icon || 'lucide:terminal'" class="t-slash-menu__icon" aria-hidden="true" />
-        <span class="t-slash-menu__body">
-          <span class="t-slash-menu__line">
-            <span class="t-slash-menu__name">/{{ item.name }}</span>
-            <span v-if="item.argumentHint" class="t-slash-menu__hint">{{ item.argumentHint }}</span>
-            <span v-if="item.sourceLabel" class="t-slash-menu__source">{{ item.sourceLabel }}</span>
-          </span>
-          <span v-if="item.description" class="t-slash-menu__desc">{{ item.description }}</span>
-          <span v-if="fullCommand(item)" class="t-slash-menu__command">{{ fullCommand(item) }}</span>
-        </span>
+        <div :id="`${id}-${group.kind}`" class="t-slash-menu__head" role="presentation">
+          {{ group.kind === 'skill' ? t.slash.skills : t.slash.commands }}
+        </div>
+        <template v-for="source in group.sources" :key="source.source ?? ''">
+          <div
+            v-for="{ item, index } in source.items"
+            :id="`${id}-${index}`"
+            :key="item.command"
+            role="option"
+            class="t-slash-menu__item"
+            :class="{ 'is-active': index === highlighted }"
+            :aria-selected="index === highlighted"
+            :data-index="index"
+            :data-command="item.command"
+            :data-source="source.source ?? undefined"
+            @mousedown.prevent
+            @mousemove="index !== highlighted && emit('highlight', index)"
+            @click="emit('pick', index)"
+          >
+            <Icon :icon="item.icon || (group.kind === 'skill' ? 'lucide:sparkles' : 'lucide:terminal')" class="t-slash-menu__icon" aria-hidden="true" />
+            <span class="t-slash-menu__body">
+              <span class="t-slash-menu__line">
+                <span class="t-slash-menu__name">/{{ item.name }}</span>
+                <span v-if="item.argumentHint" class="t-slash-menu__hint">{{ item.argumentHint }}</span>
+                <span v-if="item.sourceLabel" class="t-slash-menu__source">{{ item.sourceLabel }}</span>
+              </span>
+              <span v-if="item.description" class="t-slash-menu__desc">{{ item.description }}</span>
+              <span v-if="fullCommand(item)" class="t-slash-menu__command">{{ fullCommand(item) }}</span>
+            </span>
+          </div>
+        </template>
       </div>
     </div>
     <p v-else class="t-slash-menu__status" role="status">{{ status }}</p>
@@ -107,10 +125,16 @@ watch(
 }
 .t-slash-menu__head {
   padding: 6px 10px 4px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary);
 }
+.t-slash-menu__group {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.t-slash-menu__group + .t-slash-menu__group { margin-top: 4px; }
 .t-slash-menu__list {
   position: relative;
   display: flex;
@@ -154,7 +178,7 @@ watch(
   min-width: 0;
 }
 .t-slash-menu__name {
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 500;
   white-space: nowrap;
   overflow: hidden;
@@ -162,19 +186,19 @@ watch(
 }
 .t-slash-menu__hint {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
 }
 .t-slash-menu__source {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
 }
 .t-slash-menu__desc {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 1.45;
   color: var(--tnzi-ai-text-secondary);
   display: -webkit-box;
@@ -184,7 +208,7 @@ watch(
 }
 .t-slash-menu__command {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
   overflow: hidden;
@@ -193,7 +217,7 @@ watch(
 .t-slash-menu__status,
 .t-slash-menu__note {
   margin: 4px 10px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 1.5;
   color: var(--tnzi-ai-text-tertiary);
 }
@@ -201,7 +225,7 @@ watch(
   margin: 4px 10px 2px;
   padding-top: 6px;
   border-top: 1px solid var(--tnzi-ai-divider);
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   color: var(--tnzi-ai-text-tertiary);
 }
 @media (max-width: 480px) {

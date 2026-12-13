@@ -34,11 +34,34 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
         services.AddScoped<IRepository<CliRuntime, Guid>, EFCoreRepository<CliBudgetDbContext, CliRuntime, Guid>>();
     }
 
+    private readonly string _databaseDirectory = TestScratch.CreateDirectory("cancel-db");
+    private readonly List<IServiceScope> _executorScopes = [];
+
+    /// <summary>
+    /// A file database with a connection per DbContext: the executor runs in the background while the test polls the
+    /// database, and neither one DbContext nor the base's one shared in-memory connection may be used by both at once.
+    /// </summary>
+    protected override bool ConfigureDatabase(DbContextOptionsBuilder options)
+    {
+        options.UseSqlite($"Data Source={Path.Combine(_databaseDirectory, "runs.sqlite")};Pooling=False");
+        return true;
+    }
+
+    /// <summary>The services of a new scope, for one executor (as a run has on a host), disposed with the test.</summary>
+    private IServiceProvider ExecutorServices()
+    {
+        var scope = ServiceProvider.CreateScope();
+        _executorScopes.Add(scope);
+        return scope.ServiceProvider;
+    }
+
     public override void Dispose()
     {
         TestScratch.Delete(_workspaces);
+        _executorScopes.ForEach(scope => scope.Dispose());
 
         base.Dispose();
+        TestScratch.Delete(_databaseDirectory);
     }
 
     [Fact]
@@ -99,7 +122,40 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
     }
 
     /// <summary>
-    /// 打回队列的运行要能<b>跑完</b>，而不只是能被认领：第一次已经落了事件，重新执行从那之后接着编号。
+    /// 停机时打回队列、上一次执行已经写出过回答的运行，重新认领后<b>不从头再跑</b>：做过的步骤会再做一遍。
+    /// 它以「服务重启」中断结束，原因写着停机，留给用户「继续」。
+    /// </summary>
+    [Fact]
+    public async Task HostShutdown_ThenReClaim_OfARunThatHadWritten_EndsInterruptedByTheRestart_WithoutRunningAgain()
+    {
+        var run = await SeedClaimedRunAsync();
+        var blocking = new BlockingAdapter();
+        using var hostStopping = new CancellationTokenSource();
+
+        var execution = CreateExecutor(blocking).ExecuteAsync(run.Id, hostStopping.Token);
+        await blocking.Started.Task.WaitAsync(TestTimeout);
+        await hostStopping.CancelAsync();
+        await execution.WaitAsync(TestTimeout);
+        var released = await ReloadAsync(run.Id);
+        released.Status.ShouldBe(CliRunStatus.Queued);
+        released.Error.ShouldBe(CliRunExecutor.ServiceStoppedReason, "a started run records the stop when it goes back to the queue");
+
+        (await CreateProcessor().TryClaimAsync(CancellationToken.None)).ShouldBe(run.Id);
+        var again = new CompletingAdapter("second-a", "second-b");
+        await CreateExecutor(again).ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        var persisted = await ReloadAsync(run.Id);
+        persisted.Status.ShouldBe(CliRunStatus.Failed);
+        persisted.FailureReason.ShouldBe(CliRunFailureReason.Interrupted);
+        persisted.InterruptionCause.ShouldBe(CliRunInterruptionCause.ServiceRestart);
+        persisted.Error.ShouldBe(CliRunExecutor.ServiceStoppedReason);
+        persisted.CompletedAt.ShouldNotBeNull();
+        again.Runs.ShouldBe(0, "the turn is not run a second time");
+        (await PersistedSequencesAsync(run.Id)).ShouldBe([1]);
+    }
+
+    /// <summary>
+    /// 打回队列的运行要能<b>跑完</b>，而不只是能被认领：第一次已经落了事件（还没写出回答），重新执行从那之后接着编号。
     /// </summary>
     /// <remarks>
     /// 此前重新执行从内存里的 <c>MessageCount</c>（只在终态时写，打回队列时还是 0）起编号，
@@ -107,10 +163,10 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
     /// 恢复路径在「第一次至少落过一条事件」的常态下从来没有成功过，而 CLI 已经又被拉起并计费了一次。
     /// </remarks>
     [Fact]
-    public async Task HostShutdown_ThenReExecution_ContinuesTheEventNumbering_AndCompletes()
+    public async Task HostShutdown_ThenReExecution_OfARunThatHadWrittenNothing_ContinuesTheEventNumbering_AndCompletes()
     {
         var run = await SeedClaimedRunAsync();
-        var blocking = new BlockingAdapter();
+        var blocking = new BlockingAdapter(CliAgentEventType.Status);
         using var hostStopping = new CancellationTokenSource();
 
         var execution = CreateExecutor(blocking).ExecuteAsync(run.Id, hostStopping.Token);
@@ -125,29 +181,18 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
 
         var persisted = await ReloadAsync(run.Id);
         persisted.Status.ShouldBe(CliRunStatus.Completed, persisted.Error);
+        persisted.Error.ShouldBeNull("the completed run does not keep the stop it went through");
         persisted.MessageCount.ShouldBe(3);
         (await PersistedSequencesAsync(run.Id)).ShouldBe([1, 2, 3]);
     }
 
     /// <summary>宿主崩溃后的租约回收是另一条恢复路径，形状相同：事件已经落了，进程与宿主一起没了。</summary>
     [Fact]
-    public async Task LeaseReclaim_ThenReExecution_ContinuesTheEventNumbering_AndCompletes()
+    public async Task LeaseReclaim_ThenReExecution_OfARunThatHadWrittenNothing_ContinuesTheEventNumbering_AndCompletes()
     {
-        var run = await SeedClaimedRunAsync();
-        await DbContext.Set<CliRun>()
-            .Where(r => r.Id == run.Id)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.Status, CliRunStatus.Running)
-                .SetProperty(r => r.LeaseExpiresAt, DateTime.UtcNow.AddMinutes(-5)));
-        DbContext.Set<CliRunMessage>().AddRange(
-            new CliRunMessage { RunId = run.Id, Sequence = 1, Type = CliAgentEventType.Status, Content = "init" },
-            new CliRunMessage { RunId = run.Id, Sequence = 2, Type = CliAgentEventType.Text, Content = "half an answer" });
-        await DbContext.SaveChangesAsync();
-        DbContext.ChangeTracker.Clear();
-
-        var processor = CreateProcessor();
-        await processor.ReclaimExpiredLeasesAsync(CancellationToken.None);
-        (await processor.TryClaimAsync(CancellationToken.None)).ShouldBe(run.Id);
+        var run = await SeedLostRunAsync(
+            new CliRunMessage { Sequence = 1, Type = CliAgentEventType.Status, Content = "init" },
+            new CliRunMessage { Sequence = 2, Type = CliAgentEventType.Status, Content = "model" });
 
         await CreateExecutor(new CompletingAdapter("again"))
             .ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
@@ -156,6 +201,26 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
         persisted.Status.ShouldBe(CliRunStatus.Completed, persisted.Error);
         persisted.MessageCount.ShouldBe(3);
         (await PersistedSequencesAsync(run.Id)).ShouldBe([1, 2, 3]);
+    }
+
+    /// <summary>服务端没来得及打回就没了（崩溃、被强行结束）：租约回收后重新认领到的、写出过回答的运行同样以「服务重启」中断。</summary>
+    [Fact]
+    public async Task LeaseReclaim_ThenReClaim_OfARunThatHadWritten_EndsInterruptedByTheRestart()
+    {
+        var run = await SeedLostRunAsync(
+            new CliRunMessage { Sequence = 1, Type = CliAgentEventType.Status, Content = "init" },
+            new CliRunMessage { Sequence = 2, Type = CliAgentEventType.Text, Content = "half an answer" });
+
+        var again = new CompletingAdapter("again");
+        await CreateExecutor(again).ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        var persisted = await ReloadAsync(run.Id);
+        persisted.Status.ShouldBe(CliRunStatus.Failed);
+        persisted.FailureReason.ShouldBe(CliRunFailureReason.Interrupted);
+        persisted.InterruptionCause.ShouldBe(CliRunInterruptionCause.ServiceRestart);
+        persisted.Error.ShouldBe(CliRunExecutor.ServerLostReason);
+        again.Runs.ShouldBe(0);
+        (await PersistedSequencesAsync(run.Id)).ShouldBe([1, 2]);
     }
 
     [Fact]
@@ -230,6 +295,31 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
     }
 
     // ── helpers ──────────────────────────────────────────────────────────────
+
+    /// <summary>一条开始过、服务端没打回就没了的运行（租约过期），带着上一次执行落下的事件，回收并重新认领。</summary>
+    private async Task<CliRun> SeedLostRunAsync(params CliRunMessage[] events)
+    {
+        var run = await SeedClaimedRunAsync();
+        await DbContext.Set<CliRun>()
+            .Where(r => r.Id == run.Id)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Status, CliRunStatus.Running)
+                .SetProperty(r => r.StartedAt, DateTime.UtcNow.AddMinutes(-10))
+                .SetProperty(r => r.LeaseExpiresAt, DateTime.UtcNow.AddMinutes(-5)));
+        foreach (var evt in events)
+        {
+            evt.RunId = run.Id;
+        }
+
+        DbContext.Set<CliRunMessage>().AddRange(events);
+        await DbContext.SaveChangesAsync();
+        DbContext.ChangeTracker.Clear();
+
+        var processor = CreateProcessor();
+        await processor.ReclaimExpiredLeasesAsync(CancellationToken.None);
+        (await processor.TryClaimAsync(CancellationToken.None)).ShouldBe(run.Id);
+        return run;
+    }
 
     private async Task<CliRun> SeedClaimedRunAsync()
     {
@@ -314,7 +404,8 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
         ICliProtocolAdapter adapter, CliAgentProtocol protocol, Func<ICliAgentTransport>? transportFactory,
         Action? beforeProcessStart = null)
     {
-        var runs = ServiceProvider.GetRequiredService<IRepository<CliRun, Guid>>();
+        var services = ExecutorServices();
+        var runs = services.GetRequiredService<IRepository<CliRun, Guid>>();
 
         var descriptor = new CliProviderDescriptor
         {
@@ -362,9 +453,9 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
 
         return new CliRunExecutor(
             runs,
-            ServiceProvider.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliRuntime, Guid>>(),
+            services.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
+            services.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
+            services.GetRequiredService<IRepository<CliRuntime, Guid>>(),
             agents.Object,
             registry.Object,
             adapters.Object,
@@ -390,8 +481,8 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
         return monitor.Object;
     }
 
-    /// <summary>发一条事件后一直「运行中」，直到令牌被取消。</summary>
-    private sealed class BlockingAdapter : ICliProtocolAdapter
+    /// <summary>发一条事件（默认一段回答文字）后一直「运行中」，直到令牌被取消。</summary>
+    private sealed class BlockingAdapter(CliAgentEventType first = CliAgentEventType.Text) : ICliProtocolAdapter
     {
         public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -408,7 +499,7 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             Runs++;
-            yield return new CliAgentEvent { Type = CliAgentEventType.Text, Content = "working", SessionId = "sess-1" };
+            yield return new CliAgentEvent { Type = first, Content = "working", SessionId = "sess-1" };
             Started.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         }
@@ -434,6 +525,8 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
     /// <summary>按给定的文本逐条发事件，然后正常结束。</summary>
     private sealed class CompletingAdapter(params string[] texts) : ICliProtocolAdapter
     {
+        public int Runs { get; private set; }
+
         public CliAgentProtocol Protocol => CliAgentProtocol.StreamJson;
 
         public CliProcessSpec BuildProcess(CliAgentLaunchContext context)
@@ -444,6 +537,7 @@ public class CliRunExecutorCancellationTests : IntegratedTestBase<CliBudgetDbCon
             CliAgentLaunchContext context,
             [EnumeratorCancellation] CancellationToken cancellationToken)
         {
+            Runs++;
             foreach (var text in texts)
             {
                 await Task.Yield();

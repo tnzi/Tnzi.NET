@@ -2,7 +2,7 @@
 	<PropertyGroup>
 		<MajorVersion>0</MajorVersion>
 		<MinorVersion>1</MinorVersion>
-		<PatchVersion>29</PatchVersion>
+		<PatchVersion>30</PatchVersion>
 
 		<!-- alpha, beta, rc or empty -->
 		<PreReleaseLabel></PreReleaseLabel>

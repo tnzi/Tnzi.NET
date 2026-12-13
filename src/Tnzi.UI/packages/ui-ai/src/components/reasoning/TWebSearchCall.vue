@@ -58,7 +58,7 @@ const nothingFound = computed(
 <style scoped>
 .t-web-search__empty {
   margin: 0;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-tertiary);
 }
 </style>

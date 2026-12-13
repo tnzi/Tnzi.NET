@@ -34,7 +34,7 @@ export type { SortDirection, SortField, SortOptions, HeadlessSortDirection, Sort
 
 // 数据查询编排
 export { DataQueryController } from './data-query';
-export type { DataQueryStatus, DataQueryOptions } from './data-query';
+export type { DataQueryStatus, DataQueryOptions, DataQueryPaging, CursorPage, DataQueryCursorFetchResult } from './data-query';
 
 // 数据查询的组合式封装（生命周期 + 自动刷新）
 export { useDataQuery } from './useDataQuery';

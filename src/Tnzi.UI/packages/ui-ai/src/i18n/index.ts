@@ -14,6 +14,9 @@ export { AI_I18N_KEY, AI_LOCALE_KEY } from './key';
 export { formatAiMessage } from './format';
 export { createAiI18nPlugin, matchAiLocale } from './plugin';
 export type { AiI18nPlugin, AiI18nPluginOptions } from './plugin';
+export { createControlsI18nPlugin } from './controls-plugin';
+export type { ControlsI18nPlugin, ControlsI18nPluginOptions } from './controls-plugin';
+export type { AiControlsMessages } from '../locales/controls-en';
 
 /**
  * Provide AI i18n messages to descendant components.
@@ -39,8 +42,26 @@ export function useAiLocale(): Readonly<Ref<string | undefined>> {
 }
 
 /**
- * Inject AI i18n messages. Falls back to English if not provided.
+ * Inject AI i18n messages. Falls back to English if not provided, and section by section when the
+ * provided catalogue lacks some (the controls' catalogue of `createControlsI18nPlugin` has only
+ * theirs): a component reads English rather than failing on a missing section.
  */
 export function useAiI18n(): Ref<AiLocaleMessages> {
-  return inject(AI_I18N_KEY, ref(en) as Ref<AiLocaleMessages>);
+  const provided = inject(AI_I18N_KEY, null);
+  if (!provided) return ref(en) as Ref<AiLocaleMessages>;
+  return computed(() => completeCatalogue(provided.value)) as unknown as Ref<AiLocaleMessages>;
+}
+
+const completed = new WeakMap<object, AiLocaleMessages>();
+
+/** The catalogue with any section it lacks taken from English; a complete one as it is. */
+export function completeCatalogue(messages: Partial<AiLocaleMessages> | null | undefined): AiLocaleMessages {
+  if (!messages) return en;
+  const sections = Object.keys(en) as (keyof AiLocaleMessages)[];
+  if (sections.every((key) => messages[key])) return messages as AiLocaleMessages;
+  const known = completed.get(messages);
+  if (known) return known;
+  const whole = { ...en, ...Object.fromEntries(Object.entries(messages).filter(([, value]) => value)) } as AiLocaleMessages;
+  completed.set(messages, whole);
+  return whole;
 }

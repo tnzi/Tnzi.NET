@@ -1847,7 +1847,7 @@ defineExpose({ resetAll, applySnapshot, close, buildSnapshot })
   position: absolute;
   top: 3px;
   right: 3px;
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
   background: #fff;
   border-radius: 50%;
 }

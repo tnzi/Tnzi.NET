@@ -71,7 +71,7 @@ const emit = defineEmits<{
 
 const t = useAiI18n()
 
-const icons = computed(() => new Map(props.threads.map((thread) => [thread.id, resolveThreadIcon(props.threadIcon, thread)])))
+const icons = computed(() => new Map(props.threads.map((thread) => [thread.id, resolveThreadIcon(props.threadIcon, thread, t.value.chat.forkedConversation)])))
 const iconOf = (thread: RailThreadItem): ThreadIcon | null => icons.value.get(thread.id) ?? null
 </script>
 

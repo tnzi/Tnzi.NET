@@ -17,7 +17,7 @@ internal static class CliRunMessageConverter
         Tool = message.Tool,
         CallId = message.CallId,
         ParentCallId = message.ParentCallId,
-        Input = message.InputJson is null || HasStructuredPayload(message.Type)
+        Input = message.InputJson is null || HasStructuredPayload(message.Type, message.Status)
             ? null
             : JsonSerializer.Deserialize<Dictionary<string, object?>>(message.InputJson, TnziJsonDefaults.Options),
         Output = message.Output,
@@ -29,12 +29,15 @@ internal static class CliRunMessageConverter
         Compaction = message.Type == CliAgentEventType.Compacted ? DeserializeOrNull<CliCompaction>(message.InputJson) : null,
         Task = message.Type == CliAgentEventType.Task ? DeserializeOrNull<CliTask>(message.InputJson) : null,
         UserMessage = message.Type == CliAgentEventType.UserMessage ? DeserializeOrNull<CliUserMessage>(message.InputJson) : null,
+        FileChanges = message.Type == CliAgentEventType.ToolResult ? DeserializeOrNull<List<Tnzi.AI.Engine.ToolFileChange>>(message.InputJson) : null,
+        RateLimit = IsRateLimitStatus(message.Type, message.Status) ? DeserializeOrNull<CliRateLimitReading>(message.InputJson) : null,
+        Handoff = message.Type == CliAgentEventType.Handoff ? DeserializeOrNull<CliHandoff>(message.InputJson) : null,
         Sequence = message.Sequence,
         CreatedAt = message.CreationTime
     };
 
     /// <summary>
-    /// 事件行 <c>InputJson</c> 列里存什么：工具入参，或（一轮收尾、上下文压缩、任务、交给这一轮的用户消息）事件自己的结构化载荷。
+    /// 事件行 <c>InputJson</c> 列里存什么：工具入参，或（一轮收尾、上下文压缩、任务、交给这一轮的用户消息、额度读数、工具结果改了的文件）事件自己的结构化载荷。
     /// 两类事件从不带工具入参，共用一列免得为两个小对象各加一列。
     /// </summary>
     public static string? SerializePayload(CliAgentEvent evt) => evt.Type switch
@@ -43,11 +46,21 @@ internal static class CliRunMessageConverter
         CliAgentEventType.Compacted when evt.Compaction is not null => JsonSerializer.Serialize(evt.Compaction, TnziJsonDefaults.Options),
         CliAgentEventType.Task when evt.Task is not null => JsonSerializer.Serialize(evt.Task, TnziJsonDefaults.Options),
         CliAgentEventType.UserMessage when evt.UserMessage is not null => JsonSerializer.Serialize(evt.UserMessage, TnziJsonDefaults.Options),
+        CliAgentEventType.Handoff when evt.Handoff is not null => JsonSerializer.Serialize(evt.Handoff, TnziJsonDefaults.Options),
+        CliAgentEventType.ToolResult when evt.FileChanges is { Count: > 0 } => JsonSerializer.Serialize(evt.FileChanges, TnziJsonDefaults.Options),
+        CliAgentEventType.Status when evt.RateLimit is not null && IsRateLimitStatus(evt.Type, evt.Status)
+            => JsonSerializer.Serialize(evt.RateLimit, TnziJsonDefaults.Options),
         _ => evt.Input is null ? null : JsonSerializer.Serialize(evt.Input, TnziJsonDefaults.Options)
     };
 
-    private static bool HasStructuredPayload(CliAgentEventType type)
-        => type is CliAgentEventType.TurnCompleted or CliAgentEventType.Compacted or CliAgentEventType.Task or CliAgentEventType.UserMessage;
+    private static bool HasStructuredPayload(CliAgentEventType type, string? status)
+        => type is CliAgentEventType.TurnCompleted or CliAgentEventType.Compacted or CliAgentEventType.Task or CliAgentEventType.UserMessage
+               or CliAgentEventType.ToolResult or CliAgentEventType.Handoff
+           || IsRateLimitStatus(type, status);
+
+    /// <summary>带额度读数的状态事件：CLI 的额度播报（<c>rate_limit</c>）或被账号上限拒绝（<c>usage_limit</c>）。</summary>
+    public static bool IsRateLimitStatus(CliAgentEventType type, string? status)
+        => type == CliAgentEventType.Status && status is "rate_limit" or "usage_limit";
 
     private static T? DeserializeOrNull<T>(string? json) where T : class
     {

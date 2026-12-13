@@ -37,5 +37,9 @@ public class QueuedThreadMessageConfiguration : EntityTypeConfigurationBase<Queu
         builder.HasIndex(e => e.ThreadId);
         builder.HasIndex(e => new { e.State, e.AfterRunId });
         builder.HasIndex(e => e.HandedToRunId);
+        // 同一条线程里一个客户端 id 只排一次；没给 id 的行不受约束（SQL Server 的唯一索引把 NULL 当成相等，必须过滤）
+        builder.HasIndex(e => new { e.ThreadId, e.ClientMessageId })
+            .IsUnique()
+            .HasFilter(IndexFilterFactory.GetColumnNotNull(nameof(QueuedThreadMessage.ClientMessageId)));
     }
 }

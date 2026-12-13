@@ -17,6 +17,8 @@ export type ChatThreadsOperation =
   | 'load-more-threads'
   | 'load-thread'
   | 'load-older-messages'
+  /** Full-text search across the user's conversations (`searchConversations`). */
+  | 'search-threads'
   | 'delete-thread'
   | 'rename-thread'
   | 'archive-thread'
@@ -33,6 +35,16 @@ export type ChatThreadsOperation =
   | 'edit-queued'
   | 'remove-queued'
   | 'send-queued-now'
+  /** Changing how a queued message goes while a turn runs (into the turn, or after it). */
+  | 'queue-delivery'
+  /** Resuming the held queued messages (they go as one turn). */
+  | 'resume-queue'
+  /** Going back to before a user message without sending (`rewindTo`). */
+  | 'rewind'
+  /** Forking a new conversation from an answer (`forkFrom`). */
+  | 'fork'
+  /** Continuing a reply cut off by a restart or a process exit (`continueTurn`). */
+  | 'continue'
   /** A turn (send, regenerate, edit, or a run picked up again) whose stream failed. Written on the reply row. */
   | 'turn';
 

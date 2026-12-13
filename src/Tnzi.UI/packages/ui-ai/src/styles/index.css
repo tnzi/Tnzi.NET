@@ -291,3 +291,14 @@ button.t-sidebar-heading__label:focus-visible {
     transition: none;
   }
 }
+
+/* Find in the conversation (`useThreadFind`): every hit, and the current one, painted through the CSS Custom
+   Highlight API, so the message markup is never touched. Global because a scoped `::highlight()` never matches. */
+::highlight(t-thread-find) {
+  background-color: rgba(250, 204, 21, 0.4);
+  color: inherit;
+}
+::highlight(t-thread-find-current) {
+  background-color: rgba(249, 115, 22, 0.65);
+  color: inherit;
+}

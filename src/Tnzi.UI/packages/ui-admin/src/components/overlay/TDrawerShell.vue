@@ -40,13 +40,14 @@ import { computed } from 'vue'
 import { NDrawer, NDrawerContent } from 'naive-ui'
 import { useBreakpoint } from '@tnzi/ui/headless'
 import TOverlayTheme from './TOverlayTheme.vue'
+import { resolveOverlayWidth, type DrawerWidth } from './overlay-width'
 
 interface Props {
   /** Open state (controlled). */
   show: boolean
   title?: string
-  /** Drawer width (px) or a CSS string (e.g. `'100vw'` for phone full-screen). Default 560. */
-  width?: number | string
+  /** Drawer width: px, a preset (`sm` 440, `md` 560, `lg` 720, `xl` 860) or a CSS length (`'60vw'`). Default 560. */
+  width?: DrawerWidth
   /** Slide-in edge. Default `right`. */
   placement?: 'top' | 'right' | 'bottom' | 'left'
   /** Show the built-in close (X) affordance in the header. Default true. */
@@ -89,7 +90,7 @@ const effectivePlacement = computed<Props['placement']>(() =>
 const effectiveWidth = computed<number | string>(() =>
   // Phone: full-bleed (100vw) whether side panel or bottom sheet. Desktop keeps
   // the configured pixel width.
-  bp.isSm.value ? '100vw' : props.width,
+  bp.isSm.value ? '100vw' : resolveOverlayWidth(props.width),
 )
 const effectiveHeight = computed<number | string | undefined>(() =>
   bp.isSm.value && props.mobileBottomSheet ? props.mobileSheetHeight : undefined,

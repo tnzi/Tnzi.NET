@@ -305,3 +305,25 @@ describe('TDetailHost', () => {
     expect(w.find('.t-detail-host__header').exists()).toBe(false)
   })
 })
+
+describe('TDetailHost record-name title', () => {
+  it('★ page mode: a title from the getter is the record name, shown as it is', () => {
+    const state = makeState('page') as any
+    state.data.value = { id: 1, name: 'acme.com' }
+    const w = mount(TDetailHost, {
+      props: { state, title: (d: any) => d?.name, translate: (k: string) => `T:${k}` },
+      slots: { default: '<div class="body" />' },
+      global: { stubs },
+    })
+    expect(w.find('.t-page-header__title').text()).toBe('acme.com')
+  })
+
+  it('page mode: a string title is still a key for the translator', () => {
+    const w = mount(TDetailHost, {
+      props: { state: makeState('page') as any, title: 'detail.title', translate: (k: string) => `T:${k}` },
+      slots: { default: '<div class="body" />' },
+      global: { stubs },
+    })
+    expect(w.find('.t-page-header__title').text()).toBe('T:detail.title')
+  })
+})

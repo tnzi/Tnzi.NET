@@ -62,7 +62,7 @@ const durationLabel = computed(() => formatToolDuration(props.toolCall.durationM
     <!-- Error -->
     <span
       v-if="status === 'failed' && toolCall.error"
-      class="min-w-0 truncate text-xs t-tool-call__error"
+      class="min-w-0 truncate text-chat-caption t-tool-call__error"
       :title="toolCall.error"
     >
       {{ toolCall.error }}
@@ -71,7 +71,7 @@ const durationLabel = computed(() => formatToolDuration(props.toolCall.durationM
     <!-- Duration -->
     <span
       v-if="durationLabel"
-      class="ml-auto shrink-0 text-xs t-tool-call__duration"
+      class="ml-auto shrink-0 text-chat-caption t-tool-call__duration"
     >
       {{ durationLabel }}
     </span>
@@ -85,14 +85,14 @@ const durationLabel = computed(() => formatToolDuration(props.toolCall.durationM
   gap: 8px;
   border-radius: var(--tnzi-ai-control-radius-tiny);
   padding: 6px 10px;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   background-color: var(--tnzi-ai-tool-call-bg);
 }
 .t-tool-call__icon--completed { color: var(--tnzi-ai-node-completed); }
 .t-tool-call__icon--failed { color: var(--tnzi-ai-node-failed); }
 .t-tool-call__icon--muted { color: var(--tnzi-ai-text-secondary); }
 .t-tool-call__name {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   padding: 2px 6px;
   border-radius: var(--tnzi-ai-radius-inner);
   background: var(--tnzi-ai-fill-secondary);

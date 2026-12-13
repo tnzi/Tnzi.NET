@@ -310,7 +310,7 @@ const rowProps = (row: CliRunDto) => ({
   align-items: flex-start;
   padding: 10px 12px;
   font-size: 13px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   background: var(--tnzi-error-suppl, rgb(255 240 240));
   border-radius: var(--tnzi-admin-radius-md, 6px);
 }

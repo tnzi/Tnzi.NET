@@ -59,7 +59,7 @@ export function createMobileDialogAdapter(): DialogAdapter {
     prompt(message, options) {
       const app: EngineObject = engineApp();
       if (!app?.dialog) {
-        return Promise.resolve(typeof window !== 'undefined' && typeof window.prompt === 'function' ? window.prompt(message) : null);
+        return Promise.resolve(typeof window !== 'undefined' && typeof window.prompt === 'function' ? window.prompt(message, options?.defaultValue ?? '') : null);
       }
       const { ok, cancel } = labels(options);
       return new Promise<string | null>((resolve) => {
@@ -76,7 +76,21 @@ export function createMobileDialogAdapter(): DialogAdapter {
             },
           ],
           destroyOnClose: true,
-          on: { opened: (d: EngineObject) => d?.$el?.find?.('.dialog-input')?.focus?.() },
+          on: {
+            // Set as properties, not written into the markup: the value and
+            // placeholder are the app's text and must not be parsed as HTML.
+            open: (d: EngineObject) => {
+              const input = d?.$el?.find?.('.dialog-input')?.[0] as HTMLInputElement | undefined;
+              if (!input) return;
+              input.value = options?.defaultValue ?? '';
+              if (options?.placeholder) input.placeholder = options.placeholder;
+            },
+            opened: (d: EngineObject) => {
+              const input = d?.$el?.find?.('.dialog-input')?.[0] as HTMLInputElement | undefined;
+              input?.focus();
+              input?.select();
+            },
+          },
         });
         dialog.open();
       });

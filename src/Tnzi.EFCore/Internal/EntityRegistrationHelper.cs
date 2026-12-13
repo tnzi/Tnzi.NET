@@ -39,11 +39,12 @@ internal static class EntityRegistrationHelper
 
             if (registers.Length == 0)
             {
+                // 只影响这个上下文所在的容器：模型缓存键含装配指纹（ModelComposition），空模型不会喂给别的容器
                 logger?.LogWarning(
-                    "No entity registers found for DbContext {DbContextType}. " +
-                    "This may indicate that entity configuration classes are not being discovered. " +
+                    "No entity registers found for DbContext {DbContextType} from IEntityManager {EntityManagerType}; its model has no framework-discovered entities. " +
+                    "This may indicate that entity configuration classes are not being discovered, or that a stub IEntityManager is registered in this container. " +
                     "Ensure EntityManager.Initialize() was called and entity configuration classes inherit from EntityTypeConfigurationBase<TEntity, TKey>.",
-                    contextType.Name);
+                    contextType.Name, entityManager.GetType().FullName);
             }
         }
         else

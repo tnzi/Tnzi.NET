@@ -12,6 +12,10 @@ export interface DialogOptions {
   confirmText?: string;
   cancelText?: string;
   type?: 'info' | 'success' | 'warning' | 'error';
+  /** `prompt`: the text the field starts with (a rename starts with the current name). */
+  defaultValue?: string;
+  /** `prompt`: the field's placeholder. */
+  placeholder?: string;
 }
 
 export interface DialogAdapter {
@@ -43,7 +47,10 @@ class ConsoleDialogAdapter implements DialogAdapter {
     return false;
   }
 
-  async prompt(message: string): Promise<string | null> {
+  async prompt(message: string, options?: DialogOptions): Promise<string | null> {
+    if (typeof window !== 'undefined' && typeof window.prompt === 'function') {
+      return window.prompt(message, options?.defaultValue ?? '');
+    }
     console.log(`[Prompt] ${message}`);
     return null;
   }

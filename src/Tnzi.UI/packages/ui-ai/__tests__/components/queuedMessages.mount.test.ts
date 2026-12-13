@@ -52,7 +52,7 @@ afterEach(() => {
 const ok = <T>(data: T) => ({ succeeded: true, success: true, code: 200, data });
 
 function message(id: string, patch: Partial<QueuedMessageDto> = {}): QueuedMessageDto {
-  return { id, threadId: 't-1', text: `words of ${id}`, state: 'Queued', sendNow: false, afterRunId: 'r-1', queuedTime: '', ...patch };
+  return { id, threadId: 't-1', text: `words of ${id}`, state: 'Queued', delivery: 'IntoTurn', sendNow: false, afterRunId: 'r-1', queuedTime: '', ...patch };
 }
 
 /** A real queue over a fake server, following conversation t-1. */
@@ -73,6 +73,10 @@ async function queueOf(
       return ok(undefined);
     }),
     sendQueuedMessageNow: vi.fn(async (_t: string, id: string) => ok({ ...server.find((m) => m.id === id)!, sendNow: true, state: 'Queued' as const })),
+    resumeQueue: vi.fn(async () => {
+      server = server.filter((m) => m.state !== 'Held');
+      return ok([...server]);
+    }),
   };
   const queue = createMessageQueue({ api: api as never, intervalMs: 0 });
   queue.follow('t-1', running, running);
@@ -410,5 +414,33 @@ describe('TChatApp with a message queue', () => {
     approvals.remove('mine:1');
     await settle();
     expect(el.querySelector('[data-queued-toggle]')!.getAttribute('aria-expanded')).toBe('true');
+  });
+});
+
+describe('TQueuedMessages after a failed turn', () => {
+  it('says the previous turn failed, and Resume sending in the title row sends every held one', async () => {
+    const failed = { state: 'Held' as const, failure: 'The turn before it failed, so this was not sent.', failureCode: 'AI_QUEUED_TURN_FAILED' };
+    const { queue, api } = await queueOf([message('a', failed), message('b', failed)], false);
+    const el = mount(TQueuedMessages, () => ({ queue }));
+    await settle();
+
+    expect(items(el).map(lineOf)).toEqual([en.queue.turnFailed, en.queue.turnFailed]);
+    expect(items(el)[0]!.classList.contains('is-failed')).toBe(true);
+    const resume = el.querySelector<HTMLButtonElement>('[data-queued-resume]')!;
+    expect(resume.textContent?.trim()).toBe(en.queue.resume);
+
+    resume.click();
+    await settle();
+
+    expect(api.resumeQueue).toHaveBeenCalledWith('t-1');
+    expect(el.querySelector('[data-queued-messages]')).toBeNull();
+  });
+
+  it('has no Resume sending while nothing is held', async () => {
+    const { queue } = await queueOf([message('a')]);
+    const el = mount(TQueuedMessages, () => ({ queue }));
+    await settle();
+
+    expect(el.querySelector('[data-queued-resume]')).toBeNull();
   });
 });

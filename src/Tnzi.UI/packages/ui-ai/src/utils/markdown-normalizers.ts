@@ -124,7 +124,8 @@ export function stripInvisibleControlChars(text: string): string {
  * - Adds dash between AM/PM time ranges     (e.g. "9 AM to 5 PM" → "9 AM - 5 PM")
  * - Removes spaces inside parenthetical ranges (e.g. "( 9:00 - 10:00 )" → "(9:00-10:00)")
  *
- * Passes well-formed ISO-8601 timestamps through unchanged.
+ * Passes well-formed ISO-8601 timestamps through unchanged. Line breaks are
+ * never removed, so the result has as many lines as the input.
  *
  * @example
  * normalizeTimeFormat('Meeting at 10 : 30')  // 'Meeting at 10:30'
@@ -132,18 +133,22 @@ export function stripInvisibleControlChars(text: string): string {
  * normalizeTimeFormat('2026-04-16T10:30:00Z')  // '2026-04-16T10:30:00Z'
  */
 export function normalizeTimeFormat(text: string): string {
+  // Only spaces and tabs are touched, never a line break: every normalizer here
+  // keeps the line count, so source line numbers (`data-source-lines`) taken
+  // from the normalized text still match the original.
+
   // Remove spaces around colons in HH:MM - "10 : 30" → "10:30"
-  let result = text.replace(/(\d{1,2})\s*:\s*(\d{2})/g, '$1:$2');
+  let result = text.replace(/(\d{1,2})[ \t]*:[ \t]*(\d{2})/g, '$1:$2');
 
   // Add dash between AM/PM time ranges - "9 AM to 5 PM" → "9 AM - 5 PM"
   result = result.replace(
-    /(\b\d{1,2}\s?(?:AM|PM))\s+(?:to|-)\s+(\d{1,2}\s?(?:AM|PM)\b)/gi,
+    /(\b\d{1,2}[ \t]?(?:AM|PM))[ \t]+(?:to|-)[ \t]+(\d{1,2}[ \t]?(?:AM|PM)\b)/gi,
     '$1 - $2',
   );
 
   // Remove spaces inside parenthetical time ranges - "( 9:00 - 10:00 )" → "(9:00-10:00)"
   result = result.replace(
-    /\(\s*(\d{1,2}:\d{2})\s*(?:[-]\s*)?(\d{1,2}:\d{2})\s*\)/g,
+    /\([ \t]*(\d{1,2}:\d{2})[ \t]*(?:-[ \t]*)?(\d{1,2}:\d{2})[ \t]*\)/g,
     '($1-$2)',
   );
 

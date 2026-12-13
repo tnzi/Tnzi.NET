@@ -475,6 +475,82 @@ public class CliReplyAccumulatorTests
         reply.ToolCalls[0].Task!.Steps.ShouldHaveSingleItem();
     }
 
+    [Fact]
+    public void AQuestionAndItsAnswer_StayOnTheCall_AsAReceipt()
+    {
+        var reply = new CliReplyAccumulator();
+        var requestId = Guid.NewGuid();
+        var resolvedAt = new DateTime(2026, 12, 11, 15, 42, 0, DateTimeKind.Utc);
+        reply.Apply(ToolUse("q1", "AskUserQuestion"));
+
+        var asked = reply.Apply(new CliAgentEvent
+        {
+            Type = CliAgentEventType.PermissionRequest, CallId = "q1", Tool = "AskUserQuestion",
+            Permission = new CliAgentPermission
+            {
+                RequestId = requestId, Kind = CliInteractionKinds.Question,
+                Questions = [new CliQuestion("Which colour?", "Colour", [new CliQuestionOption("Red", null)], false)]
+            }
+        }).ToolCall!;
+        asked.Interaction!.Status.ShouldBe(nameof(CliPermissionStatus.Pending));
+        asked.Interaction.Questions!.ShouldHaveSingleItem().Header.ShouldBe("Colour");
+
+        reply.Apply(new CliAgentEvent
+        {
+            Type = CliAgentEventType.PermissionResolved, CallId = "q1",
+            Permission = new CliAgentPermission
+            {
+                RequestId = requestId, Kind = CliInteractionKinds.Question, Status = CliPermissionStatus.Allowed,
+                OptionId = CliInteractionOptionIds.Submit, OptionLabel = "Submit", ResolvedOn = "phone", ResolvedAt = resolvedAt,
+                Answers = new Dictionary<string, IReadOnlyList<string>> { ["Which colour?"] = ["Red"] }
+            }
+        });
+        reply.Apply(ToolResult("q1", "User answered"));
+
+        var receipt = reply.ToolCalls.ShouldHaveSingleItem().Interaction!;
+        receipt.RequestId.ShouldBe(requestId);
+        receipt.Kind.ShouldBe(CliInteractionKinds.Question);
+        receipt.Status.ShouldBe(nameof(CliPermissionStatus.Allowed));
+        receipt.Questions!.ShouldHaveSingleItem().Question.ShouldBe("Which colour?");
+        receipt.Answers!["Which colour?"].ShouldBe(["Red"]);
+        receipt.OptionLabel.ShouldBe("Submit");
+        receipt.ResolvedOn.ShouldBe("phone");
+        receipt.ResolvedAt.ShouldBe(resolvedAt);
+    }
+
+    [Fact]
+    public void ARefusalWithWords_IsKeptOnTheCall_AndARequestForAnUnknownCallIsIgnored()
+    {
+        var reply = new CliReplyAccumulator();
+        reply.Apply(ToolUse("b1", "Bash"));
+        reply.Apply(new CliAgentEvent
+        {
+            Type = CliAgentEventType.PermissionRequest, CallId = "b1",
+            Permission = new CliAgentPermission { Kind = CliInteractionKinds.Permission }
+        });
+        reply.Apply(new CliAgentEvent
+        {
+            Type = CliAgentEventType.PermissionResolved, CallId = "b1",
+            Permission = new CliAgentPermission
+            {
+                Kind = CliInteractionKinds.Permission, Status = CliPermissionStatus.Denied,
+                OptionId = "reject_once", OptionLabel = "Reject", Message = "Try another way"
+            }
+        });
+
+        var stray = reply.Apply(new CliAgentEvent
+        {
+            Type = CliAgentEventType.PermissionRequest, CallId = "nowhere",
+            Permission = new CliAgentPermission { Kind = CliInteractionKinds.Permission }
+        });
+
+        stray.ToolCall.ShouldBeNull();
+        var receipt = reply.ToolCalls.ShouldHaveSingleItem().Interaction!;
+        receipt.Status.ShouldBe(nameof(CliPermissionStatus.Denied));
+        receipt.Feedback.ShouldBe("Try another way");
+        receipt.OptionLabel.ShouldBe("Reject");
+    }
+
     private static CliAgentEvent TaskUpdate(string callId, CliTask subAgent, string? parent = null)
         => new() { Type = CliAgentEventType.Task, CallId = callId, Task = subAgent, ParentCallId = parent };
 

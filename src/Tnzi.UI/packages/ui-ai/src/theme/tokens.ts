@@ -229,6 +229,10 @@ export interface AiThemeTokens {
   readonly pagePaddingXNarrow?: string;
   /** `--tnzi-ai-page-padding-bottom` space under a content page's body (CSS length). */
   readonly pagePaddingBottom?: string;
+  /** `--tnzi-ai-settings-pane-padding-x` gutter each side of a settings dialog's open section (CSS length). */
+  readonly settingsPanePaddingX?: string;
+  /** `--tnzi-ai-settings-pane-padding-x-narrow` the same gutter in the narrow sheet (CSS length). */
+  readonly settingsPanePaddingXNarrow?: string;
   /** `--tnzi-ai-toolbar-control-size` height of a page toolbar's controls (CSS length). */
   readonly toolbarControlSize?: string;
   /** `--tnzi-ai-backdrop` colour of the veil behind a modal. */
@@ -366,6 +370,8 @@ export const TOKEN_TO_VAR: Record<keyof AiThemeTokens, string> = {
   pagePaddingX: '--tnzi-ai-page-padding-x',
   pagePaddingXNarrow: '--tnzi-ai-page-padding-x-narrow',
   pagePaddingBottom: '--tnzi-ai-page-padding-bottom',
+  settingsPanePaddingX: '--tnzi-ai-settings-pane-padding-x',
+  settingsPanePaddingXNarrow: '--tnzi-ai-settings-pane-padding-x-narrow',
   toolbarControlSize: '--tnzi-ai-toolbar-control-size',
   backdrop: '--tnzi-ai-backdrop',
   backdropBlur: '--tnzi-ai-backdrop-blur',

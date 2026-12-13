@@ -145,3 +145,41 @@ public class BroadcastLogDto
     public string? Source { get; set; }
     public DateTime CreationTime { get; set; }
 }
+
+/// <summary>聊天使用权（<c>chat.use</c>）按角色的总览，供管理端「访问」页。</summary>
+public class ChatAccessOverviewDto
+{
+    /// <summary>
+    /// 使用权门禁是否生效（授权模块已加载）。false = 没有权限系统，所有人都能用聊天，
+    /// 角色开关没有意义。
+    /// </summary>
+    public bool GateActive { get; set; }
+
+    /// <summary>能否在这里改角色的使用权（授权模块提供了按码授权的服务）。</summary>
+    public bool CanManage { get; set; }
+
+    public List<ChatRoleAccessDto> Roles { get; set; } = new();
+}
+
+/// <summary>一个角色的聊天使用权。</summary>
+public class ChatRoleAccessDto
+{
+    public Guid RoleId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Description { get; set; }
+
+    /// <summary>角色成员数。</summary>
+    public int MemberCount { get; set; }
+
+    /// <summary>角色显式持有 <c>chat.use</c>。</summary>
+    public bool CanUse { get; set; }
+
+    /// <summary>超管角色：成员绕过一切权限检查，始终可用，开关只读。</summary>
+    public bool IsSuperAdmin { get; set; }
+}
+
+/// <summary>设置一个角色能否使用聊天。</summary>
+public class SetChatRoleAccessDto
+{
+    public bool CanUse { get; set; }
+}

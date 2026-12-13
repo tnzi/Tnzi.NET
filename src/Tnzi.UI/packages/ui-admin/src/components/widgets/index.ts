@@ -21,6 +21,7 @@ export { default as TWidgetHeaderBanner } from './TWidgetHeaderBanner.vue'
 export { default as TWidgetKpiStrip } from './TWidgetKpiStrip.vue'
 export { default as TWidgetActivityTimeline } from './TWidgetActivityTimeline.vue'
 export { default as TWidgetLineChart } from './TWidgetLineChart.vue'
+export type { LineChartSeries, LineChartTimePoint } from './TWidgetLineChart.vue'
 export { default as TWidgetPieChart } from './TWidgetPieChart.vue'
 export type {
   PieLegendPosition,

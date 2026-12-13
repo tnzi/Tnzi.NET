@@ -27,7 +27,7 @@ import { MOBILE_PAGE_SCROLL_KEY, providePageScroll } from '../../headless/page-s
 import type { EngineObject } from '../../engine/framework7';
 import { providePageLifecycle, usePageLifecycle, type MobilePageTransition } from '../../headless/page-lifecycle';
 import { useMobileRoute } from '../../headless/mobile-routes';
-import { useMobileView } from '../../headless/mobile-shell';
+import { MOBILE_BACK_TEXT_KEY, useMobileView, type MobileBackText } from '../../headless/mobile-shell';
 import { useMobileComponent } from '../../registry/mobile-components';
 import TMobileNavbar from './TMobileNavbar.vue';
 import TMobileNavbarButton from './TMobileNavbarButton.vue';
@@ -49,8 +49,17 @@ const props = withDefaults(defineProps<{
    * `#navbar-left`. Rendered through the `NavbarButton` part.
    */
   menuButton?: boolean | 'left' | 'right';
-  /** Back link in the default navbar. Default: on unless this is a root page. */
+  /**
+   * Back link in the default navbar. Default: on unless this is a root page.
+   * A string is its text, whatever `backText` says.
+   */
   backLink?: boolean | string;
+  /**
+   * What the back link says: `previous` the title of the page under this one
+   * (an arrow alone while that is unknown), `none` an arrow alone. Default:
+   * the plugin's `backText` (`previous`).
+   */
+  backText?: MobileBackText;
   /**
    * A close button on the right of the default navbar, for the root page of
    * a page sheet (`MobileRoute.sheet`). Default: shown there when there is no
@@ -76,6 +85,7 @@ const props = withDefaults(defineProps<{
   subtitle: undefined,
   largeTitle: false,
   backLink: undefined,
+  backText: undefined,
   closeButton: undefined,
   menuButton: false,
   pullToRefresh: false,
@@ -125,10 +135,36 @@ const NavbarButton = useMobileComponent('NavbarButton', TMobileNavbarButton);
 const { t } = useMobileI18n();
 const Preloader = useMobileComponent('Preloader', TMobilePreloader);
 
-const showBack = computed<boolean | string>(() => {
-  if (props.backLink !== undefined) return props.backLink;
+const showBack = computed<boolean>(() => {
+  if (props.backLink !== undefined) return props.backLink !== false;
   if (!route || !view) return false;
   return !view.isRoot(route.path || route.url);
+});
+
+// The page tells its view its title, for the back link of the page above it.
+if (route && view?.setTitle) {
+  watch(() => props.title, title => view.setTitle?.(route.url, title || undefined), { immediate: true });
+}
+
+const appBackText = inject(MOBILE_BACK_TEXT_KEY, 'previous');
+/**
+ * The title of the page underneath, kept once known: while this page leaves
+ * (a back), the view's history already lacks it, and its back link must not
+ * lose its text halfway through the transition.
+ */
+let lastBackTitle: string | undefined;
+const backTitle = computed<string | undefined>(() => {
+  if (!route || !view?.backTitleFor) return lastBackTitle;
+  const title = view.backTitleFor(route.url);
+  if (title) lastBackTitle = title;
+  return lastBackTitle;
+});
+/** What the navbar gets: false, true (an arrow alone) or the text beside the arrow. */
+const backLinkValue = computed<boolean | string>(() => {
+  if (!showBack.value) return false;
+  if (typeof props.backLink === 'string') return props.backLink;
+  if ((props.backText ?? appBackText) === 'none') return true;
+  return backTitle.value ?? true;
 });
 // Plain functions, not computeds: they read the slots, which are not
 // reactive, and a slot passed behind a v-if appears after mount.
@@ -225,7 +261,7 @@ function onInfinite(): void {
           :title="props.title"
           :subtitle="props.subtitle"
           :large="props.largeTitle"
-          :back-link="showBack"
+          :back-link="backLinkValue"
         >
           <template v-if="slots['navbar-left']" #left><slot name="navbar-left" /></template>
           <template v-else-if="showMenu()" #left>

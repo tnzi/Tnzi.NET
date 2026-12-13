@@ -53,6 +53,13 @@ export interface RowAction<T = Record<string, unknown>> {
   show?: (row: T) => boolean
   /** Per-row disabled state. */
   disabled?: (row: T) => boolean
+  /**
+   * Per-row running state: `true` while this action works on this row
+   * (`row => runningId.value === row.id`). The button shows a spinner and
+   * ignores clicks; in the More▾ menu the entry is disabled and the More button
+   * spins, so the row that is busy can be told from the others.
+   */
+  loading?: (row: T) => boolean
   /** Confirm before firing. `true` → default text; string → custom text/i18n
    *  key; function → per-row text. Inline actions use a popconfirm; overflow
    *  (More▾) actions use a dialog. */

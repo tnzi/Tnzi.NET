@@ -15,13 +15,33 @@ namespace Tnzi.AI.Services;
 /// </remarks>
 public interface IChatQueueService
 {
-    /// <summary>线程里排队的消息，按发出的先后：要立即发送的那条在最前，其余按写下的顺序。</summary>
+    /// <summary>
+    /// 线程里排队的消息，按发出的先后：要立即发送的那条在最前，其余按写下的顺序。已经发出的（<see cref="QueuedMessageState.Sent"/>）不在其中。
+    /// </summary>
     Task<Result<List<QueuedMessageDto>>> GetListAsync(Guid threadId, Guid userId, CancellationToken ct = default);
 
     /// <summary>
-    /// 排一条消息。线程上有在跑的一轮时，它交给那一轮（执行它的副本随即写进进程，状态变成 <see cref="QueuedMessageState.HandedOver"/>），
-    /// 那一轮收不下时等它结束；没有在跑的一轮时当场发出（返回的状态是 <see cref="QueuedMessageState.Delivering"/>，
-    /// 这一行随即不在列表里了；发出被拒时是 <see cref="QueuedMessageState.Held"/>，带原因）。
+    /// 一条排队消息此刻的样子，已经发出的（<see cref="QueuedMessageState.Sent"/>，留 <c>AI:Chat:Queue:SentRetention</c>）也在：
+    /// 程序入队的调用方据此知道它是不是已经被收下或发出。不在（被删掉了、线程删了、发出太久已清掉）时 404 <c>AI_QUEUED_MESSAGE_NOT_FOUND</c>。
+    /// </summary>
+    Task<Result<QueuedMessageDto>> GetAsync(Guid threadId, Guid messageId, Guid userId, CancellationToken ct = default)
+        => Task.FromResult(Result<QueuedMessageDto>.Failure(
+            "Reading one queued message is not supported by this queue service.", 501, ErrorCodes.InternalError));
+
+    /// <summary>
+    /// <paramref name="userId"/> 的线程里客户端 id 为 <paramref name="clientMessageId"/> 的排队消息（包括已经发出、还留着的）；没有时为 null。
+    /// </summary>
+    Task<QueuedMessageDto?> FindByClientIdAsync(Guid clientMessageId, Guid userId, CancellationToken ct = default)
+        => Task.FromResult<QueuedMessageDto?>(null);
+
+    /// <summary>
+    /// 排一条消息。线程上有在跑的一轮时，交付方式是 <see cref="QueuedMessageDelivery.IntoTurn"/> 的交给那一轮（执行它的副本随即写进进程，
+    /// 状态变成 <see cref="QueuedMessageState.HandedOver"/>），那一轮收不下时、或者交付方式是 <see cref="QueuedMessageDelivery.AfterTurn"/>
+    /// 时等它结束；没有在跑的一轮时当场发出（返回的状态是 <see cref="QueuedMessageState.Sent"/>，这一行随即不在列表里了；发出被拒时是
+    /// <see cref="QueuedMessageState.Held"/>，带原因）。
+    /// 带客户端 id（<see cref="QueueMessageRequestDto.ClientMessageId"/>）而线程里已经有这个 id 的排队消息时，不再排一条，答已有的那条
+    /// （它此刻的样子，可能已经发出）。程序（不经 HTTP）以线程主人的身份调用同样可以：一轮在跑（包括在等权限卡片）时排进队列，
+    /// 绝不当成卡片的回答；没有在跑的一轮时当场发出。
     /// 附件（<see cref="QueueMessageRequestDto.Content"/>）按聊天附件的规则校验后存下。
     /// 没有正文也没有附件、或正文过长 400 <c>AI_INVALID_CONTENT</c>，附件不合规按聊天附件的错误（413 / 415 / 400），
     /// 元数据不合规 400 <c>AI_INVALID_TURN_METADATA</c>，线程里已排满 409 <c>AI_QUEUE_FULL</c>。
@@ -33,15 +53,34 @@ public interface IChatQueueService
     /// </summary>
     Task<Result<QueuedMessageDto>> UpdateAsync(Guid threadId, Guid messageId, Guid userId, UpdateQueuedMessageDto input, CancellationToken ct = default);
 
+    /// <summary>
+    /// 改一条排队消息的交付方式（等待中或扣住的都能改）。改成 <see cref="QueuedMessageDelivery.IntoTurn"/> 而正在跑的那一轮收得下它时，
+    /// 执行它的副本随即交出；收不下时它照旧等这一轮结束（<see cref="QueuedMessageDto.SendNowStopsTurn"/> 说「立即发送」会不会停下这一轮）。
+    /// 正在发出、已经交给 agent、已被收下或已经发出时 409 <c>AI_QUEUED_MESSAGE_DELIVERING</c>；不认识的方式 400 <c>AI_INVALID_CONTENT</c>。
+    /// </summary>
+    Task<Result<QueuedMessageDto>> SetDeliveryAsync(
+        Guid threadId, Guid messageId, Guid userId, QueuedMessageDelivery delivery, CancellationToken ct = default)
+        => Task.FromResult(Result<QueuedMessageDto>.Failure(
+            "Changing how a queued message goes is not supported by this queue service.", 501, ErrorCodes.InternalError));
+
     /// <summary>删掉一条排队消息（连同它的附件）；正在发出、已经交给 agent 或已被收下时 409 <c>AI_QUEUED_MESSAGE_DELIVERING</c>。</summary>
     Task<Result> RemoveAsync(Guid threadId, Guid messageId, Guid userId, CancellationToken ct = default);
 
     /// <summary>
-    /// 立即发送。正在跑的那一轮收得下它（<see cref="QueuedMessageDto.SendNowStopsTurn"/> 为 false）时，它排到最前、马上交给那一轮，
+    /// 立即发送。正在跑的那一轮收得下它（<see cref="QueuedMessageDto.SendNowStopsTurn"/> 为 false）时，它排到最前、马上交给那一轮
+    /// （交付方式随之成为 <see cref="QueuedMessageDelivery.IntoTurn"/>），
     /// 什么都不停；收不下时停掉线程上正在跑的一轮，这条消息单独作为下一轮发出，其余等待的消息等它启动的那一轮结束。
-    /// 没有在跑的一轮时当场发出。扣住的消息只有经这里才会发出。正在发出、已经交给 agent 或已被收下时 409 <c>AI_QUEUED_MESSAGE_DELIVERING</c>。
+    /// 没有在跑的一轮时当场发出。扣住的消息只有经这里或 <see cref="ResumeAsync"/> 才会发出。正在发出、已经交给 agent 或已被收下时 409 <c>AI_QUEUED_MESSAGE_DELIVERING</c>。
     /// </summary>
     Task<Result<QueuedMessageDto>> SendNowAsync(Guid threadId, Guid messageId, Guid userId, CancellationToken ct = default);
+
+    /// <summary>
+    /// 继续发送：线程里扣住的消息（<see cref="QueuedMessageState.Held"/>，不论扣住的原因）全部放回队列、清掉原因。没有在跑的一轮时
+    /// 按写下的先后合成一轮当场发出；有在跑的一轮时等它（收得下运行中消息的交给它），什么都不停。
+    /// 发出又被拒、或者等的那一轮又没有正常完成时，它们再次扣住。没有扣住的消息时什么都不做。
+    /// 返回之后的队列（同 <see cref="GetListAsync"/>）。
+    /// </summary>
+    Task<Result<List<QueuedMessageDto>>> ResumeAsync(Guid threadId, Guid userId, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -57,15 +96,16 @@ public interface IChatQueueService
 public interface IChatQueueDelivery
 {
     /// <summary>
-    /// 线程上的一轮结束了：等它的消息往前走。<paramref name="stopped"/>（这一轮被停下）时扣住它们，
-    /// 除非其中有一条要立即发送，那一条单独发出、其余改等它启动的一轮。
+    /// 线程上的一轮结束了：等它的消息往前走。这一轮没有正常完成（<paramref name="ending"/> 是停下、失败或中断）时扣住它们
+    /// （交给它却没被收下的也一样），失败码按结束方式（<see cref="ErrorCodes.QueuedTurnStopped"/> / <see cref="ErrorCodes.QueuedTurnFailed"/>），
+    /// 除非其中有一条要立即发送，那一条单独发出、其余改等它启动的一轮（再照它的结束方式走）。
     /// </summary>
     /// <param name="threadId">线程。</param>
     /// <param name="finishedRunId">结束的那一轮；null = 不等任何一轮的消息（排队时没有在跑的），现在就发。</param>
-    /// <param name="stopped">这一轮是被停下的（取消）。</param>
+    /// <param name="ending">这一轮怎么结束的；外部运行的终态经 <see cref="ChatTurnEndings.FromCliRun"/> 映射。<paramref name="finishedRunId"/> 为 null 时传 <see cref="ChatTurnEnding.Completed"/>。</param>
     /// <param name="ct">取消令牌。</param>
     /// <returns>这次发出的一轮的运行 id（内建 Agent 的一轮在返回前已经跑完，没有运行 id）；什么都没发时为 null。</returns>
-    Task<Guid?> AdvanceAsync(Guid threadId, Guid? finishedRunId, bool stopped, CancellationToken ct = default);
+    Task<Guid?> AdvanceAsync(Guid threadId, Guid? finishedRunId, ChatTurnEnding ending, CancellationToken ct = default);
 
     /// <summary>
     /// 扫一遍所有租户的队列：等的那一轮已经结束（或不存在）的消息往前走，本该当场发出却还在等的发出，发出途中卡住的扣住，
@@ -74,9 +114,10 @@ public interface IChatQueueDelivery
     Task<int> SweepAsync(CancellationToken ct = default);
 
     /// <summary>
-    /// 执行运行 <paramref name="runId"/> 的副本来取要交给它的消息：等这一轮、还在等待的消息按发出的先后（要立即发送的在最前）逐条认领成
-    /// <see cref="QueuedMessageState.HandedOver"/>，碰到第一条不能在运行中交出的（带文件、应用不让，见 <see cref="IChatQueueHandoverPolicy"/>）
-    /// 就停：它与它后面的消息等这一轮结束，次序不乱。
+    /// 执行运行 <paramref name="runId"/> 的副本来取要交给它的消息：等这一轮、还在等待、交付方式是 <see cref="QueuedMessageDelivery.IntoTurn"/>
+    /// 的消息按发出的先后（要立即发送的在最前）逐条认领成 <see cref="QueuedMessageState.HandedOver"/>，碰到第一条不能在运行中交出的
+    /// （带文件、应用不让，见 <see cref="IChatQueueHandoverPolicy"/>）就停：它与它后面的消息等这一轮结束，次序不乱。
+    /// 交付方式是 <see cref="QueuedMessageDelivery.AfterTurn"/> 的消息不在其中，也不挡住后面的：它们等这一轮结束。
     /// </summary>
     /// <remarks>调用方接着把它们写进进程；写不进去的经 <see cref="ReturnUntakenAsync"/> 放回去。</remarks>
     /// <param name="threadId">线程。</param>

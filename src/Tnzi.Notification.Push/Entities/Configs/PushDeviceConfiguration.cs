@@ -54,6 +54,9 @@ public class PushDeviceConfiguration : EntityTypeConfigurationBase<PushDevice, G
         // 共享，而且它不参与寻址。建索引只为运维能按它查得动，见实体上的说明。
         builder.HasIndex(d => d.ExternalDeviceId);
 
+        // 过期清理按到期时间扫。
+        builder.HasIndex(d => d.ExpiresAt);
+
         var multiTenancyEnabled = (GetDbContext() as IMultiTenancySwitchProvider)?.IsMultiTenancyEnabled ?? false;
         if (multiTenancyEnabled)
         {

@@ -111,17 +111,14 @@ useAutoGrowTextarea(contentBox, computed(() => draft.value.content), CONTENT_MAX
       {{ controller.error.value }}
     </p>
 
-    <div class="t-settings-field__actions">
-      <TButton
-        :disabled="!controller.dirty.value || controller.saving.value"
-        @click="controller.reset()"
-      >
-        {{ t.personalizationSettings.reset }}
+    <!-- Cancel and Save come with a change (see TAccountSettings). -->
+    <div v-if="controller.dirty.value" class="t-settings-field__actions" data-personalization-actions>
+      <TButton :disabled="controller.saving.value" @click="controller.reset()">
+        {{ t.common.cancel }}
       </TButton>
       <TButton
         variant="primary"
         :loading="controller.saving.value"
-        :disabled="!controller.dirty.value"
         @click="controller.save()"
       >
         {{ t.personalizationSettings.save }}

@@ -12,7 +12,9 @@
     <!-- Avatar with unread badge. Groups render a WeChat-style composite of the
          earliest-joined member avatars when the backend supplies them; an
          explicit group avatar (avatarFileId) still wins. -->
-    <NBadge :value="item.unreadCount" :show="item.unreadCount > 0" :max="99" class="t-conv-item__badge">
+    <!-- A muted conversation shows a dot instead of the number: it still says
+         "something new" without asking for attention. -->
+    <TUnreadBadge :count="item.unreadCount" :dot="item.isMuted" class="t-conv-item__badge">
       <TGroupAvatar
         v-if="item.type === ConversationType.Group && !item.avatarFileId && item.memberAvatars?.length"
         :members="item.memberAvatars"
@@ -28,13 +30,14 @@
         :status="presence !== false && item.type === ConversationType.Direct ? item.peerStatus : null"
         :disabled="item.type === ConversationType.Direct && item.peerDisabled === true"
       />
-    </NBadge>
+    </TUnreadBadge>
 
     <!-- Content -->
     <div class="t-conv-item__body">
       <div class="t-conv-item__line">
         <Icon v-if="item.isSticky" icon="mdi:pin" class="t-conv-item__pin" :width="12" />
         <span class="t-conv-item__title">{{ item.remark || item.title }}</span>
+        <TRoleTags v-if="item.peerRoles?.length" :roles="item.peerRoles" :max="1" class="t-conv-item__roles" />
         <span class="t-conv-item__time">{{ timeLabel }}</span>
       </div>
       <div class="t-conv-item__line">
@@ -62,7 +65,6 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { NBadge } from 'naive-ui'
 import { Icon } from '@iconify/vue'
 import type { ConversationListItemDto } from '@tnzi/core/services/chat'
 import { ConversationType } from '@tnzi/core/services/chat'
@@ -71,6 +73,8 @@ import { translatePageKey } from '../../i18n/translate'
 import { useBreakpoint } from '../../headless/useBreakpoint'
 import TChatAvatar from './TChatAvatar.vue'
 import TGroupAvatar from './TGroupAvatar.vue'
+import TUnreadBadge from './TUnreadBadge.vue'
+import TRoleTags from './TRoleTags.vue'
 
 const props = defineProps<{
   item: ConversationListItemDto
@@ -142,6 +146,16 @@ const timeLabel = computed(() => formatChatTime(props.item.lastMessageAt, transl
   font-size: 14px;
   font-weight: 500;
   color: var(--chat-text, #1f1f1f);
+}
+
+/* The title keeps its width; a long role name gives way first. */
+.t-conv-item__title:has(+ .t-conv-item__roles) {
+  flex: 0 1 auto;
+}
+
+.t-conv-item__roles {
+  flex: 1 1 0;
+  justify-content: flex-start;
 }
 
 .t-conv-item__time {

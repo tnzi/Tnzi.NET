@@ -166,8 +166,8 @@ function valueTypeTone(type?: string): string {
   background: rgb(23 38 60 / 0.06);
   color: var(--tnzi-base-text-muted);
 }
-.feat-card__glyph--success { background: rgb(var(--tnzi-success-rgb) / 0.12); color: var(--tnzi-success); }
-.feat-card__glyph--info { background: rgb(var(--tnzi-info-rgb) / 0.12); color: var(--tnzi-info); }
+.feat-card__glyph--success { background: rgb(var(--tnzi-success-rgb) / 0.12); color: var(--tnzi-success-text, var(--tnzi-success)); }
+.feat-card__glyph--info { background: rgb(var(--tnzi-info-rgb) / 0.12); color: var(--tnzi-info-text, var(--tnzi-info)); }
 .feat-card__ident {
   flex: 1 1 auto;
   min-width: 0;

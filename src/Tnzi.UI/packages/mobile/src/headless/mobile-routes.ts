@@ -51,6 +51,13 @@ export interface MobileRoute {
    * address outside the group closes it.
    */
   sheet?: string;
+  /**
+   * The page's title before the page has been shown: the back link of the
+   * page above it reads it when the page under it was never rendered (a deep
+   * link builds the stack without mounting the pages underneath). A page
+   * that is on the stack tells its own title (`TMobilePage`'s `title`).
+   */
+  title?: string | ((route: MobileRouteInfo) => string | undefined | null);
 }
 
 export type MobileParent = string | ((route: MobileRouteInfo) => string | undefined | null);
@@ -217,4 +224,12 @@ export function routeLoader(route: MobileRoute): MobilePageLoader | undefined {
   if (route.load) return route.load;
   const loader = (route.component as AsyncWrapper | undefined)?.__asyncLoader;
   return loader ? () => loader() : undefined;
+}
+
+/** The title a route gives `url` before its page is shown (`MobileRoute.title`). */
+export function routeTitleOf(routes: readonly MobileRoute[], url: string): string | undefined {
+  const match = matchMobileRoute(routes, url);
+  const title = match?.route.title;
+  if (typeof title === 'function') return title(match!.info) ?? undefined;
+  return title ?? undefined;
 }

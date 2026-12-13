@@ -196,7 +196,8 @@ function clear(): void {
   trigger.value?.focus()
 }
 
-const isTyping = (event: KeyboardEvent): boolean => event.key.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey
+/* `key` is missing on the keydown Chrome sends for an autofill pick. */
+const isTyping = (event: KeyboardEvent): boolean => event.key?.length === 1 && event.key !== ' ' && !event.ctrlKey && !event.metaKey && !event.altKey
 /* An input method composing text: Safari fires `compositionend` before the committing key, which then reads 229. */
 const composing = (event: KeyboardEvent): boolean => event.isComposing || event.keyCode === 229
 

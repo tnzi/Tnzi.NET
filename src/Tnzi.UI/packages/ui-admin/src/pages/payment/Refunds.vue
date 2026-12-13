@@ -14,6 +14,7 @@
     :title="t('title')"
     :translate="t"
     :row-actions="rowActions"
+    v-bind="$attrs"
   >
     <!-- Read-only quick preview (right drawer) - reached via the row View
          action. A #detail slot (not #form) is required so the view surface
@@ -69,6 +70,11 @@ import { billingAccountSearchFields } from './billing-account-config'
 import { makePageTranslator } from '../_shared/translate'
 import { useSafeMessage } from '../../headless/useSafeMessage'
 import { RefundStatus, type RefundDto } from '@tnzi/core/services/payment'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const t = makePageTranslator('payment.refunds')
 const message = useSafeMessage()

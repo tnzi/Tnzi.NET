@@ -1,4 +1,4 @@
-export { useChat } from './useChat';
+export { useChat, handoffLine } from './useChat';
 // Exported under its own name. The alias `ChatMessageData` that used to live here
 // was justified by a collision with the `TChatMessage` component re-exported from
 // ./components/chat/index.ts - but the component carries the `T` prefix, so the two
@@ -7,6 +7,9 @@ export { useChat } from './useChat';
 export type {
   ChatMessage,
   ChatCompaction,
+  ChatHandoff,
+  ChatNotice,
+  ChatInterruption,
   ChatBackgroundTask,
   UseChatReturn,
   UseChatOptions,
@@ -14,11 +17,16 @@ export type {
   TokenUsage,
   MessageAttachment,
   MessageRole,
+  MessageDelivery,
 } from './useChat';
 export { useStreamMarkdown } from './useStreamMarkdown';
 export type { StreamMarkdownLabels, UseStreamMarkdownOptions, UseStreamMarkdownReturn } from './useStreamMarkdown';
+export { markdownSourceLines, sourceLinesOf, parseSourceLines, SOURCE_LINES_ATTR, SOURCE_LINES_ENV_KEY } from './markdownSourceLines';
+export type { SourceLineRange, MarkdownSourceLinesOptions } from './markdownSourceLines';
 export { useAutoScroll, followTop } from './useAutoScroll';
 export type { ChatScrollMode, UseAutoScrollOptions, UseAutoScrollReturn, FollowTurnOptions, FollowMetrics } from './useAutoScroll';
+export { loadUntilMessage, revealTop, REVEAL_MAX_PAGES } from './message-reveal';
+export type { LoadUntilMessageOptions } from './message-reveal';
 export { useTurnAnchor, reserveForAnchor } from './useTurnAnchor';
 export type { UseTurnAnchorOptions, UseTurnAnchorReturn, TurnAnchorMetrics } from './useTurnAnchor';
 export { useReasoningActivity } from './useReasoningActivity';
@@ -62,11 +70,21 @@ export type {
   UseSidebarAutoFitOptions,
   UseSidebarAutoFitReturn,
 } from './useSidebarAutoFit';
-export { useCommandPalette } from './useCommandPalette';
-export type { CommandAction, UseCommandPaletteOptions, UseCommandPaletteReturn } from './useCommandPalette';
+export { useCommandPalette, defaultCommandMatcher, defaultScopeMatcher, matchCommand, scoreCommand, commandHighlights, COMMAND_CREATE_ID, COMMAND_PINNED_MAX } from './useCommandPalette';
+export type { CommandAction, CommandSource, CommandMatcher, CommandScope, CommandScopeChoice, CommandScopeMatcher, CommandSearchContext, CommandSection, CommandSectionItem, CommandMatch, CommandPinnedGroup, CommandCreateAction, CommandCreateFromQuery, UseCommandPaletteOptions, UseCommandPaletteReturn } from './useCommandPalette';
+export { MatchTier, MATCH_TIER_COUNT, TYPO_MIN_LENGTH, matchTerm, matchRanges, highlightSegments, splitTerms, wordSpans, withinOneEdit, recencyBucket } from './text-match';
+export type { TextMatch, TextRange, TextSegment, MatchTermOptions } from './text-match';
+export { searchSettings, createSettingsCommandSource, SETTINGS_SEARCH_LIMIT } from './settings-search';
+export type { SettingsIndexEntry, SettingsSearchResult, SettingsSearchField, SettingsSearchKind, SettingsSearchOptions, SettingsRevealTarget, SettingsCommandSourceOptions } from './settings-search';
+export { revealSetting, findSettingAnchor, markRevealed, useSettingsReveal, useSettingsRevealOpen, SETTINGS_REVEAL_KEY, SETTINGS_REVEAL_EVENT, SETTINGS_ANCHOR_ATTR, SETTINGS_REVEALED_ATTR } from './settings-reveal';
+export type { RevealSettingOptions, RevealOutcome, RevealHandle, SettingsRevealContext } from './settings-reveal';
+export { matchesHotkey, parseHotkey, isMacPlatform } from './hotkey';
+export type { Hotkey } from './hotkey';
 export { useSettingsDialog } from './useSettingsDialog';
 export type { SettingsSection, SettingsSectionGroup, UseSettingsDialogOptions, UseSettingsDialogReturn } from './useSettingsDialog';
 export { useViewportBelow } from './useViewportBelow';
+export { BREAKPOINTS, CONTENT_NARROW_KEY, provideContentNarrow, useContentNarrow } from './content-narrow';
+export type { BreakpointName } from './content-narrow';
 export { createBackLayer, useBackLayer, installBackLayers, whenBackLayersSettled, BACK_LAYER_STATE_KEY } from './back-layers';
 export type { BackLayer, BackLayerHandler, UseBackLayerOptions } from './back-layers';
 export { enableTouchPress } from './touch-press';
@@ -110,11 +128,43 @@ export { placeBeside } from './place-beside';
 export { eventPath, closestOnPath, startedWithin, trackEventPaths } from './event-path';
 export { useElementSize } from './useElementSize';
 export type { ElementSize, UseElementSizeOptions } from './useElementSize';
+export { useDeferredBusy, BUSY_SPINNER_DELAY_MS, BUSY_SPINNER_MIN_DURATION_MS } from './useDeferredBusy';
+export type { DeferredBusy, DeferredBusyOptions } from './useDeferredBusy';
 export type { FloatingSide, FloatingAlign, FloatingRect, FloatingPosition, PlaceBesideOptions } from './place-beside';
 export { useCodeHighlight, detectLangFromFilename } from './useCodeHighlight';
 export type { CodeLang, CodeTheme, UseCodeHighlightOptions, UseCodeHighlightReturn } from './useCodeHighlight';
 export { useVoiceInput } from './useVoiceInput';
-export type { UseVoiceInputOptions, UseVoiceInputReturn, VoiceInputErrorCode } from './useVoiceInput';
+export type {
+  RecordingAutoStopReason,
+  TranscribeAudio,
+  TranscribeContext,
+  UseVoiceInputOptions,
+  UseVoiceInputReturn,
+  VoiceFinishOutcome,
+  VoiceInputEngine,
+  VoiceInputErrorCode,
+} from './useVoiceInput';
+export {
+  DEFAULT_DICTATION_SHORTCUT,
+  DICTATION_HOLD_THRESHOLD_MS,
+  ariaKeyShortcut,
+  useDictationShortcut,
+} from './useDictationShortcut';
+export type {
+  DictationMode,
+  UseDictationShortcutOptions,
+  UseDictationShortcutReturn,
+} from './useDictationShortcut';
+export { DEFAULT_MAX_RECORDING_MS } from './voice-recording';
+export { createSilenceDetector, rmsLevelDb } from './voice-silence';
+export type { SilenceDetector, SilenceDetectorOptions } from './voice-silence';
+export {
+  FILE_DRAG_IDLE_MS,
+  isFileDrag,
+  registerFileDropZone,
+  useFileDropZone,
+} from './file-drop-owner';
+export type { FileDropZoneOptions, UseFileDropZoneReturn } from './file-drop-owner';
 export { useComposerAttachments, isAcceptedFile, clipboardFiles } from './useComposerAttachments';
 export type {
   UseComposerAttachmentsOptions,
@@ -155,7 +205,36 @@ export {
   upsertToolCalls,
 } from './cli-tasks';
 export type { SubAgentStepView, TaskEntry, TaskStatus, TaskTimelineStep } from './cli-tasks';
+export {
+  countTaskChip,
+  EXTERNAL_ATTENTION_TTL_MS,
+  externalChangedMs,
+  externalProgressMs,
+  externalTaskDetail,
+  externalTaskTone,
+  formatTaskChip,
+  isExternalDismissible,
+  isExternalOpen,
+  needsAttention,
+  nextExternalExpiry,
+  sortExternalTasks,
+  useVisibleExternalTasks,
+  visibleExternalTasks,
+} from './external-tasks';
+export type {
+  ExternalTask,
+  ExternalTaskKind,
+  ExternalTaskOutcome,
+  ExternalTaskOutcomeKind,
+  ExternalTaskProgress,
+  ExternalTaskStatus,
+  ExternalTaskTone,
+  TaskChipCounts,
+  TaskChipWords,
+} from './external-tasks';
 export { useNow } from './useNow';
+export { usePresence, PRESENCE_IDLE_MS } from './usePresence';
+export type { UsePresenceOptions, UsePresenceReturn } from './usePresence';
 export { useChatThreads } from './useChatThreads';
 export { useThreadAttention, ATTENTION_RUNNING_POLL_MS, ATTENTION_IDLE_POLL_MS } from './useThreadAttention';
 export type { ThreadAttention, ThreadAttentionApi, UseThreadAttentionOptions } from './useThreadAttention';
@@ -213,6 +292,30 @@ export {
   isResetAhead,
 } from './usage-limits';
 export type { UsageLimitNotice } from './usage-limits';
+export {
+  USAGE_WARNING_SHARE,
+  USAGE_DANGER_SHARE,
+  USAGE_STATUS_PRESSURE,
+  usageTone,
+  rankUsageSource,
+  rankUsageSources,
+} from './usage-indicator';
+export type { UsageSource, UsageSourceStatus, UsageTone, RankedUsageSource } from './usage-indicator';
+export {
+  resolveMeterNotice,
+  platformMeterApplies,
+  useUsageNoticeDismissals,
+  OWN_KEY_WARNING_SHARE,
+  USAGE_NOTICE_DISMISSALS_STORAGE_KEY,
+} from './usage-meter';
+export type {
+  ChatUsageMeter,
+  PlatformUsageMeter,
+  SubscriptionUsageMeter,
+  OwnKeyUsageMeter,
+  MeterNotice,
+  UsageNoticeDismissals,
+} from './usage-meter';
 export { useChatModels } from './useChatModels';
 export type { UseChatModelsOptions, UseChatModelsReturn } from './useChatModels';
 export {
@@ -266,6 +369,8 @@ export type {
   ApprovalField,
   ApprovalCode,
   ApprovalCardModel,
+  ApprovalFeedback,
+  ApprovalCardSource,
   PermissionChoiceLabels,
 } from './approval-card';
 export {
@@ -280,14 +385,18 @@ export {
   questionOptionIds,
 } from './interaction-card';
 export type { QuestionCardModel, PlanCardModel, QuestionPick, PlanChoiceLabels } from './interaction-card';
-export { createApprovalQueue, APPROVAL_POLL_MS } from './approval-queue';
+export { createApprovalQueue, APPROVAL_POLL_MS, toApprovalOutcome, answerThroughSource } from './approval-queue';
 export type {
   PendingInteraction,
   ApprovalAnswer,
   ApprovalAnswerOutcome,
+  ApprovalAnswerStatus,
+  ApprovalResolution,
+  ApprovalSourceAnswer,
   ApprovalSource,
   QueuedInteraction,
   ApprovalQueueOptions,
+  ApprovalRefreshOptions,
   ApprovalQueue,
 } from './approval-queue';
 export {
@@ -299,15 +408,44 @@ export {
   runRequestItem,
   runRequestFromEvent,
   createRunRequestSource,
+  runRequestResolution,
   permissionDetail,
   permissionCardModel,
   questionCardModel,
   planCardModel,
+  defaultResolvedOn,
 } from './run-requests';
-export type { RunRequestKind, RunRequestItem, RunRequestApi, RunRequestCardLabels } from './run-requests';
-export { CHAT_THREADS_KEY, provideChatThreads, pickChatApprovals, pickChatMessageQueue, pickChatStopTask } from './chat-approvals-key';
-export type { ChatThreadsBinding, ChatThreadsRegistry, PickedApprovals } from './chat-approvals-key';
-export { createMessageQueue, QUEUE_POLL_MS, QUEUE_HELD_POLL_MS, QUEUE_AFTER_TURN_MS, wentOut, waitsToGo, queuedLine, queuedText, isChangeable } from './message-queue';
+export type { RunRequestKind, RunRequestItem, RunRequestApi, RunRequestCardLabels, RunRequestSourceOptions } from './run-requests';
+export { planApprovalFromEvent, planApprovalFromAnswer, createPlanApprovalNotifier, PLAN_APPROVAL_MEMORY } from './plan-approval';
+export type { PlanApproval, PlanApprovalNotifier } from './plan-approval';
+export { approvalRowChoices, approvalRowDetail, approvalRowState, APPROVAL_ROW_PEER_MAX } from './approval-row';
+export type { ApprovalRowChoices, ApprovalRowLabels, ApprovalRowTone } from './approval-row';
+export { formatWaitLeft, isWaitOver, waitingCountdownText, waitingState } from './waiting-card';
+export type { WaitingStatus, WaitingSubject, WaitingCardModel, WaitingCardLabels, WaitingTone } from './waiting-card';
+export { receiptOf, isResolvedInteraction, resolvedOnText } from './resolution-receipt';
+export type { ReceiptLabels, ReceiptTone, ResolutionReceiptModel } from './resolution-receipt';
+export { QUESTION_ADVANCE_MS, QUESTION_ARM_MS, questionKeyAction, questionCardMemory, cycle as cycleQuestionStop, isEditableTarget } from './question-keys';
+export type { QuestionKeyAction, QuestionKeyTarget, QuestionKeyContext, QuestionCardState } from './question-keys';
+export { CHAT_THREADS_KEY, provideChatThreads, pickChatApprovals, pickChatMessageQueue, pickChatStopTask, pickChatDelivery, pickChatThreadActions } from './chat-approvals-key';
+export type { ChatThreadsBinding, ChatThreadsRegistry, PickedApprovals, ChatDeliveryActions, ChatThreadActions } from './chat-approvals-key';
+export {
+  createMessageQueue,
+  QUEUE_POLL_MS,
+  QUEUE_HELD_POLL_MS,
+  QUEUE_AFTER_TURN_MS,
+  wentOut,
+  waitsToGo,
+  queuedLine,
+  queuedText,
+  isChangeable,
+  deliveryOf,
+  nextAfterTurn,
+} from './message-queue';
+export {
+  newClientMessageId,
+  DUPLICATE_CLIENT_MESSAGE_ERROR_CODE,
+  CLIENT_MESSAGE_NOT_FOUND_ERROR_CODE,
+} from './client-message-id';
 export type {
   MessageQueue,
   MessageQueueApi,
@@ -316,8 +454,36 @@ export type {
   QueuedLine,
 } from './message-queue';
 export { vScrollHint, hasMoreBelow } from './scroll-hint';
-export { useSlashMenu, slashQuery, filterSlashItems, textWithCommand } from './slash-menu';
-export type { SlashMenuItem, SlashMenuKey, UseSlashMenuOptions, UseSlashMenuReturn } from './slash-menu';
+export {
+  useSlashMenu,
+  slashQuery,
+  filterSlashItems,
+  textWithCommand,
+  groupSlashItems,
+  leadingCommand,
+  textWithoutCommand,
+  SLASH_ITEM_KINDS,
+} from './slash-menu';
+export type {
+  SlashMenuItem,
+  SlashMenuKey,
+  SlashItemKind,
+  SlashMenuGroup,
+  SlashMenuSourceGroup,
+  UseSlashMenuOptions,
+  UseSlashMenuReturn,
+} from './slash-menu';
+export {
+  REPLY_EXCERPT_MAX,
+  REPLY_QUOTE_HEADERS,
+  replyExcerpt,
+  withReplyQuote,
+  parseReplyQuote,
+  isSlashCommandText,
+} from './reply-quote';
+export type { ReplyQuote, ParsedReplyQuote } from './reply-quote';
+export { useNewRowsMarker, firstMissedRowId, isPageAway } from './new-rows-marker';
+export type { NewRowsMarkerRow, UseNewRowsMarkerOptions, UseNewRowsMarkerReturn } from './new-rows-marker';
 export {
   CONTEXT_WARN_SHARE,
   CONTEXT_FULL_SHARE,
@@ -342,6 +508,14 @@ export { useInfiniteList } from './useInfiniteList';
 export type { InfiniteList, InfiniteListPage, InfiniteListStatus } from './useInfiniteList';
 export { useListDetail } from './useListDetail';
 export type { ListDetail, ListDetailRouter, UseListDetailOptions } from './useListDetail';
+export { useQueryDialog } from './useQueryDialog';
+export type { QueryDialog, UseQueryDialogOptions } from './useQueryDialog';
+export { SECTION_PAGE_KEY, groupSections, hasSectionBadge, provideSectionPage, useSectionPage, useSectionAddress } from './section-page';
+export type { SectionPageSection, SectionPageGroup, SectionPageContext, SectionAddressRouter, UseSectionAddressOptions } from './section-page';
+export { summarizeNavBadges, formatNavCount, readCollapsedGroups, writeCollapsedGroups } from './nav-group-summary';
+export type { NavGroupSummary, NavBadgeLike, NavSummaryTone } from './nav-group-summary';
+export { applyNavMove, canApplyNavMove, navMoveChoices, isNavItemMovable, dropIndexAt } from './nav-reorder';
+export type { NavMove, NavMoveChoices, ReorderableGroup, ReorderableItem } from './nav-reorder';
 export { useScrollMemory } from './useScrollMemory';
 export type { UseScrollMemoryOptions, UseScrollMemoryReturn } from './useScrollMemory';
 
@@ -349,3 +523,57 @@ export type { UseScrollMemoryOptions, UseScrollMemoryReturn } from './useScrollM
 export { createImageCache, IMAGE_CACHE_CONCURRENCY, IMAGE_CACHE_KEEP_UNUSED } from './image-cache';
 export type { ImageCache, ImageCacheOptions, ImageHandle, ImageLoader } from './image-cache';
 export { provideImageCache, IMAGE_CACHE_KEY } from './image-cache-context';
+
+/* What a turn changed in files, from its tool calls (no repository read). */
+export {
+  FILE_DIFF_MAX_CHARS,
+  FILE_DIFF_MAX_LINES,
+  callCompleted,
+  diffLines,
+  fileEditsInTurn,
+  parseApplyPatch,
+  toolCallFileEdits,
+  turnFileChanges,
+} from './turn-changes';
+export type {
+  DiffHunk,
+  DiffLine,
+  DiffLineKind,
+  FileEdit,
+  FileEditKind,
+  PatchFile,
+  TurnChanges,
+  TurnFileChange,
+} from './turn-changes';
+
+/* The agent's task list: TodoWrite, ACP plans and Codex's update_plan as one. */
+export {
+  TASK_LIST_TOOLS,
+  dockedTaskList,
+  isTaskListCall,
+  isTaskListReplacement,
+  previousTaskList,
+  provideTaskListHistory,
+  readTaskList,
+  taskItemLabel,
+  taskListChanges,
+  taskListHistory,
+  taskProgress,
+  useTaskListHistory,
+} from './task-list';
+export type { TaskItem, TaskItemStatus, TaskListChange, TaskListChangeKind, TaskListSnapshot } from './task-list';
+export {
+  useThreadFind,
+  findRanges,
+  messageFindText,
+  countOccurrences as countFindOccurrences,
+  THREAD_FIND_HIGHLIGHT,
+  THREAD_FIND_CURRENT_HIGHLIGHT,
+} from './useThreadFind';
+export type {
+  ThreadFindHit,
+  ThreadFindSearch,
+  ThreadFindServerResult,
+  UseThreadFindOptions,
+  UseThreadFindReturn,
+} from './useThreadFind';

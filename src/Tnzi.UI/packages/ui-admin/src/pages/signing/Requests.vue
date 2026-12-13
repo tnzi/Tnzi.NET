@@ -8,6 +8,7 @@
     :detail-width="720"
     :detail-title="detailTitle"
     show-batch
+    v-bind="$attrs"
   >
     <template #item="{ item, selected, selectable, toggleSelect }">
       <TItemCard
@@ -164,6 +165,11 @@ import {
   type IssuedSigningLink,
   type TemplateFieldDto,
 } from '@tnzi/core/services/signing'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createSigningBridge({ client: useAdminClient() })
 const t = makePageTranslator('signing.requests')

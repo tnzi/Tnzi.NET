@@ -571,6 +571,17 @@ export interface PushDeviceDto {
   externalDeviceId?: string;
   lastSeenAt: string;
   creationTime: string;
+  /**
+   * End of this registration's lease. Past it the device receives nothing until
+   * it registers or renews again, and a while later it is deleted.
+   */
+  expiresAt: string;
+  isExpired: boolean;
+}
+
+/** Input for POST /notifications/devices/renew: extends this device's lease. */
+export interface RenewPushDeviceDto {
+  token: string;
 }
 
 /**
@@ -599,6 +610,37 @@ export interface AnonymousDeviceRegistrationDto {
    * decide whether this is a first launch.
    */
   deviceKey?: string;
+  /** End of this registration's lease; register or renew before it passes. */
+  expiresAt: string;
+}
+
+/**
+ * Input for POST /notifications/push/read. Tags are the stable notification ids
+ * pushes were sent with (at most 64 characters of `A-Z a-z 0-9 . _ : -`).
+ */
+export interface MarkPushReadDto {
+  tags: string[];
+}
+
+/** What marking tags as read did. */
+export interface PushReadResultDto {
+  /** Delivery records newly marked as read. */
+  marked: number;
+  /** Delayed pushes for these tags that will no longer be sent. */
+  deferralsCancelled: number;
+  /** Devices sent a silent `dismiss` message. */
+  dismissalsSent: number;
+  /**
+   * Devices that cannot receive a silent message (web push): they learn the
+   * tags from the next push's data or from the read-tags query.
+   */
+  awaitingDevice: number;
+}
+
+/** Answer of GET /notifications/push/devices/{deviceId}/read-tags. */
+export interface PushReadTagsDto {
+  /** Tags read but not yet cleared on this device, newest first. */
+  tags: string[];
 }
 
 /** Paged query for GET /admin/notification-devices. */

@@ -43,6 +43,19 @@
  * with the same arguments `send` would carry. The composer clears its
  * attachments as it emits either event; the text is the parent's (v-model) to
  * clear, as after `send`. With the box empty the primary button stays Stop.
+ * Ctrl+Enter (Cmd+Enter on a Mac) queues the message the other way than plain
+ * Enter (`queue(text, files, { alternate: true })`: what that means, into the
+ * running turn or after it, is the parent's), and with the box empty asks for a
+ * queued message to go sooner (`hurry-queued`). With no turn running, Ctrl/Cmd+Enter
+ * sends as Enter does.
+ *
+ * Dictation: with `transcribe` the microphone is recorded and the audio
+ * handed over once (up to 10 minutes; `dictationSilenceStop` ends it after a
+ * stretch of silence), otherwise the browser's recogniser is used. Either way
+ * the words go where the caret was when dictation started, the shortcut
+ * (`dictationShortcut`, `dictationMode`) starts and ends it, Escape cancels it
+ * and puts the text back, and a message sent mid-dictation waits for its last
+ * words. A failed transcription is kept in memory with Retry above the text.
  *
  * Exposes `addAttachments(files)` so a host can place files in the composer
  * from outside (a capture button, files handed over by the operating system).
@@ -71,11 +84,20 @@
  * operations are exposed (`getSelection`, `replaceRange`, `setText`,
  * `inputElement`) for a menu rendered elsewhere.
  */
-import { computed, nextTick, provide, ref, watch } from 'vue'
+import { computed, nextTick, provide, ref, shallowRef, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { formatFileSize, isImeComposing } from '@tnzi/core/utils'
 import { useAiI18n, formatAiMessage, type AiLocaleMessages } from '../../i18n/index'
-import { useVoiceInput, type VoiceInputErrorCode } from '../../headless/useVoiceInput'
+import { useVoiceInput, type TranscribeAudio, type VoiceInputErrorCode } from '../../headless/useVoiceInput'
+import {
+  DEFAULT_DICTATION_SHORTCUT,
+  ariaKeyShortcut,
+  useDictationShortcut,
+  type DictationMode,
+} from '../../headless/useDictationShortcut'
+import { isMacPlatform, type Hotkey } from '../../headless/hotkey'
+import { formatShortcut } from '../controls/kbd'
+import { placeDictation, type DictationAnchor } from './dictation-text'
 import { useComposerAttachments } from '../../headless/useComposerAttachments'
 import type { AddAttachmentsResult, RejectedAttachment } from '../../headless/useComposerAttachments'
 import { useAutoGrowTextarea } from '../../headless/useAutoGrowTextarea'
@@ -86,6 +108,8 @@ import type { ComposerAction } from './composer-types'
 import { DEFAULT_COMPOSER_ACCEPT, DEFAULT_SEND_ICON } from './composer-types'
 import { replaceTextRange, tokenBeforeCaret, type ComposerSuggestionContext } from './composer-suggestions'
 import { canQueueContent, composerPrimaryAction } from './composer-primary-action'
+import type { ComposerQueueOptions, DictationSilenceStop } from './composer-types'
+import { DEFAULT_DICTATION_SILENCE_STOP } from './composer-types'
 
 const props = withDefaults(
   defineProps<{
@@ -141,6 +165,34 @@ const props = withDefaults(
     maxFileSize?: number
     /** Voice recognition language (BCP-47). */
     voiceLang?: string
+    /**
+     * Dictation by upload: the microphone is recorded (`MediaRecorder`, up to
+     * 10 minutes) and the audio handed to this function once the dictation
+     * ends; the text it resolves with goes where the caret was when dictation
+     * started. A failure keeps the recording in memory and offers Retry above
+     * the text. Without it, the browser's speech recognition is used.
+     */
+    transcribe?: TranscribeAudio | null
+    /**
+     * Keyboard shortcut that starts and ends dictation, as hotkey tokens
+     * (`['ctrl', 'shift', 'space']`; `mod` is Cmd on a Mac, Ctrl elsewhere), or
+     * false for none. Escape cancels a dictation either way. Default
+     * Ctrl+Shift+Space. With several composers mounted, the last one mounted
+     * answers it.
+     */
+    dictationShortcut?: Hotkey | false
+    /**
+     * How the shortcut works: `toggle` (press to start, press to stop), `hold`
+     * (dictation lasts while it is held), `auto` (held longer than 300 ms is a
+     * hold, otherwise a toggle). Default `auto`.
+     */
+    dictationMode?: DictationMode
+    /**
+     * With `transcribe`: seconds without speech after which the recording
+     * stops by itself and is transcribed (`'off'`, 30, 60, 120). Not while the
+     * shortcut is held. Default 60.
+     */
+    dictationSilenceStop?: DictationSilenceStop
     /** Pin to the bottom of the scrolling thread. Set false for a static
      *  block (landing hero). */
     sticky?: boolean
@@ -193,6 +245,10 @@ const props = withDefaults(
     accept: DEFAULT_COMPOSER_ACCEPT,
     maxFileSize: 10 * 1024 * 1024,
     voiceLang: 'en-US',
+    transcribe: null,
+    dictationShortcut: () => DEFAULT_DICTATION_SHORTCUT,
+    dictationMode: 'auto',
+    dictationSilenceStop: DEFAULT_DICTATION_SILENCE_STOP,
     sticky: true,
     alwaysShowSend: false,
     sendIcon: DEFAULT_SEND_ICON,
@@ -211,8 +267,16 @@ const emit = defineEmits<{
   /**
    * A message was queued while `running` (`queueWhileRunning`): the primary
    * button or Enter. Same arguments as `send`; the attachments are cleared.
+   * Ctrl/Cmd+Enter adds `{ alternate: true }`: queue this one message the other
+   * way than the parent's default.
    */
-  queue: [text: string, files: File[]]
+  queue: [text: string, files: File[], options?: ComposerQueueOptions]
+  /**
+   * Ctrl/Cmd+Enter with the box empty while `running` with `queueWhileRunning`:
+   * the user asks for a queued message to go sooner (`TChatApp` moves the first
+   * one waiting for the turn's end into the turn).
+   */
+  'hurry-queued': []
   action: [id: string]
   /** One or more files were refused: over `maxFileSize`, or not matched by
    *  `accept`. Fires for every way a file arrives (picker, drop, paste,
@@ -230,6 +294,7 @@ const t = useAiI18n()
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
+const dropZoneRef = ref<HTMLElement | null>(null)
 const resizeInput = useAutoGrowTextarea(textareaRef, computed(() => props.modelValue), 200)
 const effectiveRows = computed(() => (props.compact && props.sticky ? 1 : props.rows))
 /* The auto-grown height is set inline from the content's height at `rows`;
@@ -247,14 +312,14 @@ const {
   getPreviewUrl,
   isImageFile,
   onPaste,
-  onDrop,
-  onDragOver,
-  onDragLeave,
 } = useComposerAttachments({
   maxFileSize: props.maxFileSize,
   accept: () => props.accept,
   enabled: () => props.enableAttachments,
   onReject: (list) => emit('attachments-rejected', list),
+  // A drop zone, not drop listeners: an enclosing drop area (a page or
+  // window upload zone) must not also take a file dropped on the composer.
+  dropZone: () => dropZoneRef.value,
 })
 
 // Turning attachments off with chips already collected must not leave them
@@ -282,26 +347,75 @@ const rejectedMessage = computed(() => {
   ].filter(Boolean).join(' ')
 })
 
-let voiceBase = ''
-/* Off once the message is sent mid-dictation: stopping the recogniser still
-   delivers what it heard last, and that must not refill the emptied box. A
-   dictation the user ends with the button keeps its last words. */
-let acceptTranscripts = false
-const {
-  isListening,
-  isSupported,
-  error: voiceError,
-  start: startVoice,
-  stop: stopVoice,
-} = useVoiceInput({
+/* Where the words of the dictation under way go: the text and selection when
+   it started. Escape puts that text back. */
+let dictationAnchor: DictationAnchor | null = null
+/* Where the words of the held (failed) recording go once a retry succeeds. */
+const failedAnchor = shallowRef<DictationAnchor | null>(null)
+const silenceStopSeconds = computed(() =>
+  props.dictationSilenceStop === 'off' ? 0 : props.dictationSilenceStop,
+)
+
+/* The anchor is taken when dictation starts; the browser recogniser then
+   reports everything heard so far each time, so its words replace the
+   anchored selection of the anchored text. A recording's one transcription
+   goes into the text as it is by then (the user may have typed meanwhile). */
+function placeDictated(transcript: string, anchor: DictationAnchor, base: string): void {
+  const placed = placeDictation(base, anchor, transcript)
+  emit('update:modelValue', placed.text)
+  if (textareaRef.value && document.activeElement === textareaRef.value) placeCaret(placed.caret)
+}
+
+const shortcutHolding = ref(false)
+const voice = useVoiceInput({
   // A getter: the language can change while the composer is mounted (the
   // product switched its interface language).
   lang: () => props.voiceLang,
+  transcribe: computed(() => props.transcribe ?? null),
+  silenceTimeout: () => silenceStopSeconds.value * 1000,
+  silencePaused: () => shortcutHolding.value,
+  // A failed transcription keeps where its words were going, for the retry.
+  onTranscriptionFailed: () => {
+    failedAnchor.value = dictationAnchor
+  },
   onResult: (transcript) => {
-    if (!acceptTranscripts) return
-    emit('update:modelValue', voiceBase ? `${voiceBase} ${transcript}` : transcript)
+    const anchor = dictationAnchor
+    if (!anchor) return
+    placeDictated(transcript, anchor, voice.engine.value === 'recording' ? props.modelValue : anchor.text)
   },
 })
+const {
+  isListening,
+  isSupported,
+  isTranscribing,
+  error: voiceError,
+  stop: stopVoice,
+} = voice
+
+const dictationBusy = computed(() => isListening.value || isTranscribing.value)
+
+const shortcut = useDictationShortcut({
+  shortcut: () => props.dictationShortcut,
+  mode: () => props.dictationMode,
+  enabled: () => props.enableVoice && isSupported.value && !props.running,
+  isListening: () => isListening.value,
+  isBusy: () => dictationBusy.value,
+  start: () => startDictation(),
+  stop: () => stopVoice(),
+  cancel: () => cancelDictation(),
+})
+watch(shortcut.isHolding, (holding) => {
+  shortcutHolding.value = holding
+})
+
+/* "Ctrl+Shift+Space" in the button's tooltip; ⌃⇧Space on a Mac. */
+const shortcutText = computed(() => {
+  const keys = props.dictationShortcut
+  if (!keys || keys.length === 0) return ''
+  const mac = isMacPlatform()
+  return formatShortcut(keys, mac).caps.join(mac ? '' : '+')
+})
+const shortcutAria = computed(() => (props.dictationShortcut ? ariaKeyShortcut(props.dictationShortcut) : undefined))
 
 /* Every way the recogniser can stop has its own sentence: what happened and
    what to do about it. Unsaid, the button just flips back and reads as broken -
@@ -325,6 +439,34 @@ const voiceNotice = computed(() =>
   voiceError.value != null && !voiceNoticeDismissed.value ? t.value.composer[VOICE_ERROR_KEYS[voiceError.value]] : '',
 )
 
+/* A recording that stopped itself says why, once: the notice goes with the
+   next dictation or when closed. */
+const autoStopDismissed = ref(false)
+const autoStopNotice = computed(() => {
+  if (autoStopDismissed.value) return ''
+  switch (voice.autoStopped.value) {
+    case 'silence':
+      return formatAiMessage(t.value.composer.voiceSilenceStopped, { seconds: String(silenceStopSeconds.value) })
+    case 'max-duration':
+      return t.value.composer.voiceMaxDurationStopped
+    default:
+      return ''
+  }
+})
+
+async function retryTranscription(): Promise<void> {
+  const anchor = failedAnchor.value
+  const text = await voice.retry()
+  if (text == null || !anchor) return
+  failedAnchor.value = null
+  if (text) placeDictated(text, anchor, props.modelValue)
+}
+
+function closeFailedTranscription(): void {
+  voice.discardFailed()
+  failedAnchor.value = null
+}
+
 /* The host's items count with the files: both are what the message carries
    besides its text. */
 const hasAttachments = computed(() => files.value.length > 0 || props.extraAttachmentCount > 0)
@@ -347,6 +489,7 @@ const primary = computed(() =>
   composerPrimaryAction({
     running: props.running,
     listening: isListening.value,
+    transcribing: isTranscribing.value,
     hasContent: hasContent.value,
     voiceAvailable: props.enableVoice && isSupported.value,
     disabled: props.disabled,
@@ -373,10 +516,20 @@ const primaryIcon = computed(() => {
       return 'lucide:square'
     case 'voice':
       return 'lucide:mic'
+    case 'transcribing':
+      return 'lucide:loader-circle'
     default:
       return props.sendIcon || DEFAULT_SEND_ICON
   }
 })
+
+/* The tooltip names the shortcut; the accessible name stays the action (the
+   shortcut is in `aria-keyshortcuts`). */
+const primaryTitle = computed(() =>
+  (primary.value.kind === 'voice' || primary.value.kind === 'end-dictation') && shortcutText.value
+    ? `${primaryLabel.value} (${shortcutText.value})`
+    : primaryLabel.value,
+)
 
 const primaryLabel = computed(() => {
   switch (primary.value.kind) {
@@ -388,6 +541,8 @@ const primaryLabel = computed(() => {
       return t.value.composer.stopRecording
     case 'voice':
       return t.value.composer.voiceInput
+    case 'transcribing':
+      return t.value.composer.transcribing
     default:
       return t.value.composer.send
   }
@@ -407,6 +562,8 @@ function onPrimary(): void {
     case 'end-dictation':
     case 'voice':
       toggleVoice()
+      return
+    case 'transcribing':
       return
     default:
       doSend()
@@ -491,19 +648,44 @@ const suggestionContext = computed<ComposerSuggestionContext>(() => ({
   focus: () => textareaRef.value?.focus(),
 }))
 
+/* A message sent or queued during a dictation waits for its last words, so it
+   carries them: the dictation is ended, the words land in the box, then the
+   message goes with the box as it is by then. A failed transcription holds the
+   message back (the words would be missing); a cancelled dictation drops it. */
+let afterDictation: (() => void) | null = null
+
+function whenDictationEnds(action: () => void): void {
+  const waiting = afterDictation != null
+  afterDictation = action
+  if (waiting) return
+  void voice.finish().then(async (outcome) => {
+    await nextTick()
+    const next = afterDictation
+    afterDictation = null
+    if (!next || outcome !== 'delivered') return
+    dictationAnchor = null
+    next()
+  })
+}
+
 function doSend(): void {
-  if (!canSend.value) return
-  if (isListening.value) {
-    acceptTranscripts = false
-    stopVoice()
+  if (dictationBusy.value) {
+    whenDictationEnds(doSend)
+    return
   }
+  if (!canSend.value) return
   emit('send', props.modelValue.trim(), [...files.value])
   clearFiles()
 }
 
-function doQueue(): void {
+function doQueue(alternate = false): void {
+  if (dictationBusy.value) {
+    whenDictationEnds(() => doQueue(alternate))
+    return
+  }
   if (!canQueue.value) return
-  emit('queue', props.modelValue.trim(), [...files.value])
+  if (alternate) emit('queue', props.modelValue.trim(), [...files.value], { alternate: true })
+  else emit('queue', props.modelValue.trim(), [...files.value])
   clearFiles()
 }
 
@@ -514,21 +696,39 @@ function onKeydown(e: KeyboardEvent): void {
   if (e.defaultPrevented) return
   if (e.key === 'Enter' && !e.shiftKey && !isImeComposing(e)) {
     e.preventDefault()
-    if (canQueue.value) doQueue()
+    const alternate = e.ctrlKey || e.metaKey
+    if (props.running && props.queueWhileRunning && dictationBusy.value) doQueue(alternate)
+    else if (canQueue.value) doQueue(alternate)
+    else if (alternate && props.running && props.queueWhileRunning && !props.disabled && !hasContent.value) emit('hurry-queued')
     else doSend()
   }
 }
 
-function toggleVoice(): void {
-  if (isListening.value) {
-    stopVoice()
-  } else {
-    voiceBase = props.modelValue.trim()
-    acceptTranscripts = true
-    voiceNoticeDismissed.value = false
-    startVoice()
-  }
+function startDictation(): void {
+  if (dictationBusy.value) return
+  const { start, end } = getSelection()
+  dictationAnchor = { text: props.modelValue, start, end }
+  voiceNoticeDismissed.value = false
+  autoStopDismissed.value = false
+  voice.start()
 }
+
+/* Escape: the dictation is dropped and the box goes back to what it held
+   before it started; a message waiting for its words is not sent. */
+function cancelDictation(): void {
+  const anchor = dictationAnchor
+  afterDictation = null
+  voice.cancel()
+  dictationAnchor = null
+  if (anchor && props.modelValue !== anchor.text) setText(anchor.text, anchor.end)
+}
+
+function toggleVoice(): void {
+  if (isListening.value) stopVoice()
+  else startDictation()
+}
+
+
 
 function openFile(): void {
   fileInputRef.value?.click()
@@ -590,12 +790,10 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
       <slot name="top" />
     </div>
     <div
+      ref="dropZoneRef"
       class="t-thread-composer"
       :class="{ 'is-dragover': isDragOver }"
       :style="boxStyle"
-      @drop="onDrop"
-      @dragover="onDragOver"
-      @dragleave="onDragLeave"
     >
       <!-- A suggestion menu (slash commands, mentions), just above the box and as wide as it. -->
       <div v-if="$slots.suggestions" class="t-thread-composer__suggestions">
@@ -624,6 +822,49 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
           class="t-thread-composer__chip-x"
           :aria-label="t.composer.dismiss"
           @click="voiceNoticeDismissed = true"
+        >
+          <Icon icon="lucide:x" />
+        </button>
+      </div>
+
+      <!-- A recording that could not be transcribed: still held in memory, so
+           Retry sends it again; closing the notice drops it. -->
+      <div
+        v-if="voice.hasFailedTranscription.value"
+        class="t-thread-composer__reject t-thread-composer__reject--voice t-thread-composer__transcribe-failed"
+        role="alert"
+      >
+        <Icon icon="lucide:triangle-alert" class="t-thread-composer__reject-icon" />
+        <span class="t-thread-composer__reject-text">{{ t.composer.transcriptionFailed }}</span>
+        <button
+          type="button"
+          class="t-thread-composer__notice-action"
+          data-action="retry-transcription"
+          :disabled="voice.isRetrying.value"
+          @click="retryTranscription"
+        >
+          <Icon v-if="voice.isRetrying.value" icon="lucide:loader-circle" class="t-thread-composer__spin" />
+          {{ t.composer.retryTranscription }}
+        </button>
+        <button
+          type="button"
+          class="t-thread-composer__chip-x"
+          data-action="discard-transcription"
+          :aria-label="t.composer.dismiss"
+          @click="closeFailedTranscription"
+        >
+          <Icon icon="lucide:x" />
+        </button>
+      </div>
+
+      <div v-if="autoStopNotice" class="t-thread-composer__reject t-thread-composer__reject--voice t-thread-composer__auto-stop" role="status">
+        <Icon icon="lucide:clock" class="t-thread-composer__reject-icon" />
+        <span class="t-thread-composer__reject-text">{{ autoStopNotice }}</span>
+        <button
+          type="button"
+          class="t-thread-composer__chip-x"
+          :aria-label="t.composer.dismiss"
+          @click="autoStopDismissed = true"
         >
           <Icon icon="lucide:x" />
         </button>
@@ -713,7 +954,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
             :send="doSend"
             :action="primary"
             :can-queue="canQueue"
-            :queue="doQueue"
+            :queue="() => doQueue()"
             :stop="() => emit('stop')"
             :toggle-voice="toggleVoice"
           >
@@ -741,19 +982,21 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
                 'is-queue': primary.kind === 'queue',
                 'is-voice': primary.kind === 'voice',
                 'is-recording': primary.kind === 'end-dictation',
+                'is-transcribing': primary.kind === 'transcribing',
               }"
               :data-action="primary.kind"
               :disabled="!primary.enabled"
-              :title="primaryLabel"
+              :title="primaryTitle"
               :aria-label="primaryLabel"
+              :aria-keyshortcuts="primary.kind === 'voice' || primary.kind === 'end-dictation' ? shortcutAria : undefined"
               @click="onPrimary"
             >
-              <Icon :icon="primaryIcon" />
+              <Icon :icon="primaryIcon" :class="{ 't-thread-composer__spin': primary.kind === 'transcribing' }" />
             </button>
           </slot>
           <!-- Says that dictation is on to a screen reader; the button shows it. -->
           <span class="t-thread-composer__sr-only" role="status" aria-live="polite">{{
-            isListening ? t.composer.listening : ''
+            isListening ? t.composer.listening : isTranscribing ? t.composer.transcribing : ''
           }}</span>
         </div>
       </div>
@@ -807,7 +1050,6 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
 .t-thread-composer__top {
   width: 100%;
   margin-bottom: 8px;
-  max-height: 40vh;
   max-height: 40dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -816,12 +1058,19 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   flex-direction: column;
   gap: 8px;
 }
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-thread-composer__top {
+    max-height: 40vh;
+  }
+}
 .t-thread-composer__top:not(:has(> *)) { display: none; }
 .t-thread-composer__foot {
   width: 100%;
   padding: 8px 4px 10px;
   text-align: center;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 1.5;
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
 }
@@ -862,7 +1111,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
 .t-thread-composer-wrap.is-compact .t-thread-composer { padding: 8px 2px 4px; }
 .t-thread-composer-wrap.is-compact .t-thread-composer__input {
   padding: 0 14px;
-  font-size: var(--tnzi-ai-font-size-lg);
+  --tnzi-ai-field-font-size: var(--tnzi-ai-font-size-lg);
   line-height: 24px;
 }
 .t-thread-composer-wrap.is-compact .t-thread-composer__bar { padding: 2px 4px 0; }
@@ -914,7 +1163,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
 }
 .t-thread-composer-wrap.is-inline .t-thread-composer__reject { padding: 6px 6px 6px 10px; }
 @media (max-width: 640px) {
-  .t-thread-composer-wrap.is-inline .t-thread-composer__input { font-size: var(--tnzi-ai-font-size-lg); }
+  .t-thread-composer-wrap.is-inline .t-thread-composer__input { --tnzi-ai-field-font-size: var(--tnzi-ai-font-size-lg); }
 }
 .t-thread-composer {
   position: relative;
@@ -945,7 +1194,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-warning) 32%, transparent);
   background: color-mix(in srgb, var(--tnzi-ai-warning) 10%, transparent);
   border-radius: var(--tnzi-ai-radius-control);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text);
 }
 .t-thread-composer__reject-icon {
@@ -985,7 +1234,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   height: 18px;
   border: none;
   background: transparent;
-  color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
+  color: var(--tnzi-ai-text-tertiary);
   border-radius: var(--tnzi-ai-radius-inner);
   cursor: pointer;
 }
@@ -1012,7 +1261,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   outline: none;
   resize: none;
   font-family: inherit;
-  font-size: var(--tnzi-ai-font-size-prose);
+  font-size: var(--tnzi-ai-field-font-size, var(--tnzi-ai-chat-font-size-body));
   line-height: 22px;
   background: transparent;
   color: var(--tnzi-ai-text, #1a1a1a);
@@ -1070,7 +1319,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   color: var(--tnzi-ai-text, #1a1a1a);
 }
 .t-thread-composer__act:disabled {
-  opacity: 0.4;
+  opacity: var(--tnzi-ai-disabled-opacity);
   cursor: not-allowed;
 }
 .t-thread-composer__act.is-active {
@@ -1089,7 +1338,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--tnzi-ai-font-size-lg);
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   margin-left: 4px;
   transition:
     background 150ms cubic-bezier(0.4, 0, 0.2, 1),
@@ -1110,7 +1359,7 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
 .t-thread-composer__send.is-voice {
   background: transparent;
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
-  font-size: var(--tnzi-ai-font-size-xl);
+  font-size: var(--tnzi-ai-control-icon-size-lg);
 }
 .t-thread-composer__send.is-voice:hover {
   background: var(--tnzi-ai-hover, rgba(0, 0, 0, 0.04));
@@ -1133,13 +1382,46 @@ defineExpose({ focus, addAttachments, getSelection, replaceRange, setText, input
     box-shadow: 0 0 0 3px var(--tnzi-ai-accent-soft, rgba(13, 148, 136, 0.4));
   }
 }
+/* The recording is being transcribed: the button waits, its icon turning. */
+.t-thread-composer__send.is-transcribing:disabled {
+  cursor: progress;
+  opacity: 1;
+  color: var(--tnzi-ai-text-secondary, #555);
+}
+.t-thread-composer__spin { animation: t-composer-spin 0.9s linear infinite; }
+@keyframes t-composer-spin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-thread-composer__spin { animation-duration: 2.4s; }
+}
+/* Retry on the failed-transcription notice: a text button on the notice's own line. */
+.t-thread-composer__notice-action {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--tnzi-ai-radius-inner);
+  background: transparent;
+  color: var(--tnzi-ai-accent-text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.t-thread-composer__notice-action:hover:not(:disabled) {
+  background: var(--tnzi-ai-press, rgba(0, 0, 0, 0.06));
+}
+.t-thread-composer__notice-action:disabled { cursor: progress; }
 /* A running turn: the stop square on the text colour. */
 .t-thread-composer__send.is-stop {
   background: var(--tnzi-ai-text, #1a1a1a);
   color: var(--tnzi-ai-surface, #ffffff);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
-.t-thread-composer__send.is-stop:hover { opacity: 0.85; }
+.t-thread-composer__send.is-stop:hover { background: color-mix(in srgb, var(--tnzi-ai-text) 85%, var(--tnzi-ai-surface)); }
 .t-thread-composer__send:disabled {
   cursor: not-allowed;
 }

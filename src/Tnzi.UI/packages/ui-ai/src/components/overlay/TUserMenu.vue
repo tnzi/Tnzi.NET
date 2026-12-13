@@ -28,6 +28,10 @@
  * markup; anything the type cannot express goes through `menu-header` /
  * `menu-footer`, or replaces the whole surface via the `menu` slot.
  *
+ * The `bar-end` slot puts something of its own on the bar right after the
+ * account button (the usage ring, `TUsageIndicator`); like `actions` it is
+ * not shown in `compact` mode.
+ *
  * ## Submenus
  *
  * An item with `children` opens a submenu instead of being selected: a
@@ -448,6 +452,10 @@ function onAction(id: string, event: MouseEvent): void {
         />
         <span v-if="!compact" class="t-user-menu__name">{{ displayName }}</span>
       </button>
+
+      <!-- Beside the account button, outside it: a status of its own (the usage
+           ring) that opens its own panel. Not in the rail, like `actions`. -->
+      <slot v-if="!compact" name="bar-end" />
 
       <div v-if="actions.length > 0 && !compact" class="t-user-menu__actions">
         <button

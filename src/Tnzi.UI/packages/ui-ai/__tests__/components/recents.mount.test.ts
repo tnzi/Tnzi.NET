@@ -6,7 +6,8 @@
  * - `TThreadList` folds under its heading, filters / groups / sorts through
  *   `preferences`, and offers rename, archive and delete per row (delete still
  *   confirmed in place);
- * - `TRecentsPage` loads, switches Active / Archived, opens and acts on rows;
+ * - `TRecentsPage` is a content page: loads, switches Active / Archived (kept in
+ *   the address), searches, opens and acts on rows, and on the checked ones;
  * - `TChatApp` routes View all to the `recents` view and renders the page.
  *
  * Layout and positioning are not visible to happy-dom; those were checked in a
@@ -342,34 +343,87 @@ function fakeController(initial: ThreadItem[] = []) {
 describe('TRecentsPage', () => {
   const rows: ThreadItem[] = [
     { id: 'a', title: 'Alpha', userMessageAt: new Date(Date.now() - 5 * 3_600_000).toISOString(), updatedAt: new Date().toISOString() },
-    { id: 'b', title: 'Beta', userMessageAt: new Date(Date.now() - 4 * 86_400_000).toISOString() },
+    { id: 'b', title: 'Beta', userMessageAt: new Date(Date.now() - 4 * 86_400_000).toISOString(), unread: true },
   ];
+  const listed = (el: HTMLElement) => Array.from(el.querySelectorAll<HTMLElement>('[data-thread-id]')).map((row) => row.dataset.threadId);
 
-  it('loads on open and lists titles with when the user last wrote in them', async () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  it('is a content page: no title of its own, the view switch first in the toolbar, then search and New chat', async () => {
     const controller = fakeController(rows);
-    const el = mount(() => h(TRecentsPage, { controller }));
+    const onNew = vi.fn();
+    const el = mount(() => h(TRecentsPage, { controller, showNewChat: true, onNewChat: onNew }));
     await settle();
 
     expect(controller.page.load).toHaveBeenCalledTimes(1);
-    expect(el.querySelector('.t-recents-page__heading')?.textContent).toBe('All tasks');
-    expect(Array.from(el.querySelectorAll('.t-recents-page__time')).map((t) => t.textContent)).toEqual([
-      '5 hours ago',
-      '4 days ago',
-    ]);
+    expect(el.querySelector('.t-recents-page')!.classList.contains('t-content-page')).toBe(true);
+    expect(el.querySelector('h1')).toBeNull();
+    const radios = el.querySelectorAll('[role="radiogroup"] [role="radio"]');
+    expect(Array.from(radios).map((r) => r.textContent?.trim())).toEqual(['Active', 'Archived']);
+    expect(el.querySelector('[aria-label="Search"]')).not.toBeNull();
+    (el.querySelector('[data-recents-new]') as HTMLButtonElement).click();
+    expect(onNew).toHaveBeenCalledTimes(1);
+    expect(listed(el)).toEqual(['a', 'b']);
+    expect(Array.from(el.querySelectorAll('.t-recents-page__time')).map((t) => t.textContent)).toEqual(['5 hours ago', '4 days ago']);
+    expect(el.querySelector('[data-thread-id="b"] [data-list-unread]')).not.toBeNull();
+    expect(el.querySelector('[data-list]')!.getAttribute('aria-label')).toBe('All tasks');
   });
 
-  it('switches between Active and Archived, by click and by arrow key', async () => {
+  it('keeps an icon column only while some row has an icon', async () => {
+    const plain = mount(() => h(TRecentsPage, { controller: fakeController(rows), selectable: true }));
+    await settle();
+    expect(plain.querySelectorAll('.t-recents-page__lead')).toHaveLength(0);
+    expect(plain.querySelectorAll('.t-list-item__prefix')).toHaveLength(0);
+    app?.unmount();
+    host?.remove();
+
+    const threadIcon = (thread: ThreadItem) => (thread.id === 'a' ? { icon: 'lucide:mail', label: 'Mail' } : null);
+    const mixed = mount(() => h(TRecentsPage, { controller: fakeController(rows), selectable: true, threadIcon }));
+    await settle();
+    // Every row keeps the column, so the titles still start at one x.
+    expect(mixed.querySelectorAll('.t-recents-page__lead')).toHaveLength(2);
+  });
+
+  it('shows no New chat without showNewChat, and a title line when given one', async () => {
+    const el = mount(() => h(TRecentsPage, { controller: fakeController(rows), title: 'Everything' }));
+    await settle();
+    expect(el.querySelector('[data-recents-new]')).toBeNull();
+    expect(el.querySelector('.t-content-page')!.textContent).toContain('Everything');
+  });
+
+  it('switches Active / Archived and keeps the view in the address', async () => {
     const controller = fakeController(rows);
     const el = mount(() => h(TRecentsPage, { controller }));
     await settle();
-    const tabs = el.querySelectorAll('[role="tab"]');
-    expect(tabs[0]!.getAttribute('aria-selected')).toBe('true');
-
-    (tabs[1] as HTMLButtonElement).click();
-    expect(controller.page.setStatus).toHaveBeenCalledWith('archived');
+    const radios = el.querySelectorAll<HTMLButtonElement>('[role="radio"]');
+    radios[1]!.click();
     await settle();
-    tabs[1]!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+    expect(controller.page.setStatus).toHaveBeenCalledWith('archived');
+    expect(new URL(window.location.href).searchParams.get('status')).toBe('archived');
+    radios[0]!.click();
+    await settle();
     expect(controller.page.setStatus).toHaveBeenLastCalledWith('active');
+    expect(new URL(window.location.href).searchParams.has('status')).toBe(false);
+  });
+
+  it('opens on the view and the search in the address', async () => {
+    window.history.replaceState(null, '', '/recents?status=archived&q=alp');
+    const controller = fakeController(rows);
+    mount(() => h(TRecentsPage, { controller }));
+    await settle();
+    expect(controller.page.setStatus).toHaveBeenCalledWith('archived');
+    expect(controller.page.search).toHaveBeenCalledWith('alp');
+  });
+
+  it('leaves the address alone with address: false', async () => {
+    window.history.replaceState(null, '', '/recents?status=archived');
+    const controller = fakeController(rows);
+    const el = mount(() => h(TRecentsPage, { controller, address: false }));
+    await settle();
+    expect(controller.page.setStatus).not.toHaveBeenCalled();
+    el.querySelectorAll<HTMLButtonElement>('[role="radio"]')[1]!.click();
+    await settle();
+    expect(window.location.search).toBe('?status=archived');
   });
 
   it('opens a row, and acts on it through the controller', async () => {
@@ -379,8 +433,8 @@ describe('TRecentsPage', () => {
     const el = mount(() => h(TRecentsPage, { controller, include: (t: ThreadItem) => t.id !== 'b', onSelect, onDelete }));
     await settle();
 
-    expect(el.querySelectorAll('.t-recents-page__row')).toHaveLength(1);
-    (el.querySelector('.t-recents-page__open') as HTMLButtonElement).click();
+    expect(listed(el)).toEqual(['a']);
+    (el.querySelector('[data-thread-id="a"] .t-list-item__main') as HTMLButtonElement).click();
     expect(onSelect).toHaveBeenCalledWith('a');
 
     (el.querySelector('.t-recents-page__row-act') as HTMLButtonElement).click();
@@ -393,75 +447,96 @@ describe('TRecentsPage', () => {
     await settle();
     (menu()!.querySelector('[data-menu-item="delete"]') as HTMLButtonElement).click();
     await settle();
-    (el.querySelector('.t-recents-page__confirm--yes') as HTMLButtonElement).click();
+    (el.querySelector('[data-recents-confirm-yes]') as HTMLButtonElement).click();
     expect(onDelete).toHaveBeenCalledWith('a');
   });
 
-  it('says when a tab is empty', async () => {
-    const controller = fakeController([]);
+  it('renames in place', async () => {
+    const controller = fakeController(rows);
     const el = mount(() => h(TRecentsPage, { controller }));
     await settle();
-    expect(el.querySelector('.t-recents-page__state')?.textContent?.trim()).toBe('No conversations yet.');
+    (el.querySelector('.t-recents-page__row-act') as HTMLButtonElement).click();
+    await settle();
+    (menu()!.querySelector('[data-menu-item="rename"]') as HTMLButtonElement).click();
+    await settle();
+    const input = el.querySelector('.t-recents-page__rename') as HTMLInputElement;
+    expect(document.activeElement).toBe(input);
+    input.value = 'Alpha two';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    await settle();
+    expect(controller.rename).toHaveBeenCalledWith('a', 'Alpha two');
+  });
+
+  it('acts on the checked rows from the selection bar', async () => {
+    const controller = fakeController(rows);
+    const onDelete = vi.fn();
+    const el = mount(() => h(TRecentsPage, { controller, onDelete }));
+    await settle();
+    expect(el.querySelector('[data-selection-bar]')).toBeNull();
+    for (const id of ['a', 'b']) {
+      const box = el.querySelector(`[data-thread-id="${id}"] input[type="checkbox"]`) as HTMLInputElement;
+      box.checked = true;
+      box.dispatchEvent(new Event('change'));
+    }
+    await settle();
+    expect(document.querySelector('[data-selection-bar]')!.textContent).toContain('2');
+    (document.querySelector('[data-recents-archive-checked]') as HTMLButtonElement).click();
+    await settle();
+    expect(controller.archive).toHaveBeenCalledWith('a');
+    expect(controller.archive).toHaveBeenCalledWith('b');
+    expect(Array.from(el.querySelectorAll<HTMLInputElement>('[data-thread-id] input[type="checkbox"]')).map((b) => b.checked)).toEqual([false, false]);
+    expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it('says when a view is empty, and offers to clear a search that found nothing', async () => {
+    const el = mount(() => h(TRecentsPage, { controller: fakeController([]) }));
+    await settle();
+    expect(el.textContent).toContain('No conversations yet.');
+    expect(el.querySelector('[data-recents-clear]')).toBeNull();
   });
 });
 
-describe('TRecentsPage search and rows', () => {
+describe('TRecentsPage search and loading more', () => {
   const rows: ThreadItem[] = [{ id: 'a', title: 'Alpha', userMessageAt: new Date(Date.now() - 5 * 3_600_000).toISOString() }];
+  afterEach(() => window.history.replaceState(null, '', '/'));
 
-  it('the search opens in the tabs row, searches as typed, and its x clears it back into the button', async () => {
+  it('searches as typed, keeps the words in the address, and clears at once', async () => {
     vi.useFakeTimers();
     try {
       const controller = fakeController(rows);
       const el = mount(() => h(TRecentsPage, { controller }));
       await settle();
-      const bar = el.querySelector('.t-recents-page__bar') as HTMLElement;
-
-      (bar.querySelector('[aria-label="Search"]') as HTMLButtonElement).click();
+      (el.querySelector('[aria-label="Search"]') as HTMLButtonElement).click();
       await settle();
-      /* In the same row as the tabs, in place of the button; no extra row. */
-      const field = bar.querySelector('.t-recents-page__search') as HTMLElement;
-      expect(field).not.toBeNull();
-      expect(bar.querySelector('[aria-label="Search"]')).toBeNull();
-      expect(el.querySelectorAll('.t-recents-page__search')).toHaveLength(1);
-      const input = field.querySelector('input') as HTMLInputElement;
-      expect(document.activeElement).toBe(input);
+      const input = el.querySelector('[data-recents-search]') as HTMLInputElement;
       expect(input.placeholder).toBe('Search recents...');
 
       input.value = 'alp';
       input.dispatchEvent(new Event('input'));
+      await settle();
       vi.advanceTimersByTime(300);
       expect(controller.page.search).toHaveBeenCalledWith('alp');
+      expect(new URL(window.location.href).searchParams.get('q')).toBe('alp');
 
-      (field.querySelector('[aria-label="Close search"]') as HTMLButtonElement).click();
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       await settle();
-      expect(bar.querySelector('.t-recents-page__search')).toBeNull();
       expect(controller.page.search).toHaveBeenLastCalledWith('');
-      expect(document.activeElement).toBe(bar.querySelector('[aria-label="Search"]'));
+      expect(new URL(window.location.href).searchParams.has('q')).toBe(false);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('Escape in the field collapses it too', async () => {
-    const el = mount(() => h(TRecentsPage, { controller: fakeController(rows) }));
+  it('the footer says more is coming while it loads', async () => {
+    const controller = fakeController(rows);
+    (controller.page.hasMore as { value: boolean }).value = true;
+    const el = mount(() => h(TRecentsPage, { controller }));
     await settle();
-    (el.querySelector('[aria-label="Search"]') as HTMLButtonElement).click();
+    expect(el.querySelector('[data-list-footer]')!.getAttribute('data-status')).toBe('idle');
+    (controller.page.loadingMore as { value: boolean }).value = true;
     await settle();
-    const input = el.querySelector('.t-recents-page__search input') as HTMLInputElement;
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    await settle();
-    expect(el.querySelector('.t-recents-page__search')).toBeNull();
-  });
-
-  it('a row is one line: the title and its time inside the same button, time after the title', async () => {
-    const el = mount(() => h(TRecentsPage, { controller: fakeController(rows) }));
-    await settle();
-    const open = el.querySelector('.t-recents-page__open') as HTMLElement;
-    // The name holds the title (and, when the product maps an origin, its label for screen readers);
-    // the origin icon itself is at the row's end, outside the button.
-    expect(Array.from(open.children).map((c) => c.className)).toEqual(['t-recents-page__name', 't-recents-page__time']);
-    expect(Array.from(open.children[0].children).map((c) => c.className)).toEqual(['t-recents-page__title']);
-    expect(open.textContent).toContain('5 hours ago');
+    expect(el.querySelector('[data-list-footer]')!.getAttribute('data-status')).toBe('loading');
   });
 });
 

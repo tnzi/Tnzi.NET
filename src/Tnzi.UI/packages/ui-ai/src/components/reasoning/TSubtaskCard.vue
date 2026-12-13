@@ -55,7 +55,7 @@ const statusLabel: Record<SubtaskStatus, string> = {
       <!-- Content -->
       <div class="min-w-0 flex-1">
         <div class="flex items-center gap-1.5">
-          <p class="text-sm font-medium leading-tight">
+          <p class="text-chat-label font-medium leading-tight">
             <TShimmer v-if="props.status === 'in_progress'">{{ props.title }}</TShimmer>
             <template v-else>{{ props.title }}</template>
           </p>
@@ -65,7 +65,7 @@ const statusLabel: Record<SubtaskStatus, string> = {
         </div>
         <p
           v-if="props.description"
-          class="mt-0.5 text-xs t-subtask__desc"
+          class="mt-0.5 text-chat-caption t-subtask__desc"
         >
           {{ props.description }}
         </p>
@@ -91,7 +91,7 @@ const statusLabel: Record<SubtaskStatus, string> = {
 .t-subtask__icon--muted { color: var(--tnzi-ai-text-secondary); }
 .t-subtask__desc { color: var(--tnzi-ai-text-secondary); }
 .t-subtask__badge {
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   padding: 1px 5px;
   border-radius: var(--tnzi-ai-radius-inner);
 }

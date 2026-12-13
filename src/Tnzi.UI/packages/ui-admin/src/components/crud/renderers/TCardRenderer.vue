@@ -400,7 +400,7 @@ const { dragContainer, renderItems, dragBindings } = useReorderable<T>({
   position: absolute; top: 8px; right: 8px; z-index: 1;
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0; border: none; border-radius: 4px;
-  background: rgb(255 255 255 / 0.8); color: var(--tnzi-primary, #646cff); cursor: pointer;
+  background: rgb(255 255 255 / 0.8); color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff)); cursor: pointer;
 }
 .t-card-renderer__skeleton {
   height: 120px; border-radius: var(--tnzi-admin-radius-md, 8px);

@@ -765,6 +765,10 @@ Tnzi.AI.Options.AiUtilityInlineProvider.TimeoutSeconds.get -> int?
 Tnzi.AI.Options.AiUtilityInlineProvider.TimeoutSeconds.init -> void
 const Tnzi.Exceptions.ErrorCodes.IDENTITY_SIGN_IN_IP_NOT_ALLOWED = "IDENTITY_SIGN_IN_IP_NOT_ALLOWED" -> string!
 const Tnzi.Exceptions.ErrorCodes.NOTIFICATION_INVALID_TIME_ZONE = "NOTIFICATION_INVALID_TIME_ZONE" -> string!
+const Tnzi.Exceptions.ErrorCodes.NOTIFICATION_PUSH_TOKEN_REJECTED = "NOTIFICATION_PUSH_TOKEN_REJECTED" -> string!
+const Tnzi.Exceptions.ErrorCodes.NOTIFICATION_PUSH_GATEWAY_THROTTLED = "NOTIFICATION_PUSH_GATEWAY_THROTTLED" -> string!
+const Tnzi.Exceptions.ErrorCodes.NOTIFICATION_PUSH_GATEWAY_UNAVAILABLE = "NOTIFICATION_PUSH_GATEWAY_UNAVAILABLE" -> string!
+const Tnzi.Exceptions.ErrorCodes.NOTIFICATION_PUSH_STORE_FAILED = "NOTIFICATION_PUSH_STORE_FAILED" -> string!
 Tnzi.EventBus.HandlerMetadata.Order.get -> int
 Tnzi.EventBus.HandlerMetadata.Order.set -> void
 static Tnzi.Security.RequestBodyRedactor.IsSecretBodyPath(string? path) -> bool
@@ -1076,3 +1080,7 @@ Tnzi.Settings.SettingFieldDefinition.ModelCatalog.get -> Tnzi.Settings.SettingMo
 Tnzi.Settings.SettingFieldDefinition.ModelCatalog.init -> void
 Tnzi.Settings.SettingFieldDefinition.EffortFor.get -> string?
 Tnzi.Settings.SettingFieldDefinition.EffortFor.init -> void
+Tnzi.Security.Authorization.IRolePermissionGrantService
+Tnzi.Security.Authorization.IRolePermissionGrantService.GetGrantedRoleIdsAsync(string! permissionName) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlySet<System.Guid>!>!
+Tnzi.Security.Authorization.IRolePermissionGrantService.GrantAsync(System.Guid roleId, string! permissionName) -> System.Threading.Tasks.Task<Tnzi.Results.Result!>!
+Tnzi.Security.Authorization.IRolePermissionGrantService.RevokeAsync(System.Guid roleId, string! permissionName) -> System.Threading.Tasks.Task<Tnzi.Results.Result!>!

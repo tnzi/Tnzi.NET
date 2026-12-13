@@ -214,6 +214,110 @@ input.t-input--code {
   font-family: var(--tnzi-ai-font-mono);
   font-size: var(--tnzi-ai-font-size-sm);
 }
+/* -- TInput with things beside the text (an icon, a clear button, a suffix) --
+   The box wears `.t-input` (border, surface, tier); the `<input>` inside is
+   bare and takes the room that is left. Focus inside lights the box. */
+.t-input-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--_fh);
+  padding: 0 var(--_fpx);
+  cursor: text;
+}
+.t-input-box:focus-within {
+  border-color: var(--tnzi-ai-focus-border);
+  box-shadow: var(--tnzi-ai-focus-ring);
+}
+.t-input-box.is-invalid {
+  border-color: var(--tnzi-ai-danger);
+}
+.t-input-box.is-invalid:focus-within {
+  border-color: var(--tnzi-ai-focus-border-error);
+  box-shadow: var(--tnzi-ai-focus-ring-error);
+}
+.t-input-box.is-disabled {
+  opacity: var(--tnzi-ai-disabled-opacity);
+  cursor: default;
+}
+.t-input-box__field {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+.t-input-box__field::placeholder {
+  color: var(--tnzi-ai-text-tertiary);
+}
+.t-input-box__prefix,
+.t-input-box__suffix {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--tnzi-ai-text-tertiary);
+  font-size: var(--tnzi-ai-font-size-sm);
+}
+.t-input-box__prefix .iconify {
+  font-size: var(--tnzi-ai-control-icon-size-tiny);
+}
+.t-input-box__clear {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -2px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tnzi-ai-radius-pill);
+  background: var(--tnzi-ai-fill-secondary);
+  color: var(--tnzi-ai-text-secondary);
+  font-size: var(--tnzi-ai-font-size-2xs);
+  cursor: pointer;
+}
+.t-input-box__clear:hover {
+  background: var(--tnzi-ai-fill-secondary-hover);
+  color: var(--tnzi-ai-text);
+}
+.t-input-box__clear:focus-visible {
+  outline: var(--tnzi-ai-focus-outline);
+}
+
+/* -- Date and time fields: the browser's picker, in the page's mode -- */
+input.t-input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week']) {
+  font-variant-numeric: tabular-nums;
+}
+input.t-input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week'])::-webkit-calendar-picker-indicator {
+  opacity: 0.55;
+  cursor: pointer;
+}
+input.t-input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week'])::-webkit-calendar-picker-indicator:hover {
+  opacity: 0.9;
+}
+.dark input.t-input:is([type='date'], [type='time'], [type='datetime-local'], [type='month'], [type='week']) {
+  color-scheme: dark;
+}
+
+/* -- TTextarea with its count under it -- */
+.t-textarea-box {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.t-textarea-box__count {
+  align-self: flex-end;
+  color: var(--tnzi-ai-text-tertiary);
+  font-size: var(--tnzi-ai-font-size-xs);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Last, so it also covers the larger and monospace fields. */
 @media (max-width: 640px) {
   :is(input, textarea).t-input,
@@ -243,6 +347,47 @@ input.t-input--code {
   margin: calc((1.5em - var(--_box)) / 2) 0 0;
   accent-color: var(--tnzi-ai-accent);
   cursor: pointer;
+}
+
+/* -- TCheckbox: its words, a quieter line under them, an error under all -- */
+.t-checkbox {
+  display: inline-flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.t-checkbox.is-disabled .t-check {
+  opacity: var(--tnzi-ai-disabled-opacity);
+  cursor: default;
+}
+.t-checkbox.is-invalid .t-check input {
+  outline: 1px solid var(--tnzi-ai-danger);
+  outline-offset: 1px;
+}
+.t-checkbox__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.t-checkbox__label {
+  overflow-wrap: anywhere;
+}
+.t-checkbox__desc {
+  color: var(--tnzi-ai-text-secondary);
+  font-size: var(--tnzi-ai-font-size-sm);
+}
+.t-checkbox__error {
+  margin: 0;
+  color: var(--tnzi-ai-danger);
+  font-size: var(--tnzi-ai-font-size-xs);
+  line-height: 1.5;
+}
+.t-check[data-size='tiny'] {
+  font-size: var(--tnzi-ai-font-size-sm);
+}
+.t-check input:focus-visible {
+  outline: var(--tnzi-ai-focus-outline);
+  outline-offset: 2px;
 }
 
 /* -- Empty pages -------------------------------------------------------------

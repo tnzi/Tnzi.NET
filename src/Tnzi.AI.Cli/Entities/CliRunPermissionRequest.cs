@@ -17,6 +17,9 @@ namespace Tnzi.AI.Cli.Entities;
 /// </remarks>
 public class CliRunPermissionRequest : CreationAuditedEntity<Guid>, IMultiTenant
 {
+    /// <summary><see cref="ResolvedOn"/> 的最大长度：更长的回答截断后记下。</summary>
+    public const int ResolvedOnMaxLength = 64;
+
     /// <summary>租户。</summary>
     public Guid? TenantId { get; set; }
 
@@ -55,6 +58,9 @@ public class CliRunPermissionRequest : CreationAuditedEntity<Guid>, IMultiTenant
 
     /// <summary>回答的人。</summary>
     public Guid? AnsweredById { get; set; }
+
+    /// <summary>回答是在哪台设备或哪个客户端上给出的（回答里的 <c>ResolvedOn</c>）；没说、超时、随运行结束时为 null。</summary>
+    public string? ResolvedOn { get; set; }
 
     /// <summary>回答（或超时、随运行结束）的时间。</summary>
     public DateTime? AnsweredAt { get; set; }

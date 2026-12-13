@@ -253,7 +253,7 @@
               @click="props.state.openCreate"
             >
               <template #icon><TSvgIcon icon="mdi:plus" :size="16" /></template>
-              {{ t('admin.crud.create') }}
+              {{ createLabel }}
             </NButton>
           </slot>
           <NButton v-if="showExport" tertiary size="small" class="t-list-shell__action" @click="onExport">
@@ -316,6 +316,8 @@
           :page="props.state.query.value.pageIndex"
           :page-size="props.state.query.value.pageSize"
           :item-count="props.state.total.value"
+          :cursor="props.state.paging === 'cursor'"
+          :has-next="props.state.hasNextPage?.value ?? false"
           :translate="t"
           @update:page="props.state.setPage"
           @update:page-size="props.state.setPageSize"
@@ -368,13 +370,14 @@
 </template>
 
 <script setup lang="ts" generic="T, TId extends string | number = string | number">
-import { computed, inject, nextTick, onBeforeUnmount, ref, useSlots, watch } from 'vue'
+import { computed, inject, nextTick, onBeforeUnmount, provide, ref, useSlots, watch } from 'vue'
 import { NAlert, NButton, NCard, NInput, NPopconfirm, NTooltip } from 'naive-ui'
 import TListPager from '../data/TListPager.vue'
 import { TSvgIcon } from '@tnzi/ui'
 import { downloadBlob } from '@tnzi/core/utils'
 import TFormModal from './TFormModal.vue'
 import TDrawerShell from '../overlay/TDrawerShell.vue'
+import type { DrawerWidth, OverlayWidth } from '../overlay/overlay-width'
 import TCrudSearchDrawer from './TCrudSearchDrawer.vue'
 import TCrudSearchAdvanced from './TCrudSearchAdvanced.vue'
 import TPageHeader from '../layout/TPageHeader.vue'
@@ -386,6 +389,7 @@ import type { FormSchemaItem } from '../forms/TSchemaForm'
 import { useBreakpoint } from '../../headless/useBreakpoint'
 import { createReusableTemplate } from '@vueuse/core'
 import { maybeTranslateKey } from '../../i18n/translate'
+import { LIST_CREATE_TEXT_KEY } from '../../headless/useEmptyCreateCta'
 
 export interface TListShellProps<T, TId extends string | number = string | number> {
   state: UseCrudPageReturn<T, TId>
@@ -406,15 +410,21 @@ export interface TListShellProps<T, TId extends string | number = string | numbe
   defaultAdvancedMode?: boolean
   hideSimpleMode?: boolean
   showCreate?: boolean
+  /**
+   * The create button's label, naming what it creates ("New application"),
+   * already translated. Also the label of the empty list's create button.
+   * Default the generic "New".
+   */
+  createText?: string
   showExport?: boolean
   showImport?: boolean
   showRefresh?: boolean
   showBatch?: boolean
   showPagination?: boolean
-  formModalWidth?: number
+  formModalWidth?: OverlayWidth
   /** Width of the read-only view drawer (the `#detail` slot). Default 640.
       Accepts a string (e.g. `'100vw'`) for responsive full-screen on phones. */
-  detailWidth?: number | string
+  detailWidth?: DrawerWidth
   /** Title for the view drawer, derived from the viewed record. */
   detailTitle?: (data: T) => string
   titleHelp?: string
@@ -434,6 +444,7 @@ const props = withDefaults(defineProps<TListShellProps<T, TId>>(), {
   defaultAdvancedMode: false,
   hideSimpleMode: false,
   showCreate: true,
+  createText: undefined,
   showExport: false,
   showImport: false,
   showRefresh: true,
@@ -475,6 +486,9 @@ const [DefineMobilePanel, ReuseMobilePanel] = createReusableTemplate<{
 function t(key: string): string {
   return props.translate ? props.translate(key) : key
 }
+
+const createLabel = computed(() => props.createText || t('admin.crud.create'))
+provide(LIST_CREATE_TEXT_KEY, () => props.createText || undefined)
 
 // The list-card toolbar renders only when it has at least one action or
 // filter - otherwise it's skipped so the table doesn't get an empty gap
@@ -792,7 +806,7 @@ const modalTitle = computed(() => {
   max-width: 100%;
 }
 .t-list-shell__adv-toggle :deep(.n-button__content) { color: var(--tnzi-base-text-muted, #6b7280); }
-.t-list-shell__adv-toggle:hover :deep(.n-button__content) { color: var(--tnzi-primary); }
+.t-list-shell__adv-toggle:hover :deep(.n-button__content) { color: var(--tnzi-primary-text, var(--tnzi-primary)); }
 
 /* Phone downward-expanding search panel - one field per row, action buttons
    pinned right on their own row. Sits below the page-header bar, separated by

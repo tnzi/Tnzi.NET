@@ -20,8 +20,10 @@
     :title="title"
     :translate="t"
     :search-placeholder="t('searchPlaceholder')"
+    :create-text="t('actions.create')"
     :form-modal-width="720"
     :row-actions="rowActions"
+    v-bind="$attrs"
   >
     <template #card="{ item }">
       <TEntityCard clickable @click="openClient(item)">
@@ -36,7 +38,7 @@
         <div class="oidc-client-card__id font-mono" :title="item.clientId">{{ item.clientId }}</div>
 
         <div class="oidc-client-card__chips">
-          <NTag size="small" type="info" :bordered="false">{{ t(`card.clientTypes.${item.clientType}`) }}</NTag>
+          <NTag size="small" :bordered="false">{{ t(`card.clientTypes.${item.clientType}`) }}</NTag>
           <NTag size="small" :bordered="false">{{ t(`card.consentTypes.${item.consentType}`) }}</NTag>
         </div>
 
@@ -123,6 +125,11 @@ import {
   toUpdateOidcClientDto,
   type OidcClientFormModel,
 } from './oidc-client-config'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const title = 'title'
 const t = makePageTranslator('identity.oidcClients')
@@ -242,7 +249,7 @@ async function copy(value: string): Promise<void> {
 }
 .oidc-client-card__glyph {
   display: inline-flex;
-  color: var(--tnzi-primary, #6d5ce7);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
 }
 .oidc-client-card__name {
   flex: 1;

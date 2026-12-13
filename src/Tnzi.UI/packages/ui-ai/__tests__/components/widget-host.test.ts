@@ -1,7 +1,7 @@
 /**
  * The host side of a widget frame: it answers only its own frame, hands the document over once the
  * runner is ready, and lets a widget do nothing beyond showing itself unless the product says so
- * (a link opens only as http(s); a message only with a handler and the user's yes; a tool only
+ * (a link opens only as http(s) or mailto; a message only with a handler and the user's yes; a tool only
  * when allow-listed).
  */
 import { describe, expect, it, vi } from 'vitest';
@@ -133,6 +133,19 @@ describe('the widget host', () => {
     expect(openLink).toHaveBeenCalledTimes(1);
   });
 
+  it('hands a mailto link to the product, or to the mail client without leaving a blank tab', async () => {
+    const openLink = vi.fn();
+    const routed = harness({ handlers: { openLink } });
+    routed.receive(request(1, 'ui/open-link', { url: 'mailto:someone@example.com' }));
+    expect((await routed.reply(1)).result).toEqual({});
+    expect(openLink).toHaveBeenCalledWith('mailto:someone@example.com');
+
+    const plain = harness();
+    plain.receive(request(1, 'ui/open-link', { url: 'mailto:someone@example.com' }));
+    await plain.reply(1);
+    expect(plain.page.open).toHaveBeenCalledWith('mailto:someone@example.com', '_self');
+  });
+
   it('routes links to the product when it says so', async () => {
     const openLink = vi.fn();
     const h = harness({ handlers: { openLink } });
@@ -204,10 +217,15 @@ describe('the widget host', () => {
 });
 
 describe('widgetLinkUrl / widgetMessageText', () => {
-  it('accepts absolute http(s) only', () => {
+  it('accepts absolute http(s) and mailto only', () => {
     expect(widgetLinkUrl('https://a.example/x')).toBe('https://a.example/x');
     expect(widgetLinkUrl('/relative')).toBeNull();
     expect(widgetLinkUrl('data:text/html,hi')).toBeNull();
+    expect(widgetLinkUrl('mailto:someone@example.com?subject=Hi')).toBe('mailto:someone@example.com?subject=Hi');
+    expect(widgetLinkUrl('javascript:alert(1)')).toBeNull();
+    expect(widgetLinkUrl('blob:https://a.example/1')).toBeNull();
+    expect(widgetLinkUrl('file:///etc/passwd')).toBeNull();
+    expect(widgetLinkUrl('tel:+15551234')).toBeNull();
     expect(widgetLinkUrl(42)).toBeNull();
   });
 

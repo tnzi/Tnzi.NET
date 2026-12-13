@@ -15,6 +15,7 @@
             ghost
             size="small"
             :disabled="isDisabled(action)"
+            :loading="isLoading(action)"
           >
             <template v-if="action.icon" #icon><TSvgIcon :icon="action.icon" :size="14" /></template>
             {{ labelOf(action) }}
@@ -28,6 +29,7 @@
         ghost
         size="small"
         :disabled="isDisabled(action)"
+        :loading="isLoading(action)"
         @click="fire(action)"
       >
         <template v-if="action.icon" #icon><TSvgIcon :icon="action.icon" :size="14" /></template>
@@ -44,7 +46,7 @@
       :options="dropdownOptions"
       @select="onDropdownSelect"
     >
-      <NButton size="small" ghost class="t-row-actions__more">
+      <NButton size="small" ghost class="t-row-actions__more" :loading="overflowLoading">
         {{ moreLabelText }} ▾
       </NButton>
     </NDropdown>
@@ -136,8 +138,12 @@ function rawLabel(a: RowAction<T>): string {
 function labelOf(a: RowAction<T>): string {
   return maybeTranslate(rawLabel(a))
 }
+function isLoading(a: RowAction<T>): boolean {
+  return a.loading ? a.loading(props.row) : false
+}
+/** A running action is disabled too: a second click must not start it again. */
 function isDisabled(a: RowAction<T>): boolean {
-  return a.disabled ? a.disabled(props.row) : false
+  return isLoading(a) || (a.disabled ? a.disabled(props.row) : false)
 }
 function needsConfirm(a: RowAction<T>): boolean {
   return a.confirm !== undefined && a.confirm !== false
@@ -149,10 +155,13 @@ function confirmTextOf(a: RowAction<T>): string {
   return t('admin.crud.confirmDelete')
 }
 function fire(a: RowAction<T>): void {
+  if (isDisabled(a)) return
   void a.onClick?.(props.row)
 }
 
 // ── More▾ dropdown ────────────────────────────────────────────────────
+/** An action in the menu is running: the More button spins for this row. */
+const overflowLoading = computed(() => overflow.value.some(isLoading))
 const dropdownOptions = computed<DropdownOption[]>(() => {
   const opts: DropdownOption[] = []
   for (const a of overflow.value) {

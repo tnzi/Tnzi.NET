@@ -26,6 +26,14 @@ export interface PageToolbarAction {
   /** Something is applied (a filter other than the default): the button shows it. */
   readonly active?: boolean
   readonly disabled?: boolean
+  /**
+   * What waits behind it: a count on the icon's corner (shown above 0; `99+`
+   * past 99), or `true` for a dot with no count. In the phone's "more" menu the
+   * count is the row's value and the "more" button shows a dot.
+   */
+  readonly badge?: number | boolean
+  /** What a screen reader hears for the badge ("3 new"); joins the button's name. */
+  readonly badgeLabel?: string
   /** The menu it opens. */
   readonly items?: ReadonlyArray<ActionMenuItem>
   /** Attributes for its button (and its row in the phone's "more" menu). */
@@ -136,13 +144,23 @@ export function foldActions(actions: ReadonlyArray<PageToolbarAction>, activeMar
   })
 }
 
+/** Whether an action's badge shows: a count above 0, or `true`. */
+export function hasActionBadge(action: PageToolbarAction): boolean {
+  return action.badge === true || (typeof action.badge === 'number' && action.badge > 0)
+}
+
+/** A badge's count as shown: `99+` past 99. */
+export function actionBadgeText(count: number): string {
+  return count > 99 ? '99+' : String(Math.floor(count))
+}
+
 function foldOne(action: PageToolbarAction, activeMark: string): ActionMenuItem {
   return {
     id: action.id,
     label: action.label,
     icon: action.icon,
     disabled: action.disabled,
-    value: action.active ? activeMark : undefined,
+    value: action.active ? activeMark : typeof action.badge === 'number' && action.badge > 0 ? actionBadgeText(action.badge) : undefined,
     children: action.items?.length ? prefixed(action.id, action.items) : undefined,
     attrs: action.attrs,
   }

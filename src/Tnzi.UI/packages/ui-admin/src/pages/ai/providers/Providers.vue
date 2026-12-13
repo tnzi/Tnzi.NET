@@ -322,7 +322,7 @@ defineExpose({ testOne, testStateOf, testStates, toCreateDto, toUpdateDto, isCon
 }
 .ai-provider-card__icon {
   display: inline-flex;
-  color: var(--tnzi-primary, #6d5ce7);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
 }
 .ai-provider-card__name {
   font-weight: 500;

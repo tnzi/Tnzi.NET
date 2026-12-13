@@ -147,6 +147,20 @@ public sealed record CliAgentLaunchContext
 
     /// <summary>整树终止的宽限期。</summary>
     public TimeSpan TerminateGrace { get; init; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// ACP：随 <c>session/new</c> / <c>session/resume</c> 交出的会话开发者说明（<c>systemPrompt</c>，见
+    /// <see cref="CliInstructionsChannel.SessionSystemPrompt"/>）。null = 不带。
+    /// </summary>
+    public string? SessionInstructions { get; init; }
+
+    /// <summary>
+    /// ACP：运行时没有在应答里收下 <see cref="SessionInstructions"/> 时，追加进这一轮上下文的那句话（请 agent 读说明文件）。
+    /// </summary>
+    public string? InstructionsFallback { get; init; }
+
+    /// <summary>ACP：随 <c>session/new</c> / <c>session/resume</c> 交出的附加目录（<c>additionalDirectories</c>，绝对路径）。</summary>
+    public IReadOnlyList<string> AdditionalDirectories { get; init; } = [];
 }
 
 /// <summary>

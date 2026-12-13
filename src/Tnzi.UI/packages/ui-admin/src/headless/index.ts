@@ -25,6 +25,7 @@ export type { Translate, FormRules } from '@tnzi/ui'
 export * from './useNaiveFormRules'
 export * from './useNaiveForm'
 export * from './useEcharts'
+export * from './chart-colors'
 export * from './useRouteProgress'
 export * from './useBreakpoint'
 export * from './useAdminLocale'
@@ -183,3 +184,8 @@ export * from './useWindowGeometry'
 export * from './window-sizing'
 export * from './desktop-panels'
 export * from './desktop-window-context'
+
+// --- Viewport height -------------------------------------------------------
+// The unit for an inline height bound: `dvh` where the browser has it, `vh`
+// where it does not (an inline value it cannot parse is dropped whole).
+export { vh, viewportHeightUnit, type ViewportHeightUnit } from './viewport-height'

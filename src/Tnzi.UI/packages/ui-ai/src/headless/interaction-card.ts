@@ -5,7 +5,7 @@
  * render them; every word comes from the caller.
  */
 import { CliInteractionOptionId, type CliPermissionOption, type CliQuestion } from '@tnzi/core/services/ai';
-import { allowsKind, type ApprovalChoice } from './approval-card';
+import { allowsKind, type ApprovalCardSource, type ApprovalChoice } from './approval-card';
 
 /** The longest answer the framework takes (`AI_CLI_QUESTION_ANSWERS_INVALID` beyond it). */
 export const ANSWER_MAX_LENGTH = 2000;
@@ -14,6 +14,8 @@ export interface QuestionCardModel {
   key: string;
   icon?: string;
   title: string;
+  /** Where the card comes from, when not from the conversation on screen; shown like an approval card's. */
+  source?: ApprovalCardSource | null;
   questions: readonly CliQuestion[];
   expiresAt: string;
 }
@@ -22,6 +24,8 @@ export interface PlanCardModel {
   key: string;
   icon?: string;
   title: string;
+  /** Where the card comes from, when not from the conversation on screen; shown like an approval card's. */
+  source?: ApprovalCardSource | null;
   /** The plan, in Markdown. */
   plan: string;
   /** A line above the plan about what it is (a draft taken from the agent's thinking); none when it is the plan itself. */

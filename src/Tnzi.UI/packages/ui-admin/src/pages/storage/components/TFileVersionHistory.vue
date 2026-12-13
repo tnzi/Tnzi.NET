@@ -361,7 +361,7 @@ watch(
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   font-size: 12px;
 }
 .t-file-versions__empty {

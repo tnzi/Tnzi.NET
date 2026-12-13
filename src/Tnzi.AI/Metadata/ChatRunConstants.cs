@@ -55,6 +55,21 @@ public static class RunStreamEventTypes
     /// reads the same as after a reload.
     /// </summary>
     public const string UserMessage = "user_message";
+
+    /// <summary>
+    /// The conversation moved to another CLI at this turn. <c>eventData</c>: <c>fromProvider</c> / <c>fromProviderName</c>,
+    /// <c>toProvider</c> / <c>toProviderName</c>, <c>turns</c> (how many earlier turns were handed over), <c>resumed</c>
+    /// (true when the CLI went back to its own earlier session and only got the turns it missed), <c>level</c>
+    /// (<c>compact</c> / <c>full</c>) <c>transcriptPath</c> (full level) and <c>text</c>, a line to show as is.
+    /// </summary>
+    public const string Handoff = "handoff";
+
+    /// <summary>
+    /// A quiet line the application leaves in the conversation at this point of the turn (for example "Switched from account
+    /// A to account B and continued"). <c>eventData</c>: <c>text</c>, shown as is. Stored with the turn's answer
+    /// (<c>ThreadMessageDto.Notices</c>), so a reload shows it in the same place.
+    /// </summary>
+    public const string Notice = "notice";
 }
 
 /// <summary>
@@ -100,6 +115,51 @@ public static class ThreadMessageStatuses
     /// Written so the conversation shows "conversation compacted" after a reload.
     /// </summary>
     public const string Compacted = "compacted";
+
+    /// <summary>
+    /// The turn was cut off by something other than the agent: the service restarted while it ran, or the CLI process
+    /// exited in the middle of it. The reply is what it had written by then (possibly nothing); <c>InterruptionCause</c>
+    /// says why, <c>RunId</c> names the run, and the turn can be continued once (<c>POST chat/runs/{runId}/continue</c>)
+    /// while it is the conversation's last message (<c>ContinuedAt</c> is set once it was).
+    /// </summary>
+    public const string Interrupted = "interrupted";
+
+    /// <summary>
+    /// On a user message: not something the user wrote, but the platform's prompt of a turn that continues an interrupted
+    /// one (<c>POST chat/runs/{runId}/continue</c>). The user's own message was not sent again; clients show a short notice
+    /// instead of the text.
+    /// </summary>
+    public const string Continuation = "continuation";
+}
+
+/// <summary>
+/// Kinds of the notices the framework itself leaves on a message (<c>ThreadMessageNotice.Kind</c>); an application's own
+/// notices use kinds of their own.
+/// </summary>
+public static class ThreadMessageNoticeKinds
+{
+    /// <summary>The run reached an account's usage limit and went on under another sign-in (<c>CliUsageLimitDecision.Notice</c>).</summary>
+    public const string SignInSwitched = "sign_in_switched";
+}
+
+/// <summary>
+/// Why a reply with status <see cref="ThreadMessageStatuses.Interrupted"/> was cut off (<c>AgentThreadMessage.InterruptionCause</c>).
+/// </summary>
+public static class ThreadMessageInterruptionCauses
+{
+    /// <summary>The service stopped or restarted (a deploy, a crash of the server) while the turn ran.</summary>
+    public const string ServiceRestart = "service_restart";
+
+    /// <summary>The CLI process exited in the middle of the turn.</summary>
+    public const string ProcessExited = "process_exited";
+
+    /// <summary>The stored value of a run's interruption cause; null when the run recorded none.</summary>
+    public static string? From(CliRunInterruptionCause? cause) => cause switch
+    {
+        CliRunInterruptionCause.ServiceRestart => ServiceRestart,
+        CliRunInterruptionCause.ProcessExited => ProcessExited,
+        _ => null
+    };
 }
 
 /// <summary>

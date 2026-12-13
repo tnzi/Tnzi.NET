@@ -10,6 +10,7 @@ public class CliRunConfiguration : EntityTypeConfigurationBase<CliRun, Guid>
     {
         var multiTenancyEnabled = (GetDbContext() as IMultiTenancySwitchProvider)?.IsMultiTenancyEnabled ?? false;
 
+        builder.Ignore(e => e.UsageMeteredElsewhere);
         builder.Property(e => e.ProviderSessionId).HasMaxLength(200);
         builder.Property(e => e.ProviderSessionEntryId).HasMaxLength(200);
         builder.Property(e => e.ResumeAtEntryId).HasMaxLength(200);
@@ -18,6 +19,7 @@ public class CliRunConfiguration : EntityTypeConfigurationBase<CliRun, Guid>
         builder.Property(e => e.ClaimedByHostId).HasMaxLength(200);
         builder.Property(e => e.EstimatedCostUsd).HasPrecision(18, 6);
         builder.Property(e => e.WriteBackTokenHash).HasMaxLength(128);
+        builder.Property(e => e.WriteBackToolNames).HasMaxLength(4000);
         builder.Property(e => e.Model).HasMaxLength(200);
         builder.Property(e => e.Effort).HasMaxLength(64);
         builder.Property(e => e.ReattachHandle).HasMaxLength(500);

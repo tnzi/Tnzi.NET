@@ -77,7 +77,7 @@ const layoutStyle = computed(() => ({
   display: flex;
   align-items: center;
   gap: 10px;
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-system-logo--stacked {
   flex-direction: column;
@@ -97,7 +97,7 @@ const layoutStyle = computed(() => ({
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   white-space: nowrap;
 }
 /* Login page stacked layout uses 24px primary (matches soybean login). */

@@ -38,6 +38,12 @@ public sealed record CliAgentEvent
     /// </remarks>
     public IReadOnlyList<CliContentBlock>? OutputBlocks { get; init; }
 
+    /// <summary>
+    /// 工具结果（ToolResult）改了哪些文件、怎么改的：CLI 自己报出的改动（claude 的 <c>structuredPatch</c>、ACP 的 <c>diff</c> 内容块），
+    /// 已按 <see cref="Tnzi.AI.Engine.ToolFileChange.Cap"/> 截到上限。CLI 没报时为 null。
+    /// </summary>
+    public IReadOnlyList<Tnzi.AI.Engine.ToolFileChange>? FileChanges { get; init; }
+
     /// <summary>状态标识（Status），如 <c>running</c> / <c>rate_limit</c>。</summary>
     public string? Status { get; init; }
 
@@ -91,6 +97,47 @@ public sealed record CliAgentEvent
 
     /// <summary>线程消息队列交给这一轮的一条用户消息有了着落（<see cref="CliAgentEventType.UserMessage"/>）。</summary>
     public CliUserMessage? UserMessage { get; init; }
+
+    /// <summary>
+    /// CLI 背后账号的一个额度窗口此刻的读数：<see cref="CliAgentEventType.Status"/> 事件上，<see cref="Status"/> 为
+    /// <c>rate_limit</c>（CLI 的额度播报）或 <c>usage_limit</c>（请求被账号上限拒绝）时带。读不出时为 null。
+    /// </summary>
+    public CliRateLimitReading? RateLimit { get; init; }
+
+    /// <summary><see cref="CliAgentEventType.Handoff"/>：从哪家 CLI 换到了哪家、交过去多少。其余类型为 null。</summary>
+    public CliHandoff? Handoff { get; init; }
+}
+
+/// <summary>
+/// CLI 背后账号（用户自己的订阅）一个额度窗口的读数：状态、哪个窗口、何时重置。
+/// </summary>
+/// <remarks>
+/// 取自 CLI 的额度播报（claude 的 <c>rate_limit_event</c>）或拒绝时附带的额度信息，原样转交，框架不解读窗口种类。
+/// 这是账号自己的额度，不是部署给用户设的用量窗口（<c>IUsageLimitService</c>）。
+/// </remarks>
+public sealed record CliRateLimitReading
+{
+    /// <summary>窗口状态：<see cref="CliRateLimitStatuses"/> 之一；认不出的原样转交 CLI 的说法。</summary>
+    public required string Status { get; init; }
+
+    /// <summary>哪一个窗口（claude：<c>five_hour</c>、<c>seven_day</c>、<c>seven_day_opus</c>……）；CLI 没报时为 null。</summary>
+    public string? RateLimitType { get; init; }
+
+    /// <summary>窗口何时重置；CLI 没报或读不懂时为 null。</summary>
+    public DateTimeOffset? ResetsAt { get; init; }
+}
+
+/// <summary>额度窗口的状态（<see cref="CliRateLimitReading.Status"/>）。</summary>
+public static class CliRateLimitStatuses
+{
+    /// <summary>正常。</summary>
+    public const string Allowed = "allowed";
+
+    /// <summary>接近上限（仍可用）。</summary>
+    public const string Warning = "allowed_warning";
+
+    /// <summary>到了上限：请求被拒，直到重置。</summary>
+    public const string Rejected = "rejected";
 }
 
 /// <summary>
@@ -236,6 +283,39 @@ public sealed record CliTurnBoundary
 /// <param name="Kind">任务种类（claude：<c>local_bash</c>、<c>local_agent</c> 之类），原样转交。</param>
 public sealed record CliBackgroundTask(string Id, string? Description, string? Kind);
 
+/// <summary>换了一家 CLI 接着对话（<see cref="CliAgentEventType.Handoff"/>）。</summary>
+public sealed record CliHandoff
+{
+    /// <summary>之前答这段对话的 CLI（provider 键，如 <c>claude</c>）。</summary>
+    public required string FromProvider { get; init; }
+
+    /// <summary>它的显示名（如 Claude Code）。</summary>
+    public required string FromProviderName { get; init; }
+
+    /// <summary>这一轮起答的 CLI（provider 键，如 <c>codex</c>）。</summary>
+    public required string ToProvider { get; init; }
+
+    /// <summary>它的显示名（如 Codex）。</summary>
+    public required string ToProviderName { get; init; }
+
+    /// <summary>交给新 CLI 的轮数（原文摘录里有的那几轮）。</summary>
+    public int Turns { get; init; }
+
+    /// <summary>
+    /// 新 CLI 接着它自己之前的会话（换回用过的那家）：<see cref="Turns"/> 是它不在时的轮数，0 = 中间没有别家答过的轮次。
+    /// </summary>
+    public bool Resumed { get; init; }
+
+    /// <summary>交了多少：<c>compact</c>（最近几轮）或 <c>full</c>（另加整段对话的文件）。</summary>
+    public required string Level { get; init; }
+
+    /// <summary><c>full</c> 时整段对话的文件（执行目标上的路径）。</summary>
+    public string? TranscriptPath { get; init; }
+
+    /// <summary>给界面原样显示的一行（英文），如 “Switched from Claude Code to Codex, handed over the last 4 turns.”</summary>
+    public string? Text { get; init; }
+}
+
 /// <summary>一次上下文压缩。</summary>
 /// <param name="Trigger"><c>manual</c>（用户发了 <c>/compact</c>）或 <c>auto</c>（上下文将满）；CLI 没说时为 null。</param>
 /// <param name="PreTokens">压缩前的上下文 token 数。</param>
@@ -311,6 +391,27 @@ public sealed record CliAgentPermission
 
     /// <summary>结局事件：回答的人；超时与随运行结束时为 null。</summary>
     public Guid? AnsweredBy { get; init; }
+
+    /// <summary>结局事件：<see cref="OptionId"/> 那个选项在请求里的名字（如 <c>Allow once</c>）；没有选项时为 null。</summary>
+    public string? OptionLabel { get; init; }
+
+    /// <summary>结局事件：拒绝时随回答交给 agent 的话（拒绝计划时是对计划的意见）；允许、超时、随运行结束时为 null。</summary>
+    public string? Message { get; init; }
+
+    /// <summary>
+    /// 结局事件：回答是在哪台设备或哪个客户端上给出的，原样取自回答（<c>CliPermissionAnswerDto.ResolvedOn</c>）；
+    /// 客户端没说、超时、随运行结束时为 null。
+    /// </summary>
+    public string? ResolvedOn { get; init; }
+
+    /// <summary>结局事件：有了结局的时刻（UTC）：回答落库、到期或运行结束的那一刻。</summary>
+    public DateTime? ResolvedAt { get; init; }
+
+    /// <summary>
+    /// 请求事件：拒绝时附的话（<see cref="Message"/>）能不能随拒绝交给 agent。false 时 CLI 只收到拒绝本身，
+    /// 界面要把话作为下一条消息发出。null（此前落库的请求）按 true 处理。
+    /// </summary>
+    public bool? AcceptsMessage { get; init; }
 }
 
 /// <summary>
@@ -602,6 +703,15 @@ public sealed record CliAgentResult
     public bool UsageIsSessionTotal { get; init; }
 
     /// <summary>
+    /// 逐条回复的用量（回复的 message id → 模型与用量），只在 <see cref="Usage"/> 是逐帧累加出来的（<see cref="UsageIsSessionTotal"/> 为 false）时给出。
+    /// </summary>
+    /// <remarks>
+    /// 一条回复拆成几帧（每个内容块一帧）时只记一次。执行器拿它在同一条运行的几次执行之间去重：
+    /// 续接或重试的进程若把之前已经记过的回复再报一遍，那几条不再计入。没有 message id 的帧不在其中（无法去重，照常计入 <see cref="Usage"/>）。
+    /// </remarks>
+    public IReadOnlyDictionary<string, CliMessageUsage>? MessageUsage { get; init; }
+
+    /// <summary>
     /// CLI 在这次握手里报的能力；协议不报（stream-json）或握手没走到那一步时为 null。执行器把它记在运行时上（<c>CliRuntimeDto.Capabilities</c>）。
     /// </summary>
     public CliAgentCapabilities? Capabilities { get; init; }
@@ -645,3 +755,8 @@ public sealed record CliAgentResult
     /// </summary>
     public string? LocalCommand { get; init; }
 }
+
+/// <summary>一条回复的用量（见 <see cref="CliAgentResult.MessageUsage"/>）。</summary>
+/// <param name="Model">回复的模型。</param>
+/// <param name="Usage">这条回复的用量。</param>
+public sealed record CliMessageUsage(string Model, CliAgentTokenUsage Usage);

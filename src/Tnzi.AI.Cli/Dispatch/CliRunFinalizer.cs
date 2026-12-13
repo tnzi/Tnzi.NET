@@ -97,7 +97,8 @@ internal sealed class CliRunFinalizer
                 // 运行到达终态，回写凭据立刻作废：凭据校验已按状态挡掉，清掉哈希是让终态记录里不留任何凭据材料
                 .SetProperty(r => r.WriteBackTokenHash, (string?)null)
                 .SetProperty(r => r.WriteBackTokenExpiresAt, (DateTime?)null)
-                .SetProperty(r => r.UsageLimitResetsAt, termination.UsageLimitResetsAt);
+                .SetProperty(r => r.UsageLimitResetsAt, termination.UsageLimitResetsAt)
+                .SetProperty(r => r.InterruptionCause, termination.InterruptionCause);
 
             if (termination.KeepExistingError)
             {
@@ -245,6 +246,9 @@ internal sealed record CliRunTermination(CliRunStatus Status, CliRunFailureReaso
     /// （框架给用户设的上限）结束时，上限的重置时间（UTC）；其余终态为 null。
     /// </summary>
     public DateTime? UsageLimitResetsAt { get; init; }
+
+    /// <summary>以 <see cref="CliRunFailureReason.Interrupted"/> 结束时为什么被中断；其余终态为 null。</summary>
+    public CliRunInterruptionCause? InterruptionCause { get; init; }
 }
 
 /// <summary>

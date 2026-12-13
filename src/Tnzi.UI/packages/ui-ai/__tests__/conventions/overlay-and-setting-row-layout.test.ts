@@ -71,7 +71,11 @@ describe('TSettingsDialog flush', () => {
 
   it('by default the pane scrolls as a whole and the body is padded', () => {
     expect(declaration(ruleBody(css, '.t-settings__content'), 'overflow-y')).toBe('auto');
-    expect(declaration(ruleBody(css, '.t-settings__body'), 'padding')).toBe('var(--t-settings-top) 24px 24px');
+    expect(declaration(ruleBody(css, '.t-settings__body'), 'padding')).toBe('var(--t-settings-top) var(--tnzi-ai-settings-pane-padding-x, 24px) 24px');
+    // The sheet's gutter is the narrow token, and a content page's sticky head bleeds across exactly it.
+    const sheet = ruleBody(css, '.t-settings--sheet .t-settings__body');
+    expect(declaration(sheet, 'padding')).toBe('var(--t-settings-top) var(--tnzi-ai-settings-pane-padding-x-narrow, 14px) 24px');
+    expect(declaration(sheet, '--t-content-page-dialog-bleed')).toBe('var(--tnzi-ai-settings-pane-padding-x-narrow, 14px)');
   });
 
   /* The content owns its scrolling and spacing; lead and section name stay on top. */

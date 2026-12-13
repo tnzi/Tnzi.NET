@@ -81,4 +81,29 @@ describe('chat-bridge', () => {
     const bridge = createChatBridge()
     await expect(bridge.broadcast({ content: 'test' })).rejects.toThrow()
   })
+
+  it('access.overview hands back the payload and rejects a refusal', async () => {
+    const ok = { succeeded: true, success: true, code: 200, data: { gateActive: true, canManage: true, roles: [] } }
+    const okBridge = createChatBridge({ accessApi: { getOverview: vi.fn(async () => ok), setRoleAccess: vi.fn() } as never })
+    expect(await okBridge.access.overview()).toEqual(ok.data)
+
+    const refused = { succeeded: false, success: false, code: 403, data: null, message: 'Permission denied: chat.access.view' }
+    const bridge = createChatBridge({ accessApi: { getOverview: vi.fn(async () => refused), setRoleAccess: vi.fn() } as never })
+    await expect(bridge.access.overview()).rejects.toThrow('chat.access.view')
+  })
+
+  it('access.setRole sends canUse and rejects with the server message', async () => {
+    const setRoleAccess = vi.fn(async () => ({ succeeded: true, success: true, code: 200 }))
+    const bridge = createChatBridge({ accessApi: { getOverview: vi.fn(), setRoleAccess } as never })
+    await bridge.access.setRole('r1', true)
+    expect(setRoleAccess).toHaveBeenCalledWith('r1', { canUse: true })
+
+    const refusing = createChatBridge({
+      accessApi: {
+        getOverview: vi.fn(),
+        setRoleAccess: vi.fn(async () => ({ succeeded: false, success: false, code: 403, message: 'You cannot manage this role' })),
+      } as never,
+    })
+    await expect(refusing.access.setRole('r1', false)).rejects.toThrow('You cannot manage this role')
+  })
 })

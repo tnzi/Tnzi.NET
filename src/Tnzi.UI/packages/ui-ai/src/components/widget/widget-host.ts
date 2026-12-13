@@ -10,7 +10,7 @@
  * What a widget may ask for:
  *   - `ui/initialize` → the host context (theme, variables, display mode, locale) and capabilities;
  *   - `ui/notifications/size-changed` → `onSize` (the frame's height follows the document);
- *   - `ui/open-link` → `http(s)` only, in a new tab (`handlers.openLink` to route it elsewhere);
+ *   - `ui/open-link` → `http(s)` in a new tab and `mailto:` to the mail client, nothing else (`handlers.openLink` to route it elsewhere);
  *   - `ui/message` → off unless the product gives `handlers.sendMessage`, and then only once the
  *     user confirms the text (`confirmMessage`);
  *   - `tools/call` → off unless the product gives `handlers.callTool` and lists the tool in
@@ -95,12 +95,15 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
 }
 
-/** An absolute `http(s)` URL, or null. */
+/** Schemes a widget's link may have: web pages, and a mail to write. Never `javascript:`, `data:`, `blob:` or `file:`. */
+const WIDGET_LINK_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:']);
+
+/** An absolute `http(s)` or `mailto:` URL, or null. */
 export function widgetLinkUrl(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   try {
     const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+    return WIDGET_LINK_PROTOCOLS.has(url.protocol) ? url.href : null;
   } catch {
     return null;
   }
@@ -149,7 +152,7 @@ export function createWidgetHost(options: WidgetHostOptions): WidgetHost {
         };
       case 'ui/open-link': {
         const url = widgetLinkUrl(params.url);
-        if (!url) throw new RpcError(INVALID_PARAMS, 'Only absolute http and https links can be opened');
+        if (!url) throw new RpcError(INVALID_PARAMS, 'Only absolute http, https and mailto links can be opened');
         // Only right after the user clicked: a click inside the frame activates this page too.
         // Without it a widget could open pages on its own through a product's handler, which no
         // popup blocker stands in front of. Engines without `userActivation` are let through.
@@ -157,6 +160,8 @@ export function createWidgetHost(options: WidgetHostOptions): WidgetHost {
           throw new RpcError(REFUSED, 'Links open only when the user clicks one');
         }
         if (handlers.openLink) await handlers.openLink(url);
+        // A mail link hands over to the mail client; a new tab for it would stay blank.
+        else if (url.startsWith('mailto:')) options.window.open(url, '_self');
         else options.window.open(url, '_blank', 'noopener,noreferrer');
         return {};
       }

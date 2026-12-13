@@ -53,7 +53,26 @@ export interface MobileViewContext {
   presentation?: 'main' | 'sheet';
   /** Close the sheet this view is in (only in a sheet). */
   close?(): void;
+  /** The page at `url` shows `title` (for the back link of the page above it). */
+  setTitle?(url: string, title: string | undefined): void;
+  /** The title of the page under the one at `url` on this view's stack, if known. */
+  backTitleFor?(url: string): string | undefined;
+  /**
+   * The page at `from`, on top of its stack, now has the address `to` (a new
+   * query): the view and the address bar follow without entering the page
+   * again. False when the page is not on top. See `useMobilePageQuery`.
+   */
+  replaceUrl?(from: string, to: string): boolean;
 }
+
+/**
+ * What a page's back link says (plugin option `backText`, page prop
+ * `backText`): `previous` the title of the page under it (iOS; an arrow
+ * alone while that title is unknown), `none` an arrow alone.
+ */
+export type MobileBackText = 'previous' | 'none';
+
+export const MOBILE_BACK_TEXT_KEY: InjectionKey<MobileBackText> = Symbol('tnzi-mobile-back-text');
 
 export const MOBILE_VIEW_KEY: InjectionKey<MobileViewContext> = Symbol('tnzi-mobile-view');
 

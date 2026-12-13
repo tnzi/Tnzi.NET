@@ -54,6 +54,17 @@ public class DefaultPushDeviceController : ApiControllerBase
     public virtual async Task<ApiResult<PushDeviceDto>> Register([FromBody] RegisterPushDeviceDto input)
         => (await DeviceService.RegisterAsync(input)).ToApiResult();
 
+    /// <summary>
+    /// 给当前设备续租约（按令牌）。
+    /// </summary>
+    /// <remarks>
+    /// 注册本身也会续期；这一条给「令牌没变、只想告诉服务端我还在」的场合（例如长时间开着不重启的桌面端），
+    /// 不向网关验证。404 = 这台设备的注册已经不在了，重新注册。
+    /// </remarks>
+    [HttpPost("renew")]
+    public virtual async Task<ApiResult<PushDeviceDto>> Renew([FromBody] RenewPushDeviceDto input)
+        => (await DeviceService.RenewAsync(input)).ToApiResult();
+
     /// <summary>列出当前用户的已注册设备。</summary>
     [HttpGet]
     public virtual async Task<ApiResult<List<PushDeviceDto>>> GetMine()
@@ -118,6 +129,14 @@ public class DefaultPushDeviceController : ApiControllerBase
     public virtual async Task<ApiResult<AnonymousDeviceRegistrationDto>> RegisterAnonymous(
         [FromBody] RegisterPushDeviceDto input)
         => (await DeviceService.RegisterAnonymousAsync(DeviceKey, input)).ToApiResult();
+
+    /// <summary>
+    /// 凭 <c>X-Device-Key</c> 给这台匿名设备续租约。404 = 注册已经不在了，带同一枚密钥重新注册（Id 不变）。
+    /// </summary>
+    [AllowAnonymous]
+    [HttpPost("anonymous/renew")]
+    public virtual async Task<ApiResult<AnonymousDeviceRegistrationDto>> RenewAnonymous()
+        => (await DeviceService.RenewAnonymousAsync(DeviceKey)).ToApiResult();
 
     /// <summary>
     /// 凭 <c>X-Device-Key</c> 注销这台匿名设备（用户在 App 里关掉推送、或清除本机数据前）。

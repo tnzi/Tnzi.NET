@@ -15,17 +15,21 @@
  *   button beside it, so the turn can still be ended.
  * - `end-dictation`: speech input is listening; the button ends the dictation
  *   (what was heard stays in the box).
+ * - `transcribing`: the dictation has ended and its recording is being turned
+ *   into text; the button waits (a message sent now goes once the words are in).
  * - `send`: there is text or at least one attachment.
  * - `voice`: the composer is empty and speech input can work here.
  * - `send` with `enabled` false: empty, and no speech input.
  */
-export type ComposerPrimaryActionKind = 'stop' | 'queue' | 'end-dictation' | 'send' | 'voice'
+export type ComposerPrimaryActionKind = 'stop' | 'queue' | 'end-dictation' | 'transcribing' | 'send' | 'voice'
 
 export interface ComposerPrimaryActionInput {
   /** A turn is running (the composer's `running`). */
   readonly running: boolean
   /** Speech input is listening. */
   readonly listening: boolean
+  /** A dictation's recording is being transcribed. */
+  readonly transcribing?: boolean
   /** Text other than whitespace, or at least one attachment. */
   readonly hasContent: boolean
   /** Speech input is turned on and the page can use it. */
@@ -58,12 +62,14 @@ export interface ComposerPrimaryAction {
  * the turn has ended. With `queueWhileRunning` a box with content offers
  * `queue` instead (stop moves beside it); an empty box still offers stop.
  * Dictation comes next so it can always be ended from the same button that
- * started it, even after it has filled the box with text.
+ * started it, even after it has filled the box with text, and while its
+ * recording is transcribed the button waits for the words.
  */
 export function composerPrimaryAction(input: ComposerPrimaryActionInput): ComposerPrimaryAction {
   if (input.running && canQueueContent(input)) return { kind: 'queue', enabled: !input.disabled }
   if (input.running) return { kind: 'stop', enabled: true }
   if (input.listening) return { kind: 'end-dictation', enabled: true }
+  if (input.transcribing) return { kind: 'transcribing', enabled: false }
   if (input.hasContent) return { kind: 'send', enabled: !input.disabled }
   if (input.voiceAvailable) return { kind: 'voice', enabled: true }
   return { kind: 'send', enabled: false }

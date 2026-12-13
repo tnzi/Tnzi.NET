@@ -279,7 +279,7 @@ async function submit(): Promise<void> {
 }
 
 .t-invite__state-icon--ok {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 
 .t-invite__title,
@@ -316,6 +316,6 @@ async function submit(): Promise<void> {
 .t-invite__error {
   margin: 0;
   font-size: 13px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>

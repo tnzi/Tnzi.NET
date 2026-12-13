@@ -118,11 +118,11 @@ function onClick() {
 }
 
 .t-money--negative {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 
 .t-money--positive {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 
 .t-money--drilldown {
@@ -137,7 +137,7 @@ function onClick() {
 
 .t-money--drilldown:hover,
 .t-money--drilldown:focus-visible {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   border-bottom-color: currentColor;
 }
 

@@ -11,8 +11,10 @@
  *   - `variant="inline"`: on a reply that could not be given (`TThreadMessage`).
  *
  * `scope="account"` is a different fact: the external CLI's own subscription
- * reached its limit, not one this deployment set for the user. It keeps its
- * own wording.
+ * reached its limit (or, with `tone="warning"`, is close to it), not one this
+ * deployment set for the user. It keeps its own wording. `scope="ownKey"` is
+ * the user's own API key against the monthly cap they set (`spentUsd` of
+ * `limitUsd`).
  *
  * It is a notice, not an error: the reset time is the point. The countdown is
  * re-read every 30 seconds while it is on screen, and the notice emits
@@ -41,8 +43,15 @@ const props = withDefaults(
     tone?: 'limit' | 'warning'
     /** With `tone="warning"`: how much of the window is used (0-100). */
     usedPercent?: number | null
-    /** `user`: a limit this deployment set. `account`: the external CLI's own subscription. */
-    scope?: 'user' | 'account'
+    /**
+     * `user`: a limit this deployment set. `account`: the external CLI's own subscription.
+     * `ownKey`: the user's own API key against its monthly cap.
+     */
+    scope?: 'user' | 'account' | 'ownKey'
+    /** With `scope="ownKey"`: spent this month, in USD. */
+    spentUsd?: number | null
+    /** With `scope="ownKey"`: the monthly cap, in USD. */
+    limitUsd?: number | null
     variant?: 'banner' | 'inline'
     /** Show a dismiss button (emits `dismiss`). */
     dismissible?: boolean
@@ -55,6 +64,8 @@ const props = withDefaults(
     tone: 'limit',
     usedPercent: null,
     scope: 'user',
+    spentUsd: null,
+    limitUsd: null,
     variant: 'banner',
     dismissible: false,
     draftKept: false,
@@ -87,8 +98,21 @@ watch(
 
 const texts = computed(() => t.value.usageLimits)
 
+function formatUsd(amount: number | null): string {
+  const value = typeof amount === 'number' && Number.isFinite(amount) ? amount : 0
+  try {
+    return value.toLocaleString(texts.value.dateLocale || undefined, { style: 'currency', currency: 'USD' })
+  } catch {
+    return `$${value.toFixed(2)}`
+  }
+}
+
 const headline = computed(() => {
-  if (props.scope === 'account') return t.value.chat.usageLimit
+  if (props.scope === 'ownKey') {
+    const values = { percent: wholePercent(props.usedPercent), spent: formatUsd(props.spentUsd), limit: formatUsd(props.limitUsd) }
+    return formatAiMessage(props.tone === 'warning' ? texts.value.ownKeyWarning : texts.value.ownKeyReached, values)
+  }
+  if (props.scope === 'account') return props.tone === 'warning' ? texts.value.subscriptionWarning : t.value.chat.usageLimit
   if (props.tone === 'warning') {
     const percent = wholePercent(props.usedPercent)
     const template = props.window === UsageLimitWindow.Weekly ? texts.value.warningWeekly : texts.value.warningSession
@@ -98,7 +122,8 @@ const headline = computed(() => {
 })
 
 const detail = computed(() => {
-  if (props.scope === 'account') {
+  if (props.scope === 'ownKey') return formatResetLabel(props.resetsAt, texts.value, now.value)
+  if (props.scope === 'account' && props.tone === 'limit') {
     const time = formatResetTime(props.resetsAt, now.value, texts.value.dateLocale || undefined)
     return time ? formatAiMessage(t.value.chat.usageLimitResets, { time }) : null
   }
@@ -163,7 +188,7 @@ const icon = computed(() => (props.tone === 'warning' ? 'lucide:gauge' : 'lucide
   margin: 0 14px 8px;
   padding: 6px 6px 6px 10px;
   border-radius: var(--tnzi-ai-radius-control);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
 .t-usage-limit-notice--banner.t-usage-limit-notice--limit {
   border: 1px solid color-mix(in srgb, var(--tnzi-ai-warning) 32%, transparent);
@@ -186,7 +211,7 @@ const icon = computed(() => (props.tone === 'warning' ? 'lucide:gauge' : 'lucide
   border-radius: var(--tnzi-ai-control-radius-lg);
   border: none;
   background: var(--tnzi-ai-fill-card);
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
 }
 
 .t-usage-limit-notice__dismiss {

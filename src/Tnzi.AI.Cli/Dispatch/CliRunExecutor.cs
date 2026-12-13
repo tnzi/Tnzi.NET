@@ -40,10 +40,13 @@ public class CliRunExecutor
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly CliRunFinalizer _finalizer;
     private readonly ICliUsageLimitHandler? _usageLimitHandler;
+    private readonly ICliRateLimitReadingHandler? _rateLimitReadingHandler;
+    private readonly ICliSessionTranscriptCopier _sessionTranscriptCopier;
     private readonly IReadOnlyList<ICliLaunchProfileContributor> _profileContributors;
     private readonly CliRunHandoffs? _handoffs;
     private readonly IEventBus? _eventBus;
     private readonly IHostApplicationLifetime? _applicationLifetime;
+    private readonly TimeProvider _timeProvider;
 
     // 这次运行在等后台任务、登记了可以把进程交给同线程的下一条运行（§6.18）；交出去的进程，收尾时（落终态之后）交给来取的那条
     private CliWaitingRun? _waiting;
@@ -51,6 +54,26 @@ public class CliRunExecutor
 
     // 这次执行的启动档案：第一次起进程时问一次，续接被拒、换登录接着跑这些重试沿用它
     private CliLaunchProfile? _launchProfile;
+
+    /// <summary>这次执行布置过的常驻上下文：写在工作区之外的文件在清理工作区时删掉。</summary>
+    private readonly List<CliStandingDelivery> _standingDeliveries = [];
+
+    /// <summary>
+    /// 停在用量上限上之后消费方换上的登录（<see cref="CliUsageLimitDecision.SignIn"/>）：这次执行此后每一次询问档案都盖在上面。
+    /// </summary>
+    private CliSignInSwitch? _signInSwitch;
+
+    /// <summary>这次执行起过几次进程（停在用量上限上的那一次以它为序号问消费方，见 <see cref="CliUsageLimitContext.AttemptNumber"/>）。</summary>
+    private int _attemptNumber;
+
+    /// <summary>已经问过消费方的停下（按 <see cref="_attemptNumber"/>）：同一次停下只问一次。</summary>
+    private readonly HashSet<int> _handledLimitStops = [];
+
+    /// <summary>这条运行已经记过的回复（message id），见 <see cref="WithoutCountedMessages"/>。</summary>
+    private readonly HashSet<string> _countedMessages = new(StringComparer.Ordinal);
+
+    /// <summary>停在用量上限上的那一次结束时的会话与累计值：换了登录接着跑的那一次按它扣减（见 <see cref="ResolveTurnUsageAsync"/>）。</summary>
+    private (string SessionId, IReadOnlyDictionary<string, CliAgentTokenUsage> Totals)? _stoppedAttemptTotals;
 
     // 这次执行布置工作区时签发的回写凭据原文（它在这次起的进程的 MCP 配置里）：进程交出去时随它交给接手的运行
     private string? _writeBackToken;
@@ -60,6 +83,22 @@ public class CliRunExecutor
 
     // 这次执行解析出的绑定、运行时、执行目标与身份：收尾时删会话记录要用
     private CliRunSetup? _setup;
+
+    // 分叉出来的线程这一轮从源会话分叉续接时，续接被拒要换上的历史摘录（见 CliForkOrigin）；不是这种情况时为 null
+    private string? _forkHandoff;
+
+    // 这一轮换了 CLI（线程上一轮是另一个 provider 答的）：解析续接指针时定下，布置好工作区后据它写交接（见 ResolveResumePointerAsync）
+    private CliSwitchPlan? _switchPlan;
+
+    // 换回用过的 CLI、续接它自己的会话时加进这一轮的「它不在期间的几轮」：续接被拒、改开新会话时换成完整的交接
+    private string? _switchCatchUp;
+
+    // 换了 CLI 的那一行（Handoff 事件）：进入 Running 之后落库
+    private CliAgentEvent? _handoffEvent;
+
+    // 还没随回答存进线程的标注：换了 CLI 的那一行与使用方留下的说明行，写下一条回复时带上，带上后清空
+    private CliHandoff? _replyHandoff;
+    private readonly List<ThreadMessageNotice> _replyNotices = [];
 
     // 这次执行碰过的 CLI 会话（续接的那个与跑出来的那些）：线程在执行期间被删除时，按它们删会话记录
     private readonly HashSet<string> _sessionIds = new(StringComparer.Ordinal);
@@ -96,8 +135,12 @@ public class CliRunExecutor
         IEnumerable<ICliLaunchProfileContributor>? profileContributors = null,
         IRepository<CliRunPermissionRequest, Guid>? permissionRepository = null,
         CliRunHandoffs? handoffs = null,
-        IHostApplicationLifetime? applicationLifetime = null)
+        IHostApplicationLifetime? applicationLifetime = null,
+        TimeProvider? timeProvider = null,
+        ICliRateLimitReadingHandler? rateLimitReadingHandler = null,
+        ICliSessionTranscriptCopier? sessionTranscriptCopier = null)
     {
+        _sessionTranscriptCopier = sessionTranscriptCopier ?? new CliSessionStoreTranscriptCopier();
         _runRepository = Check.NotNull(runRepository);
         _messageRepository = Check.NotNull(messageRepository);
         _bindingRepository = Check.NotNull(bindingRepository);
@@ -129,10 +172,13 @@ public class CliRunExecutor
         _eventBus = eventBus;
         // 缺省：账号到了上限，这一轮就以 UsageLimit 结束（框架不知道还有别的账号）
         _usageLimitHandler = usageLimitHandler;
+        // 缺省：额度读数只落在事件上，不另外交给谁
+        _rateLimitReadingHandler = rateLimitReadingHandler;
         // 缺省：档案就是执行目标给的那一份
         _profileContributors = profileContributors?.ToList() ?? [];
         // 缺省只为直接构造（测试）：等后台任务的运行不把进程交给下一条，下一条照旧排在等待后面
         _handoffs = handoffs;
+        _timeProvider = timeProvider ?? TimeProvider.System;
         // 缺省只为直接构造（测试）：宿主是否在停机只看执行器的令牌
         _applicationLifetime = applicationLifetime;
     }
@@ -183,15 +229,21 @@ public class CliRunExecutor
             CliAttempt attempt;
             if (reattaching)
             {
+                // 过了重新附着的时限、而这个副本并不服务它所在的执行目标：它是作为「没人能接」的运行被认领的。
+                // 使用方说目标还活着、只是忙：放回去接着等（认领在这之前已经按忙碌筛过，这里是认领与回答之间的赛跑）；否则就地判中断，不去碰宿主
+                var abandoned = await AbandonedOnUnservedTargetAsync(run, options);
+                if (abandoned is { StillBusy: true })
+                {
+                    await LeaveWaitingForBusyTargetAsync(run, abandoned.TargetId);
+                    return;
+                }
+
                 // 预算门与用量上限门不再拦：进程一直在跑，花费照样发生，拦下它只会让这份花费不入账。
                 // 结算照常：停机前那一次执行已经结算了它跑完的部分，这一次结算接回来的这一部分
                 usage = ResumeUsageHold(run);
-
-                // 过了重新附着的时限、而这个副本并不服务它所在的执行目标：它是作为「没人能接」的运行被认领的，就地判中断，不去碰宿主
-                if (await AbandonedOnUnservedTargetAsync(run, options) is { } abandonedOn)
+                if (abandoned is not null)
                 {
-                    await InterruptAsync(run,
-                        $"The execution target '{abandonedOn}' did not come back within {FormatDuration(options.Reattach.Timeout)}.");
+                    await InterruptAsync(run, CliRunInterruptionCause.ServiceRestart, abandoned.Reason);
                     return;
                 }
 
@@ -225,6 +277,15 @@ public class CliRunExecutor
             }
             else
             {
+                // 停机（打回队列）或服务端死掉（租约回收）之后回到队列、上一次执行已经开始过的运行：它的进程随那个服务端一起没了。
+                // 已经写出过回答或调用过工具时不从头再跑（那会把做过的步骤再做一遍），以「服务重启」中断结束，留给用户「继续」；
+                // 什么都还没做出来时照常重新执行
+                if (run.StartedAt is not null && await HasWrittenAnythingAsync(run.Id))
+                {
+                    await InterruptAsync(run, CliRunInterruptionCause.ServiceRestart, run.Error ?? ServerLostReason);
+                    return;
+                }
+
                 // 预算门与用量上限门排在 setup 解析之前：注定被拒的运行不该先跑掉 3~4 次查询去解析绑定与运行时。
                 if (!await EnsureBudgetAsync(run, cancellationToken))
                 {
@@ -280,12 +341,14 @@ public class CliRunExecutor
                     await ResolveResumePointerAsync(run, setup, cancellationToken);
 
                     workspace = await PrepareWorkspaceAsync(run, setup, options, cancellationToken);
+                    await PrepareSwitchHandoffAsync(run, setup, workspace, cancellationToken);
 
                     if (!await MarkRunningAsync(run, workspace, cancellationToken))
                     {
                         return;
                     }
 
+                    await RecordHandoffAsync(run, options.ToolResults);
                     _signalHub.Signal(runId);
 
                     attempt = await RunProcessAsync(run, setup, workspace, options, usage, cancellationToken);
@@ -305,7 +368,7 @@ public class CliRunExecutor
             // 账号到了上限、消费方换好了另一份登录（§5.1.4）：同样不落终态，在这一次执行的会话里接着跑。
             // 两种重试各至多一次；接着跑的那次续接又被拒时，照上面的规则再开一次新会话。
             var resumeRetried = false;
-            var limitRetried = false;
+            var limitContinuations = 0;
             while (!cancellationToken.IsCancellationRequested)
             {
                 if (!resumeRetried && attempt.Result.ResumeRejected)
@@ -320,11 +383,13 @@ public class CliRunExecutor
                     continue;
                 }
 
-                if (!limitRetried && attempt.Result.FailureReason == CliRunFailureReason.UsageLimit
-                    && await SignsInElsewhereAsync(run, setup, attempt, cancellationToken))
+                if (limitContinuations < Math.Max(0, options.MaxUsageLimitContinuations)
+                    && attempt.Result.FailureReason == CliRunFailureReason.UsageLimit
+                    && await SignsInElsewhereAsync(run, setup, attempt, cancellationToken) is { } decision)
                 {
-                    limitRetried = true;
-                    var continuation = await PrepareUsageLimitRetryAsync(run, attempt);
+                    limitContinuations++;
+                    var continuation = await PrepareUsageLimitRetryAsync(run, setup, retryWorkspace, attempt, decision, cancellationToken);
+                    await RecordNoticeAsync(run, decision.Notice, ThreadMessageNoticeKinds.SignInSwitched, options.ToolResults);
                     var retry = await RunProcessAsync(run, setup, retryWorkspace, options, usage, cancellationToken, continuation);
                     attempt = retry with { Result = CombineWithEarlierAttempt(attempt.Result, retry.Result) };
                     continue;
@@ -391,10 +456,29 @@ public class CliRunExecutor
         {
             await FailAsync(run, CliRunFailureReason.WorkspacePrepareFailed, ex.Message, cancellationToken);
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (CliProcessStreamLostException ex)
+        {
+            // 进程的输出流在一轮中途断了，服务端并没有停机：进程已经终止，这一轮不会再有下文。
+            // 接过来的进程（它带着上一轮的会话与后台任务）、或者已经写出过东西的：以中断结束，留给用户「继续」；
+            // 自己起的进程什么都还没写出：与进程启动后就退出一样，ProcessCrashed（重试是对的）
+            _logger.LogWarning(
+                "CLI run {RunId}: the output stream of its {Process} broke while the server was not stopping",
+                run.Id, ex.TakenOver ? "taken-over process" : "process");
+            if (ex.TakenOver || await HasWrittenAnythingAsync(run.Id))
+            {
+                await InterruptAsync(run, CliRunInterruptionCause.ProcessExited, ProcessStreamLostReason);
+            }
+            else
+            {
+                await FailAsync(run, CliRunFailureReason.ProcessCrashed, ProcessStreamLostReason, CancellationToken.None);
+            }
+        }
+        catch (OperationCanceledException) when (IsHostStopping(cancellationToken))
         {
             // 同一枚令牌背后有两种来源，处置相反：用户取消 → 终态 Cancelled；宿主停机 → 打回队列
             //（它一次都没跑完，别的副本还能接）。令牌本身分不清，持久化的取消标记才是判据。
+            // 应用已经开始停机、而队列处理器的令牌还没取消时同样是停机：消费方随停机关掉的通道先让读取断开、冒出取消，
+            // 只认令牌会让这条运行以 Unknown 失败，而不是打回队列、重启后按「继续」的规则接着做
             if (await IsCancelRequestedAsync(run.Id))
             {
                 await MarkCancelledAsync(run);
@@ -1004,10 +1088,47 @@ public class CliRunExecutor
                 .ThenByDescending(r => r.CreationTime)
                 .Select(r => new ResumeCandidate(
                     r.Id, r.ProviderSessionId, r.ProviderSessionEntryId, r.UserMessageId, r.CreationTime,
-                    r.FailureReason == CliRunFailureReason.Interrupted))
+                    r.FailureReason == CliRunFailureReason.Interrupted, r.CliRuntimeId))
                 .ToListAsync(cancellationToken);
 
             var (kept, dropped, interrupted) = await SplitByRewindAsync(run, finished, cancellationToken);
+
+            // 线程上一轮是另一个 CLI 答的：它的会话这个 CLI 接不了（会话 id 是那个 CLI 的）。
+            // 这个 CLI 自己之前在这条线程上有会话、还接得上时续接它，只补交它不在期间的几轮；否则开新会话，交上最近几轮的历史
+            // 比的是运行时登记的 provider 键（两边同一个来源）；认不出的运行时当作同一家
+            var providers = await LoadProviderKeysAsync(run.CliRuntimeId, finished, cancellationToken);
+            var currentProvider = providers.GetValueOrDefault(run.CliRuntimeId) ?? setup.Provider.Key;
+            bool SameCli(ResumeCandidate candidate)
+                => candidate.CliRuntimeId == run.CliRuntimeId
+                   || !providers.TryGetValue(candidate.CliRuntimeId, out var key)
+                   || string.Equals(key, currentProvider, StringComparison.OrdinalIgnoreCase);
+
+            var switchedFrom = kept is not null && !SameCli(kept) ? providers[kept.CliRuntimeId] : null;
+            if (switchedFrom is not null)
+            {
+                var own = finished.Where(SameCli).ToList();
+                var (ownKept, ownDropped, _) = await SplitByRewindAsync(run, own, cancellationToken);
+                if (ownKept is not null && !ownDropped)
+                {
+                    pointer = ownKept.SessionId;
+                }
+                else if (ownKept is not null && setup.Provider.SupportsResumeAtEntry && !string.IsNullOrWhiteSpace(ownKept.SessionEntryId))
+                {
+                    pointer = ownKept.SessionId;
+                    resumeAt = ownKept.SessionEntryId;
+                }
+                else
+                {
+                    ownKept = null;
+                }
+
+                _switchPlan = new CliSwitchPlan(switchedFrom, ownKept);
+                _logger.LogInformation(
+                    "CLI run {RunId} switches thread {ThreadId} from {FromProvider} to {ToProvider}; {Mode}",
+                    run.Id, threadId, switchedFrom, setup.Provider.Key,
+                    ownKept is null ? "starting a fresh session with a handoff" : "resuming its own earlier session");
+                kept = null;
+            }
 
             if (interrupted is not null)
             {
@@ -1019,7 +1140,32 @@ public class CliRunExecutor
                     run.Id, interrupted.RunId);
             }
 
-            if (kept is not null)
+            if (_switchPlan is not null)
+            {
+                // 换了 CLI：指针已经定下，交接在布置好工作区之后写（PrepareSwitchHandoffAsync）
+            }
+            else if (kept is null)
+            {
+                // 这条线程是分叉出来的、还没有自己的会话：从源线程分叉点那一轮的会话条目处分叉续接，接不上就交一段历史摘录
+                using var forkScope = _scopeFactory.CreateScope();
+                if (await CliForkOrigin.FindAsync(forkScope.ServiceProvider, _runRepository, run, cancellationToken) is { } fork)
+                {
+                    if (fork.SessionId is not null && setup.Provider.SupportsResumeAtEntry && !string.IsNullOrWhiteSpace(fork.SessionEntryId))
+                    {
+                        pointer = fork.SessionId;
+                        resumeAt = fork.SessionEntryId;
+                        _forkHandoff = fork.Handoff;
+                    }
+                    else
+                    {
+                        run.PerTurnContext = CliForkOrigin.AppendHandoff(run.PerTurnContext, fork.Handoff);
+                        _logger.LogInformation(
+                            "CLI run {RunId} starts forked thread {ThreadId} without the source session; handing the history over in the turn",
+                            run.Id, threadId);
+                    }
+                }
+            }
+            else
             {
                 if (!dropped)
                 {
@@ -1050,6 +1196,210 @@ public class CliRunExecutor
         {
             run.PerTurnContext = AppendContextLossNotice(run.PerTurnContext);
         }
+    }
+
+    /// <summary>这一轮与候选轮次各自跑在哪个 CLI 上（运行时 id → provider 键）。运行时已经删掉的不在结果里，当作与这一轮同一个 CLI。</summary>
+    private async Task<Dictionary<Guid, string>> LoadProviderKeysAsync(
+        Guid currentRuntimeId, List<ResumeCandidate> candidates, CancellationToken cancellationToken)
+    {
+        if (candidates.Count == 0)
+        {
+            return [];
+        }
+
+        var runtimeIds = candidates.Select(c => c.CliRuntimeId).Append(currentRuntimeId).Distinct().ToList();
+
+        // 只按主键查、不比租户列：运行时 id 来自这条线程上的运行，本身就把范围钉住了
+        return await _runtimeRepository.AsQueryable()
+            .IgnoreQueryFilters()
+            .Where(r => runtimeIds.Contains(r.Id))
+            .Select(r => new { r.Id, r.ProviderKey })
+            .ToDictionaryAsync(r => r.Id, r => r.ProviderKey, cancellationToken);
+    }
+
+    /// <summary>
+    /// 这一轮换了 CLI 时写交接（布置好工作区之后、进入 Running 之前，随 Running 一起落库）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 开新会话时：线程里这一轮之前的最近几轮原文加进这一轮的上下文（<see cref="CliHistoryExcerpt"/>）。
+    /// 续接这个 CLI 自己之前的会话时：只加它不在期间的几轮；它的会话被拒、改开新会话时换成完整的交接。
+    /// 完整档（<see cref="CliLaunchProfile.HandoffLevel"/>）另把整段对话写进元数据目录，摘录里给出路径。
+    /// </para>
+    /// <para>
+    /// 失败（读不了消息、写不了文件）只记日志：这一轮照常跑，只是少了交接。
+    /// </para>
+    /// </remarks>
+    private async Task PrepareSwitchHandoffAsync(CliRun run, CliRunSetup setup, CliWorkspace workspace, CancellationToken cancellationToken)
+    {
+        if (_switchPlan is not { } plan || run.ThreadId is not { } threadId)
+        {
+            return;
+        }
+
+        _switchPlan = null;
+        try
+        {
+            var profile = _launchProfile ??= await ResolveLaunchProfileAsync(run, setup, workspace, CliLaunchProfilePurpose.Launch, cancellationToken);
+            var fromName = _providerRegistry.Find(plan.FromProvider)?.DisplayName ?? plan.FromProvider;
+            var toName = setup.Provider.DisplayName;
+
+            using var scope = _scopeFactory.CreateScope();
+            var (earlier, missed) = await LoadHandoffTurnsAsync(scope.ServiceProvider, run, threadId, plan.Resumed, cancellationToken);
+
+            string? transcriptPath = null;
+            if (profile.HandoffLevel == CliHandoffLevel.Full && earlier.Count > 0)
+            {
+                var fileSystem = setup.Target.FileSystem;
+                var directory = fileSystem.Paths.Combine(CliStandingContext.MetadataDirectory(fileSystem, workspace), CliHistoryExcerpt.DirectoryName);
+                var path = fileSystem.Paths.Combine(directory, "conversation.md");
+                await fileSystem.CreateDirectoryAsync(directory, cancellationToken);
+                await fileSystem.WriteAllTextAsync(path, CliHistoryExcerpt.Transcript(earlier), cancellationToken);
+                transcriptPath = path;
+            }
+
+            int turns;
+            if (plan.Resumed is null)
+            {
+                var excerpt = CliHistoryExcerpt.Compose(earlier);
+                turns = excerpt.Turns;
+                if (excerpt.Turns > 0)
+                {
+                    run.PerTurnContext = CliForkOrigin.AppendHandoff(
+                        run.PerTurnContext, CliHistoryExcerpt.DescribeSwitch(fromName, toName, excerpt, transcriptPath));
+                }
+            }
+            else
+            {
+                turns = missed.Count;
+                if (missed.Count > 0)
+                {
+                    _switchCatchUp = CliHistoryExcerpt.DescribeCatchUp(fromName, toName, CliHistoryExcerpt.Compose(missed), transcriptPath);
+                    run.PerTurnContext = CliForkOrigin.AppendHandoff(run.PerTurnContext, _switchCatchUp);
+                }
+
+                if (earlier.Count > 0)
+                {
+                    _forkHandoff = CliHistoryExcerpt.DescribeSwitch(fromName, toName, CliHistoryExcerpt.Compose(earlier), transcriptPath);
+                }
+            }
+
+            _handoffEvent = new CliAgentEvent
+            {
+                Type = CliAgentEventType.Handoff,
+                Content = CliHistoryExcerpt.Headline(fromName, toName, turns, plan.Resumed is not null),
+                Handoff = new CliHandoff
+                {
+                    FromProvider = plan.FromProvider,
+                    FromProviderName = fromName,
+                    ToProvider = setup.Provider.Key,
+                    ToProviderName = toName,
+                    Turns = turns,
+                    Resumed = plan.Resumed is not null,
+                    Level = profile.HandoffLevel == CliHandoffLevel.Full ? "full" : "compact",
+                    TranscriptPath = transcriptPath,
+                    Text = CliHistoryExcerpt.Headline(fromName, toName, turns, plan.Resumed is not null)
+                }
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Could not hand the conversation of CLI run {RunId} over to {Provider}; the turn runs without it",
+                run.Id, setup.Provider.Key);
+        }
+    }
+
+    /// <summary>
+    /// 交接用的轮次：这一轮之前的全部轮次，以及（续接自己的会话时）它续接的那一轮之后的轮次。
+    /// </summary>
+    private static async Task<(IReadOnlyList<CliHistoryExcerpt.Turn> Earlier, IReadOnlyList<CliHistoryExcerpt.Turn> Missed)> LoadHandoffTurnsAsync(
+        IServiceProvider services, CliRun run, Guid threadId, ResumeCandidate? resumed, CancellationToken cancellationToken)
+    {
+        if (services.GetService<IRepository<AgentThreadMessage, Guid>>() is not { } messages)
+        {
+            return ([], []);
+        }
+
+        // 只按线程查、不比租户列：线程 id 来自这条运行，本身就把范围钉住了
+        var query = messages.AsQueryable().IgnoreQueryFilters()
+            .Where(m => m.ThreadId == threadId && (m.Role == MessageRole.User || m.Role == MessageRole.Assistant));
+
+        var anchorIds = new[] { run.UserMessageId, resumed?.UserMessageId }.OfType<Guid>().ToList();
+        var orders = await messages.AsQueryable().IgnoreQueryFilters()
+            .Where(m => anchorIds.Contains(m.Id) && m.ThreadId == threadId)
+            .ToDictionaryAsync(m => m.Id, m => m.Order, cancellationToken);
+
+        var currentKnown = run.UserMessageId is { } currentId && orders.ContainsKey(currentId);
+        if (currentKnown)
+        {
+            var currentOrder = orders[run.UserMessageId!.Value];
+            query = query.Where(m => m.Order < currentOrder);
+        }
+
+        var rows = await query
+            .OrderBy(m => m.Order)
+            .Select(m => new { m.Order, m.CreationTime, Message = new CliHistoryExcerpt.Message(m.Role, m.Content, m.ToolCalls) })
+            .ToListAsync(cancellationToken);
+
+        var earlier = CliHistoryExcerpt.GroupTurns(rows.Select(r => r.Message)).ToList();
+        if (!currentKnown && earlier.Count > 0 && earlier[^1].Replies.Count == 0)
+        {
+            // 这一轮没记下用户消息：线程最后那条还没有回答的用户消息就是它
+            earlier.RemoveAt(earlier.Count - 1);
+        }
+
+        if (resumed is null)
+        {
+            return (earlier, []);
+        }
+
+        // 续接的那一轮之后：从它的用户消息之后的第一条用户消息起（它自己的回答在它的会话里）
+        var after = resumed.UserMessageId is { } resumedMessageId && orders.TryGetValue(resumedMessageId, out var resumedOrder)
+            ? rows.Where(r => r.Order > resumedOrder)
+            : rows.Where(r => r.CreationTime > resumed.CreationTime);
+        var missed = CliHistoryExcerpt.GroupTurns(after.SkipWhile(r => r.Message.Role != MessageRole.User).Select(r => r.Message)).ToList();
+        if (!currentKnown && missed.Count > 0 && missed[^1].Replies.Count == 0)
+        {
+            missed.RemoveAt(missed.Count - 1);
+        }
+
+        return (earlier, missed);
+    }
+
+    /// <summary>换了 CLI 的那一行落成这一轮的第一条事件。</summary>
+    private async Task RecordHandoffAsync(CliRun run, CliToolResultOptions limits)
+    {
+        if (_handoffEvent is not { } handoff)
+        {
+            return;
+        }
+
+        _handoffEvent = null;
+        run.MessageCount++;
+        await PersistEventAsync(run, handoff, run.MessageCount, limits, CancellationToken.None);
+        _replyHandoff = handoff.Handoff;
+    }
+
+    /// <summary>
+    /// 使用方留下的一行说明（<see cref="CliUsageLimitDecision.Notice"/>）：落成一条 <see cref="CliAgentEventType.Notice"/> 事件，
+    /// 并记下来随下一条回复存进线程。
+    /// </summary>
+    private async Task RecordNoticeAsync(CliRun run, string? text, string? kind, CliToolResultOptions limits)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return;
+        }
+
+        var line = text.Trim().FitToLength(ThreadMessageNotice.MaxTextLength)!;
+        run.MessageCount++;
+        await PersistEventAsync(run, new CliAgentEvent { Type = CliAgentEventType.Notice, Content = line }, run.MessageCount, limits,
+            CancellationToken.None);
+        await _runRepository.AcrossTenants()
+            .Where(r => r.Id == run.Id && r.MessageCount < run.MessageCount)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.MessageCount, run.MessageCount), CancellationToken.None);
+        _replyNotices.Add(new ThreadMessageNotice { Text = line, Kind = kind, At = DateTime.UtcNow });
+        _signalHub.Signal(run.Id);
     }
 
     /// <summary>
@@ -1156,7 +1506,7 @@ public class CliRunExecutor
             .Select(r => new { r.Prompt, r.Error })
             .FirstAsync(CancellationToken.None);
 
-        var (reply, _, _) = await FoldReplyAsync(scope.ServiceProvider, runId);
+        var (reply, _, _, _) = await FoldReplyAsync(scope.ServiceProvider, runId);
 
         // 主 agent 自己调的工具（子 agent 的调用算在派出它的那一次里）
         var calls = reply.ToolCalls.Where(c => c.ParentId is null).ToList();
@@ -1431,15 +1781,40 @@ public class CliRunExecutor
         CancellationToken cancellationToken, string? continuation = null, ICliReattachedProcess? reattached = null,
         CliLiveSession? live = null)
     {
+        _attemptNumber++;
         var adapter = live?.Adapter ?? _adapterFactory.Create(setup.Provider.Protocol);
 
         // 档案接回来的进程也要：适配器按它的权限档位应答接回来之后的权限请求，按缺省（全权）答就把一条只读的运行放开了。
         // 接回来的进程早就起好了：启动环境（登录态探测会在目标上起一条命令）与附件只是给新进程用的
         var profile = _launchProfile ??= await ResolveLaunchProfileAsync(run, setup, workspace, CliLaunchProfilePurpose.Launch, cancellationToken);
+
+        // 常驻说明与技能目录按 provider 的投递能力布置（§6.28）；接回来的进程早就起好了，不再布置
+        var standing = reattached is null
+            ? await PrepareStandingContextAsync(run, setup, workspace, profile, live is null && string.IsNullOrWhiteSpace(run.ProviderSessionId),
+                continuation is null, cancellationToken)
+            : CliStandingDelivery.None;
+        var composeProfile = WithInteractionTools(profile, setup.Provider, run);
+        if (standing.AdditionalDirectories.Count > 0 && setup.Provider.Protocol != CliAgentProtocol.Acp)
+        {
+            composeProfile = composeProfile with { AdditionalDirectories = [.. composeProfile.AdditionalDirectories, .. standing.AdditionalDirectories] };
+        }
+
+        var composeWorkspace = standing.SystemPromptFile is { } systemPromptFile ? workspace with { SystemPromptFilePath = systemPromptFile } : workspace;
         var launchEnvironment = reattached is null
             ? await _launchEnvironmentComposer.ComposeAsync(
-                setup.Provider, setup.ExecutablePath, workspace, setup.Target, options, WithInteractionTools(profile, setup.Provider, run), cancellationToken)
+                setup.Provider, setup.ExecutablePath, composeWorkspace, setup.Target, options, composeProfile, cancellationToken)
             : CliLaunchEnvironment.None;
+        if (standing.Environment.Count > 0)
+        {
+            var environment = new Dictionary<string, string>(launchEnvironment.Environment, StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, value) in standing.Environment)
+            {
+                environment.TryAdd(name, value);
+            }
+
+            launchEnvironment = launchEnvironment with { Environment = environment };
+        }
+
         // 图片与 PDF 随提示投递；其余上传是文件，agent 用工具打开：名字、大小与位置写进这一轮的上下文
         var (attachments, files) = continuation is null && reattached is null
             ? await LoadAttachmentsAsync(run.Id, profile, cancellationToken)
@@ -1449,8 +1824,16 @@ public class CliRunExecutor
         {
             Attachments = setup.Provider.AcceptsAttachments ? attachments : [],
             Files = files,
-            TurnContext = CliAttachedFiles.AppendTo(launchContext.TurnContext, files)
+            TurnContext = WithStandingNotes(CliAttachedFiles.AppendTo(launchContext.TurnContext, files), standing),
+            SessionInstructions = standing.SessionInstructions,
+            InstructionsFallback = standing.InstructionsFallback,
+            AdditionalDirectories = setup.Provider.Protocol == CliAgentProtocol.Acp ? standing.AdditionalDirectories : []
         };
+        if (reattached is null && run.StandingInstructions != standing.Instructions)
+        {
+            await RecordStandingInstructionsAsync(run, standing.Instructions);
+        }
+
         RememberSession(run.ProviderSessionId);
         var spec = adapter.BuildProcess(launchContext);
 
@@ -1486,9 +1869,9 @@ public class CliRunExecutor
         var released = false;
         try
         {
-            if (reattached is null && live is null && launchEnvironment.UsageMeteredElsewhere != run.UsageMeteredElsewhere)
+            if (reattached is null && live is null && launchEnvironment.MeteringSource != run.MeteringSource)
             {
-                await RecordMeteringAsync(run, launchEnvironment.UsageMeteredElsewhere);
+                await RecordMeteringAsync(run, launchEnvironment.MeteringSource);
             }
 
             if (reattached is null && live is null && process.ReattachHandle is { } handle)
@@ -1513,16 +1896,18 @@ public class CliRunExecutor
             }
 
             using var sequence = new CliEventSequence(run.MessageCount);
+            var lastEvent = new CliRunLastEventStamp(_timeProvider, run.LastEventAt);
             var sessionId = live?.SessionId ?? run.ProviderSessionId;
             var externallyCancelled = false;
             var detach = false;
+            var streamLost = false;
             var toolNames = new Dictionary<string, string>(StringComparer.Ordinal);
             var toolCalls = 0;
 
             // 有人值守：权限请求（「先问我」与「计划」档）、agent 的问题与计划交给使用方，回答由批准通道在后台轮询、写回 CLI（见 CliRunApprovals）
             var approvals = launchContext.AsksForApproval || launchContext.RelaysInteractions
                 ? new CliRunApprovals(run, adapter, sequence, watchdog, _scopeFactory, _signalHub, options.Approval, persistedThrough,
-                    (evt, slot) => PersistAndSignalAsync(run, evt, slot, options.ToolResults), _logger)
+                    (evt, slot) => PersistAndSignalAsync(run, evt, slot, options.ToolResults), _logger, _eventBus)
                 : null;
             using var approvalsStop = CancellationTokenSource.CreateLinkedTokenSource(watchdog.Token);
             var approvalsLoop = approvals?.RunAsync(approvalsStop.Token) ?? Task.CompletedTask;
@@ -1660,6 +2045,12 @@ public class CliRunExecutor
                             await PersistEventAsync(run, named, slot, options.ToolResults, cancellationToken);
                             _signalHub.Signal(run.Id);
                             await TrackFollowUpAsync(run, named);
+
+                            // 等人回答的请求已经列得出来了：宣告它（每个请求一次，见 CliRunApprovals.AnnounceAsync）
+                            if (approvals is not null && named.Type == CliAgentEventType.PermissionRequest)
+                            {
+                                await approvals.AnnounceAsync(named);
+                            }
                         }
 
                         await ReplayRecordedWritesAsync(sequence, queuedInput, approvals);
@@ -1667,6 +2058,18 @@ public class CliRunExecutor
                     finally
                     {
                         sequence.Gate.Release();
+                    }
+
+                    // 额度读数交给消费方：只交这次新收到的，重放出来的旧事件不再交
+                    if (slot > persistedThrough && evt.RateLimit is { } reading)
+                    {
+                        await ReportRateLimitReadingAsync(run, setup, evt, reading, cancellationToken);
+                    }
+
+                    // 最后一次收到 CLI 事件的时间：重放出来的旧输出不算，写库按间隔节流
+                    if (slot > persistedThrough && lastEvent.Observe() is { } eventAt)
+                    {
+                        await RecordLastEventAsync(run, eventAt);
                     }
 
                     // 线程消息队列按处理完的事件判断是不是停在两轮之间：同一个 result 帧带出的「收下」与这一轮的回答此刻都已写进线程
@@ -1688,6 +2091,10 @@ public class CliRunExecutor
                 // 宿主停机（不是用户要求取消）而进程接得回来：不终止它，让它在执行宿主上接着跑。
                 // 接过来的进程的句柄记在起它的那条运行上，这条运行接不回它，照常终止
                 detach = externallyCancelled && live is null && process.ReattachHandle is not null && !await IsCancelRequestedAsync(run.Id);
+
+                // 第四种：取消不是这次运行的令牌给的，服务端也没在停机，是读取本身断了（消费方的通道关掉、远程宿主的流断开）。
+                // 它不能被当成停机打回队列（执行器的令牌没取消，停机分支认不出它，运行会以 Unknown 失败），见下方的 CliProcessStreamLostException
+                streamLost = externallyCancelled && !detach && !IsHostStopping(cancellationToken);
             }
             finally
             {
@@ -1741,6 +2148,11 @@ public class CliRunExecutor
                 // ExecuteAsync 的停机分支（打回队列）—— 进程已经杀掉，这条运行要在别的副本上重跑。
                 if (!await IsCancelRequestedAsync(run.Id))
                 {
+                    if (streamLost)
+                    {
+                        throw new CliProcessStreamLostException(takenOver: live is not null);
+                    }
+
                     throw new OperationCanceledException(cancellationToken);
                 }
             }
@@ -1760,6 +2172,7 @@ public class CliRunExecutor
             var reported = handoff is null ? adapter.GetResult(outcome) : continuable!.CompleteRunSegment(outcome);
             await RecordCapabilitiesAsync(run.CliRuntimeId, reported.Capabilities);
             var turn = await ResolveTurnUsageAsync(run, setup, reported);
+            turn = turn with { Usage = WithoutCountedMessages(reported, turn.Usage) };
 
             // 从这里起结果里的用量是这一轮的：运行记录、用量日志、配额都只认它
             var result = reported with { Usage = turn.Usage, UsageIsSessionTotal = false, TurnUsage = null };
@@ -1846,6 +2259,50 @@ public class CliRunExecutor
         }
     }
 
+    /// <summary>
+    /// 去掉这条运行之前的执行已经记过的回复（按 message id）：一条回复拆成几帧由适配器合成一次，
+    /// 续接或重试的进程把之前的回复再报一遍时在这里去掉。只对逐帧累加出来的用量起作用；会话累计值由基线扣减（<see cref="CliTurnUsage"/>）。
+    /// </summary>
+    private IReadOnlyDictionary<string, CliAgentTokenUsage> WithoutCountedMessages(
+        CliAgentResult reported, IReadOnlyDictionary<string, CliAgentTokenUsage> usage)
+    {
+        if (reported.UsageIsSessionTotal || reported.MessageUsage is not { Count: > 0 } messages)
+        {
+            return usage;
+        }
+
+        var repeated = messages.Where(m => _countedMessages.Contains(m.Key)).Select(m => m.Value).ToList();
+        foreach (var id in messages.Keys)
+        {
+            _countedMessages.Add(id);
+        }
+
+        if (repeated.Count == 0)
+        {
+            return usage;
+        }
+
+        var remaining = new Dictionary<string, CliAgentTokenUsage>(usage, StringComparer.Ordinal);
+        foreach (var message in repeated)
+        {
+            if (remaining.TryGetValue(message.Model, out var current))
+            {
+                remaining[message.Model] = new CliAgentTokenUsage
+                {
+                    InputTokens = Math.Max(0, current.InputTokens - message.Usage.InputTokens),
+                    OutputTokens = Math.Max(0, current.OutputTokens - message.Usage.OutputTokens),
+                    CacheReadTokens = Math.Max(0, current.CacheReadTokens - message.Usage.CacheReadTokens),
+                    CacheWriteTokens = Math.Max(0, current.CacheWriteTokens - message.Usage.CacheWriteTokens)
+                };
+            }
+        }
+
+        _logger.LogDebug("CLI session {SessionId}: {Count} reply(ies) reported again by a later attempt were not counted twice", reported.SessionId, repeated.Count);
+        return remaining
+            .Where(entry => entry.Value.InputTokens + entry.Value.OutputTokens + entry.Value.CacheReadTokens + entry.Value.CacheWriteTokens > 0)
+            .ToDictionary(entry => entry.Key, entry => entry.Value, StringComparer.Ordinal);
+    }
+
     /// <summary>候选基线最多看几轮：编辑 / 重新生成丢掉的轮次之外，再往前的不会是 CLI 恢复出来的那份。</summary>
     private const int UsageBaselineCandidates = 5;
 
@@ -1860,6 +2317,13 @@ public class CliRunExecutor
     {
         var resumed = !string.IsNullOrWhiteSpace(run.ProviderSessionId);
         var candidates = resumed ? await LoadUsageBaselinesAsync(run) : [];
+
+        // 换了登录接着跑的那一次续接的是停下的那一次的会话：它恢复出来的累计值已经含着停下那一次的花费，
+        // 而那一份已经记进这条运行（两次相加记账）。停下那一次结束时的累计值排在最前，这一次只记它之后的部分
+        if (resumed && _stoppedAttemptTotals is { } stopped && stopped.SessionId == run.ProviderSessionId)
+        {
+            candidates.Insert(0, new CliTurnUsage.Baseline(run.Id, stopped.Totals));
+        }
         var turn = CliTurnUsage.Resolve(reported, resumed, candidates);
 
         if (turn.SessionTotals is null && setup.Provider.Protocol == CliAgentProtocol.StreamJson)
@@ -1963,7 +2427,17 @@ public class CliRunExecutor
         run.ProviderSessionId = null;
         run.ResumeAtEntryId = null;
         run.ResumeExpected = false;
-        run.PerTurnContext = AppendContextLossNotice(run.PerTurnContext);
+        // 分叉出来的线程接不上源会话（多半是新线程的工作目录里没有那个会话）：交上复制过来的历史，而不是只说「之前的都丢了」
+        if (_switchCatchUp is { } catchUp && run.PerTurnContext is { } context)
+        {
+            // 续接的是这个 CLI 自己之前的会话、只补了它不在期间的几轮：会话没了，补的那几轮不够，换成完整的交接
+            run.PerTurnContext = context.Replace(catchUp, string.Empty, StringComparison.Ordinal).Trim();
+            _switchCatchUp = null;
+        }
+
+        run.PerTurnContext = _forkHandoff is { } handoff
+            ? CliForkOrigin.AppendHandoff(run.PerTurnContext, handoff)
+            : AppendContextLossNotice(run.PerTurnContext);
 
         var perTurnContext = run.PerTurnContext;
         await _runRepository.AcrossTenants()
@@ -1996,66 +2470,118 @@ public class CliRunExecutor
         "Tool calls that already returned a result have taken effect: do not make them again.";
 
     /// <summary>
-    /// 停在用量上限上的这一次：问消费方是否换好了另一份登录（<see cref="ICliUsageLimitHandler"/>）。
-    /// 没有实现、答「不」或者自己出错，都按不重试处理，这一轮以 UsageLimit 结束。
+    /// 一份额度读数交给消费方（<see cref="ICliRateLimitReadingHandler"/>）。没有实现时什么都不做；实现出错记日志后忽略，不影响运行。
     /// </summary>
-    private async Task<bool> SignsInElsewhereAsync(CliRun run, CliRunSetup setup, CliAttempt attempt, CancellationToken cancellationToken)
+    private async Task ReportRateLimitReadingAsync(
+        CliRun run, CliRunSetup setup, CliAgentEvent evt, CliRateLimitReading reading, CancellationToken cancellationToken)
     {
-        if (_usageLimitHandler is null)
+        if (_rateLimitReadingHandler is null)
         {
-            return false;
+            return;
         }
 
         try
         {
-            var retry = await _usageLimitHandler.OnUsageLimitAsync(new CliUsageLimitContext
+            await _rateLimitReadingHandler.OnReadingAsync(new CliRateLimitReadingContext
             {
+                Reading = reading,
+                Refused = evt.Status == "usage_limit",
+                ObservedAt = _timeProvider.GetUtcNow(),
                 RunId = run.Id,
                 AgentId = run.AgentId,
                 ThreadId = run.ThreadId,
                 CreatorId = run.CreatorId,
                 ProviderKey = setup.Provider.Key,
                 HostName = setup.Target.Name,
-                ResetsAt = attempt.Result.UsageLimitResetsAt,
-                Notice = attempt.Result.Error
+                SignInId = _launchProfile?.SignInId
             }, cancellationToken);
-
-            if (retry)
-            {
-                _logger.LogInformation(
-                    "CLI run {RunId} reached the account's usage limit after {ToolCalls} tool call(s); continuing once on another sign-in",
-                    run.Id, attempt.ToolCalls);
-            }
-
-            return retry;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            _logger.LogWarning(ex, "CLI run {RunId}: the usage limit handler failed; ending the run on the usage limit", run.Id);
-            return false;
+            _logger.LogWarning(ex, "CLI run {RunId}: the rate-limit reading handler failed; the reading is kept on the event only", run.Id);
         }
     }
 
     /// <summary>
-    /// 停在用量上限上之后、换个登录接着跑之前：只记下非终态的事实，运行保持 Running（同 <see cref="PrepareFreshSessionRetryAsync"/>）。
+    /// 停在用量上限上的这一次：问消费方是否换好了另一份登录（<see cref="ICliUsageLimitHandler"/>）。
+    /// 返回 null 表示不接着跑：没有实现、答「不」、自己出错，或者这一次停下已经问过，这一轮以 UsageLimit 结束。
+    /// </summary>
+    private async Task<CliUsageLimitDecision?> SignsInElsewhereAsync(CliRun run, CliRunSetup setup, CliAttempt attempt, CancellationToken cancellationToken)
+    {
+        // 同一次停下只问一次（运行 id + 这次执行里的第几次进程）
+        if (_usageLimitHandler is null || !_handledLimitStops.Add(_attemptNumber))
+        {
+            return null;
+        }
+
+        try
+        {
+            var decision = await _usageLimitHandler.OnUsageLimitAsync(new CliUsageLimitContext
+            {
+                RunId = run.Id,
+                AttemptNumber = _attemptNumber,
+                AgentId = run.AgentId,
+                ThreadId = run.ThreadId,
+                CreatorId = run.CreatorId,
+                ProviderKey = setup.Provider.Key,
+                HostName = setup.Target.Name,
+                ResetsAt = attempt.Result.UsageLimitResetsAt,
+                Notice = attempt.Result.Error,
+                SignInId = _launchProfile?.SignInId,
+                SessionId = string.IsNullOrWhiteSpace(attempt.Result.SessionId) ? null : attempt.Result.SessionId
+            }, cancellationToken);
+
+            if (decision is not { ContinueRun: true })
+            {
+                return null;
+            }
+
+            _logger.LogInformation(
+                "CLI run {RunId} reached the account's usage limit on attempt {Attempt} after {ToolCalls} tool call(s); continuing on another sign-in",
+                run.Id, _attemptNumber, attempt.ToolCalls);
+            return decision;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "CLI run {RunId}: the usage limit handler failed; ending the run on the usage limit", run.Id);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 停在用量上限上之后、换个登录接着跑之前：定下接着跑的档案，只记下非终态的事实，运行保持 Running（同 <see cref="PrepareFreshSessionRetryAsync"/>）。
     /// 返回接着跑时发给 agent 的话；null 表示照常重发这一轮的提示。
     /// </summary>
     /// <remarks>
+    /// <para>
     /// CLI 已经把这一轮的提示（以及上限之前做完的工具调用）写进了这一次的会话，所以接着跑续接的是<b>这一次</b>的会话，
     /// 只补一句说明：重发提示，agent 会看到同一个问题两遍；从上一轮重来，上限之前已经执行过的工具调用会再执行一遍。
+    /// </para>
+    /// <para>
     /// 这一次没报出会话 id（CLI 没走到建立会话那一步）时，会话里没有这一轮的任何东西，照常从原来的续接点重发提示。
-    /// 会话指针要落库：接着跑被停机打断、运行回到队列时，重新执行续接的是同一个会话（那时重发的是完整提示）。
+    /// 换上的登录用另一个配置目录时，会话记录先搬过去（<see cref="ICliSessionTranscriptCopier"/>）；搬不过去同样按没有会话办。
+    /// </para>
+    /// <para>会话指针要落库：接着跑被停机打断、运行回到队列时，重新执行续接的是同一个会话（那时重发的是完整提示）。</para>
     /// </remarks>
-    private async Task<string?> PrepareUsageLimitRetryAsync(CliRun run, CliAttempt stopped)
+    private async Task<string?> PrepareUsageLimitRetryAsync(
+        CliRun run, CliRunSetup setup, CliWorkspace workspace, CliAttempt stopped, CliUsageLimitDecision decision,
+        CancellationToken cancellationToken)
     {
+        // 换上的是另一份登录：档案重新询问（contributor 给出换上的那一份），再盖上回答里带的；读数也记在它名下
+        var previous = _launchProfile;
+        _signInSwitch = decision.SignIn ?? _signInSwitch;
+        _launchProfile = null;
+
         run.MessageCount = stopped.Sequence;
         string? continuation = null;
-        if (!string.IsNullOrWhiteSpace(stopped.Result.SessionId))
+        if (!string.IsNullOrWhiteSpace(stopped.Result.SessionId)
+            && await SessionFollowsTheSignInAsync(run, setup, workspace, stopped.Result.SessionId, previous, cancellationToken))
         {
             run.ProviderSessionId = stopped.Result.SessionId;
             run.ResumeAtEntryId = null;
             run.ResumeExpected = true;
             continuation = UsageLimitContinuation;
+            _stoppedAttemptTotals = stopped.SessionTotals is { Count: > 0 } totals ? (stopped.Result.SessionId, totals) : null;
         }
 
         var (sessionId, resumeAt, resumeExpected) = (run.ProviderSessionId, run.ResumeAtEntryId, run.ResumeExpected);
@@ -2067,6 +2593,117 @@ public class CliRunExecutor
                 .SetProperty(r => r.ResumeAtEntryId, resumeAt)
                 .SetProperty(r => r.ResumeExpected, resumeExpected), CancellationToken.None);
         return continuation;
+    }
+
+    /// <summary>
+    /// 停下那一次的会话在换上的登录下续接得上吗：配置目录没变就续得上；变了，先把会话记录搬进新目录，搬成了才续得上。
+    /// </summary>
+    private async Task<bool> SessionFollowsTheSignInAsync(
+        CliRun run, CliRunSetup setup, CliWorkspace workspace, string sessionId, CliLaunchProfile? previous, CancellationToken cancellationToken)
+    {
+        var next = _launchProfile = await ResolveLaunchProfileAsync(run, setup, workspace, CliLaunchProfilePurpose.Launch, cancellationToken);
+        if (previous is null)
+        {
+            return true;
+        }
+
+        var from = EffectiveConfigDirectory(setup.Provider, previous);
+        var to = EffectiveConfigDirectory(setup.Provider, next);
+        if (from is null && to is null || from is not null && to is not null && setup.Target.FileSystem.Paths.AreSame(from, to))
+        {
+            return true;
+        }
+
+        if (from is null || to is null)
+        {
+            _logger.LogWarning(
+                "CLI run {RunId}: the new sign-in changes where the CLI keeps its sessions, but one of the two configuration directories is unknown; resending the turn",
+                run.Id);
+            return false;
+        }
+
+        try
+        {
+            var copied = await _sessionTranscriptCopier.CopyAsync(new CliSessionTranscriptCopy
+            {
+                RunId = run.Id,
+                AttemptNumber = _attemptNumber,
+                Provider = setup.Provider,
+                Target = setup.Target,
+                SessionId = sessionId,
+                From = previous,
+                To = next,
+                FromConfigDirectory = from,
+                ToConfigDirectory = to
+            }, cancellationToken);
+
+            if (!copied)
+            {
+                _logger.LogWarning(
+                    "CLI run {RunId}: session {SessionId} could not be copied to the new sign-in's configuration directory; resending the turn", run.Id, sessionId);
+            }
+
+            return copied;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex,
+                "CLI run {RunId}: copying session {SessionId} to the new sign-in's configuration directory failed; resending the turn", run.Id, sessionId);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 这份档案让 CLI 把登录态与会话记录放在哪个配置目录：<see cref="CliUserConfigIsolation.ProvidedConfigDirectory"/> 取档案的，
+    /// 别的档位取档案环境变量里 provider 的配置目录变量；都没有为 null（CLI 的缺省位置）。
+    /// </summary>
+    private static string? EffectiveConfigDirectory(CliProviderDescriptor provider, CliLaunchProfile profile)
+    {
+        if (provider.UserConfigIsolation == CliUserConfigIsolation.ProvidedConfigDirectory)
+        {
+            return string.IsNullOrWhiteSpace(profile.ConfigDirectory) ? null : profile.ConfigDirectory;
+        }
+
+        return provider.ConfigDirectoryEnvironmentVariable is { Length: > 0 } variable
+               && profile.Environment.TryGetValue(variable, out var directory) && !string.IsNullOrWhiteSpace(directory)
+            ? directory
+            : null;
+    }
+
+    /// <summary>把换上的登录盖在档案上（见 <see cref="CliSignInSwitch"/>）。</summary>
+    private static CliLaunchProfile ApplySignInSwitch(CliProviderDescriptor provider, CliLaunchProfile profile, CliSignInSwitch? signIn)
+    {
+        if (signIn is null)
+        {
+            return profile;
+        }
+
+        var environment = new Dictionary<string, string>(profile.Environment, StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in signIn.Environment)
+        {
+            environment[name] = value;
+        }
+
+        var configDirectory = profile.ConfigDirectory;
+        if (!string.IsNullOrWhiteSpace(signIn.ConfigDirectory))
+        {
+            if (provider.UserConfigIsolation == CliUserConfigIsolation.ProvidedConfigDirectory)
+            {
+                configDirectory = signIn.ConfigDirectory;
+            }
+            else if (provider.UserConfigIsolation is CliUserConfigIsolation.Inherit or CliUserConfigIsolation.ExcludeUserSettings
+                     && provider.ConfigDirectoryEnvironmentVariable is { Length: > 0 } variable)
+            {
+                environment[variable] = signIn.ConfigDirectory;
+            }
+        }
+
+        return profile with
+        {
+            SignInId = signIn.SignInId ?? profile.SignInId,
+            ConfigDirectory = configDirectory,
+            Environment = environment
+        };
     }
 
     /// <summary>
@@ -2113,9 +2750,36 @@ public class CliRunExecutor
             Purpose = purpose
         }, cancellationToken);
 
+        profile = ApplySignInSwitch(setup.Provider, profile, _signInSwitch);
+        if (purpose == CliLaunchProfilePurpose.Launch)
+        {
+            await RecordPlatformToolsAsync(run, profile.PlatformTools);
+        }
+
         return setup.Runtime.Mode == CliRuntimeMode.RemoteDaemon && !setup.Provider.AllowFallbackAuthTokenOnRemoteTargets
             ? profile with { UseFallbackAuthToken = false }
             : profile;
+    }
+
+    /// <summary>
+    /// 档案给出的平台工具收窄记到运行上（MCP server 校验凭据时读它）。在进程起来或接手之前写：CLI 能用凭据的时候它已经在了。
+    /// </summary>
+    private async Task RecordPlatformToolsAsync(CliRun run, IReadOnlyList<string>? tools)
+    {
+        var json = tools is null
+            ? null
+            : JsonSerializer.Serialize(
+                tools.Where(t => !string.IsNullOrWhiteSpace(t)).Select(t => t.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                TnziJsonDefaults.Options);
+        if (string.Equals(json, run.WriteBackToolNames, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        await _runRepository.AcrossTenants()
+            .Where(r => r.Id == run.Id)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.WriteBackToolNames, json), CancellationToken.None);
+        run.WriteBackToolNames = json;
     }
 
     private void RememberSession(string? sessionId)
@@ -2274,6 +2938,80 @@ public class CliRunExecutor
                                                   && string.IsNullOrWhiteSpace(run.ProviderSessionId)
             ? _briefComposer.Compose(setup.Agent, setup.Provider)
             : null;
+    }
+
+    /// <summary>
+    /// 布置这一次启动的常驻上下文（说明与技能目录）。续接的会话拿上一轮记下的说明比较，变了就带一段变更说明。
+    /// </summary>
+    /// <remarks>写不进执行目标（IO 失败）时这一轮照常跑，说明退回请 agent 读不到的文件不如不提：记一条 Warning，什么都不交。</remarks>
+    private async Task<CliStandingDelivery> PrepareStandingContextAsync(
+        CliRun run, CliRunSetup setup, CliWorkspace workspace, CliLaunchProfile profile, bool startsNewSession, bool writesTurnNotes,
+        CancellationToken cancellationToken)
+    {
+        var previous = startsNewSession ? (false, null) : await FindPreviousStandingInstructionsAsync(run, cancellationToken);
+        try
+        {
+            var delivery = await CliStandingContext.PrepareAsync(
+                new CliStandingContext.Request(setup.Provider, profile, workspace, setup.Target, startsNewSession, previous, writesTurnNotes),
+                _logger, cancellationToken);
+            _standingDeliveries.Add(delivery);
+            return delivery;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(ex, "Could not lay out the standing instructions and skills of CLI run {RunId} on {Host}", run.Id, setup.Target.Name);
+            return CliStandingDelivery.None with
+            {
+                Instructions = string.IsNullOrWhiteSpace(profile.StandingInstructions) ? null : profile.StandingInstructions
+            };
+        }
+    }
+
+    /// <summary>
+    /// 续接的会话上一轮生效的说明：同一会话上最近一条已经起过进程的运行记下的那一份。找不到这样的运行时不知道（<c>Known</c> 为 false）。
+    /// </summary>
+    /// <remarks>跨租户查而不比租户列，理由同 <see cref="ResolveResumePointerAsync"/>：会话 id 与线程 id 本身就把范围钉住了。</remarks>
+    private async Task<(bool Known, string? Instructions)> FindPreviousStandingInstructionsAsync(CliRun run, CancellationToken cancellationToken)
+    {
+        var sessionId = run.ProviderSessionId;
+        if (string.IsNullOrWhiteSpace(sessionId))
+        {
+            return (false, null);
+        }
+
+        var runId = run.Id;
+        var threadId = run.ThreadId;
+        var previous = await _runRepository.AcrossTenants()
+            .Where(r => r.Id != runId && r.ProviderSessionId == sessionId && r.StartedAt != null
+                        && (threadId == null || r.ThreadId == threadId))
+            .OrderByDescending(r => r.StartedAt)
+            .Select(r => new { r.StandingInstructions })
+            .FirstOrDefaultAsync(cancellationToken);
+        return previous is null ? (false, null) : (true, previous.StandingInstructions);
+    }
+
+    /// <summary>记下这一轮生效的说明（条件更新：只写说明这一列）。失败只记日志：它只影响下一轮的变更说明。</summary>
+    private async Task RecordStandingInstructionsAsync(CliRun run, string? instructions)
+    {
+        try
+        {
+            await _runRepository.AcrossTenants()
+                .Where(r => r.Id == run.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.StandingInstructions, instructions), CancellationToken.None);
+            run.StandingInstructions = instructions;
+        }
+        catch (System.Data.Common.DbException ex)
+        {
+            _logger.LogWarning(ex, "Could not record the standing instructions of CLI run {RunId}", run.Id);
+        }
+    }
+
+    /// <summary>把常驻上下文的话放进这一轮上下文：变更说明在最前，「去读」在最后。</summary>
+    private static string? WithStandingNotes(string? turnContext, CliStandingDelivery standing)
+    {
+        string?[] parts = [standing.ChangeNote, turnContext, .. standing.TurnNotes];
+        var present = parts.Where(p => !string.IsNullOrWhiteSpace(p)).ToList();
+        return present.Count == 0 ? null : string.Join(Environment.NewLine + Environment.NewLine, present);
     }
 
     private const string ModelOption = "--model";
@@ -2582,6 +3320,17 @@ public class CliRunExecutor
         var result = attempt.Result;
         var sequence = attempt.Sequence;
 
+        // 进程在一轮中途自己退出，之前已经写出过回答或调用过工具：用户看到的是一段被截断的回答，不是一次失败的请求。
+        // 以中断结束（说明原因、可以继续一次），而不是「失败 · 重试」：重试会把整段提示从头再跑一遍，做过的步骤再做一遍。
+        // 什么都还没做出来就退出的仍是 ProcessCrashed（多半是启动、配置一类的问题，重试是对的）
+        CliRunInterruptionCause? interruption = null;
+        if (result.Status == CliRunStatus.Failed && result.FailureReason == CliRunFailureReason.ProcessCrashed
+            && await HasWrittenAnythingAsync(run.Id))
+        {
+            interruption = CliRunInterruptionCause.ProcessExited;
+            result = result with { FailureReason = CliRunFailureReason.Interrupted };
+        }
+
         // resume 被拒时适配器已经把 SessionId 清空了；这里保持它的判断，
         // 不要拿流里看到的旧 id 覆盖回去 —— 那个 id 已经确定用不了了。
         var providerSessionId = result.ResumeRejected ? null : result.SessionId ?? attempt.SessionId;
@@ -2604,12 +3353,13 @@ public class CliRunExecutor
 
         // 回复先于终态写进线程：等终态的流式端点与门面看到「结束」的那一刻，回复消息已经在线程里、id 已经在运行记录上。
         // 进程随这次运行结束时（没有交给同线程的下一条运行），还在跑的子 agent 随之停止
-        var reply = await WriteReplyAsync(run, result, processEnds: _handoff is null);
+        var reply = await WriteReplyAsync(run, result, processEnds: _handoff is null, interruption);
 
         var finished = await _finalizer.FinishAsync(run.Id, new CliRunTermination(result.Status, result.FailureReason, result.Error)
         {
             Output = result.Output,
             DurationMs = result.DurationMs,
+            InterruptionCause = interruption,
             UsageLimitResetsAt = result.FailureReason == CliRunFailureReason.UsageLimit ? result.UsageLimitResetsAt?.UtcDateTime : null,
             Completion = new CliRunCompletion(sequence, providerSessionId, usageJson, estimatedCost)
             {
@@ -2670,7 +3420,8 @@ public class CliRunExecutor
     /// 写入失败只记日志：回复写不进去不该让运行的终态写不下去。
     /// </para>
     /// </remarks>
-    private async Task<WrittenReply?> WriteReplyAsync(CliRun run, CliAgentResult result, bool processEnds = false)
+    private async Task<WrittenReply?> WriteReplyAsync(
+        CliRun run, CliAgentResult result, bool processEnds = false, CliRunInterruptionCause? interruption = null)
     {
         if (run.ThreadId is not { } threadId || await IsThreadDeletedAsync(run))
         {
@@ -2688,7 +3439,7 @@ public class CliRunExecutor
                 return null;
             }
 
-            var (reply, previousTurnText, turnMessageIds) = await FoldReplyAsync(services, run.Id);
+            var (reply, previousTurnText, turnMessageIds, turnStart) = await FoldReplyAsync(services, run.Id);
             if (processEnds)
             {
                 reply.SettleTasks();
@@ -2709,13 +3460,15 @@ public class CliRunExecutor
 
             var toolCalls = reply.ToolCalls;
             var usageLimit = result.FailureReason == CliRunFailureReason.UsageLimit;
+            var interrupted = result.Status == CliRunStatus.Failed && result.FailureReason == CliRunFailureReason.Interrupted;
 
             // 一轮只压缩了上下文（/compact）：没有回答，留一条空的「已压缩」回复，重新加载后对话里照样看得见
             var compacted = result.Status == CliRunStatus.Completed && result.Compaction is not null
                             && string.IsNullOrWhiteSpace(text) && toolCalls.Count == 0;
 
-            // 用量上限是一个要让人看见的结局（什么时候能再用），即使一个字都没写出也留一条回复，重新加载后对话里照样有它
-            if (string.IsNullOrWhiteSpace(text) && toolCalls.Count == 0 && !usageLimit && !compacted)
+            // 用量上限是一个要让人看见的结局（什么时候能再用），即使一个字都没写出也留一条回复，重新加载后对话里照样有它；
+            // 中断同理：原因与「继续」挂在这条回复上
+            if (string.IsNullOrWhiteSpace(text) && toolCalls.Count == 0 && !usageLimit && !compacted && !interrupted)
             {
                 return null;
             }
@@ -2726,9 +3479,18 @@ public class CliRunExecutor
                 CliRunStatus.Completed => null,
                 CliRunStatus.Cancelled => ThreadMessageStatuses.Stopped,
                 _ when usageLimit => ThreadMessageStatuses.UsageLimit,
+                _ when interrupted => ThreadMessageStatuses.Interrupted,
                 _ => ThreadMessageStatuses.Failed
             };
             var resetsAt = usageLimit ? result.UsageLimitResetsAt?.UtcDateTime : null;
+            var interruptionCause = interrupted ? ThreadMessageInterruptionCauses.From(interruption) : null;
+            var interruptionDetail = interrupted && !string.IsNullOrWhiteSpace(result.Error)
+                ? result.Error.Trim().FitToLength(Tnzi.AI.Entities.Configs.AgentThreadMessageConfiguration.InterruptionDetailMaxLength)
+                : null;
+
+            // 换了 CLI 的那一行与使用方的说明行跟着这一轮的（第一条）回复，重新加载后在同一个位置
+            var handoffJson = ThreadMessageNotes.WriteHandoff(_replyHandoff);
+            var noticesJson = ThreadMessageNotes.AppendNotices(null, _replyNotices);
 
             var messageId = SequentialGuid.NewGuid();
             var saved = await threads.SaveMessageAsync(
@@ -2744,15 +3506,27 @@ public class CliRunExecutor
                 return null;
             }
 
-            if (status is not null)
-            {
-                await messages.AsQueryable()
-                    .IgnoreQueryFilters()
-                    .Where(m => m.Id == saved)
-                    .ExecuteUpdateAsync(s => s
-                        .SetProperty(m => m.Status, status)
-                        .SetProperty(m => m.UsageLimitResetsAt, resetsAt), CancellationToken.None);
-            }
+            // 这一段回复从哪一刻干到哪一刻：界面据此写「用时」并在结束后把步骤收起。开始取这一段的第一条事件（第一段不早于运行开始），
+            // 不取上一段收尾的时刻：等后台任务的那段空闲不算这一段在干活
+            var turnEnd = DateTime.UtcNow;
+            var started = turnStart is { } first && run.StartedAt is { } runStart && turnMessageIds.Count == 0 && runStart < first
+                ? runStart
+                : turnStart ?? run.StartedAt;
+            await messages.AsQueryable()
+                .IgnoreQueryFilters()
+                .Where(m => m.Id == saved)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(m => m.Status, status)
+                    .SetProperty(m => m.UsageLimitResetsAt, resetsAt)
+                    .SetProperty(m => m.RunId, (Guid?)run.Id)
+                    .SetProperty(m => m.InterruptionCause, interruptionCause)
+                    .SetProperty(m => m.InterruptionDetail, interruptionDetail)
+                    .SetProperty(m => m.TurnStartTime, started is { } begin && begin <= turnEnd ? begin : null)
+                    .SetProperty(m => m.TurnEndTime, started is { } known && known <= turnEnd ? turnEnd : null)
+                    .SetProperty(m => m.HandoffJson, handoffJson)
+                    .SetProperty(m => m.NoticesJson, noticesJson), CancellationToken.None);
+            _replyHandoff = null;
+            _replyNotices.Clear();
 
             if (services.GetService<IAgentAttachmentService>() is { } attachments)
             {
@@ -2776,7 +3550,7 @@ public class CliRunExecutor
     /// <see cref="CliAgentEventType.TurnCompleted"/> 之前的那些轮次已经各自写成了一条消息。
     /// </summary>
     /// <returns>这一轮的回复，以及上一轮（最后一个 TurnCompleted）的交付物文本，没有上一轮时为 null。</returns>
-    private static async Task<(CliReplyAccumulator Reply, string? PreviousTurnText, IReadOnlyList<Guid?> TurnMessageIds)> FoldReplyAsync(
+    private static async Task<(CliReplyAccumulator Reply, string? PreviousTurnText, IReadOnlyList<Guid?> TurnMessageIds, DateTime? TurnStart)> FoldReplyAsync(
         IServiceProvider services, Guid runId)
     {
         var events = await services.GetRequiredService<IRepository<CliRunMessage, Guid>>().AsQueryable()
@@ -2788,6 +3562,7 @@ public class CliRunExecutor
         var reply = new CliReplyAccumulator();
         string? previousTurnText = null;
         var turnMessageIds = new List<Guid?>();
+        DateTime? turnStart = null;
         foreach (var message in events)
         {
             var evt = CliRunMessageConverter.ToEvent(message);
@@ -2796,6 +3571,7 @@ public class CliRunExecutor
                 reply.BeginTurn();
                 previousTurnText = message.Content;
                 turnMessageIds.Add(evt.Turn?.AssistantMessageId);
+                turnStart = null;
                 continue;
             }
 
@@ -2804,13 +3580,16 @@ public class CliRunExecutor
             {
                 reply.BeginTurn();
                 turnMessageIds.Add(taken.AssistantMessageId);
+                // 插话之后的回答紧接着就开始：从收下的那一刻算
+                turnStart = message.CreationTime;
                 continue;
             }
 
+            turnStart ??= message.CreationTime;
             reply.Apply(evt);
         }
 
-        return (reply, previousTurnText, turnMessageIds);
+        return (reply, previousTurnText, turnMessageIds, turnStart);
     }
 
     /// <summary>
@@ -2843,7 +3622,9 @@ public class CliRunExecutor
                 await messages.AsQueryable()
                     .IgnoreQueryFilters()
                     .Where(m => m.Id == candidate.Id)
-                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.ToolCalls, settled), CancellationToken.None);
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(m => m.ToolCalls, settled)
+                        .SetProperty(m => m.SearchToolText, ThreadMessageSearchText.ToolText(settled)), CancellationToken.None);
             }
         }
         catch (Exception ex)
@@ -2872,7 +3653,9 @@ public class CliRunExecutor
                 await messages.AsQueryable()
                     .IgnoreQueryFilters()
                     .Where(m => m.Id == messageId)
-                    .ExecuteUpdateAsync(s => s.SetProperty(m => m.ToolCalls, json), CancellationToken.None);
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(m => m.ToolCalls, json)
+                        .SetProperty(m => m.SearchToolText, ThreadMessageSearchText.ToolText(json)), CancellationToken.None);
             }
             catch (Exception ex)
             {
@@ -3067,7 +3850,7 @@ public class CliRunExecutor
         CliRun run, CliRunSetup setup, CliAgentResult result, IReadOnlyDictionary<string, decimal?> modelCosts,
         Guid? threadId, CancellationToken cancellationToken)
     {
-        if (_usageLogService is null || result.Usage.Count == 0 || run.UsageMeteredElsewhere)
+        if (_usageLogService is null || result.Usage.Count == 0)
         {
             return;
         }
@@ -3090,7 +3873,10 @@ public class CliRunExecutor
                 UserId = run.CreatorId,
                 AgentId = run.AgentId,
                 ThreadId = threadId,
-                EstimatedCostUsd = modelCosts.GetValueOrDefault(model)
+                RunId = run.Id,
+                // 别处计量的一轮（用户自己的订阅或 key）：照 CLI 报的记 token，不带成本、不进平台的窗口与预算
+                MeteringSource = run.MeteringSource,
+                EstimatedCostUsd = run.UsageMeteredElsewhere ? null : modelCosts.GetValueOrDefault(model)
             }, cancellationToken);
         }
     }
@@ -3154,6 +3940,26 @@ public class CliRunExecutor
     private bool IsHostStopping(CancellationToken cancellationToken)
         => cancellationToken.IsCancellationRequested || _applicationLifetime?.ApplicationStopping.IsCancellationRequested == true;
 
+    /// <summary>停机时正在跑的运行重新认领后被中断时记下的原因（停机时打回队列的那一次写下）。</summary>
+    internal const string ServiceStoppedReason = "The service stopped while this turn was running (a restart or a deploy).";
+
+    /// <summary>服务端没在停机，进程的输出流却在一轮中途断了（消费方的通道关掉、远程宿主的连接断开）时记下的原因。</summary>
+    internal const string ProcessStreamLostReason =
+        "The connection to the agent process broke while this turn was running; the process was ended.";
+
+    /// <summary>服务端没打回就没了（崩溃、被强行结束，租约过期后回收）的运行重新认领后被中断时记下的原因。</summary>
+    internal const string ServerLostReason = "The server running this turn stopped before it finished (it was restarted or stopped responding).";
+
+    /// <summary>
+    /// 这次运行已经做出过东西：写出过回答文字、调用过工具，或者已经写完了一轮回答（等后台任务的运行）。只看落库的事件。
+    /// </summary>
+    private async Task<bool> HasWrittenAnythingAsync(Guid runId)
+    {
+        using var scope = _scopeFactory.CreateScope();
+        var (reply, _, turnMessageIds, _) = await FoldReplyAsync(scope.ServiceProvider, runId);
+        return !string.IsNullOrWhiteSpace(reply.Text) || reply.ToolCalls.Count > 0 || turnMessageIds.Count > 0;
+    }
+
     /// <summary>
     /// 宿主停机：把运行打回队列。
     /// </summary>
@@ -3175,7 +3981,9 @@ public class CliRunExecutor
                 .SetProperty(r => r.Status, CliRunStatus.Queued)
                 .SetProperty(r => r.LeaseExpiresAt, (DateTime?)null)
                 .SetProperty(r => r.ClaimedByHostId, (string?)null)
-                .SetProperty(r => r.DispatchedAt, (DateTime?)null), CancellationToken.None);
+                .SetProperty(r => r.DispatchedAt, (DateTime?)null)
+                // 已经开始过的运行记下停机：重新认领时它若已写出过内容，以这个原因中断（见 ExecuteAsync）；照常跑完时终态会覆盖它
+                .SetProperty(r => r.Error, r => r.StartedAt != null ? ServiceStoppedReason : r.Error), CancellationToken.None);
 
         if (released == 0)
         {
@@ -3204,13 +4012,13 @@ public class CliRunExecutor
     /// <remarks>
     /// 写不进去（句柄超长）时只记 Warning：这个进程照常跑，只是停机时按接不回来的进程处理（终止、打回队列）。
     /// </remarks>
-    /// <summary>这一次进程的用量在不在别处计量（<see cref="CliLaunchEnvironment.UsageMeteredElsewhere"/>）：写进运行记录，接回来的进程沿用。</summary>
-    private async Task RecordMeteringAsync(CliRun run, bool meteredElsewhere)
+    /// <summary>这一次进程的用量由谁计量（<see cref="CliLaunchEnvironment.MeteringSource"/>）：写进运行记录，接回来的进程沿用。</summary>
+    private async Task RecordMeteringAsync(CliRun run, UsageMeteringSource source)
     {
         await _runRepository.AcrossTenants()
             .Where(r => r.Id == run.Id)
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.UsageMeteredElsewhere, meteredElsewhere), CancellationToken.None);
-        run.UsageMeteredElsewhere = meteredElsewhere;
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.MeteringSource, source), CancellationToken.None);
+        run.MeteringSource = source;
     }
 
     private async Task RecordReattachHandleAsync(CliRun run, string handle)
@@ -3269,6 +4077,22 @@ public class CliRunExecutor
         }
     }
 
+    private async Task RecordLastEventAsync(CliRun run, DateTime at)
+    {
+        try
+        {
+            await _runRepository.AcrossTenants()
+                .Where(r => r.Id == run.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(r => r.LastEventAt, (DateTime?)at), CancellationToken.None);
+            run.LastEventAt = at;
+        }
+        catch (Exception ex)
+        {
+            // 只是给消费方看的时间：写不下来不影响这一轮
+            _logger.LogWarning(ex, "CLI run {RunId}: could not record the time of its last event", run.Id);
+        }
+    }
+
     private async Task ClearReattachHandleAsync(CliRun run)
     {
         await _runRepository.AcrossTenants()
@@ -3324,7 +4148,7 @@ public class CliRunExecutor
 
         if (result.Process is not { } process)
         {
-            await InterruptAsync(run, result.GoneReason ?? "The process of this run is no longer running on the execution host.");
+            await InterruptAsync(run, CliRunInterruptionCause.ServiceRestart, result.GoneReason ?? "The process of this run is no longer running on the execution host.");
             return null;
         }
 
@@ -3345,19 +4169,50 @@ public class CliRunExecutor
     /// <remarks>
     /// 这样的运行只会作为「没人能接」被认领（见 <c>CliRunQueueProcessor.TryClaimReattachAsync</c>）：服务它的副本早就该接走它了。
     /// </remarks>
-    private async Task<string?> AbandonedOnUnservedTargetAsync(CliRun run, CliAgentOptions options)
+    private async Task<CliReattachAbandonment?> AbandonedOnUnservedTargetAsync(CliRun run, CliAgentOptions options)
     {
+        var now = DateTime.UtcNow;
         var since = run.DetachedAt ?? run.LeaseExpiresAt;
-        if (since is null || DateTime.UtcNow - since.Value < options.Reattach.Timeout)
+        if (since is null || now - since.Value < options.Reattach.Timeout)
         {
             return null;
         }
 
         var runtime = await _runtimeRepository.GetAsync(run.CliRuntimeId, CancellationToken.None);
-        return runtime is { Mode: CliRuntimeMode.RemoteDaemon } && !_host.GetCoverage().Covers(runtime.Mode, runtime.HostId)
-            ? runtime.HostId
-            : null;
+        if (runtime is not { Mode: CliRuntimeMode.RemoteDaemon } || _host.GetCoverage().Covers(runtime.Mode, runtime.HostId))
+        {
+            return null;
+        }
+
+        var waited = now - since.Value;
+        if (CliTargetBusyState.ReportedBusy(runtime, now, options) is { } busyReason)
+        {
+            return waited < options.Activation.BusyTimeout
+                ? new CliReattachAbandonment(runtime.HostId, StillBusy: true, string.Empty)
+                : new CliReattachAbandonment(runtime.HostId, StillBusy: false,
+                    $"The execution target '{runtime.HostId}' did not come back within {FormatDuration(options.Activation.BusyTimeout)} while it was reported busy: {busyReason}");
+        }
+
+        return new CliReattachAbandonment(runtime.HostId, StillBusy: false,
+            $"The execution target '{runtime.HostId}' did not come back within {FormatDuration(options.Reattach.Timeout)}.");
     }
+
+    /// <summary>等着接回进程的运行在一个忙碌、没人服务的目标上：放回去接着等（谁也不占、租约就此到期），目标连回来时由服务它的副本接回。</summary>
+    private async Task LeaveWaitingForBusyTargetAsync(CliRun run, string targetId)
+    {
+        var now = DateTime.UtcNow;
+        await _runRepository.AcrossTenants()
+            .Where(r => r.Id == run.Id && r.Status == CliRunStatus.Running && r.ReattachHandle != null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.ClaimedByHostId, (string?)null)
+                .SetProperty(r => r.LeaseExpiresAt, (DateTime?)now), CancellationToken.None);
+
+        _logger.LogInformation(
+            "CLI run {RunId}: its execution target {TargetId} is reported busy; it keeps waiting to be reattached", run.Id, targetId);
+    }
+
+    /// <summary>「没人能接」的判定：目标、是否因为使用方说它忙而接着等、不等时的中断原因。</summary>
+    private sealed record CliReattachAbandonment(string TargetId, bool StillBusy, string Reason);
 
     /// <summary>
     /// 执行宿主眼下连不上：隔一会儿再试；从断开算起过了 <c>AI:Cli:Reattach:Timeout</c> 还连不上，这一轮以 Interrupted 结束。
@@ -3369,9 +4224,22 @@ public class CliRunExecutor
         var timeout = options.Reattach.Timeout;
         if (now - since >= timeout)
         {
-            await InterruptAsync(run,
-                $"The process of this run could not be reattached within {FormatDuration(timeout)}: {reason}");
-            return;
+            // 使用方说目标还活着、只是忙时，等到忙碌的上限（目标一直被这个副本服务着时它不会忙：上线即清掉忙碌状态）
+            var runtime = await _runtimeRepository.FirstOrDefaultAsync(rt => rt.Id == run.CliRuntimeId, CancellationToken.None);
+            var busyReason = runtime is null ? null : CliTargetBusyState.ReportedBusy(runtime, now, options);
+            if (busyReason is null)
+            {
+                await InterruptAsync(run, CliRunInterruptionCause.ServiceRestart,
+                    $"The process of this run could not be reattached within {FormatDuration(timeout)}: {reason}");
+                return;
+            }
+
+            if (now - since >= options.Activation.BusyTimeout)
+            {
+                await InterruptAsync(run, CliRunInterruptionCause.ServiceRestart,
+                    $"The process of this run could not be reattached within {FormatDuration(options.Activation.BusyTimeout)} while its execution target was reported busy ({busyReason}): {reason}");
+                return;
+            }
         }
 
         var retryAt = now.Add(options.Reattach.RetryInterval);
@@ -3392,7 +4260,7 @@ public class CliRunExecutor
     /// <remarks>
     /// 会话指针不留：这一轮停在半截，下一轮从它之前那一轮截断续接（或开新会话），并在本轮上下文里说明这一轮停在了哪里（见 <see cref="ResolveResumePointerAsync"/>）。
     /// </remarks>
-    private async Task InterruptAsync(CliRun run, string reason)
+    private async Task InterruptAsync(CliRun run, CliRunInterruptionCause cause, string reason)
     {
         var sequence = await ResolveLastSequenceAsync(run, CancellationToken.None);
         var durationMs = run.StartedAt is { } startedAt ? (long)(DateTime.UtcNow - startedAt).TotalMilliseconds : run.DurationMs;
@@ -3404,18 +4272,21 @@ public class CliRunExecutor
             DurationMs = durationMs
         };
 
-        var reply = await WriteReplyAsync(run, result, processEnds: true);
+        var reply = await WriteReplyAsync(run, result, processEnds: true, cause);
         var finished = await _finalizer.FinishAsync(
             run.Id,
             new CliRunTermination(CliRunStatus.Failed, CliRunFailureReason.Interrupted, reason)
             {
                 DurationMs = durationMs,
+                InterruptionCause = cause,
                 Completion = new CliRunCompletion(sequence, null, null, null) { AssistantMessageId = reply?.MessageId }
             },
-            r => r.Status == CliRunStatus.Running);
+            // Dispatched：停机后回到队列、重新认领到的运行（这一次没有再起进程）
+            r => r.Status == CliRunStatus.Running || r.Status == CliRunStatus.Dispatched);
 
         run.Status = CliRunStatus.Failed;
         run.FailureReason = CliRunFailureReason.Interrupted;
+        run.InterruptionCause = cause;
         run.Error = reason;
         run.MessageCount = sequence;
 
@@ -3526,6 +4397,13 @@ public class CliRunExecutor
     /// </param>
     private async Task CleanupWorkspaceAsync(ICliHostTarget target, CliWorkspace workspace, bool removeAll)
     {
+        foreach (var delivery in _standingDeliveries)
+        {
+            await CliStandingContext.CleanupAsync(target.FileSystem, delivery, _logger);
+        }
+
+        _standingDeliveries.Clear();
+
         try
         {
             await _workspacePreparer.CleanupAsync(target, workspace, removeAll, CancellationToken.None);
@@ -3579,8 +4457,14 @@ public class CliRunExecutor
     /// <param name="UserMessageId">它回答的用户消息</param>
     /// <param name="CreationTime">它入队的时间</param>
     /// <param name="Interrupted">它是不是被中断的（这种轮次从不被续接，<paramref name="SessionId"/> 为 null）</param>
+    /// <param name="CliRuntimeId">它跑在哪个运行时上（由此知道是哪个 CLI 答的）</param>
     private sealed record ResumeCandidate(
-        Guid RunId, string? SessionId, string? SessionEntryId, Guid? UserMessageId, DateTime CreationTime, bool Interrupted);
+        Guid RunId, string? SessionId, string? SessionEntryId, Guid? UserMessageId, DateTime CreationTime, bool Interrupted,
+        Guid CliRuntimeId);
+
+    /// <param name="FromProvider">线程上一轮是哪个 CLI 答的（provider 键）</param>
+    /// <param name="Resumed">这个 CLI 自己之前在这条线程上的、这一轮续接的那一轮；开新会话时为 null</param>
+    private sealed record CliSwitchPlan(string FromProvider, ResumeCandidate? Resumed);
 
     /// <param name="Prompt">那一轮的请求</param>
     /// <param name="Reason">它停下的原因（宿主给的）</param>
@@ -3621,6 +4505,13 @@ public class CliRunExecutor
 
     /// <summary>宿主停机时进程留在了执行宿主上：不终止、不打回队列，交给重启后的认领接回来。</summary>
     private sealed class CliRunDetachedException() : Exception("The CLI process was left running on the execution host.");
+
+    /// <summary>进程的输出流在一轮中途断了（取消不是这次运行的令牌给的，服务端也没在停机），进程已经终止。</summary>
+    private sealed class CliProcessStreamLostException(bool takenOver) : Exception(ProcessStreamLostReason)
+    {
+        /// <summary>这一轮跑在接过来的进程上（同线程上一条运行在等后台任务时交出的那个）。</summary>
+        public bool TakenOver { get; } = takenOver;
+    }
 
     /// <summary>
     /// 一条运行开出的用量窗口预留，以及结算时该记多少钱。

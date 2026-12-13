@@ -122,6 +122,28 @@ describe('TTagInput', () => {
     wrapper.unmount()
   })
 
+  it('shows each tag by its label (function or map) while the model keeps the values', async () => {
+    const names: Record<string, string> = { 'u-1': 'Alice', 'u-2': 'Bob' }
+    const { wrapper, model, input } = mountTags({ modelValue: ['u-1', 'u-2', 'u-9'], labels: names })
+    const tags = wrapper.findAll('[data-tag]')
+    expect(tags.map((t) => t.find('.t-tag-input__text').text())).toEqual(['Alice', 'Bob', 'u-9'])
+    expect(tags.map((t) => t.attributes('data-tag'))).toEqual(['u-1', 'u-2', 'u-9'])
+    expect(tags[0]!.attributes('title')).toBe('u-1')
+    expect(tags[2]!.attributes('title')).toBeUndefined()
+    expect(tags[0]!.find('[data-tag-remove]').attributes('aria-label')).toBe('Remove Alice')
+    await input.setValue('U-1')
+    await input.trigger('keydown', { key: 'Enter' })
+    expect(wrapper.find('[data-tag-message]').text()).toBe('"Alice" is already in the list')
+    expect(wrapper.emitted('reject')![0]![0]).toEqual([expect.objectContaining({ value: 'U-1', reason: 'duplicate' })])
+    await tags[1]!.find('[data-tag-remove]').trigger('click')
+    expect(model.value).toEqual(['u-1', 'u-9'])
+    wrapper.unmount()
+
+    const byFunction = mountTags({ modelValue: ['de', 'fr'], labels: (v: string) => (v === 'de' ? 'German' : null) })
+    expect(byFunction.wrapper.findAll('.t-tag-input__text').map((t) => t.text())).toEqual(['German', 'fr'])
+    byFunction.wrapper.unmount()
+  })
+
   it('leaves Enter in an empty field to the form, and puts attributes on the field', async () => {
     const wrapper = mount(TTagInput, { props: { modelValue: [] }, attrs: { id: 'kw', class: 'outer', 'aria-label': 'Keywords' } })
     const input = wrapper.find('input')

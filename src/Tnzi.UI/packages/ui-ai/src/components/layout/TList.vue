@@ -6,13 +6,25 @@
  * background. `size` is the rows' least height, a row-height tier (`sm` 32,
  * `md` 40 by default, `lg` 52, from the theme's `row-height` tokens); a row
  * with a line of description is 52 in every tier.
+ *
+ * The rows' `#actions` share one column as wide as the widest row's, so the
+ * rows' trailing content lines up whatever number of actions each row has.
  */
-import { computed, provide } from 'vue'
-import { LIST_SIZE_KEY, type ListSize } from './list-context'
+import { computed, provide, shallowReactive } from 'vue'
+import { LIST_ACTIONS_KEY, LIST_SIZE_KEY, type ListSize } from './list-context'
 
 const props = withDefaults(defineProps<{ variant?: 'plain' | 'card'; size?: ListSize }>(), { variant: 'plain', size: 'md' })
 
 provide(LIST_SIZE_KEY, computed(() => props.size))
+
+const actionWidths = shallowReactive(new Map<symbol, number>())
+provide(LIST_ACTIONS_KEY, {
+  width: computed(() => Math.max(0, ...actionWidths.values())),
+  report(row, width) {
+    if (width === null) actionWidths.delete(row)
+    else if (actionWidths.get(row) !== width) actionWidths.set(row, width)
+  },
+})
 </script>
 
 <template>

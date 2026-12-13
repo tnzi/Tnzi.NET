@@ -776,7 +776,7 @@ defineExpose({
 /* External-server card */
 .t-mcp-server-card__icon {
   display: inline-flex;
-  color: var(--tnzi-primary, #6d5ce7);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
 }
 .t-mcp-server-card__name {
   font-weight: 500;
@@ -834,7 +834,7 @@ defineExpose({
 }
 .t-mcp__tool-name {
   font-size: 12px;
-  color: var(--tnzi-primary, #6d5ce7);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
   flex-shrink: 0;
   min-width: 160px;
 }
@@ -882,7 +882,7 @@ defineExpose({
 }
 .t-mcp__error-msg {
   font-size: 11px;
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
   word-break: break-word;
 }
 </style>

@@ -151,7 +151,7 @@ const keyOf = (item: T, index: number): string | number => props.itemKey?.(item,
   border: none;
   border-top: 1px solid var(--tnzi-border, rgba(0, 0, 0, 0.08));
   background: transparent;
-  color: var(--tnzi-primary, #2080f0);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #2080f0));
   font-size: 13px;
   cursor: pointer;
 }

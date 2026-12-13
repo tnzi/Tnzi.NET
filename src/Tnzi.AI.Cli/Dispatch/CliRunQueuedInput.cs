@@ -98,7 +98,7 @@ internal sealed class CliRunQueuedInput
         if (_betweenTurns)
         {
             // 两轮之间（这一轮的回答与收下的消息都已在线程里）：作为新的一轮发出，同线程的新运行接过这个进程；没有等这一轮的消息时什么都不做
-            await delivery.AdvanceAsync(_threadId, _runId, stopped: false, cancellationToken);
+            await delivery.AdvanceAsync(_threadId, _runId, ChatTurnEnding.Completed, cancellationToken);
             return [];
         }
 

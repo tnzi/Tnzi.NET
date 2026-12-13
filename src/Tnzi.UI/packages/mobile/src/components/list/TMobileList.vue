@@ -6,7 +6,9 @@
  * pass `items` to render one `ListItem` part per item, each item's fields
  * bound as props (`title`, `after`, `link`, ...); `#item="{ item, index }"`
  * renders a row yourself. `title` / `#title` is the caption above the list,
- * `footer` / `#footer` the note below it.
+ * `footer` / `#footer` the note below it. `tip` puts an ⓘ beside the title
+ * that opens the note in a popover (`TMobileInfoTip`): a supplementary note
+ * belongs there rather than in a footer that is always on screen.
  *
  * `sortable`: each row gets a drag handle on its right, and dropping a row
  * emits `reorder({ from, to })` (indexes among the rows). The list does not
@@ -18,12 +20,15 @@ import { EngineBlockTitle, EngineList } from '../../engine/components';
 import { ENGINE_LIST_FOOTER_CLASS } from '../../engine/shell';
 import { useMobileComponent } from '../../registry/mobile-components';
 import TMobileListItem from './TMobileListItem.vue';
+import TMobileInfoTip from '../overlay/TMobileInfoTip.vue';
 
 defineOptions({ name: 'TMobileList' });
 
 const props = withDefaults(defineProps<{
   title?: string;
   footer?: string;
+  /** A note behind an ⓘ beside the title (`TMobileInfoTip`). */
+  tip?: string;
   /** Rounded block inset from the screen edges. */
   inset?: boolean;
   /** Solid background (the default list is transparent in some themes). */
@@ -40,6 +45,7 @@ const props = withDefaults(defineProps<{
 }>(), {
   title: undefined,
   footer: undefined,
+  tip: undefined,
   inset: false,
   strong: false,
   dividers: false,
@@ -69,7 +75,7 @@ defineSlots<{
 
 const ListItem = useMobileComponent('ListItem', TMobileListItem);
 
-const ROW_FIELDS = ['title', 'subtitle', 'text', 'header', 'footer', 'after', 'badge', 'badgeColor', 'link', 'selected', 'noChevron', 'disabled'] as const;
+const ROW_FIELDS = ['tip', 'title', 'subtitle', 'text', 'header', 'footer', 'after', 'badge', 'badgeTone', 'badgeColor', 'link', 'selected', 'noChevron', 'disabled'] as const;
 
 /** The item's fields that are row props (an `id` must not land on the row as an attribute). */
 function rowProps(item: Record<string, unknown>): Record<string, unknown> {
@@ -86,6 +92,7 @@ function keyOf(item: Record<string, unknown>, index: number): PropertyKey {
   <div class="tnzi-mobile-list">
     <EngineBlockTitle v-if="props.title || $slots.title" class="tnzi-mobile-list__title">
       <slot name="title">{{ props.title }}</slot>
+      <TMobileInfoTip v-if="props.tip" class="tnzi-mobile-list__tip" :text="props.tip" />
     </EngineBlockTitle>
     <EngineList
       :inset="props.inset"

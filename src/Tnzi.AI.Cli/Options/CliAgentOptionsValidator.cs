@@ -96,6 +96,13 @@ public class CliAgentOptionsValidator : OptionsValidatorBase<CliAgentOptions>
         // 每个副本每轮刷一次 LastSeenAt：在线判定的窗口比两轮还短，连着的目标也会在两轮之间被判离线、被反复唤起。
         if (activation.OnlineTtl <= options.PollInterval * 2)
             errors.Add("AI:Cli:Activation:OnlineTtl must be longer than twice AI:Cli:PollInterval, or a connected target is seen as offline between two polls.");
+
+        // 忙碌的上限延长两个期限；比它们短就成了「说忙反而等得更短」
+        if (activation.BusyTimeout < activation.Timeout)
+            errors.Add("AI:Cli:Activation:BusyTimeout must not be shorter than AI:Cli:Activation:Timeout.");
+
+        if (options.Reattach is { } reattach && activation.BusyTimeout < reattach.Timeout)
+            errors.Add("AI:Cli:Activation:BusyTimeout must not be shorter than AI:Cli:Reattach:Timeout.");
     }
 
     /// <summary>

@@ -6,7 +6,12 @@
  * One choice by default (`v-model` is the chosen option's `value`); with
  * `multiple`, `v-model` is the array of chosen values and each pill toggles.
  * Each pill is a button with `aria-pressed`; the row is a group named by
- * `label`. An option's `count` is a number after its label, in quieter text.
+ * `label`. An option's `count` is a number after its label, in quieter text;
+ * its `color` puts a colour mark before the label (a category colour by name,
+ * or any CSS colour); the `leading` slot replaces that mark.
+ *
+ * A pill is drawn 32px tall but takes touches 44px tall: the row keeps 6px
+ * above and below it for that.
  *
  * The row never wraps: wider than the screen, it scrolls sideways under a
  * finger (no scroll bar), its first and last pills kept clear of the screen
@@ -22,6 +27,7 @@
 import { nextTick, onMounted, ref, watch } from 'vue';
 import type { MobileChipOption } from '../types';
 import { chipsAfterPress, isChipChosen, scrollLeftToShow } from '../../headless/chips';
+import { MOBILE_CATEGORY_COLORS, mobileCategoryColor, type MobileCategoryColor } from '../../theme/variables';
 
 defineOptions({ name: 'TMobileChips' });
 
@@ -37,7 +43,19 @@ const props = withDefaults(defineProps<{
 
 const model = defineModel<string | number | null | ReadonlyArray<string | number>>({ default: null });
 
+defineSlots<{
+  /** Before an option's label, in place of its colour mark. */
+  leading?: (scope: { option: MobileChipOption; chosen: boolean }) => unknown;
+}>();
+
 const row = ref<HTMLElement | null>(null);
+
+const CATEGORY_NAMES = new Set<string>(MOBILE_CATEGORY_COLORS);
+
+/** A category colour name follows light and dark; anything else is used as it is. */
+function markColor(color: string): string {
+  return CATEGORY_NAMES.has(color) ? mobileCategoryColor(color as MobileCategoryColor) : color;
+}
 
 function press(option: MobileChipOption): void {
   if (option.disabled) return;
@@ -82,6 +100,14 @@ watch(model, () => void nextTick(() => reveal(true)), { deep: true });
       :data-value="option.value"
       @click="press(option)"
     >
+      <slot name="leading" :option="option" :chosen="isChipChosen(model, option.value)">
+        <span
+          v-if="option.color"
+          class="tnzi-mobile-chip__mark"
+          :style="{ background: markColor(option.color) }"
+          aria-hidden="true"
+        />
+      </slot>
       <span class="tnzi-mobile-chip__label">{{ option.label }}</span>
       <span v-if="typeof option.count === 'number'" class="tnzi-mobile-chip__count">{{ option.count }}</span>
     </button>
@@ -96,7 +122,8 @@ watch(model, () => void nextTick(() => reveal(true)), { deep: true });
   gap: 8px;
   overflow-x: auto;
   overflow-y: hidden;
-  padding: 4px var(--tnzi-mobile-chips-inset, 16px);
+  /* 6px above and below: a pill's touch area reaches 44px (see ::before). */
+  padding: 6px var(--tnzi-mobile-chips-inset, 16px);
   scroll-padding-inline: var(--tnzi-mobile-chips-inset, 16px);
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -106,6 +133,7 @@ watch(model, () => void nextTick(() => reveal(true)), { deep: true });
   display: none;
 }
 .tnzi-mobile-chip {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -126,6 +154,21 @@ watch(model, () => void nextTick(() => reveal(true)), { deep: true });
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 0.15s ease, color 0.15s ease;
+}
+/* The touch area: 6px above and below the drawn pill (44px in all). */
+.tnzi-mobile-chip::before {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
+}
+.tnzi-mobile-chip__mark {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+.tnzi-mobile-chip[aria-pressed='true'] .tnzi-mobile-chip__mark {
+  box-shadow: 0 0 0 1.5px var(--tnzi-mobile-chip-active-text, #fff);
 }
 .tnzi-mobile-chip[aria-pressed='true'] {
   background: var(--tnzi-mobile-chip-active-bg, var(--tnzi-mobile-primary, var(--tnzi-mobile-default-primary)));

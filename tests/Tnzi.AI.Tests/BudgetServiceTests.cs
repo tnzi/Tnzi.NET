@@ -285,6 +285,28 @@ public class BudgetService_Summary : BudgetTestBase
     }
 }
 
+public class BudgetService_MeteringSource : BudgetTestBase
+{
+    [Fact]
+    public async Task RowsPaidByTheUser_AreNotPartOfThePlatformsBudget()
+    {
+        // 用户自己的订阅或 key 付的一轮只记 token：不带成本，也不进预算的花费与条数
+        var subscription = CreateLog(null);
+        subscription.MeteringSource = UsageMeteringSource.Subscription;
+        var ownKey = CreateLog(null);
+        ownKey.MeteringSource = UsageMeteringSource.OwnKey;
+        await SeedLogsAsync(CreateLog(30m), subscription, ownKey);
+
+        var result = await Service.CheckBudgetAsync(null, null, null);
+        result.CurrentSpendUsd.ShouldBe(30m);
+
+        var now = DateTime.UtcNow;
+        var start = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var summary = await Service.GetSummaryAsync(null, start, start.AddMonths(1));
+        summary.CurrentSpendUsd.ShouldBe(30m);
+    }
+}
+
 // -------------------------------------------------------------------------
 // Update Spend (cache invalidation)
 // -------------------------------------------------------------------------

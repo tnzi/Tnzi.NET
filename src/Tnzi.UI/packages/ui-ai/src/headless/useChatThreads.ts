@@ -61,6 +61,13 @@
  *     when the page comes back: a run no longer going is picked up again after the
  *     last event, which brings its outcome, and one quiet for long
  *     (`STREAM_QUIET_RECONNECT_MS`) is picked up again anyway.
+ *   - **A message is sent once**: every message the user writes carries a client id of its own
+ *     (`clientMessageId`). When the request breaks before the server said anything about it, the
+ *     hook asks where that id got to (`getClientMessage`) instead of sending it again: a run answering
+ *     it is picked up, a stored message brings the thread back, a queued one is in the queue. Only a
+ *     message proven not to have arrived is offered again (`resendMessage`, same id: if the first
+ *     request lands after all, the server refuses the second rather than starting another turn). The
+ *     user message says where it stands (`ChatMessage.delivery`).
  *   - **Edit and regenerate** through the backend's own rewind
  *     (`editMessageId` / `regenerate`), so the server thread and the agent's
  *     session lose the replaced turns too, not just the screen.
@@ -87,7 +94,7 @@
  * where it gave one, and `describeError` rewords any of them in the product's
  * own copy, the ones written on a failed reply included.
  */
-import { ref, readonly, shallowRef, getCurrentScope, onScopeDispose, watch, type Ref } from 'vue';
+import { computed, ref, readonly, shallowRef, getCurrentScope, onScopeDispose, watch, type Ref } from 'vue';
 import type { HttpClient } from '@tnzi/core/http';
 import {
   streamChat,
@@ -97,21 +104,36 @@ import {
   type ChatTurnCompletedEventData,
   type ChatUserMessageEventData,
   type ChatCompactedEventData,
+  type ChatHandoffEventData,
+  type ChatNoticeEventData,
   type ChatPermissionRequestEventData,
   type ChatPermissionResolvedEventData,
+  type ClientMessageDto,
+  type QueuedMessageDelivery,
   type useChatApi,
   type useThreadApi,
+  type ThreadSearchQueryDto,
+  type ThreadSearchResultDto,
+  type RewindThreadResultDto,
+  type ThreadForkOriginDto,
 } from '@tnzi/core/services/ai';
 import { createPagedQuery } from '@tnzi/core/types';
-import type { ChatCompaction, ChatMessage, ToolCallInfo } from './useChat';
+import type { ChatCompaction, ChatHandoff, ChatMessage, MessageDelivery, ToolCallInfo } from './useChat';
+import type { ThreadFindSearch } from './useThreadFind';
 import { filesToContentParts, type UploadedAttachment } from './attachment-parts';
 import { takeWelcomeMessage } from './welcome-message';
 import { createApprovalQueue, type ApprovalQueue, type ApprovalSource } from './approval-queue';
+import { createPlanApprovalNotifier, planApprovalFromAnswer, planApprovalFromEvent, type PlanApproval } from './plan-approval';
 import { provideChatThreads } from './chat-approvals-key';
 import { createMessageQueue, type MessageQueue, type MessageQueueOperation } from './message-queue';
 import { useThreadAttention, type ThreadAttention } from './useThreadAttention';
 import { createRunRequestSource, runRequestFromEvent, runRequestKey } from './run-requests';
 import { toChatThreadsError, type ChatThreadsError, type ChatThreadsOperation } from './chat-errors';
+import {
+  CLIENT_MESSAGE_NOT_FOUND_ERROR_CODE,
+  DUPLICATE_CLIENT_MESSAGE_ERROR_CODE,
+  newClientMessageId,
+} from './client-message-id';
 import {
   CLI_USAGE_LIMIT_ERROR_CODE,
   USAGE_LIMIT_REACHED_ERROR_CODE,
@@ -261,6 +283,20 @@ export interface UseChatThreadsOptions {
    * ends, and answers its own items. See `approvals`.
    */
   approvalSources?: readonly ApprovalSource[];
+  /**
+   * Where this page answers the agent's requests from, kept on each outcome (`resolvedOn`) so the
+   * receipt can say "Answered on your phone": a fixed name, or a function asked at each answer.
+   * Default `defaultResolvedOn()` (`phone`, `tablet` or `desktop` from the screen and the pointer).
+   */
+  resolvedOn?: string | (() => string | null) | null;
+  /**
+   * The agent's plan was approved: on this page (its plan card), on another device, or found
+   * already approved when answering it here. Called once per plan, with the plan request's id and
+   * how it was approved, so a page can react (put the composer's permission mode back from "plan
+   * first") without reading the messages. Learned from the run's stream while the conversation is
+   * followed, and from the answers this page sends.
+   */
+  onPlanApproved?: (approval: PlanApproval) => void;
   /** How often the approval sources are asked while a turn runs. Default `APPROVAL_POLL_MS` (2 s); 0 asks only on opening and when a turn ends. */
   approvalPollMs?: number;
   /**
@@ -274,6 +310,14 @@ export interface UseChatThreadsOptions {
    * only when the page returns, a turn starts or ends, or the conversation opens.
    */
   messageQueueHeldPollMs?: number;
+  /**
+   * How a message written while an external agent's turn runs goes, unless the message says otherwise
+   * (`ChatTurnOptions.delivery`): `'IntoTurn'` hands it to the running agent when that turn can take it,
+   * `'AfterTurn'` waits for the turn to end and goes with the others as the next turn. Read for every
+   * queued message (from reactive state, a user setting say). Omitted or null: `'IntoTurn'`. `TChatApp`
+   * reads it back (`messageQueue.delivery`) to know what Enter and Ctrl/Cmd+Enter do.
+   */
+  queueDelivery?: () => QueuedMessageDelivery | null | undefined;
   /**
    * The running / unread summary (`attention`): how often it is read while a conversation runs and while
    * none does (defaults `ATTENTION_RUNNING_POLL_MS` and `ATTENTION_IDLE_POLL_MS`; 0 = only on the hook's
@@ -300,6 +344,12 @@ export interface ChatTurnOptions {
    * `regenerate` / `editMessage`.
    */
   origin?: string | null;
+  /**
+   * For a `send` while an external agent's turn runs (the message is queued): how this one message goes,
+   * into the running turn or after it. Omitted or null: the `queueDelivery` option. Ignored when no turn
+   * runs (the message goes at once either way).
+   */
+  delivery?: QueuedMessageDelivery | null;
 }
 
 export interface UseChatThreadsReturn {
@@ -340,6 +390,18 @@ export interface UseChatThreadsReturn {
   loadMoreThreads: () => Promise<void>;
   /** Filter the sidebar list by title ('' clears the filter) and reload its first page. */
   searchThreads: (keyword: string) => Promise<void>;
+  /**
+   * Full-text search over the user's conversations (`threadApi.search`): their messages, optionally tool output,
+   * best match first, with a snippet of each. Scoped to the agents this hook lists, unless `query.agentIds` says
+   * otherwise. Does not touch the sidebar list (that is `searchThreads`, by title). Null when it failed (reported
+   * through `onError`, operation `search-threads`).
+   */
+  searchConversations: (query: ThreadSearchQueryDto) => Promise<ThreadSearchResultDto | null>;
+  /**
+   * The server half of find in the conversation (`chatApi.findInThread`), shaped for `TChatApp`'s `threadFind`
+   * prop. Rejects when the server cannot answer; find then says it could not search the whole history.
+   */
+  findInThread: ThreadFindSearch;
   /**
    * Open a thread: load its newest messages, then switch `activeThreadId` and
    * `messages` together. `openingThreadId` names it while it loads. A failed
@@ -407,6 +469,30 @@ export interface UseChatThreadsReturn {
    */
   editMessage: (messageId: string, content: string, options?: ChatTurnOptions) => Promise<void>;
   /**
+   * Whether the open conversation can be rewound now: it is stored, no reply runs, and nothing waits
+   * in its queue or on a card. The server checks the same again and refuses (409 `AI_THREAD_BUSY`).
+   */
+  canRewind: Readonly<Ref<boolean>>;
+  /**
+   * Go back to before a user message of the open conversation without sending anything: it and
+   * everything after it leave the thread (on the server too, and the external agent's session follows
+   * on the next turn). Resolves with what the message said (text, attachments, metadata) for the
+   * composer, or null when refused (reported through `onError`, operation `rewind`). The transcript is
+   * read again either way.
+   */
+  rewindTo: (messageId: string) => Promise<RewindThreadResultDto | null>;
+  /**
+   * Start a new conversation from a completed answer of the open one: everything up to it is copied,
+   * and the new conversation is listed and opened. Resolves with the new conversation's id, or null
+   * when refused (operation `fork`).
+   */
+  forkFrom: (messageId: string) => Promise<string | null>;
+  /**
+   * Which conversation the open one was forked from (its id, the answer it was forked at and, when the
+   * user can still read it, its title); null for a conversation that is not a fork.
+   */
+  forkedFrom: Readonly<Ref<ThreadForkOriginDto | null>>;
+  /**
    * Stop the turn in progress: what the Stop button does. Its run is cancelled on
    * the server, including a run not named yet when this is called (it is
    * cancelled as soon as the stream names it). Moving away does not call this;
@@ -420,6 +506,31 @@ export interface UseChatThreadsReturn {
    * `onError` with operation `stop-task` and resolves false.
    */
   stopTask: (taskId: string) => Promise<boolean>;
+  /**
+   * Send again a user message that was not sent (`delivery` `'rejected'`: refused before its turn started,
+   * or proven not to have arrived), with the same words, attachments and client id. The id is the point:
+   * if the first request reaches the server after all, the server refuses this one (409
+   * `AI_DUPLICATE_CLIENT_MESSAGE`) and the hook shows where the first one got to instead of a second
+   * turn. Does nothing while a turn runs, or for a message that is not refused.
+   */
+  resendMessage: (messageId: string) => Promise<void>;
+  /**
+   * Continue a reply cut off from outside (status `'interrupted'`: the service restarted, the external
+   * CLI process exited) with `chatApi.continueRun`. The server starts a new turn with its own prompt
+   * (check whether the last step finished, do not redo it, carry on); nothing the user wrote is sent
+   * again, and the prompt shows as a `'continuation'` notice. A turn continues once: the reply is
+   * marked continued at once. Resolves true when the new turn started (and once it settled). Does
+   * nothing while a turn runs, or for a reply that is not interrupted or was already continued. The
+   * server refuses it while the conversation's queue holds messages, after a later message, or a
+   * second time; the refusal goes to `onError` (operation `continue`) and the transcript is read again.
+   */
+  continueTurn: (messageId: string) => Promise<boolean>;
+  /**
+   * Ask the server again whether a user message whose delivery could not be confirmed (`delivery`
+   * `'unconfirmed'`) arrived. It is asked by itself too when the page is shown again, focused or back
+   * online. Nothing is sent again: found, its answer is followed; proven missing, it becomes `'rejected'`.
+   */
+  checkDelivery: (messageId: string) => Promise<void>;
   /** Patch one rendered message (feedback, edits). */
   updateMessage: (id: string, patch: Partial<ChatMessage>) => void;
   /**
@@ -465,6 +576,16 @@ interface TurnRows {
   rewinds: boolean;
   /** A new turn's text, put back into an empty composer when the server refuses the turn. */
   draft?: string;
+  /** A new message (a send): what it carried, to send it again when it did not get through. */
+  outgoing?: OutgoingMessage;
+}
+
+/** A message the user wrote, as it goes to the server: sent again as it was (`resendMessage`). */
+interface OutgoingMessage {
+  content: string;
+  parts: Awaited<ReturnType<typeof filesToContentParts>>;
+  turnOptions: ChatTurnOptions;
+  clientMessageId: string;
 }
 
 /**
@@ -562,8 +683,16 @@ function isConnectionFailure(err: unknown): err is Error {
 
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
+/** An HTTP status that refuses the request itself (4xx), other than an expired session (401, refreshed and retried). */
+function isRefusal(status: number | null): boolean {
+  return status != null && status >= 400 && status < 500 && status !== 401;
+}
+
 /** Waits between reads of a conversation whose AI title is still coming (about 30 s in all). */
 export const TITLE_FOLLOW_DELAYS_MS: readonly number[] = [1500, 3000, 5000, 8000, 12000];
+
+/** A run cut off from outside (`AiChatErrorCodes.TurnInterrupted`): a service restart, or the external CLI process exiting. */
+const TURN_INTERRUPTED_ERROR_CODE = 'AI_TURN_INTERRUPTED';
 
 export function useChatThreads(options: UseChatThreadsOptions): UseChatThreadsReturn {
   return createChatThreads(options, 'chat');
@@ -622,20 +751,39 @@ export function createChatThreads(
   const activeRunId = ref<string | undefined>(undefined);
   const usageLimit = ref<UsageLimitNotice | null>(null);
   const recentsPreferences = ref<RecentsPreferences>(readRecentsPreferences(recentsKey));
+  const planApprovals = createPlanApprovalNotifier(options.onPlanApproved);
   const approvals = createApprovalQueue({
-    sources: [createRunRequestSource(chatApi), ...(options.approvalSources ?? [])],
+    sources: [createRunRequestSource(chatApi, { resolvedOn: options.resolvedOn }), ...(options.approvalSources ?? [])],
     intervalMs: options.approvalPollMs,
+    onAnswered: (item, answer, outcome) =>
+      void planApprovals.notify(planApprovalFromAnswer(item, answer, outcome, { threadId: activeThreadId.value ?? null })),
   });
   const messageQueue = createMessageQueue({
     api: chatApi,
     intervalMs: options.messageQueuePollMs,
     heldIntervalMs: options.messageQueueHeldPollMs,
+    delivery: options.queueDelivery,
     // A queued message went out as a turn the server started: follow the conversation to stream it.
     onDelivered: () => void refreshThread(),
     onError: (operation, source) => fail(operation, QUEUE_FAILURES[operation], source),
   });
   // A reader sends nothing: it must not be the conversation `TChatApp` (or a composer) finds.
-  if (!reader) provideChatThreads({ messages, approvals, messageQueue, stopTask });
+  if (!reader) {
+    provideChatThreads({
+      messages,
+      approvals,
+      messageQueue,
+      stopTask,
+      delivery: { resend: resendMessage, check: checkDelivery, edit: editMessage },
+      thread: {
+        canRewind: computed(() => canRewind.value),
+        forkedFrom: computed(() => forkedFrom.value),
+        rewind: (messageId: string) => rewindTo(messageId),
+        fork: (messageId: string) => forkFrom(messageId),
+      },
+      continueTurn: (messageId: string) => continueTurn(messageId),
+    });
+  }
 
   /** Pages of the sidebar list loaded so far. */
   let threadPage = 1;
@@ -726,7 +874,16 @@ export function createChatThreads(
   };
 
   function updateMessage(id: string, patch: Partial<ChatMessage>): void {
-    messages.value = messages.value.map((m) => (m.id === id ? { ...m, ...patch } : m));
+    messages.value = messages.value.map((m) => (m.id === id ? withTurnEnd({ ...m, ...patch }) : m));
+  }
+
+  /**
+   * A reply this page saw start (`turnStartedAt`, written when the page sent the turn or saw the next answer begin)
+   * and now sees end gets its end time; a reply joined midway gets none, so it shows no duration and does not fold.
+   */
+  function withTurnEnd(row: ChatMessage): ChatMessage {
+    const ended = !row.isStreaming && row.status !== 'streaming' && row.status !== 'waiting' && row.status != null;
+    return ended && row.turnStartedAt && !row.turnEndedAt ? { ...row, turnEndedAt: new Date().toISOString() } : row;
   }
 
   function replaceMessageId(oldId: string, realId: string): void {
@@ -799,6 +956,81 @@ export function createChatThreads(
     return true;
   }
 
+  const canRewind = computed(
+    () =>
+      !!activeThreadId.value &&
+      !isPendingId(activeThreadId.value) &&
+      !isStreaming.value &&
+      messageQueue.items.value.length === 0 &&
+      approvals.items.value.length === 0,
+  );
+
+  async function rewindTo(messageId: string): Promise<RewindThreadResultDto | null> {
+    const threadId = activeThreadId.value;
+    if (!threadId || isPendingId(threadId) || !messageId || messageId.startsWith(LOCAL_MESSAGE_PREFIX)) return null;
+    let result: Awaited<ReturnType<typeof chatApi.rewindThread>>;
+    try {
+      result = await chatApi.rewindThread(threadId, { messageId });
+    } catch (err) {
+      fail('rewind', 'Could not rewind the conversation', err);
+      return null;
+    }
+    await reloadTranscript();
+    if (!result.succeeded || !result.data) {
+      fail('rewind', 'Could not rewind the conversation', result);
+      return null;
+    }
+    return result.data;
+  }
+
+  async function forkFrom(messageId: string): Promise<string | null> {
+    const threadId = activeThreadId.value;
+    if (!threadId || isPendingId(threadId) || !messageId || messageId.startsWith(LOCAL_MESSAGE_PREFIX)) return null;
+    let result: Awaited<ReturnType<typeof chatApi.forkThread>>;
+    try {
+      result = await chatApi.forkThread(threadId, { throughMessageId: messageId });
+    } catch (err) {
+      fail('fork', 'Could not fork the conversation', err);
+      return null;
+    }
+    if (!result.succeeded || !result.data) {
+      fail('fork', 'Could not fork the conversation', result);
+      return null;
+    }
+    const forkId = result.data.threadId;
+    await loadThreads();
+    await selectThread(forkId);
+    return forkId;
+  }
+
+  /** The open conversation's fork origin, read from its detail when the list row says it is a fork. */
+  const forkedFrom = shallowRef<ThreadForkOriginDto | null>(null);
+  let forkOriginSeq = 0;
+  watch(
+    () => {
+      const id = activeThreadId.value;
+      return id ? (threads.value.find((t) => t.id === id)?.forkedFrom ?? null) : null;
+    },
+    (sourceId) => {
+      const seq = ++forkOriginSeq;
+      const threadId = activeThreadId.value;
+      if (!sourceId || !threadId) {
+        forkedFrom.value = null;
+        return;
+      }
+      // Until the detail answers, the title the list already has for the source, if it is listed.
+      if (forkedFrom.value?.threadId !== sourceId) {
+        const listed = threads.value.find((t) => t.id === sourceId);
+        forkedFrom.value = listed ? { threadId: sourceId, messageId: '', threadTitle: listed.title } : null;
+      }
+      void threadApi.getDetail(threadId, 1).then((result) => {
+        if (seq !== forkOriginSeq || disposed) return;
+        if (result.succeeded && result.data?.forkedFrom) forkedFrom.value = result.data.forkedFrom;
+      });
+    },
+    { immediate: true },
+  );
+
   function cancelRunOnServer(runId: string): void {
     void chatApi.cancelRun(runId).then((result) => {
       if (!result.succeeded) fail('stop-run', 'Could not stop the reply on the server', result);
@@ -849,7 +1081,7 @@ export function createChatThreads(
       // message nothing is writing to any more - and mark it stopped, which is
       // what the renderers key the "Generation stopped" mark off.
       messages.value = messages.value.map((m) =>
-        m.isStreaming ? { ...m, isStreaming: false, status: 'stopped' } : m,
+        m.isStreaming ? withTurnEnd({ ...m, isStreaming: false, status: 'stopped' }) : m,
       );
       isStreaming.value = false;
     }
@@ -1026,6 +1258,25 @@ export function createChatThreads(
     await loadThreads();
   }
 
+  async function searchConversations(query: ThreadSearchQueryDto): Promise<ThreadSearchResultDto | null> {
+    const result = await threadApi.search(query.agentIds?.length ? query : withAgentScope(query));
+    if (!result.succeeded || !result.data) {
+      fail('search-threads', 'Could not search conversations', result);
+      return null;
+    }
+    return result.data;
+  }
+
+  const findInThread: ThreadFindSearch = async (query, { threadId, signal }) => {
+    const result = await chatApi.findInThread(threadId, query, { signal });
+    if (!result.succeeded || !result.data) throw new Error(result.message || 'Could not search the conversation');
+    return {
+      total: result.data.total,
+      complete: result.data.complete,
+      hits: result.data.hits.map((hit) => ({ messageId: hit.messageId, order: hit.order, count: hit.count })),
+    };
+  };
+
   /**
    * The user moved on from a thread still loading (New chat, a send, an edit, the
    * conversation on screen picked again, the loading thread deleted): its transcript
@@ -1106,6 +1357,7 @@ export function createChatThreads(
     // Moving to another conversation is not stopping the one on screen (see `leaveTurn`).
     leaveTurn();
     releaseAttachmentUrls();
+    unsent.clear();
     activeThreadId.value = id;
     showPage(result.data.messages ?? [], result.data.hasMore ?? false);
     if (attentionEnabled) void attention.markRead(id);
@@ -1202,9 +1454,12 @@ export function createChatThreads(
       return;
     }
     // The transcript is the truth now: a parked turn's stream would write into a row it replaces.
-    // The thread stays the same, so its attachment URLs are kept.
+    // The thread stays the same, so its attachment URLs are kept, and so are the messages that were not
+    // sent (they are not in the transcript, and still wait for the user to resend or edit them).
+    const notSent = messages.value.filter((m) => m.delivery === 'rejected' && unsent.has(m.id));
     leaveTurn();
     showPage(result.data.messages ?? [], result.data.hasMore ?? false);
+    if (notSent.length > 0) messages.value = [...messages.value, ...notSent];
     void reattach(threadId, seq);
   }
 
@@ -1222,6 +1477,7 @@ export function createChatThreads(
     leaveTurn();
     supersedeSelection();
     releaseAttachmentUrls();
+    unsent.clear();
     activeThreadId.value = undefined;
     messages.value = [];
     oldestOrder = undefined;
@@ -1252,6 +1508,8 @@ export function createChatThreads(
    * send and travel inline (an upload by reference cannot wait in the queue). It goes to the conversation it
    * was written in, even when the user opens another one while its files are read.
    * Refused (an attachment, a full queue, the server's rules): reported, and the words go back into an empty composer.
+   * It goes into the running turn or after it as `turnOptions.delivery` says, else as the `queueDelivery` option says,
+   * and carries a client id of its own. Once queued it is the server's to deliver: it is never sent again from here.
    */
   async function queueTurn(content: string, files: readonly File[], turnOptions: ChatTurnOptions): Promise<void> {
     const threadId = activeThreadId.value;
@@ -1283,6 +1541,8 @@ export function createChatThreads(
       model: options.model?.() ?? null,
       ...(options.effort?.() ? { effort: options.effort() } : {}),
       metadata: turnOptions.metadata ?? null,
+      ...(turnOptions.delivery ? { delivery: turnOptions.delivery } : {}),
+      clientMessageId: newClientMessageId(),
     }, threadId);
     if (!queued) giveBack();
     // Queued is sent, as far as the list goes: the server moved the conversation when it took the message
@@ -1484,20 +1744,36 @@ export function createChatThreads(
     // carried on in the conversation on screen, which is where this turn goes.
     supersedeSelection();
     const turn = ++turnSeq;
+    const clientMessageId = newClientMessageId();
 
-    // Attachments are resolved BEFORE anything on screen moves: a refusal (a
-    // file the transport cannot carry, an oversized one, a failed upload)
-    // leaves no optimistic row, no user bubble and the draft intact. The
-    // composer has already cleared its chips, so the refusal is reported.
-    // A composer bound with `v-model` (TChatApp's) also clears the text when
-    // it emits, so the draft is put back rather than merely left alone.
-    // A text-only turn never awaits here, so its state changes stay
-    // synchronous with the call, as they always were.
+    // Attachments are resolved BEFORE the turn is sent: a refusal (a file the
+    // transport cannot carry, an oversized one, a failed upload) leaves no
+    // optimistic row, no user bubble and the draft intact. Meanwhile the bubble
+    // says it waits for its upload. The composer has already cleared its chips,
+    // so the refusal is reported. A composer bound with `v-model` (TChatApp's)
+    // also clears the text when it emits, so the draft is put back rather than
+    // merely left alone. A text-only turn never awaits here, so its state
+    // changes stay synchronous with the call, as they always were.
     let parts: Awaited<ReturnType<typeof filesToContentParts>> = { parts: null, message: content, attachments: [] };
+    let userId: string | undefined;
     if (files.length > 0) {
       // Reading / uploading is part of the turn: the stop button shows, and
       // a second send cannot start underneath it.
       isStreaming.value = true;
+      userId = newId();
+      messages.value = [
+        ...messages.value,
+        {
+          id: userId,
+          role: 'user',
+          content,
+          createdAt: new Date().toISOString(),
+          clientMessageId,
+          delivery: 'uploading',
+          ...(turnOptions.metadata ? { metadata: turnOptions.metadata } : {}),
+        },
+      ];
+      const waiting = userId;
       try {
         parts = await filesToContentParts(content, files, {
           uploadFile: options.uploadFile,
@@ -1506,6 +1782,7 @@ export function createChatThreads(
           maxFileBytes: options.maxFileAttachmentBytes,
         });
       } catch (err) {
+        messages.value = messages.value.filter((m) => m.id !== waiting);
         if (turn === turnSeq) {
           isStreaming.value = false;
           // Only into an empty box: text typed while the upload ran is newer.
@@ -1514,10 +1791,26 @@ export function createChatThreads(
         fail('attachment', 'The attachment could not be sent', err);
         return;
       }
-      // Stopped (or superseded) while the upload was in flight.
-      if (turn !== turnSeq) return;
+      // Stopped (or superseded) while the upload was in flight: nothing was sent.
+      if (turn !== turnSeq) {
+        messages.value = messages.value.filter((m) => m.id !== waiting);
+        return;
+      }
     }
 
+    await beginTurn({ content, parts, turnOptions, clientMessageId }, turn, { userId, clearComposer: true });
+  }
+
+  /**
+   * Send a message whose attachments are resolved: the optimistic sidebar row of a new conversation,
+   * the user bubble (`userId`: the one already showing its upload) and the reply row, then the turn.
+   */
+  async function beginTurn(
+    outgoing: OutgoingMessage,
+    turn: number,
+    at: { userId?: string; clearComposer: boolean },
+  ): Promise<void> {
+    const { content, parts, turnOptions, clientMessageId } = outgoing;
     // Optimistic sidebar entry for a brand-new conversation: the user should see
     // their context appear at once, not after the first token arrives.
     if (!activeThreadId.value) {
@@ -1539,22 +1832,27 @@ export function createChatThreads(
       noteUserMessage(activeThreadId.value);
     }
 
-    const userId = newId();
+    const userId = at.userId ?? newId();
     const assistantId = newId();
     const now = new Date().toISOString();
-    messages.value = [
-      ...messages.value,
-      {
-        id: userId,
-        role: 'user',
-        content,
-        createdAt: now,
-        ...(parts.attachments.length ? { attachments: parts.attachments } : {}),
-        ...(turnOptions.metadata ? { metadata: turnOptions.metadata } : {}),
-      },
-      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming' },
-    ];
-    inputText.value = '';
+    const userRow: ChatMessage = {
+      id: userId,
+      role: 'user',
+      content,
+      createdAt: now,
+      clientMessageId,
+      delivery: 'sending',
+      ...(parts.attachments.length ? { attachments: parts.attachments } : {}),
+      ...(turnOptions.metadata ? { metadata: turnOptions.metadata } : {}),
+    };
+    const assistantRow: ChatMessage = {
+      id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming',
+      turnStartedAt: now,
+    };
+    messages.value = at.userId
+      ? [...messages.value.filter((m) => m.id !== at.userId), userRow, assistantRow]
+      : [...messages.value, userRow, assistantRow];
+    if (at.clearComposer) inputText.value = '';
 
     const agentId = options.agentId?.() || undefined;
     const model = options.model?.() || undefined;
@@ -1578,11 +1876,94 @@ export function createChatThreads(
           ...(parts.parts ? { content: parts.parts } : {}),
           ...(turnOptions.metadata ? { metadata: turnOptions.metadata } : {}),
           ...(origin ? { origin } : {}),
+          clientMessageId,
         },
       },
-      { userId, assistantId, titleHint: content, rewinds: false, draft: content },
+      { userId, assistantId, titleHint: content, rewinds: false, draft: content, outgoing },
       turn,
     );
+  }
+
+  /** Messages refused or proven missing (`delivery` `'rejected'`), by row id, as they went: what a resend sends. */
+  const unsent = new Map<string, OutgoingMessage>();
+
+  async function resendMessage(messageId: string): Promise<void> {
+    const outgoing = unsent.get(messageId);
+    const row = messages.value.find((m) => m.id === messageId);
+    if (!outgoing || row?.delivery !== 'rejected' || isStreaming.value) return;
+    unsent.delete(messageId);
+    releaseParkedTurn();
+    supersedeSelection();
+    const turn = ++turnSeq;
+    // The same client id: a first request that lands late makes the server refuse this one.
+    messages.value = messages.value.filter((m) => m.id !== messageId);
+    await beginTurn(outgoing, turn, { clearComposer: false });
+  }
+
+  async function checkDelivery(messageId: string): Promise<void> {
+    const pending = unresolved.value;
+    if (!pending || pending.progress.userId !== messageId || isStreaming.value) return;
+    await resumeUnresolved();
+  }
+
+  /** Set where a user message stands; any state but `'rejected'` drops the reason a refusal wrote. */
+  function setDelivery(id: string | undefined, delivery: MessageDelivery): void {
+    if (!id) return;
+    messages.value = messages.value.map((m) =>
+      m.id === id && m.role === 'user' && m.delivery !== delivery
+        ? { ...m, delivery, ...(delivery === 'rejected' ? {} : { error: null, errorCode: null, errorDetails: null }) }
+        : m,
+    );
+  }
+
+  async function continueTurn(messageId: string): Promise<boolean> {
+    const threadId = activeThreadId.value;
+    const reply = messages.value.find((m) => m.id === messageId);
+    const runId = reply?.status === 'interrupted' ? reply.interruption?.runId : null;
+    if (!threadId || !runId || reply?.interruption?.continuedAt || isStreaming.value) return false;
+    releaseParkedTurn();
+    supersedeSelection();
+    const seq = selectSeq;
+    const model = options.model?.() || undefined;
+    const effort = options.effort?.() || undefined;
+    const continuedAt = new Date().toISOString();
+    // Marked at once, so a second click has nothing to press while the request is out
+    const markContinued = (at: string | null) => {
+      messages.value = messages.value.map((m) =>
+        m.id === messageId && m.interruption ? { ...m, interruption: { ...m.interruption, continuedAt: at } } : m,
+      );
+    };
+    markContinued(continuedAt);
+    let result: Awaited<ReturnType<typeof chatApi.continueRun>>;
+    try {
+      result = await chatApi.continueRun(runId, { ...(model ? { model } : {}), ...(effort ? { effort } : {}) });
+    } catch (err) {
+      markContinued(null);
+      fail('continue', 'Could not continue the answer', err);
+      return false;
+    }
+    if (!result.succeeded || !result.data) {
+      fail('continue', 'Could not continue the answer', result);
+      // The server's thread says where things stand (continued elsewhere, moved on, or still continuable)
+      if (seq === selectSeq && threadId === activeThreadId.value) void refreshThread();
+      return false;
+    }
+    if (seq !== selectSeq || threadId !== activeThreadId.value || isStreaming.value) return true;
+    noteUserMessage(threadId);
+    const now = new Date().toISOString();
+    const userId = result.data.userMessageId ?? newId();
+    const assistantId = newId();
+    messages.value = [
+      ...messages.value,
+      { id: userId, role: 'user', content: '', createdAt: now, status: 'continuation' },
+      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming', turnStartedAt: now },
+    ];
+    activeRunId.value = result.data.runId;
+    await runTurn(
+      { url: chatApi.getRunStreamUrl(result.data.runId, 0), method: 'GET' },
+      { userId, assistantId, titleHint: '', rewinds: false },
+    );
+    return true;
   }
 
   async function regenerate(turnOptions: ChatTurnOptions = {}): Promise<void> {
@@ -1593,7 +1974,9 @@ export function createChatThreads(
     // otherwise Retry would run a turn the server already has a second time.
     const pending = unresolved.value;
     const lastReply = findLastIndex(messages.value, (m) => m.role === 'assistant');
-    if (pending && messages.value[lastReply]?.id === pending.progress.assistantId) {
+    const lastQuestion = messages.value[findLastIndex(messages.value, (m) => m.role === 'user')];
+    const unconfirmed = !!pending && lastQuestion?.id === pending.progress.userId && lastQuestion?.delivery === 'unconfirmed';
+    if (pending && (unconfirmed || messages.value[lastReply]?.id === pending.progress.assistantId)) {
       if ((await resumeUnresolved()) !== 'unanswered') return;
     }
 
@@ -1610,7 +1993,7 @@ export function createChatThreads(
     // answers after it go, on the server and in the agent's session too.
     messages.value = [
       ...messages.value.slice(0, lastUser + 1),
-      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), isStreaming: true, status: 'streaming' },
+      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), isStreaming: true, status: 'streaming', turnStartedAt: new Date().toISOString() },
     ];
     // The server stores the question again (regenerate) or the edited one: the user wrote just now
     noteUserMessage(threadId);
@@ -1636,8 +2019,14 @@ export function createChatThreads(
   }
 
   async function editMessage(messageId: string, content: string, turnOptions: ChatTurnOptions = {}): Promise<void> {
+    if (isStreaming.value || !content.trim()) return;
+    // A message that was not sent is not in the thread: its new text goes as a new message (with a new client id).
+    if (unsent.has(messageId)) {
+      await sendEditedUnsent(messageId, content, turnOptions);
+      return;
+    }
     const threadId = activeThreadId.value;
-    if (isStreaming.value || !threadId || !content.trim()) return;
+    if (!threadId) return;
     const index = messages.value.findIndex((m) => m.id === messageId && m.role === 'user');
     if (index < 0) return;
     releaseParkedTurn();
@@ -1661,7 +2050,7 @@ export function createChatThreads(
         createdAt: new Date().toISOString(),
         ...((turnOptions.metadata ?? edited.metadata) ? { metadata: turnOptions.metadata ?? edited.metadata } : {}),
       },
-      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), isStreaming: true, status: 'streaming' },
+      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), isStreaming: true, status: 'streaming', turnStartedAt: new Date().toISOString() },
     ];
     // The server stores the question again (regenerate) or the edited one: the user wrote just now
     noteUserMessage(threadId);
@@ -1677,6 +2066,8 @@ export function createChatThreads(
           threadId,
           editMessageId: messageId,
           message: content,
+          // The edited text is a new message: a repeated request cannot rewind twice.
+          clientMessageId: newClientMessageId(),
           ...(agentId ? { agentId } : {}),
           ...(model ? { model } : {}),
           ...(effort ? { effort } : {}),
@@ -1684,6 +2075,35 @@ export function createChatThreads(
         },
       },
       { userId, assistantId, titleHint: content, rewinds: true },
+    );
+  }
+
+  /**
+   * New text for a message that was not sent: it goes in its place as a new message, with the attachments
+   * it had and a new client id (it is not the message that failed any more).
+   */
+  async function sendEditedUnsent(messageId: string, content: string, turnOptions: ChatTurnOptions): Promise<void> {
+    const outgoing = unsent.get(messageId);
+    if (!outgoing || !messages.value.some((m) => m.id === messageId && m.delivery === 'rejected')) return;
+    unsent.delete(messageId);
+    releaseParkedTurn();
+    supersedeSelection();
+    const turn = ++turnSeq;
+    messages.value = messages.value.filter((m) => m.id !== messageId);
+    const parts = {
+      ...outgoing.parts,
+      message: content,
+      parts: outgoing.parts.parts?.map((part) => (part.type === 'text' ? { ...part, text: content } : part)) ?? null,
+    };
+    await beginTurn(
+      {
+        content,
+        parts,
+        turnOptions: { ...outgoing.turnOptions, ...(turnOptions.metadata ? { metadata: turnOptions.metadata } : {}) },
+        clientMessageId: newClientMessageId(),
+      },
+      turn,
+      { clearComposer: false },
     );
   }
 
@@ -1761,6 +2181,8 @@ export function createChatThreads(
      * the front after the user's window filled up).
      */
     let limitStop: { code: string; resetsAt: string | null; window: UsageLimitNotice['window'] } | null = null;
+    /** Set when the run was cut off from outside (`AI_TURN_INTERRUPTED`): the reply shows how, and offers to continue. */
+    let interruptedBy: { cause: string | null } | null = null;
     /**
      * Set when the stream was refused with a 401. The raw fetch cannot go
      * through the client's refresh path, so the turn handles it below:
@@ -1814,7 +2236,7 @@ export function createChatThreads(
         isStreaming.value = true;
         if (runId) activeRunId.value = runId;
       }
-      return { ...patch, isStreaming: true, status: 'streaming', backgroundTasks: null };
+      return { ...patch, isStreaming: true, status: 'streaming', backgroundTasks: null, turnStartedAt: new Date().toISOString(), turnEndedAt: null };
     };
     /** Another row than the live one has this id: the answer is already on screen. */
     const shownElsewhere = (id: string) => messages.value.some((m) => m.id === id && m.id !== liveAssistantId);
@@ -1907,7 +2329,7 @@ export function createChatThreads(
       const before = dropLive
         ? messages.value.filter((m) => m.id !== liveAssistantId)
         : messages.value.map((m) => (m.id === liveAssistantId
-          ? { ...m, id: stored ?? m.id, content: bufferedText, reasoning: bufferedReasoning || null, isStreaming: false, status: 'done' as const }
+          ? withTurnEnd({ ...m, id: stored ?? m.id, content: bufferedText, reasoning: bufferedReasoning || null, isStreaming: false, status: 'done' as const })
           : m));
       const userId = data.threadMessageId;
       // The user's message already on screen (the stream was picked up from the start) is where the
@@ -1920,13 +2342,24 @@ export function createChatThreads(
         rows.push({ id: userId ?? newId(), role: 'user', content: data.text ?? '', createdAt: now });
       }
       const nextId = newId();
-      rows.push({ id: nextId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming' });
+      rows.push({ id: nextId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming', turnStartedAt: now });
       messages.value = [...before.slice(0, at), ...rows, ...before.slice(at)];
       liveAssistantId = nextId;
       bufferedText = '';
       bufferedReasoning = '';
       toolCalls = [];
       finishedTurns += 1;
+    };
+
+    /**
+     * The server said something about this turn: it took the message. Only a new message carries a
+     * delivery; once is enough (a resumed stream of the same turn says it again, harmlessly).
+     */
+    let heard = false;
+    const confirmDelivery = () => {
+      if (heard) return;
+      heard = true;
+      if (rows.outgoing) setDelivery(liveUserId, 'sent');
     };
 
     const adoptUserMessageId = (id: string | null | undefined) => {
@@ -1936,6 +2369,7 @@ export function createChatThreads(
     };
 
     const noteFailure = (event: ChatStreamEvent) => {
+      if (event.errorCode === TURN_INTERRUPTED_ERROR_CODE) interruptedBy = { cause: event.interruptionCause ?? null };
       if (event.errorCode === CLI_USAGE_LIMIT_ERROR_CODE || event.errorCode === USAGE_LIMIT_REACHED_ERROR_CODE) {
         limitStop = {
           code: event.errorCode,
@@ -1954,6 +2388,7 @@ export function createChatThreads(
       onDelta: (text) => {
         if (isReleased() || !isCurrent()) return;
         lastStreamSignAt = Date.now();
+        confirmDelivery();
         bufferedText += text;
         updateMessage(liveAssistantId, answering({ content: bufferedText }));
       },
@@ -1977,6 +2412,7 @@ export function createChatThreads(
         if (isReleased(event.eventType === 'run_started' ? event.runId : undefined)) return;
         if (!isCurrent()) return;
         lastStreamSignAt = Date.now();
+        confirmDelivery();
         // Where to pick the turn up again if this stream breaks.
         if (typeof event.sequence === 'number' && event.sequence > sequence) sequence = event.sequence;
         if (event.threadId) {
@@ -2005,14 +2441,35 @@ export function createChatThreads(
           return;
         }
         // A request the run waits on is a card at once; its outcome (answered here or elsewhere,
-        // timed out, the run over) takes the card off
+        // timed out, the run over) takes the card off. Both carry the call they belong to, with the
+        // request and its outcome on it (`interaction`): that call becomes the receipt below.
         if (event.eventType === 'permission_request' && runId && event.eventData) {
           approvals.push('run', runRequestFromEvent(runId, event.eventData as unknown as ChatPermissionRequestEventData));
+        } else if (event.eventType === 'permission_resolved' && event.eventData) {
+          const resolved = event.eventData as unknown as ChatPermissionResolvedEventData;
+          if (resolved.requestId) approvals.remove(runRequestKey(resolved.requestId));
+          planApprovals.notify(planApprovalFromEvent(resolved, { threadId: streamThreadId ?? null, runId: runId ?? null }));
+        }
+        if (event.eventType === 'handoff') {
+          // First event of a turn that moved to another CLI: a line above this turn's answer
+          const data = (event.eventData ?? {}) as Partial<ChatHandoffEventData>;
+          const handoff: ChatHandoff = {
+            text: data.text ?? null,
+            fromProviderName: data.fromProviderName ?? null,
+            toProviderName: data.toProviderName ?? null,
+            turns: typeof data.turns === 'number' ? data.turns : null,
+            resumed: typeof data.resumed === 'boolean' ? data.resumed : null,
+          };
+          updateMessage(liveAssistantId, { handoff });
           return;
         }
-        if (event.eventType === 'permission_resolved' && event.eventData) {
-          const requestId = (event.eventData as unknown as ChatPermissionResolvedEventData).requestId;
-          if (requestId) approvals.remove(runRequestKey(requestId));
+        if (event.eventType === 'notice') {
+          // A line the application leaves at this point of the turn: shown above this turn's answer, as after a reload
+          const text = ((event.eventData ?? {}) as Partial<ChatNoticeEventData>).text?.trim();
+          if (text) {
+            const existing = messages.value.find((m) => m.id === liveAssistantId)?.notices ?? [];
+            updateMessage(liveAssistantId, { notices: [...existing, { text, at: new Date().toISOString() }] });
+          }
           return;
         }
         if (event.eventType === 'compacted') {
@@ -2056,6 +2513,7 @@ export function createChatThreads(
         // out of the conversation they just opened.
         if (live.released || !isCurrent()) return;
         sawDone = true;
+        confirmDelivery();
         if (event.isError) noteFailure(event);
         // The backend may have created the thread for this turn.
         if (event.threadId) adoptThread(event.threadId, rows.titleHint);
@@ -2153,12 +2611,32 @@ export function createChatThreads(
       return reconcileWithThread(rows, { ...progress(), runId: undefined }, turn, resume.failure, resume.attempt + 1);
     }
 
+    // The server already has this message: an earlier request with its client id got through (it landed
+    // late, or this is a resend), and no second turn was started. Where that one got to is what shows.
+    if (!resume && failed && failed.status === 409 && failed.code === DUPLICATE_CLIENT_MESSAGE_ERROR_CODE && rows.outgoing) {
+      return settleFound(rows, progress(), turn, failed, 0, readClientMessage(failed.details));
+    }
+
     // The server refused the turn because the user is at a usage limit. It
-    // refuses BEFORE writing anything (no thread, no user message, no run), so
-    // the turn leaves the screen too and its text goes back into the composer:
-    // a notice with the reset time, not a failed reply to retry into the same wall.
+    // refuses BEFORE writing anything (no thread, no user message, no run). A
+    // new message stays on screen as not sent, with the reason and a resend; an
+    // edit or regenerate goes back to the thread as the server kept it. Either
+    // way the notice says when the limit resets.
     if (failed && failed.status != null && failed.code === USAGE_LIMIT_REACHED_ERROR_CODE) {
-      refuseTurn(rows, liveUserId, liveAssistantId, readUsageLimitDenial(failed.details));
+      if (rows.outgoing && !resume) {
+        rejectMessage(rows, liveUserId, liveAssistantId, failed);
+        noteUsageLimit(readUsageLimitDenial(failed.details));
+      } else {
+        refuseTurn(rows, liveUserId, liveAssistantId, readUsageLimitDenial(failed.details));
+      }
+      return 'failed';
+    }
+
+    // Any other refusal of a new message before its turn started (a 4xx answer, before the server said a word
+    // about the turn): the message was not sent, and says so; there is no reply to retry. A server error (5xx)
+    // is not a refusal: the turn failed, as a reply row says.
+    if (!resume && failed && isRefusal(failed.status) && rows.outgoing && !heard) {
+      rejectMessage(rows, liveUserId, liveAssistantId, failed);
       return 'failed';
     }
 
@@ -2190,6 +2668,14 @@ export function createChatThreads(
             ...errorFields,
             errorCode: limit.code,
           }
+        : streamFailed && interruptedBy && failed?.code === TURN_INTERRUPTED_ERROR_CODE
+          ? {
+              // Cut off by a restart or a process exit: the run's words stay, and the row says why and offers to continue
+              isStreaming: false,
+              status: 'interrupted',
+              ...errorFields,
+              interruption: { cause: (interruptedBy as { cause: string | null }).cause, detail: null, runId: runId ?? null, continuedAt: null },
+            }
         : streamFailed
           ? { isStreaming: false, status: 'error', ...errorFields }
           : {
@@ -2274,7 +2760,8 @@ export function createChatThreads(
   /**
    * A turn's stream broke: find out from the server how the turn stands. A run is picked up
    * after the last event seen (it replays what was missed and ends with the run's outcome,
-   * whether it is still going or long finished); without one, the thread is read back.
+   * whether it is still going or long finished); without one, a new message the server has not
+   * acknowledged is looked up by its client id (`lookUpDelivery`), and otherwise the thread is read back.
    * Waits for a hidden page to be shown first, and gives a server that cannot be reached a
    * second chance after a pause before leaving the turn unresolved.
    */
@@ -2304,7 +2791,112 @@ export function createChatThreads(
         { progress, attempt, failure },
       );
     }
+    if (canLookUp(rows, progress)) return lookUpDelivery(rows, progress, turn, failure, attempt);
     return reconcileWithThread(rows, progress, turn, failure, attempt);
+  }
+
+  /**
+   * Whether a broken turn is asked about by its message's client id: a new message whose stored id the
+   * server has not reported yet. (A `chatApi` without the lookup, a hand-written one, keeps reading the thread.)
+   */
+  function canLookUp(rows: TurnRows, progress: TurnProgress): boolean {
+    return !!rows.outgoing
+      && (!progress.userId || progress.userId.startsWith(LOCAL_MESSAGE_PREFIX))
+      && typeof chatApi.getClientMessage === 'function';
+  }
+
+  /**
+   * Ask the server where a new message whose request broke got to (`getClientMessage`). Found: see
+   * `settleFound`. Not found (`AI_CLIENT_MESSAGE_NOT_FOUND`): proven not to have arrived, so it is shown as
+   * not sent and offered again (never sent again by itself). The server cannot be reached: asked again, and
+   * past the attempts the message is left unconfirmed (`leaveUnresolved`).
+   */
+  async function lookUpDelivery(
+    rows: TurnRows,
+    progress: TurnProgress,
+    turn: number,
+    failure: ChatThreadsError,
+    attempt: number,
+  ): Promise<TurnOutcome> {
+    const isCurrent = () => turn === turnSeq;
+    const clientMessageId = rows.outgoing?.clientMessageId;
+    if (!clientMessageId) return reconcileWithThread(rows, progress, turn, failure, attempt);
+    let result: Awaited<ReturnType<typeof chatApi.getClientMessage>>;
+    try {
+      result = await chatApi.getClientMessage(clientMessageId);
+    } catch {
+      if (!isCurrent()) return 'superseded';
+      return recoverTurn(rows, progress, turn, failure, attempt + 1);
+    }
+    if (!isCurrent()) return 'superseded';
+    if (result.succeeded && result.data) return settleFound(rows, progress, turn, failure, attempt, result.data);
+    if (result.errorCode === CLIENT_MESSAGE_NOT_FOUND_ERROR_CODE || result.code === 404) {
+      rejectMessage(rows, progress.userId, progress.assistantId, {
+        operation: 'turn',
+        message: 'The message did not reach the server',
+        code: CLIENT_MESSAGE_NOT_FOUND_ERROR_CODE,
+        details: null,
+        status: 404,
+      });
+      return 'unanswered';
+    }
+    return recoverTurn(rows, progress, turn, failure, attempt + 1);
+  }
+
+  /**
+   * The server has the message (a lookup found it, or a send was refused as a duplicate of it). Waiting in
+   * the queue: the queue lists it, so its bubble and reply row go. A message of the conversation: its bubble
+   * takes the stored id, and a run answering it is picked up (from the start when it is not the run this
+   * stream followed), otherwise the thread is read back for its answer. Found without a message id (a 409
+   * from a request that lost a race to the same id): asked again.
+   */
+  function settleFound(
+    rows: TurnRows,
+    progress: TurnProgress,
+    turn: number,
+    failure: ChatThreadsError,
+    attempt: number,
+    found: ClientMessageDto | null,
+  ): Promise<TurnOutcome> {
+    if (found?.queued && !found.messageId) {
+      messages.value = messages.value.filter((m) => m.id !== progress.userId && m.id !== progress.assistantId);
+      endTurn();
+      adoptThread(found.threadId, rows.titleHint);
+      void messageQueue.refresh();
+      return Promise.resolve('answered');
+    }
+    if (!found?.messageId) return recoverTurn(rows, progress, turn, failure, attempt + 1);
+    if (progress.userId) replaceMessageId(progress.userId, found.messageId);
+    setDelivery(found.messageId, 'sent');
+    const next: TurnProgress = { ...progress, userId: found.messageId, threadId: found.threadId };
+    if (found.runId) {
+      const sameRun = found.runId === progress.runId;
+      return recoverTurn(
+        rows,
+        sameRun ? next : { ...next, runId: found.runId, sequence: 0, text: '', reasoning: '', toolCalls: [] },
+        turn,
+        failure,
+        attempt,
+      );
+    }
+    return reconcileWithThread(rows, { ...next, runId: undefined }, turn, failure, attempt);
+  }
+
+  /**
+   * A new message the server refused before its turn started (a usage limit, a rule), or that proved not to
+   * have arrived: its bubble stays, saying it was not sent and why, and its reply row goes. `resendMessage`
+   * sends it again as it was, an edit sends new text. A new conversation's optimistic sidebar row goes: the
+   * server created nothing.
+   */
+  function rejectMessage(rows: TurnRows, userId: string | undefined, assistantId: string, failure: ChatThreadsError): void {
+    messages.value = messages.value
+      .filter((m) => m.id !== assistantId)
+      .map((m) => (m.id === userId
+        ? { ...m, delivery: 'rejected' as const, error: wordingOf(failure), errorCode: failure.code, errorDetails: failure.details }
+        : m));
+    if (userId && rows.outgoing) unsent.set(userId, rows.outgoing);
+    endTurn();
+    dropPendingRow(false);
   }
 
   /**
@@ -2371,6 +2963,7 @@ export function createChatThreads(
     // kept (if it kept it) is the row Retry asks again.
     const stored = at >= 0 ? page[at]?.id : undefined;
     if (stored && progress.userId) replaceMessageId(progress.userId, stored);
+    if (stored && rows.outgoing) setDelivery(stored, 'sent');
     markReplyFailed(progress.assistantId, failure);
     endTurn();
     adoptThread(threadId, rows.titleHint);
@@ -2400,7 +2993,17 @@ export function createChatThreads(
    * what is needed to ask again when the page comes back, it goes online, or Retry is pressed.
    */
   function leaveUnresolved(rows: TurnRows, progress: TurnProgress, failure: ChatThreadsError): TurnOutcome {
-    markReplyFailed(progress.assistantId, failure);
+    if (canLookUp(rows, progress)) {
+      // Whether the message arrived is what is unknown: its bubble says so (with Check). An empty reply
+      // row would only say it again; one with words keeps them, as a failed reply.
+      const reply = messages.value.find((m) => m.id === progress.assistantId);
+      const said = !!reply && (!!reply.content || !!reply.reasoning || (reply.toolCalls?.length ?? 0) > 0);
+      if (said) markReplyFailed(progress.assistantId, failure);
+      else messages.value = messages.value.filter((m) => m.id !== progress.assistantId);
+      setDelivery(progress.userId, 'unconfirmed');
+    } else {
+      markReplyFailed(progress.assistantId, failure);
+    }
     endTurn();
     if (progress.threadId) adoptThread(progress.threadId, rows.titleHint);
     else dropPendingRow(true);
@@ -2413,17 +3016,22 @@ export function createChatThreads(
     const pending = unresolved.value;
     if (!pending || isStreaming.value) return Promise.resolve('superseded');
     unresolved.value = null;
-    if (!messages.value.some((m) => m.id === pending.progress.assistantId)) return Promise.resolve('superseded');
+    const { userId, assistantId } = pending.progress;
+    const hasReply = messages.value.some((m) => m.id === assistantId);
+    const userIndex = userId ? messages.value.findIndex((m) => m.id === userId) : -1;
+    if (!hasReply && userIndex < 0) return Promise.resolve('superseded');
     const turn = ++turnSeq;
     isStreaming.value = true;
     activeRunId.value = pending.progress.runId;
-    updateMessage(pending.progress.assistantId, {
-      isStreaming: true,
-      status: 'streaming',
-      error: null,
-      errorCode: null,
-      errorDetails: null,
-    });
+    const streaming = { isStreaming: true, status: 'streaming' as const, error: null, errorCode: null, errorDetails: null };
+    if (hasReply) {
+      updateMessage(assistantId, streaming);
+    } else {
+      // An unconfirmed message's reply row went with the failure: it comes back while the server is asked.
+      const row: ChatMessage = { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), ...streaming };
+      messages.value = [...messages.value.slice(0, userIndex + 1), row, ...messages.value.slice(userIndex + 1)];
+    }
+    if (messages.value.some((m) => m.id === userId && m.delivery === 'unconfirmed')) setDelivery(userId, 'sending');
     return recoverTurn(pending.rows, pending.progress, turn, pending.failure, 0);
   }
 
@@ -2786,6 +3394,8 @@ export function createChatThreads(
     loadThreads,
     loadMoreThreads,
     searchThreads,
+    searchConversations,
+    findInThread,
     selectThread,
     refreshThread,
     loadOlderMessages,
@@ -2795,8 +3405,15 @@ export function createChatThreads(
     send,
     regenerate,
     editMessage,
+    canRewind,
+    rewindTo,
+    forkFrom,
+    forkedFrom: readonly(forkedFrom),
     abort: stopTurn,
     stopTask,
+    resendMessage,
+    continueTurn,
+    checkDelivery,
     updateMessage,
     resolveAttachmentUrl,
     approvals,
@@ -2813,6 +3430,8 @@ const QUEUE_FAILURES: Record<MessageQueueOperation, string> = {
   'edit-queued': 'The queued message could not be changed',
   'remove-queued': 'The queued message could not be removed',
   'send-queued-now': 'The queued message could not be sent now',
+  'resume-queue': 'The held messages could not be sent',
+  'queue-delivery': 'Could not change when the queued message goes',
 };
 
 function findLastIndex<T>(items: readonly T[], predicate: (item: T) => boolean): number {
@@ -2820,4 +3439,20 @@ function findLastIndex<T>(items: readonly T[], predicate: (item: T) => boolean):
     if (predicate(items[i] as T)) return i;
   }
   return -1;
+}
+
+/**
+ * The `ClientMessageDto` a 409 `AI_DUPLICATE_CLIENT_MESSAGE` carries in its details, read defensively; null when
+ * it is not one (then the server is asked).
+ */
+function readClientMessage(details: Readonly<Record<string, unknown>> | null): ClientMessageDto | null {
+  if (!details || typeof details.threadId !== 'string' || typeof details.clientMessageId !== 'string') return null;
+  const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
+  return {
+    clientMessageId: details.clientMessageId,
+    threadId: details.threadId,
+    messageId: text(details.messageId),
+    runId: text(details.runId),
+    queued: (details.queued as ClientMessageDto['queued']) ?? null,
+  };
 }

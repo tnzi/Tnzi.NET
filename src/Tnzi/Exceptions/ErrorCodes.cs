@@ -235,6 +235,18 @@ public static class ErrorCodes
     public const string NOTIFICATION_SEND_ERROR = "NOTIFICATION_SEND_ERROR";
     public const string NOTIFICATION_INVALID_TIME_ZONE = "NOTIFICATION_INVALID_TIME_ZONE";
 
+    /// <summary>推送网关拒绝了这个令牌（已注销、格式不对、属于另一个项目）。换一个令牌之前不要重试。</summary>
+    public const string NOTIFICATION_PUSH_TOKEN_REJECTED = "NOTIFICATION_PUSH_TOKEN_REJECTED";
+
+    /// <summary>推送网关节流，注册没有改动（原有的注册保留）。按 <c>RetryAfterSeconds</c> 稍后重试。</summary>
+    public const string NOTIFICATION_PUSH_GATEWAY_THROTTLED = "NOTIFICATION_PUSH_GATEWAY_THROTTLED";
+
+    /// <summary>推送网关不可达，注册没有改动（原有的注册保留）。稍后重试。</summary>
+    public const string NOTIFICATION_PUSH_GATEWAY_UNAVAILABLE = "NOTIFICATION_PUSH_GATEWAY_UNAVAILABLE";
+
+    /// <summary>注册没能写进存储。应当重试。</summary>
+    public const string NOTIFICATION_PUSH_STORE_FAILED = "NOTIFICATION_PUSH_STORE_FAILED";
+
     // ==================== Template 模块错误码 ====================
     public const string TEMPLATE_ERROR = "TEMPLATE_ERROR";
     public const string TEMPLATE_NOT_FOUND = "TEMPLATE_NOT_FOUND";

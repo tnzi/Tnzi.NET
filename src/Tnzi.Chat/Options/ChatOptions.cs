@@ -83,6 +83,22 @@ public class ChatOptions
     public bool ExposeContactDetails { get; set; } = true;
 
     /// <summary>
+    /// 是否在聊天界面上显示用户的角色（联系人列表、成员、资料卡、群消息发送人旁的标签）。
+    /// 面向按部门分角色的部署：同名同事靠部门区分。超管角色永不显示。默认关闭。
+    /// </summary>
+    [RuntimeSetting(Label = "Show User Roles", I18n = "admin.modules.system.settings.fields.chatShowUserRoles",
+        Type = SettingFieldType.Boolean)]
+    public bool ShowUserRoles { get; set; }
+
+    /// <summary>
+    /// 显示哪些角色（角色名，逗号分隔，大小写不敏感）。留空 = 用户的全部角色（超管角色除外）。
+    /// 只在 <see cref="ShowUserRoles"/> 开启时生效；用于只显示「部门」类角色、隐藏「员工」这类人人都有的角色。
+    /// </summary>
+    [RuntimeSetting(Label = "Displayed Roles", I18n = "admin.modules.system.settings.fields.chatDisplayRoles",
+        Type = SettingFieldType.String)]
+    public string? DisplayRoles { get; set; }
+
+    /// <summary>
     /// 联系人目录/搜索单页返回上限。
     /// </summary>
     [RuntimeSetting(Label = "Contact Search Limit", I18n = "admin.modules.system.settings.fields.chatContactSearchLimit",

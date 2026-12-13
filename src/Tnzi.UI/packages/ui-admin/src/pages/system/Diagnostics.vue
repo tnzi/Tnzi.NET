@@ -332,7 +332,7 @@ const moduleColumns: DataTableColumns<ModuleDiagnosticsDto> = [
         h(TSvgIcon, {
           icon: row.isEnabled ? 'mdi:check-circle' : 'mdi:circle-off-outline',
           size: 14,
-          color: row.isEnabled ? 'var(--tnzi-success)' : 'var(--tnzi-base-text-muted)',
+          color: row.isEnabled ? 'var(--tnzi-success-text, var(--tnzi-success))' : 'var(--tnzi-base-text-muted)',
         }),
         h('span', { class: 'tnzi-mono' }, row.assembly),
       ]),

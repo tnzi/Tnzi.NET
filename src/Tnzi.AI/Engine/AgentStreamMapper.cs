@@ -30,6 +30,7 @@ public static class AgentStreamMapper
                 : chunk.ErrorCode
                   ?? (chunk.FinishReason == FinishReasons.GuardrailRejected ? ErrorCodes.GuardrailRejected : defaultErrorCode),
             UsageLimitResetsAt = chunk.UsageLimitResetsAt,
+            InterruptionCause = chunk.InterruptionCause,
             UsageLimitWindow = chunk.UsageLimitWindow,
             IsToolCall = chunk.IsToolCall,
             ToolCallNames = chunk.ToolCallNames,

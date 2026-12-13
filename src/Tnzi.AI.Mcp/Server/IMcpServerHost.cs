@@ -58,6 +58,17 @@ public interface IMcpServerHost
         IDictionary<string, JsonElement>? arguments,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// 调用指定 MCP 工具，带上客户端给这次调用的 id（见 <see cref="McpToolCallContext.ToolCallId"/>；没有就是 null）。
+    /// HTTP 端点从请求的 <c>_meta</c> 读出它再走这个入口。默认实现丢掉 id，供不需要它的自定义实现沿用。
+    /// </summary>
+    Task<CallToolResult> CallToolAsync(
+        string name,
+        IDictionary<string, JsonElement>? arguments,
+        string? toolCallId,
+        CancellationToken cancellationToken = default)
+        => CallToolAsync(name, arguments, cancellationToken);
+
     /// <summary>移除已暴露的 Agent</summary>
     bool RemoveAgent(Guid agentId) => false;
 

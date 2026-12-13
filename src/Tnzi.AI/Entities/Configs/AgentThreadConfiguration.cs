@@ -30,6 +30,9 @@ public class AgentThreadConfiguration : EntityTypeConfigurationBase<AgentThread,
         builder.HasIndex(e => e.LastActivityTime);
         builder.HasIndex(e => e.LastUserMessageTime);
 
+        // 按值引用，不设外键：源线程被删时分叉出来的线程照常存在，只是不再链得回去
+        builder.HasIndex(e => e.ForkedFromThreadId);
+
         // 列表与关注计数都按主人 + 在不在列表筛：一条复合索引同时服务两者
         builder.HasIndex(e => new { e.CreatorId, e.Listing });
     }

@@ -5,6 +5,7 @@
     v-model:active-section="section"
     :back="backTarget"
     :translate="t"
+    v-bind="$attrs"
   >
     <template #title>
       <span class="ud-title">{{ user?.userName || t('detail.loading') }}</span>
@@ -164,6 +165,11 @@ import { useSafeMessage } from '../../headless/useSafeMessage'
 import { toIsoDateValue } from '../../utils/calendar-date'
 import { formatDateOnly, hasFlag } from '@tnzi/core/utils'
 import { PendingUserActions, type UserDto } from '@tnzi/core/services/identity'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{ id: string }>()
 

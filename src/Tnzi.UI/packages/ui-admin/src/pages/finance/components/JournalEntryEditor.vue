@@ -336,11 +336,11 @@ async function save(post: boolean) {
 }
 
 .je-editor__diff--ok {
-  color: var(--tnzi-success, #18a058);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
 }
 
 .je-editor__diff--bad {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 
 .je-editor__footer {

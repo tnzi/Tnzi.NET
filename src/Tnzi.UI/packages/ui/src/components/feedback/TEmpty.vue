@@ -16,6 +16,9 @@
     <span class="t-empty__text">
       <slot name="description">{{ label }}</slot>
     </span>
+    <p v-if="props.hint || $slots.hint" class="t-empty__hint">
+      <slot name="hint">{{ props.hint }}</slot>
+    </p>
     <div v-if="$slots.default || $slots.action" class="t-empty__action">
       <slot />
       <slot name="action" />
@@ -41,6 +44,12 @@ export interface TEmptyProps {
   icon?: string
   /** Visual scale - icon size + vertical padding. */
   size?: TEmptySize
+  /**
+   * A second, smaller line under the text: what to do about it ("Invite
+   * someone to start a conversation"), or why the list is empty. One short
+   * sentence; it replaces a hand-written paragraph after the component.
+   */
+  hint?: string
 }
 
 const props = withDefaults(defineProps<TEmptyProps>(), {
@@ -48,6 +57,7 @@ const props = withDefaults(defineProps<TEmptyProps>(), {
   description: undefined,
   icon: 'mdi:inbox-outline',
   size: 'medium',
+  hint: undefined,
 })
 
 defineSlots<{
@@ -59,6 +69,8 @@ defineSlots<{
   icon?: () => unknown
   /** Replace the text line entirely. */
   description?: () => unknown
+  /** Replace the hint line (rich content: a link inside it). */
+  hint?: () => unknown
 }>()
 
 const label = computed(() => props.text || props.description || 'No data')
@@ -80,5 +92,15 @@ const iconSize = computed(() => ICON_SIZES[props.size])
 .t-empty--medium { padding: 48px 0; }
 .t-empty--large { padding: 64px 0; }
 .t-empty__text { font-size: 13px; }
+.t-empty__hint {
+  margin: 0;
+  max-width: 360px;
+  padding: 0 16px;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  color: var(--tnzi-base-text-muted, #9ca3af);
+  opacity: 0.85;
+}
 .t-empty__action { margin-top: 8px; }
 </style>

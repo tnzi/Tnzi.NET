@@ -5,6 +5,7 @@
     :title="title"
     :translate="t"
     :row-actions="rowActions"
+    v-bind="$attrs"
   >
     <template #form="{ formData, mode }">
       <!--
@@ -134,6 +135,11 @@ import { useSafeMessage } from '../../headless/useSafeMessage'
 import type { ColumnDef } from '../../headless/useColumnSettings'
 import type { FunctionModuleDto } from '@tnzi/core/services/authorization'
 import { functionModuleFormSchema, type FunctionModuleRow } from './function-module-config'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 type Row = FunctionModuleRow
 
@@ -429,7 +435,7 @@ onMounted(() => {
   color: var(--tnzi-base-text);
 }
 .t-fm-page__cascade-counts strong {
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
   font-size: 16px;
   min-width: 28px;
 }
@@ -442,7 +448,7 @@ onMounted(() => {
   user-select: none;
 }
 .t-fm-page__cascade-details summary:hover {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-fm-page__cascade-mod-list {
   list-style: none;

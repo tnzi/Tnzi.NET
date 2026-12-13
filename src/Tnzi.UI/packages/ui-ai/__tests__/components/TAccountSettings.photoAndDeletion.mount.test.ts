@@ -221,15 +221,35 @@ describe('TAccountSettings - fields and buttons', () => {
     expect(ctrl.draft.value.nickname).toBe('Ada L.');
   });
 
-  it('Save is the primary button, disabled while nothing changed, busy while saving', async () => {
-    const ctrl = fakeController();
+  it('the profile shows Cancel and Save only once something changed; Save is primary and busy while saving', async () => {
+    const dirty = ref(false);
+    const ctrl = { ...fakeController(), dirty: computed(() => dirty.value) };
     const root = await mount(ctrl);
-    const save = button(root, 'Save');
-    expect(save.classList.contains('t-button--primary')).toBe(true);
-    expect(save.disabled).toBe(true);
+    expect(root.querySelector('[data-account-profile-actions]')).toBeNull();
+    dirty.value = true;
+    await nextTick();
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-account-profile-actions] button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Cancel', 'Save']);
+    expect(buttons[1]!.classList.contains('t-button--primary')).toBe(true);
+    buttons[0]!.click();
+    expect(ctrl.resetDraft).toHaveBeenCalled();
     ctrl.busy.value = true;
     await nextTick();
     expect(button(root, 'Save').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('the password group shows Cancel and Update password once something is typed; Cancel clears it', async () => {
+    const root = await mount(fakeController());
+    expect(root.querySelector('[data-account-password-actions]')).toBeNull();
+    type(field(root, 'Current password'), 'old-secret');
+    await nextTick();
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-account-password-actions] button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual(['Cancel', 'Update password']);
+    expect(buttons[1]!.disabled).toBe(true);
+    buttons[0]!.click();
+    await nextTick();
+    expect(field(root, 'Current password').value).toBe('');
+    expect(root.querySelector('[data-account-password-actions]')).toBeNull();
   });
 
   it('changes the email in two steps: type the address, send, type the code, Enter confirms', async () => {
@@ -291,7 +311,8 @@ describe('TAccountSettings - fields and buttons', () => {
     /* settings-fields.css loads before controls.css, so a single class would lose
        to `.t-input { width: 100% }` on source order for a field carrying both. */
     const css = readFileSync(resolve(__dirname, '../../src/components/settings/settings-fields.css'), 'utf8');
-    expect(css).toMatch(/\.t-input\.t-settings-field__control\s*\{[^}]*width:\s*320px/);
+    // The settings column's width, which TSettingRow also gives a field placed straight in it.
+    expect(css).toMatch(/\.t-input\.t-settings-field__control\s*\{[^}]*width:\s*var\(--tnzi-ai-setting-control-width/);
   });
 
   it('a mismatched confirmation marks the box and does not call the controller', async () => {

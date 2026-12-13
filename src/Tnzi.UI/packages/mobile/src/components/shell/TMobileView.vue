@@ -26,7 +26,8 @@ import { gateViewNavigation, restoreViewStack, whenViewLands, type GatedView } f
 import { currentPage, pageFacts, setPanelSwipe } from '../../engine/shell';
 import type { EngineObject } from '../../engine/framework7';
 import { connectRouterSync, sameMobileUrl, type ConnectableRouter } from '../../headless/router-sync';
-import { mobileParentChain, rootMatcherFromRoutes, sheetGroupOf, type MobileRoute } from '../../headless/mobile-routes';
+import { mobileParentChain, rootMatcherFromRoutes, routeTitleOf, sheetGroupOf, type MobileRoute } from '../../headless/mobile-routes';
+import { createViewTitles } from '../../headless/view-titles';
 import { createMobileStacks, type MobileStack } from '../../headless/mobile-stacks';
 import { MOBILE_VIEW_KEY, panelSwipeEnabled } from '../../headless/mobile-shell';
 import TMobileSheetStack from './TMobileSheetStack.vue';
@@ -66,7 +67,15 @@ const engineRoutes = toEngineRoutes(mainRoutes);
 const flaggedRoot = rootMatcherFromRoutes(props.routes);
 const hasRootFlags = props.routes.some(r => r.root);
 const isRoot = (path: string): boolean => (props.isRoot ? props.isRoot(path) : flaggedRoot(path));
-provide(MOBILE_VIEW_KEY, { isRoot, presentation: 'main' });
+const titles = createViewTitles(url => routeTitleOf(props.routes, url));
+provide(MOBILE_VIEW_KEY, {
+  isRoot,
+  presentation: 'main',
+  setTitle: titles.set,
+  backTitleFor: titles.backTitleFor,
+  replaceUrl: (from, to) => replacePageUrl(from, to),
+});
+const followHistory = () => titles.setHistory(mainNav?.history() ?? []);
 
 const appRouter = getCurrentInstance()?.appContext.config.globalProperties.$router as ConnectableRouter | undefined;
 const router = computed<ConnectableRouter | null>(() => (props.router === false ? null : props.router ?? appRouter ?? null));
@@ -103,6 +112,10 @@ const mainStack: MobileStack = {
   history: () => mainNav?.history() ?? [initialUrl],
   navigate: (url, options) => mainNav?.navigate(url, options),
   back: () => mainNav?.back(),
+  updateUrl: (url) => {
+    mainNav?.updateCurrentUrl(url);
+    followHistory();
+  },
 };
 
 const stacks = createMobileStacks({
@@ -122,6 +135,13 @@ const stacks = createMobileStacks({
 });
 cleanups.push(stacks.subscribe(url => emit('navigated', url)));
 
+/** A page on top of the main view or of the open sheet changed its query in place. */
+function replacePageUrl(from: string, to: string): boolean {
+  if (!stacks.updateCurrentUrl(from, to)) return false;
+  titles.rename(from, to);
+  return true;
+}
+
 function onSheetViewInit(key: number, instance: EngineObject): void {
   const current = sheet.value;
   if (!current || current.key !== key) return;
@@ -138,6 +158,7 @@ function onSheetViewInit(key: number, instance: EngineObject): void {
     history: () => sheetNav?.history() ?? [],
     navigate: (url, options) => sheetNav?.navigate(url, options),
     back: () => sheetNav?.back(),
+    updateUrl: (url) => sheetNav?.updateCurrentUrl(url),
   });
 }
 
@@ -171,18 +192,23 @@ function onViewInit(instance: EngineObject): void {
   cleanups.push(() => mainNav?.dispose());
 
   const onBeforeIn = (page: EngineObject) => {
+    followHistory();
     // Hand the edge to the swipe back as soon as a pushed page starts
     // coming in; give it to the drawer only once a root page is fully in
     // (a cancelled back swipe never gets there).
     if (!swipeRule(page)) setPanelSwipe(props.panelSide, false);
   };
   const onAfterIn = (page: EngineObject) => {
+    followHistory();
     if (!sheet.value) setPanelSwipe(props.panelSide, swipeRule(page));
   };
   // `routeChange`, not `routeChanged`: the engine emits the latter only at
   // the end of an animated push or back, never for a stack replaced by a
   // root navigation, which vue-router must follow as well.
-  const onRouteChanged = (route: EngineObject) => stacks.mainChanged(String(route?.url ?? ''));
+  const onRouteChanged = (route: EngineObject) => {
+    followHistory();
+    stacks.mainChanged(String(route?.url ?? ''));
+  };
   engineRouter.on('pageBeforeIn', onBeforeIn);
   engineRouter.on('pageAfterIn', onAfterIn);
   engineRouter.on('routeChange', onRouteChanged);
@@ -193,6 +219,7 @@ function onViewInit(instance: EngineObject): void {
   });
 
   restoreViewStack(instance, initialUnder);
+  followHistory();
   if (requestedSheet) stacks.openDeep(requested);
 
   const syncRouter = router.value;
@@ -230,6 +257,7 @@ function openDeepLink(url: string): void {
   dropLanding = whenViewLands(view, url, () => {
     dropLanding = null;
     restoreViewStack(view, under);
+    followHistory();
   });
   mainNav.navigate(url, { reloadAll: true, animate: false });
 }

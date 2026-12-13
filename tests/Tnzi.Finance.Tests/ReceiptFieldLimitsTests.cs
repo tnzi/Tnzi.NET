@@ -37,13 +37,20 @@ public class ReceiptFieldLimitsTests
         notes.ShouldBeEmpty();
     }
 
+    // decimal literals, not [InlineData] doubles: the runner's double-to-decimal conversion of
+    // attribute arguments differs between environments (12.34 can arrive as 12.33999...).
+    public static TheoryData<decimal, decimal> PercentageCases => new()
+    {
+        { 95m, 0.95m },
+        { 100m, 1m },
+        { 2m, 0.02m },
+    };
+
     /// <summary>
     /// 模型按百分比作答是常见行为；(1, 100] 按百分比还原是唯一说得通的读法。
     /// </summary>
     [Theory]
-    [InlineData(95, 0.95)]
-    [InlineData(100, 1)]
-    [InlineData(2, 0.02)]
+    [MemberData(nameof(PercentageCases))]
     public void Confidence_above_one_is_read_as_a_percentage(decimal raw, decimal expected)
     {
         var notes = new List<string>();

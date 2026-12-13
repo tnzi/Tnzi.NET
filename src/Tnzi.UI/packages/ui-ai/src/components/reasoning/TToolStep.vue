@@ -134,7 +134,7 @@ function toggle(): void {
   align-items: flex-start;
   min-width: 0;
   max-width: 100%;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 1.5;
 }
 /* The line: secondary text, no box. Only as wide as its words, so the hover and
@@ -190,14 +190,14 @@ button.t-tool-step__line:focus-visible {
 }
 .t-tool-step__subject.is-mono {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-code);
 }
 .t-tool-step__meta {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-tertiary);
   white-space: nowrap;
 }
@@ -220,7 +220,7 @@ button.t-tool-step__line:focus-visible {
   background: var(--tnzi-ai-fill-card);
   border-radius: var(--tnzi-ai-control-radius-lg);
   color: var(--tnzi-ai-text);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
 }
 .t-tool-step__after {
   align-self: stretch;

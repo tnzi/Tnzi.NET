@@ -59,6 +59,11 @@ public class AgentThreadDto
     /// the thread has something its owner has not read.
     /// </summary>
     public bool Unread { get; set; }
+    /// <summary>
+    /// Where the thread was forked from (<c>POST chat/threads/{id}/fork</c>); null when it was not forked. A list shows a fork
+    /// marker from it; the title is the source's and is not changed.
+    /// </summary>
+    public ThreadForkOriginDto? ForkedFrom { get; set; }
 }
 
 /// <summary>
@@ -234,6 +239,11 @@ public class AgentThreadDetailDto
     /// the thread has something its owner has not read.
     /// </summary>
     public bool Unread { get; set; }
+    /// <summary>
+    /// Where the thread was forked from, with the source thread's title (null when the source is gone); null when it was not
+    /// forked. The conversation's top shows one line linking back.
+    /// </summary>
+    public ThreadForkOriginDto? ForkedFrom { get; set; }
     /// <summary>Recent messages</summary>
     public List<ThreadMessageDto> Messages { get; set; } = [];
 }
@@ -268,13 +278,35 @@ public class ThreadMessageDto
     /// <summary>Feedback submission time</summary>
     public DateTime? FeedbackTime { get; set; }
     /// <summary>
-    /// How the reply ended when it did not simply complete: <c>stopped</c>, <c>failed</c> or <c>usage_limit</c> (null otherwise).
+    /// How the reply ended when it did not simply complete: <c>stopped</c>, <c>failed</c>, <c>usage_limit</c>,
+    /// <c>compacted</c> or <c>interrupted</c> (null otherwise). On a user message only <c>continuation</c>: the platform's
+    /// prompt of a turn that continues an interrupted one, not something the user wrote.
     /// </summary>
     public string? Status { get; set; }
     /// <summary>
     /// When <see cref="Status"/> is <c>usage_limit</c>: when the external CLI's account limit resets (UTC), if the CLI said.
     /// </summary>
     public DateTime? UsageLimitResetsAt { get; set; }
+    /// <summary>On a reply of an external run: the run that wrote it (null for built-in engine replies and older replies).</summary>
+    public Guid? RunId { get; set; }
+    /// <summary>
+    /// When <see cref="Status"/> is <c>interrupted</c>: why (<c>service_restart</c> or <c>process_exited</c>); null when not recorded.
+    /// </summary>
+    public string? InterruptionCause { get; set; }
+    /// <summary>When <see cref="Status"/> is <c>interrupted</c>: what is known about it (the host's reason, an exit code; English).</summary>
+    public string? InterruptionDetail { get; set; }
+    /// <summary>
+    /// When <see cref="Status"/> is <c>interrupted</c>: when the turn was continued (<c>POST chat/runs/{runId}/continue</c>);
+    /// null while it has not been. An interruption is continued once.
+    /// </summary>
+    public DateTime? ContinuedAt { get; set; }
+    /// <summary>
+    /// On a reply: when the turn (the part of it this message holds) started working (UTC), as the writer of the reply saw it.
+    /// Null when not known (built-in engine replies, replies stored before it was recorded); a client then shows no duration.
+    /// </summary>
+    public DateTime? TurnStartTime { get; set; }
+    /// <summary>On a reply: when that part of the turn ended (UTC); written with <see cref="TurnStartTime"/>.</summary>
+    public DateTime? TurnEndTime { get; set; }
     /// <summary>
     /// On a user message: the per-turn metadata the client sent with it (<c>ChatRequestDto.Metadata</c>); null when none.
     /// </summary>
@@ -284,6 +316,38 @@ public class ThreadMessageDto
     /// (those are also referenced from the tool call results by id).
     /// </summary>
     public List<AttachmentDto>? Attachments { get; set; }
+    /// <summary>
+    /// On a reply: the conversation moved to another external CLI at this turn (the <c>handoff</c> stream event, stored);
+    /// null when it did not. Shown as a quiet line above the answer.
+    /// </summary>
+    public CliHandoff? Handoff { get; set; }
+    /// <summary>
+    /// Quiet lines shown before the message, left by the application (the <c>notice</c> stream event, stored with the
+    /// answer, or <c>IAgentThreadInternalService.AddMessageNoticeAsync</c>); null when there are none. Not part of the conversation
+    /// the model sees.
+    /// </summary>
+    public List<ThreadMessageNotice>? Notices { get; set; }
+}
+
+/// <summary>
+/// 显示在一条线程消息前面的一行说明（<see cref="ThreadMessageDto.Notices"/>）。
+/// </summary>
+public sealed record ThreadMessageNotice
+{
+    /// <summary>单条说明的最大长度；更长的截断。</summary>
+    public const int MaxTextLength = 500;
+
+    /// <summary>一条消息上最多保留几条说明；更多时丢掉最早的。</summary>
+    public const int MaxPerMessage = 20;
+
+    /// <summary>要显示的那一行，原样显示。</summary>
+    public required string Text { get; init; }
+
+    /// <summary>使用方自己的种类（例如 <c>account_switch</c>），界面可据此换图标或文案；框架不解读。</summary>
+    public string? Kind { get; init; }
+
+    /// <summary>它发生的时刻（UTC）。</summary>
+    public DateTime? At { get; init; }
 }
 
 /// <summary>
@@ -296,7 +360,25 @@ public sealed record ThreadMessageRef(Guid Id, int Order, string Content)
 {
     /// <summary>这条消息存下的每轮元数据（JSON 对象）；没有时为 null。</summary>
     public string? MetadataJson { get; init; }
+
+    /// <summary>这条消息的状态（<see cref="Tnzi.AI.Metadata.ThreadMessageStatuses"/>）；普通用户消息为 null。</summary>
+    public string? Status { get; init; }
 }
+
+/// <summary>
+/// 回退截掉的东西（<c>IAgentThreadInternalService.RewindToUserMessageAsync</c>）。
+/// </summary>
+/// <param name="MessageId">被回退到的那条用户消息（已删）。</param>
+/// <param name="Text">它的文本。</param>
+/// <param name="MetadataJson">它存下的每轮元数据；没有时为 null。</param>
+/// <param name="Attachments">它随带的用户上传附件（内容内联）。</param>
+/// <param name="RemovedUserMessageIds">删掉的全部用户消息，按顺序；第一条就是 <paramref name="MessageId"/>。</param>
+public sealed record ThreadRewindCut(
+    Guid MessageId,
+    string Text,
+    string? MetadataJson,
+    IReadOnlyList<RewoundAttachmentDto> Attachments,
+    IReadOnlyList<Guid> RemovedUserMessageIds);
 
 /// <summary>
 /// 一页线程消息（往回翻页）。

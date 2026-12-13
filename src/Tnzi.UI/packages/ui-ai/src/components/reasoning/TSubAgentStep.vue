@@ -57,9 +57,9 @@ const opensPanel = computed(() => !!view?.panel.value)
 const isCurrent = computed(() => opensPanel.value && view?.current.value === props.toolCall.id)
 const expanded = computed(() => (opensPanel.value ? isCurrent.value : inline.value))
 
-function open(): void {
+function open(event: MouseEvent): void {
   if (opensPanel.value && view && props.toolCall.id) {
-    view.open(props.toolCall.id, { from: props.from })
+    view.open(props.toolCall.id, { from: props.from, opener: event.currentTarget as HTMLElement })
     return
   }
   inline.value = !inline.value
@@ -81,6 +81,7 @@ const statusIcon: Record<string, string> = {
       :aria-pressed="opensPanel ? isCurrent : undefined"
       :aria-label="formatAiMessage(t.tasks.open, { title })"
       data-sub-agent-step
+      :data-task-opener="toolCall.id || undefined"
       @click="open"
     >
       <span class="t-sub-agent-step__mark" aria-hidden="true">
@@ -124,7 +125,7 @@ const statusIcon: Record<string, string> = {
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -142,7 +143,7 @@ const statusIcon: Record<string, string> = {
   align-items: center;
   justify-content: center;
   width: 16px;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-sub-agent-step.is-completed .t-sub-agent-step__mark { color: var(--tnzi-ai-success); }
@@ -171,7 +172,7 @@ const statusIcon: Record<string, string> = {
   background: var(--tnzi-ai-tool-call-bg);
   color: var(--tnzi-ai-text-secondary);
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 18px;
 }
 .t-sub-agent-step__meta {
@@ -180,7 +181,7 @@ const statusIcon: Record<string, string> = {
   gap: 4px;
   margin-left: auto;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   white-space: nowrap;
 }
 .t-sub-agent-step__duration { font-variant-numeric: tabular-nums; }

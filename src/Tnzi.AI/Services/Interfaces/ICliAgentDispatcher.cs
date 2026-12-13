@@ -127,17 +127,18 @@ public interface ICliAgentDispatcher
         => Task.FromResult<IReadOnlySet<Guid>?>(null);
 
     /// <summary>
-    /// 以系统身份读一组运行此刻的状态。字典里没有的 id 是不存在的运行（从未有过，或随线程一起删掉了）。
+    /// 以系统身份读一组运行此刻的状态、失败分类与最后一次收到 CLI 事件的时间。字典里没有的 id 是不存在的运行（从未有过，或随线程一起删掉了）。
     /// </summary>
     /// <remarks>
     /// 规则同 <see cref="GetActiveThreadRunIdsAsSystemAsync"/>（不判定可见性、跨租户、不挂端点）。线程的消息队列的扫描据此补上
-    /// 漏掉的 <c>CliRunFinishedEvent</c>（服务在一轮结束前后重启）。默认实现返回 null（说不出来），扫描跳过这些运行，只靠事件。
+    /// 漏掉的 <c>CliRunFinishedEvent</c>（服务在一轮结束前后重启），按与事件同样的映射（<see cref="ChatTurnEndings.FromCliRun"/>）
+    /// 决定排队消息往前走还是扣住，所以要带失败分类。默认实现返回 null（说不出来），扫描跳过这些运行，只靠事件。
     /// </remarks>
     /// <param name="runIds">要读的运行。</param>
     /// <param name="cancellationToken">取消令牌。</param>
-    Task<IReadOnlyDictionary<Guid, CliRunStatus>?> GetStatusesAsSystemAsync(
+    Task<IReadOnlyDictionary<Guid, CliRunState>?> GetStatusesAsSystemAsync(
         IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken = default)
-        => Task.FromResult<IReadOnlyDictionary<Guid, CliRunStatus>?>(null);
+        => Task.FromResult<IReadOnlyDictionary<Guid, CliRunState>?>(null);
 
     /// <summary>
     /// 以系统身份问一条还没结束的运行：它这一轮进行中能不能收下线程消息队列交来的用户消息（写进它正在跑的进程，agent 在下一步之间收下），
@@ -189,7 +190,7 @@ public interface ICliAgentDispatcher
     /// <remarks>
     /// <para>
     /// 只有派出这次运行的人、或持 <c>ai.cliRun.execute</c> 的人能回答；其余一律 404（与运行不存在同一个答案）。
-    /// 选项不在请求给出的那些里 400；请求已经有了结局（别人先答了、超时、运行已结束）409。
+    /// 选项不在请求给出的那些里 400；请求已经有了结局（别人先答了、超时、运行已结束）409，错误详情是那个结局（<see cref="CliPermissionResolutionDto"/>）。
     /// </para>
     /// <para>
     /// 回答先落库，执行这次运行的服务端副本（可能是另一个）随即把它写给 CLI，并在事件流里发 <see cref="CliAgentEventType.PermissionResolved"/>。
@@ -198,6 +199,26 @@ public interface ICliAgentDispatcher
     /// </remarks>
     Task<Result> AnswerPermissionAsync(
         Guid runId, Guid requestId, CliPermissionAnswerDto answer, CancellationToken cancellationToken = default)
+        => Task.FromResult(Result.Failure(
+            "This ICliAgentDispatcher implementation does not relay permission requests.", 501,
+            ErrorCodes.CliPermissionNotSupported));
+
+    /// <summary>
+    /// 不经当前用户、以派出这次运行的那个人的名义回答它的一个请求：例如一段对话替用户回答它交出去的另一段对话里那次运行的卡片。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 按运行 id 与请求 id 定位，跨租户（调用方多半在后台作用域）。<see cref="CliPermissionAnswerAuthority.UserId"/> 不是运行的派出者，
+    /// 或 <see cref="CliPermissionAnswerAuthority.Authorize"/> 答 false：404，与运行不存在同一个答案。
+    /// </para>
+    /// <para>
+    /// 其余同 <see cref="AnswerPermissionAsync"/>：先到者为准（与本人在原对话里的回答、超时赛跑），已有结局时 409，
+    /// 错误详情是那个结局（<see cref="CliPermissionResolutionDto"/>）。默认实现答 501。
+    /// </para>
+    /// </remarks>
+    Task<Result> AnswerPermissionOnBehalfAsync(
+        Guid runId, Guid requestId, CliPermissionAnswerDto answer, CliPermissionAnswerAuthority authority,
+        CancellationToken cancellationToken = default)
         => Task.FromResult(Result.Failure(
             "This ICliAgentDispatcher implementation does not relay permission requests.", 501,
             ErrorCodes.CliPermissionNotSupported));
@@ -217,4 +238,19 @@ public interface ICliAgentDispatcher
         => Task.FromResult(Result.Failure<List<CliAgentEvent>>(
             "This ICliAgentDispatcher implementation does not relay permission requests.", 501,
             ErrorCodes.CliPermissionNotSupported));
+}
+
+/// <summary>一条外部运行此刻的状态（<see cref="ICliAgentDispatcher.GetStatusesAsSystemAsync"/>）。</summary>
+/// <param name="Status">运行状态。</param>
+/// <param name="FailureReason">失败分类；没有失败（还在跑、正常完成）时为 null。</param>
+/// <param name="LastEventAt">
+/// 最后一次收到 CLI 事件的时间（UTC，还没收到过、或实现说不出来时为 null）；每 30 秒最多落库一次，见 <see cref="CliRunDto.LastEventAt"/>。
+/// </param>
+public readonly record struct CliRunState(CliRunStatus Status, CliRunFailureReason? FailureReason, DateTime? LastEventAt = null)
+{
+    /// <summary>已到终态（不再排队、认领或执行）。</summary>
+    public bool IsTerminal => Status is not (CliRunStatus.Queued or CliRunStatus.Dispatched or CliRunStatus.Running);
+
+    /// <summary>就线程消息队列而言，这一轮怎么结束的（只对终态有意义）。</summary>
+    public ChatTurnEnding Ending => ChatTurnEndings.FromCliRun(Status, FailureReason);
 }

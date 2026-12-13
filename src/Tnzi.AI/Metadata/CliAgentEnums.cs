@@ -72,7 +72,20 @@ public enum CliAgentEventType
     /// 或者 CLI 不收它（拒绝、会话结束时还没轮到）。<see cref="Dtos.CliAgentEvent.UserMessage"/> 带排队消息的 id、正文，
     /// 收下时还带它写进线程的那条用户消息与它之前那一段回答。收下之后的事件属于对它的回答。
     /// </summary>
-    UserMessage = 12
+    UserMessage = 12,
+
+    /// <summary>
+    /// 这段对话换了一家 CLI：这一轮之前是另一家在答（例如 Claude Code），这一轮起由这家接着（例如 Codex）。
+    /// <see cref="Dtos.CliAgentEvent.Handoff"/> 带两家的名字与交给新 CLI 的轮数；<see cref="Dtos.CliAgentEvent.Content"/> 是一句可以直接显示的话。
+    /// 换回之前用过的那家、它的会话还在时，那家接着自己的会话（<see cref="Dtos.CliHandoff.Resumed"/>），只补上它没见过的几轮。
+    /// </summary>
+    Handoff = 13,
+
+    /// <summary>
+    /// 使用方要在对话里留下的一行说明（例如「从账号 A 换到账号 B，接着跑」，见 <c>CliUsageLimitDecision.Notice</c>）：
+    /// <see cref="Dtos.CliAgentEvent.Content"/> 是那一行，原样显示。随这一轮的回答存进线程（<c>ThreadMessageDto.Notices</c>）。
+    /// </summary>
+    Notice = 14
 }
 
 /// <summary>
@@ -211,6 +224,24 @@ public enum CliRunFailureReason
     /// 那样的回合看上去和成功一模一样，用户以为模型看到了图片。
     /// </summary>
     UnsupportedInput = 20
+}
+
+/// <summary>
+/// 一轮为什么被中断（<see cref="CliRunFailureReason.Interrupted"/> 的运行上记下的原因）：界面据此用一句话说清楚回答为什么停在半截。
+/// </summary>
+/// <remarks>
+/// 运行的 <c>Error</c> 写着知道的细节（宿主给的原因、退出码、stderr 尾部）。这一列之前结束的中断运行没有原因（null）。
+/// </remarks>
+public enum CliRunInterruptionCause
+{
+    /// <summary>
+    /// 服务停机或重启（部署、服务端崩溃）时这一轮正在跑，它的进程没能活下来或没能接回：停机时打回队列、重启后重新认领到的、
+    /// 已经写出过内容的运行；宿主说进程已经不在、或一直接不上的重新附着。
+    /// </summary>
+    ServiceRestart = 1,
+
+    /// <summary>CLI 进程在一轮中途自己退出了（崩溃、被系统杀掉），之前已经写出过回答或调用过工具。</summary>
+    ProcessExited = 2
 }
 
 /// <summary>

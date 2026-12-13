@@ -58,6 +58,12 @@ public class CliRun : MultiTenantAuditedEntity<Guid>
     /// <summary>本轮易变上下文（追加到提示尾部，不进 brief）。</summary>
     public string? PerTurnContext { get; set; }
 
+    /// <summary>
+    /// 这一轮生效的常驻说明（启动档案的 <c>StandingInstructions</c>，起进程时记下）。null = 没有。
+    /// 同一会话的下一轮拿它比较，说明变了就在那一轮开头写明加了什么、去掉了什么。
+    /// </summary>
+    public string? StandingInstructions { get; set; }
+
     /// <summary>最终交付物（不含过程叙述）。</summary>
     public string? Output { get; set; }
 
@@ -68,6 +74,12 @@ public class CliRun : MultiTenantAuditedEntity<Guid>
     /// 失败原因分类。在**做出判断的那个分支**确定，不从错误字符串反推。
     /// </summary>
     public CliRunFailureReason? FailureReason { get; set; }
+
+    /// <summary>
+    /// <see cref="FailureReason"/> 为 <see cref="CliRunFailureReason.Interrupted"/> 时，为什么被中断（服务重启、进程中途退出）；
+    /// <see cref="Error"/> 写着知道的细节。其余结局、以及这一列之前结束的中断运行为 null。
+    /// </summary>
+    public CliRunInterruptionCause? InterruptionCause { get; set; }
 
     /// <summary>provider 侧会话 ID，用于续接。</summary>
     public string? ProviderSessionId { get; set; }
@@ -166,10 +178,13 @@ public class CliRun : MultiTenantAuditedEntity<Guid>
     public string? ReattachHandle { get; set; }
 
     /// <summary>
-    /// 这条运行的用量由使用方在别处计量（<see cref="Services.CliLaunchEnvironment.UsageMeteredElsewhere"/>）：
-    /// 运行记录上照样有 CLI 报的用量，但不计入用户的用量窗口、不写用量日志。起进程时写下，接回来的进程沿用。
+    /// 这条运行的用量由谁计量（<see cref="Services.CliLaunchEnvironment.MeteringSource"/>）。不是平台时：
+    /// 运行记录上照样有 CLI 报的用量，用量日志记 token、不带成本、带着这个来源，但不计入用户的用量窗口。起进程时写下，接回来的进程沿用。
     /// </summary>
-    public bool UsageMeteredElsewhere { get; set; }
+    public UsageMeteringSource MeteringSource { get; set; }
+
+    /// <summary>用量不由平台计量（<see cref="MeteringSource"/> 不是平台）。不映射到列。</summary>
+    public bool UsageMeteredElsewhere => MeteringSource != UsageMeteringSource.Platform;
 
     /// <summary>
     /// 这条运行从什么时候起没有服务端在驱动它（停机时离开、或租约过期后第一次被发现），接回来时清空。
@@ -189,6 +204,16 @@ public class CliRun : MultiTenantAuditedEntity<Guid>
 
     /// <summary>已产生的事件条数（下一个 Sequence 的来源）。</summary>
     public int MessageCount { get; set; }
+
+    /// <summary>
+    /// 最后一次收到 CLI 事件的时间（UTC）；还没收到过时为 null。消费方据此显示「N 分钟没有更新」。
+    /// </summary>
+    /// <remarks>
+    /// 执行器每收到一条新事件就记一次，但同一条运行每 30 秒最多写库一次（<c>CliRunLastEventStamp</c>），免得每条事件多一次 UPDATE：
+    /// 库里的值因此最多比真正的最后一条事件早 30 秒。重新附着时重放的旧输出不算新事件。等人回答、等后台任务期间 CLI 本来就不说话，
+    /// 这段时间它不前进（运行的状态另有说法：等待中的请求、<see cref="AwaitingFollowUp"/>）。
+    /// </remarks>
+    public DateTime? LastEventAt { get; set; }
 
     /// <summary>取消请求标记。执行中的宿主看到它就整树终止子进程。</summary>
     public bool CancelRequested { get; set; }
@@ -251,4 +276,10 @@ public class CliRun : MultiTenantAuditedEntity<Guid>
 
     /// <summary>回写凭据的过期时间。运行到达终态时也一并失效，两者取先到的那个。</summary>
     public DateTime? WriteBackTokenExpiresAt { get; set; }
+
+    /// <summary>
+    /// 这次运行能经回写凭据调用的平台 MCP 工具（JSON 字符串数组，启动档案的 <c>PlatformTools</c>）；null = 部署允许的全部。
+    /// </summary>
+    /// <remarks>只收窄：凭据生效的是它与 <c>AI:Cli:WriteBack:AllowedTools</c> 的交集。</remarks>
+    public string? WriteBackToolNames { get; set; }
 }

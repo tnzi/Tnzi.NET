@@ -150,6 +150,28 @@ export default {
     yearAgo: 'A year ago',
   },
 
+  // Page and empty states (the phone's TMobilePageState / TMobileEmptyState / TMobileInfoTip)
+  pageState: {
+    loadFailed: "Couldn't load",
+    retry: 'Try again',
+    notFound: 'Not found',
+    notFoundHint: 'It may have been moved or deleted.',
+    moreInfo: 'More information',
+  },
+
+  // Category colour names (the phone's TMobileSwatchPicker: each swatch's accessible name)
+  colors: {
+    red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', mint: 'Mint', teal: 'Teal',
+    cyan: 'Cyan', blue: 'Blue', indigo: 'Indigo', purple: 'Purple', pink: 'Pink', brown: 'Brown', gray: 'Gray',
+  },
+
+  // Date and time row (the phone's TMobileDateTimeRow)
+  dateTimeRow: {
+    /** The value pill when nothing is chosen. */
+    none: 'None',
+    clear: 'Clear',
+  },
+
   // Model picker (the phone's TMobileModelPicker; ui-ai has its own words)
   modelPicker: {
     model: 'Model',

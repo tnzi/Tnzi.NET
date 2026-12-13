@@ -70,7 +70,7 @@ const emit = defineEmits<{
   background: var(--tnzi-ai-fill-card);
   border: none;
   border-radius: var(--tnzi-ai-control-radius-lg);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 .t-upgrade-banner__text {
@@ -85,7 +85,7 @@ const emit = defineEmits<{
   color: var(--tnzi-ai-info);
   text-decoration: none;
   font-weight: 500;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   padding: 4px 2px;
 }
 .t-upgrade-banner__cta:hover {

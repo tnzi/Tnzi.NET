@@ -722,7 +722,7 @@ body *::-webkit-scrollbar-thumb:active {
 
 .fin-party-link:hover,
 .fin-party-link:focus-visible {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   border-bottom-color: currentColor;
 }
 
@@ -735,7 +735,7 @@ body *::-webkit-scrollbar-thumb:active {
 /* A lapsed validity / expected date on a live estimate or purchase order -
    the one thing in that row that needs chasing today. */
 .fin-offer-lapsed {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   font-weight: 600;
 }
 

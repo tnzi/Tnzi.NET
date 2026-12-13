@@ -150,6 +150,27 @@ export default {
     yearAgo: '一年前',
   },
 
+  // 页面与空状态（手机的 TMobilePageState / TMobileEmptyState / TMobileInfoTip）
+  pageState: {
+    loadFailed: '加载失败',
+    retry: '重试',
+    notFound: '找不到',
+    notFoundHint: '它可能已被移动或删除。',
+    moreInfo: '更多信息',
+  },
+
+  // 分类色的名称（手机端 TMobileSwatchPicker：每个色块的无障碍名称）
+  colors: {
+    red: '红色', orange: '橙色', yellow: '黄色', green: '绿色', mint: '薄荷色', teal: '水鸭色',
+    cyan: '青色', blue: '蓝色', indigo: '靛蓝色', purple: '紫色', pink: '粉色', brown: '棕色', gray: '灰色',
+  },
+
+  // 日期时间行（手机端 TMobileDateTimeRow）
+  dateTimeRow: {
+    none: '无',
+    clear: '清除',
+  },
+
   // 模型选择器（手机的 TMobileModelPicker）
   modelPicker: {
     model: '模型',

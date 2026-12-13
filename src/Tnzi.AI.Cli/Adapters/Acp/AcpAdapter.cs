@@ -34,6 +34,10 @@ public class AcpAdapter : ICliProtocolAdapter
 
     private CliAgentTokenUsage _usage = new();
     private string? _sessionId;
+
+    /// <summary>运行时没有收下会话说明时改写进这一轮提示的那句话（见 <see cref="RememberInstructionsReceipt"/>）。</summary>
+    private string? _instructionsFallback;
+
     private string? _modelId;
     private string? _stopReason;
     private string? _failureMessage;
@@ -259,17 +263,13 @@ public class AcpAdapter : ICliProtocolAdapter
                 // 续接时也要带上 mcpServers：ACP 的 resume 会重新连接它们，
                 // 不带的话续接后的任务会比新任务少掉一批工具。
                 var resumeResult = await WithHandshakeTimeoutAsync(
-                    ct => client.RequestAsync("session/resume", new
-                    {
-                        cwd,
-                        sessionId = context.ResumeSessionId,
-                        mcpServers
-                    }, ct),
+                    ct => client.RequestAsync("session/resume", SessionParameters(context, cwd, mcpServers, context.ResumeSessionId), ct),
                     context.HandshakeTimeout,
                     cancellationToken);
 
                 _sessionId = ExtractSessionId(resumeResult) ?? context.ResumeSessionId;
                 RememberConfigOptions(resumeResult);
+                RememberInstructionsReceipt(resumeResult, context);
                 if (!string.Equals(_sessionId, context.ResumeSessionId, StringComparison.Ordinal))
                 {
                     _logger.LogWarning(
@@ -280,12 +280,13 @@ public class AcpAdapter : ICliProtocolAdapter
             else
             {
                 var newResult = await WithHandshakeTimeoutAsync(
-                    ct => client.RequestAsync("session/new", new { cwd, mcpServers }, ct),
+                    ct => client.RequestAsync("session/new", SessionParameters(context, cwd, mcpServers, sessionId: null), ct),
                     context.HandshakeTimeout,
                     cancellationToken);
 
                 _sessionId = ExtractSessionId(newResult);
                 RememberConfigOptions(newResult);
+                RememberInstructionsReceipt(newResult, context);
                 if (string.IsNullOrWhiteSpace(_sessionId))
                 {
                     Fail(CliRunFailureReason.HandshakeTimeout, "session/new returned no session id.");
@@ -311,9 +312,12 @@ public class AcpAdapter : ICliProtocolAdapter
                 return;
             }
 
+            var turn = _instructionsFallback is { } fallback
+                ? context with { TurnContext = string.IsNullOrWhiteSpace(context.TurnContext) ? fallback : $"{context.TurnContext}\n\n{fallback}" }
+                : context;
             var promptText = string.IsNullOrWhiteSpace(context.InlineSystemPrompt)
-                ? context.PromptWithTurnContext
-                : $"{context.InlineSystemPrompt}\n\n---\n\n{context.PromptWithTurnContext}";
+                ? turn.PromptWithTurnContext
+                : $"{context.InlineSystemPrompt}\n\n---\n\n{turn.PromptWithTurnContext}";
 
             await client.RequestAsync("session/prompt", new
             {
@@ -381,7 +385,9 @@ public class AcpAdapter : ICliProtocolAdapter
             {
                 ProtocolKey = key,
                 Title = title,
-                Options = AcpPermissionSelector.ReadOptions(parameters)
+                Options = AcpPermissionSelector.ReadOptions(parameters),
+                // ACP 的回答只是选中的选项，没有给 agent 的话
+                AcceptsMessage = false
             }
         };
     }
@@ -549,6 +555,63 @@ public class AcpAdapter : ICliProtocolAdapter
         }
     }
 
+    /// <summary>
+    /// <c>session/new</c> / <c>session/resume</c> 的参数：工作目录、MCP，加上这一轮的会话说明（<c>systemPrompt</c>，追加在 CLI 自己的说明之后）
+    /// 与附加目录。没有的字段不写：不认识它们的运行时照旧收到与此前相同的请求。
+    /// </summary>
+    /// <remarks>续接时也要带上 mcpServers：ACP 的 resume 会重新连接它们，不带的话续接后的任务会比新任务少掉一批工具。</remarks>
+    internal static Dictionary<string, object?> SessionParameters(
+        CliAgentLaunchContext context, string cwd, object mcpServers, string? sessionId)
+    {
+        var parameters = new Dictionary<string, object?>(StringComparer.Ordinal) { ["cwd"] = cwd };
+        if (sessionId is not null)
+        {
+            parameters["sessionId"] = sessionId;
+        }
+
+        parameters["mcpServers"] = mcpServers;
+        if (!string.IsNullOrWhiteSpace(context.SessionInstructions))
+        {
+            parameters["systemPrompt"] = new
+            {
+                mode = "append",
+                content = new[] { new { type = "text", text = context.SessionInstructions } }
+            };
+        }
+
+        if (context.AdditionalDirectories.Count > 0)
+        {
+            parameters["additionalDirectories"] = context.AdditionalDirectories;
+        }
+
+        return parameters;
+    }
+
+    /// <summary>
+    /// 会话说明有没有被收下：codex-acp 在应答里带回 <c>instructions</c>。没带回（运行时不认 <c>systemPrompt</c>）时，
+    /// 这一轮的提示里改写一句「去读说明文件」（<see cref="CliAgentLaunchContext.InstructionsFallback"/>），说明不至于悄悄丢掉。
+    /// </summary>
+    private void RememberInstructionsReceipt(JsonElement result, CliAgentLaunchContext context)
+    {
+        if (string.IsNullOrWhiteSpace(context.SessionInstructions))
+        {
+            return;
+        }
+
+        var received = result.ValueKind == JsonValueKind.Object
+                       && result.TryGetProperty("instructions", out var instructions)
+                       && instructions.ValueKind == JsonValueKind.Object;
+        if (received)
+        {
+            return;
+        }
+
+        _logger.LogInformation(
+            "[{Provider}] The runtime did not acknowledge the session instructions; asking the agent to read them from a file instead",
+            context.Provider.Key);
+        _instructionsFallback = context.InstructionsFallback;
+    }
+
     private static string? ExtractSessionId(JsonElement result)
         => result.ValueKind == JsonValueKind.Object && result.TryGetProperty("sessionId", out var id)
             ? id.GetString()
@@ -646,6 +709,10 @@ public class AcpAdapter : ICliProtocolAdapter
 
             case "tool_call_update":
                 HandleToolCallUpdate(payload, events);
+                break;
+
+            case "plan":
+                EmitPlan(payload, events);
                 break;
 
             case "usage_update":
@@ -771,6 +838,40 @@ public class AcpAdapter : ICliProtocolAdapter
             CallId = callId,
             Output = ReadToolOutput(payload),
             Status = status,
+            SessionId = _sessionId,
+            FileChanges = status == "completed" ? AcpFileChanges.Read(payload) : null
+        });
+    }
+
+    /// <summary>
+    /// 一份 ACP 计划（<c>plan</c> 更新，每次都是整份清单）投影成一次 <see cref="AcpFileChanges.TodoToolName"/> 工具调用，
+    /// 入参与 claude 的 <c>TodoWrite</c> 同形（<c>todos</c>：<c>content</c> / <c>status</c>）：界面只认一种任务清单。
+    /// </summary>
+    private void EmitPlan(JsonElement payload, ChannelWriter<CliAgentEvent> events)
+    {
+        if (AcpFileChanges.ReadPlan(payload) is not { } input)
+        {
+            return;
+        }
+
+        var callId = $"plan-{Interlocked.Increment(ref _planUpdates)}";
+        var use = new CliAgentEvent
+        {
+            Type = CliAgentEventType.ToolUse,
+            Tool = AcpFileChanges.TodoToolName,
+            CallId = callId,
+            Input = input,
+            SessionId = _sessionId
+        };
+
+        // 不交给交付物追踪：计划更新不是收尾的工具调用，最后一段回答不因它被当成中间叙述
+        events.TryWrite(use);
+        events.TryWrite(new CliAgentEvent
+        {
+            Type = CliAgentEventType.ToolResult,
+            Tool = AcpFileChanges.TodoToolName,
+            CallId = callId,
+            Status = "completed",
             SessionId = _sessionId
         });
     }
@@ -819,6 +920,7 @@ public class AcpAdapter : ICliProtocolAdapter
             "usageupdate" => "usage_update",
             "turnend" or "endturn" => "turn_end",
             "configoptionupdate" => "config_option_update",
+            "plan" => "plan",
             _ => string.Empty
         };
     }
@@ -886,6 +988,8 @@ public class AcpAdapter : ICliProtocolAdapter
 
     private static string AppendStderr(string error, string stderrTail)
         => string.IsNullOrWhiteSpace(stderrTail) ? error : $"{error}\n--- stderr ---\n{stderrTail.TrimEnd()}";
+
+    private int _planUpdates;
 
     private sealed class AcpPendingToolCall
     {

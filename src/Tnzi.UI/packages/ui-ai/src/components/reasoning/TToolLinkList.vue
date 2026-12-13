@@ -48,7 +48,7 @@ withDefaults(
   min-width: 0;
 }
 .t-tool-links__label {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-weight: 500;
   color: var(--tnzi-ai-text-tertiary);
 }
@@ -74,7 +74,7 @@ withDefaults(
   padding: 0 8px;
   border-radius: var(--tnzi-ai-control-radius-tiny);
   color: var(--tnzi-ai-text);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   text-decoration: none;
   transition: background var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
 }
@@ -101,7 +101,7 @@ withDefaults(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
 }
 </style>

@@ -88,6 +88,28 @@ public class AgentThread : MultiTenantAuditedEntity<Guid>
     public DateTime? ReadTime { get; set; }
 
     /// <summary>
+    /// 这条线程分叉自哪条线程（<c>IChatThreadFork</c>）；不是分叉出来的为 null。建线程时写下，之后不变，源线程被删也不清。
+    /// </summary>
+    public Guid? ForkedFromThreadId { get; set; }
+
+    /// <summary>
+    /// 源线程里分叉点那条助手消息（新线程含它与它之前的消息的副本）；与 <see cref="ForkedFromThreadId"/> 同时有或同时为 null。
+    /// </summary>
+    public Guid? ForkedFromMessageId { get; set; }
+
+    /// <summary>
+    /// 复制过来的最后一条消息在这条线程里的 <see cref="AgentThreadMessage.Order"/>：外部 CLI 的轮次排在它之后、这条线程又还没有
+    /// 自己的会话时，从源线程那一轮的会话处分叉续接。回退或编辑删到它（含）之前时清为 null：复制过来的历史不再完整，源会话也就不再是它的会话。
+    /// </summary>
+    public int? ForkPointOrder { get; set; }
+
+    /// <summary>
+    /// 线程被回退过（<c>IChatThreadRewind</c>）、还没有下一轮：下一轮交给外部 CLI 时告诉应用的轮次处理器「之前的轮次被换掉了」
+    /// （<c>CliTurnContext.RewoundTurns</c>），并在那时清掉。编辑与重新生成自己带着这个事实，不写它。
+    /// </summary>
+    public bool TurnsRewound { get; set; }
+
+    /// <summary>
     /// 消息历史
     /// </summary>
     public virtual ICollection<AgentThreadMessage> Messages { get; set; } = new List<AgentThreadMessage>();

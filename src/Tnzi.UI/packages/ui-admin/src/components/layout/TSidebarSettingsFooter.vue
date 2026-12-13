@@ -216,13 +216,13 @@ function goSettings(): void {
 }
 .t-sidebar-settings-footer__btn:hover {
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.06);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 /* Built-in toggle ON / settings route active: a primary tint. For the icon-only
    built-in toggle this tint is its sole on-state indicator (both layouts). */
 .t-sidebar-settings-footer__btn.is-active {
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.1);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   font-weight: 500;
 }
 

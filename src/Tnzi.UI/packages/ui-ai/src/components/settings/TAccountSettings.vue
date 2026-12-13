@@ -209,6 +209,16 @@ async function confirmDelete(): Promise<void> {
   if (ok) confirmingDelete.value = false
 }
 
+/* The password group's buttons show once something is typed in it. */
+const passwordTyped = computed(() => Boolean(currentPassword.value || newPassword.value || confirmPassword.value))
+function clearPasswords(): void {
+  currentPassword.value = ''
+  newPassword.value = ''
+  confirmPassword.value = ''
+  mismatch.value = false
+  revealed.value = { current: false, new: false, confirm: false }
+}
+
 async function onChangePassword(): Promise<void> {
   passwordDone.value = false
   mismatch.value = newPassword.value !== confirmPassword.value
@@ -344,17 +354,15 @@ async function onChangePassword(): Promise<void> {
       {{ controller.error.value }}
     </p>
 
-    <div class="t-settings-field__actions">
-      <TButton
-        :disabled="!controller.dirty.value || controller.busy.value"
-        @click="controller.resetDraft()"
-      >
-        {{ t.accountSettings.reset }}
+    <!-- A field group's buttons come with a change: Cancel puts the fields
+         back, Save keeps them; nothing changed, nothing to press. -->
+    <div v-if="controller.dirty.value" class="t-settings-field__actions" data-account-profile-actions>
+      <TButton :disabled="controller.busy.value" @click="controller.resetDraft()">
+        {{ t.accountSettings.cancel }}
       </TButton>
       <TButton
         variant="primary"
         :loading="controller.busy.value"
-        :disabled="!controller.dirty.value"
         @click="controller.saveProfile()"
       >
         {{ t.accountSettings.save }}
@@ -392,7 +400,10 @@ async function onChangePassword(): Promise<void> {
     </p>
     <p v-else-if="passwordDone" class="t-settings-field__hint">{{ t.accountSettings.passwordUpdated }}</p>
 
-    <div class="t-settings-field__actions">
+    <div v-if="passwordTyped" class="t-settings-field__actions" data-account-password-actions>
+      <TButton :disabled="controller.busy.value" @click="clearPasswords">
+        {{ t.accountSettings.cancel }}
+      </TButton>
       <TButton
         variant="primary"
         :loading="controller.busy.value"

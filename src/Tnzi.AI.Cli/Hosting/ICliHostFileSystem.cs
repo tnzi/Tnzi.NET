@@ -43,6 +43,23 @@ public interface ICliHostFileSystem
 
     /// <summary>删目录。</summary>
     Task DeleteDirectoryAsync(string path, bool recursive, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// 在 <paramref name="linkPath"/> 建一个指向目录 <paramref name="targetDirectory"/> 的链接（符号链接或等效物），已有同名链接时换成新的。
+    /// 父目录不在时一并建出。
+    /// </summary>
+    /// <remarks>
+    /// 消费方的技能目录经它挂进 CLI 的原生技能目录（<see cref="CliLaunchProfile.SkillDirectories"/>），不复制内容。
+    /// 缺省实现抛 <see cref="NotSupportedException"/>：框架退回在这一轮的上下文里列出目录。
+    /// <paramref name="linkPath"/> 上已有的不是链接（真实的文件或目录）时抛 <see cref="IOException"/>，不覆盖。
+    /// </remarks>
+    Task CreateDirectoryLinkAsync(string linkPath, string targetDirectory, CancellationToken cancellationToken)
+        => Task.FromException(new NotSupportedException("This execution target's file system cannot create directory links."));
+
+    /// <summary>删掉 <see cref="CreateDirectoryLinkAsync"/> 建的链接本身，不碰它指向的目录。不在不算错。</summary>
+    /// <remarks>缺省实现非递归地删目录（多数平台上这正好只删链接）；实现了 <see cref="CreateDirectoryLinkAsync"/> 的一方应一并实现它。</remarks>
+    Task DeleteDirectoryLinkAsync(string linkPath, CancellationToken cancellationToken)
+        => DeleteDirectoryAsync(linkPath, recursive: false, cancellationToken);
 }
 
 /// <summary>

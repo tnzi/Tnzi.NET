@@ -11,6 +11,7 @@
  *
  *   - `#default` - the entire button row (overrides the built-in
  *     copy + actions list)
+ *   - `enableReply` - a Reply icon button after copy, emitting `reply`
  *   - `#actions` - additional buttons after copy and before any custom
  *     content; receives `(copy)` slot prop
  *
@@ -40,16 +41,21 @@ const props = withDefaults(
     actions?: readonly MessageAction[]
     /** Hide the built-in copy button. */
     hideCopy?: boolean
+    /** Show the built-in Reply button after copy (`reply`): the host quotes the message in the next one. */
+    enableReply?: boolean
   }>(),
   {
     actions: () => [],
     hideCopy: false,
+    enableReply: false,
   },
 )
 
 const emit = defineEmits<{
   copy: [content: string]
   action: [action: MessageAction, index: number]
+  /** Reply was pressed. */
+  reply: []
 }>()
 
 const t = useAiI18n()
@@ -96,6 +102,17 @@ function handleAction(a: MessageAction, i: number): void {
     </button>
 
     <button
+      v-if="enableReply"
+      type="button"
+      class="t-message-actions__btn t-message-actions__btn--icon"
+      :aria-label="t.chat.reply"
+      data-message-reply
+      @click="emit('reply')"
+    >
+      <Icon icon="lucide:reply" />
+    </button>
+
+    <button
       v-for="(a, i) in actions"
       :key="i"
       type="button"
@@ -133,7 +150,7 @@ function handleAction(a: MessageAction, i: number): void {
   color: var(--tnzi-ai-text);
   border-radius: var(--tnzi-ai-control-radius-sm);
   font-family: inherit;
-  font-size: var(--tnzi-ai-control-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: var(--tnzi-ai-font-weight-control);
   cursor: pointer;
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);

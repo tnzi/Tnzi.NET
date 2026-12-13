@@ -93,21 +93,33 @@ public class InclusiveTaxIntegrationTests : PaymentIntegrationTestBase
 /// </summary>
 public class CurrencyMinorUnitTests
 {
+    // decimal literals, not [InlineData] doubles: the runner's double-to-decimal conversion of
+    // attribute arguments differs between environments (12.34 can arrive as 12.33999...).
+    public static TheoryData<string, decimal, long> ToMinorCases => new()
+    {
+        { "USD", 12.34m, 1234L },
+        { "EUR", 0.99m, 99L },
+        { "JPY", 1200m, 1200L },
+        { "KRW", 5000m, 5000L },
+        { "KWD", 1.234m, 1234L },
+    };
+
     [Theory]
-    [InlineData("USD", 12.34, 1234L)]
-    [InlineData("EUR", 0.99, 99L)]
-    [InlineData("JPY", 1200, 1200L)]
-    [InlineData("KRW", 5000, 5000L)]
-    [InlineData("KWD", 1.234, 1234L)]
+    [MemberData(nameof(ToMinorCases))]
     public void ToMinorUnits_RespectsCurrencyExponent(string currency, decimal amount, long expected)
     {
         CurrencyInfo.ToMinorUnits(amount, currency).ShouldBe(expected);
     }
 
+    public static TheoryData<string, long, decimal> RoundTripCases => new()
+    {
+        { "USD", 1234L, 12.34m },
+        { "JPY", 1200L, 1200m },
+        { "KWD", 1234L, 1.234m },
+    };
+
     [Theory]
-    [InlineData("USD", 1234L, 12.34)]
-    [InlineData("JPY", 1200L, 1200)]
-    [InlineData("KWD", 1234L, 1.234)]
+    [MemberData(nameof(RoundTripCases))]
     public void FromMinorUnits_RoundTrips(string currency, long minorUnits, decimal expected)
     {
         CurrencyInfo.FromMinorUnits(minorUnits, currency).ShouldBe(expected);

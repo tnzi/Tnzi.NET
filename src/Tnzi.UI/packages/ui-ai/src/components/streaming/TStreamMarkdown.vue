@@ -16,14 +16,22 @@ const props = withDefaults(defineProps<{
   content: string;
   streaming?: boolean;
   class?: string;
+  /**
+   * Annotate block elements with `data-source-lines="START-END"` (1-based,
+   * inclusive lines of `content`), so a selection can be mapped back to the
+   * source with `sourceLinesOf`. Off by default.
+   */
+  sourceLines?: boolean;
 }>(), {
   streaming: false,
+  sourceLines: false,
 });
 
 const t = useAiI18n();
 /* The copy button on fenced code blocks speaks the interface language. */
 const { html, append, finish, reset } = useStreamMarkdown({
   labels: () => ({ copy: t.value.chat.copy, copyCode: t.value.chat.copyCode }),
+  sourceLines: () => props.sourceLines,
 });
 
 /** Track the previously seen content to compute deltas. */

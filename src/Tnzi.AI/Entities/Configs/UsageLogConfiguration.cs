@@ -42,6 +42,8 @@ public class UsageLogConfiguration : EntityTypeConfigurationBase<UsageLog, Guid>
 
         builder.HasIndex(e => e.AgentId);
         builder.HasIndex(e => e.ThreadId);
+        // 按运行查用量、消费方按运行去重
+        builder.HasIndex(e => e.RunId);
         builder.HasIndex(e => e.CreationTime);
         // 按用户查一段时间的用量（个人用量页、按用户汇总）
         builder.HasIndex(e => new { e.UserId, e.CreationTime });

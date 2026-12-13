@@ -17,6 +17,10 @@
     <PackageReference Include="Microsoft.Extensions.Http.Resilience" Version="10.11.1" />
     <!-- MCP (Model Context Protocol) - official C# SDK for connecting to MCP servers -->
     <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+    <!-- Conversation search on PostgreSQL: the message table's generated search vector is an NpgsqlTsVector
+         property (mapped only when the provider is PostgreSQL), and the search SQL binds typed parameters.
+         The ADO driver only; same version as the EF provider's own dependency. -->
+    <PackageReference Include="Npgsql" Version="10.0.4" />
   </ItemGroup>
 
   <ItemGroup>

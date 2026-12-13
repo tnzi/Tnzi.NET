@@ -364,7 +364,7 @@ function fillDemo(account: DemoAccount): void {
   margin: 4px 0 16px;
 }
 .t-admin-login__forgot {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   font-size: 13px;
   text-decoration: none;
 }
@@ -380,7 +380,7 @@ function fillDemo(account: DemoAccount): void {
 .t-admin-login__error {
   margin: 12px 0 0;
   font-size: 13px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   text-align: center;
 }
 .t-admin-login__demos {

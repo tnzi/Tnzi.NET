@@ -137,6 +137,12 @@ public class ChatQueueOptions
     public TimeSpan DeliveringTimeout { get; set; } = TimeSpan.FromMinutes(5);
 
     /// <summary>
+    /// 已经发出的消息（<c>Sent</c>）的行留多久：这段时间里按 id 还查得到它已经发出、同一个客户端 id 再排一次答的还是它。
+    /// 过了由扫描删掉。默认 1 天。
+    /// </summary>
+    public TimeSpan SentRetention { get; set; } = TimeSpan.FromDays(1);
+
+    /// <summary>
     /// 合成一轮时取最严值的每轮元数据键：键 → 这个键的值，<b>越靠前越严</b>（例如 <c>"permissionMode": ["plan", "ask", "full"]</c>）。
     /// 默认空 = 所有键按写下的先后合并、后写的为准。
     /// </summary>

@@ -28,6 +28,12 @@ import { computed, inject, nextTick, ref, shallowRef, watch, onMounted, onBefore
 import TUsageLimitNotice from './TUsageLimitNotice.vue'
 import TComposerModelPicker, { type ComposerModelOption } from './TComposerModelPicker.vue'
 import type { UsageLimitNotice } from '../../headless/usage-limits'
+import {
+  platformMeterApplies,
+  resolveMeterNotice,
+  useUsageNoticeDismissals,
+  type ChatUsageMeter,
+} from '../../headless/usage-meter'
 import type { IconMotion } from '../../headless/icon-motion'
 import { Icon } from '@iconify/vue'
 import { TAvatar } from '@tnzi/ui/components'
@@ -43,19 +49,34 @@ import TSettingsDialog from '../overlay/TSettingsDialog.vue'
 import type { DialogCloseReason } from '../overlay/dialog-motion'
 import TConfirmHost from '../overlay/TConfirmHost.vue'
 import TToastHost from '../controls/TToastHost.vue'
+import { useToast } from '../controls/toast'
 import TBadge from '../controls/TBadge.vue'
 import TPendingApprovals from '../approvals/TPendingApprovals.vue'
 import TQueuedMessages from './TQueuedMessages.vue'
+import TTaskDock from './TTaskDock.vue'
+import TThreadFindBar from './TThreadFindBar.vue'
+import { useThreadFind, type ThreadFindSearch } from '../../headless/useThreadFind'
+import { loadUntilMessage } from '../../headless/message-reveal'
+import { dockedTaskList, provideTaskListHistory, taskListHistory } from '../../headless/task-list'
 import TSlashCommandMenu, { type SlashCommandsState } from './TSlashCommandMenu.vue'
-import { textWithCommand, useSlashMenu, type SlashMenuItem } from '../../headless/slash-menu'
+import { leadingCommand, textWithCommand, textWithoutCommand, useSlashMenu, type SlashMenuItem } from '../../headless/slash-menu'
+import { replyExcerpt, withReplyQuote, type ReplyQuote } from '../../headless/reply-quote'
+import { useNewRowsMarker } from '../../headless/new-rows-marker'
+import TReplyQuoteBar from './TReplyQuoteBar.vue'
+import TComposerChip from './TComposerChip.vue'
+import { isImeComposing } from '@tnzi/core/utils'
 import type { ApprovalCardModel } from '../../headless/approval-card'
 import type { ApprovalQueue, PendingInteraction } from '../../headless/approval-queue'
-import { CHAT_THREADS_KEY, pickChatApprovals, pickChatMessageQueue, pickChatStopTask } from '../../headless/chat-approvals-key'
+import { CHAT_THREADS_KEY, pickChatApprovals, pickChatContinue, pickChatDelivery, pickChatMessageQueue, pickChatStopTask, pickChatThreadActions } from '../../headless/chat-approvals-key'
+import { useConfirm } from '../overlay/confirm'
+import type { RewindThreadResultDto, ThreadForkOriginDto } from '@tnzi/core/services/ai'
 import { createSubAgentView, provideSubAgentView } from '../reasoning/sub-agent-view'
 import TTaskIndicator from '../reasoning/TTaskIndicator.vue'
 import type { MessageQueue } from '../../headless/message-queue'
+import { EXTERNAL_ATTENTION_TTL_MS, type ExternalTask } from '../../headless/external-tasks'
 import TLandingPage from './TLandingPage.vue'
 import TSidebarNav from '../layout/TSidebarNav.vue'
+import { applyNavMove, type NavMove } from '../../headless/nav-reorder'
 import TChatRail from '../layout/TChatRail.vue'
 import TRailButton from '../layout/TRailButton.vue'
 import TRailFlyout from '../layout/TRailFlyout.vue'
@@ -74,7 +95,7 @@ import TAppearanceAdmin from '../layout/TAppearanceAdmin.vue'
 import type { UseGlobalAiThemeReturn } from '../../headless/useGlobalAiTheme'
 import type { HttpClient } from '@tnzi/core/http'
 import { fetchServerCapabilities, serverSupports } from '@tnzi/core/http'
-import { AiServerCapabilities, offersEffortChoice, resolveChosenModel } from '@tnzi/core/services/ai'
+import { AiServerCapabilities, offersEffortChoice, resolveChosenModel, type QueuedMessageDelivery } from '@tnzi/core/services/ai'
 import type { UserDto } from '@tnzi/core/services/identity'
 import { useAccountSettings } from '../../headless/useAccountSettings'
 import { useAiPersonalization } from '../../headless/useAiPersonalization'
@@ -84,6 +105,8 @@ import TPersonalizationSettings from '../settings/TPersonalizationSettings.vue'
 import TUsageSettings from '../settings/TUsageSettings.vue'
 import { useAiUsage } from '../../headless/useAiUsage'
 import type { UserMenuItem, UserBarAction } from '../overlay/TUserMenu.vue'
+import TUsageIndicator from '../context/TUsageIndicator.vue'
+import type { UsageSource } from '../../headless/usage-indicator'
 import type { LandingChip } from './TLandingPage.vue'
 import TThreadComposer from './TThreadComposer.vue'
 import TThreadMessage from './TThreadMessage.vue'
@@ -93,9 +116,11 @@ import { useLatestInView } from '../../headless/useLatestInView'
 import { usePinnedViewport } from '../../headless/usePinnedViewport'
 import { useScrollMemory } from '../../headless/useScrollMemory'
 import { enableTouchPress } from '../../headless/touch-press'
-import { useAiI18n } from '../../i18n/index'
-import type { ComposerAction } from './composer-types'
-import { DEFAULT_COMPOSER_ACCEPT } from './composer-types'
+import { formatAiMessage, useAiI18n } from '../../i18n/index'
+import type { ComposerAction, ComposerQueueOptions, DictationSilenceStop } from './composer-types'
+import { DEFAULT_COMPOSER_ACCEPT, DEFAULT_DICTATION_SILENCE_STOP } from './composer-types'
+import { DEFAULT_DICTATION_SHORTCUT, type DictationMode } from '../../headless/useDictationShortcut'
+import type { TranscribeAudio } from '../../headless/useVoiceInput'
 import TArtifactPanel from '../artifact/TArtifactPanel.vue'
 import type {
   ArtifactView,
@@ -103,7 +128,11 @@ import type {
   ArtifactFile,
 } from '../artifact/TArtifactPanel.vue'
 import type { SettingsSection } from '../../headless/useSettingsDialog'
-import type { CommandAction } from '../../headless/useCommandPalette'
+import type { SettingsIndexEntry, SettingsRevealTarget } from '../../headless/settings-search'
+import type { CommandAction, CommandCreateFromQuery, CommandMatcher, CommandPinnedGroup, CommandScope, CommandScopeMatcher, CommandSource } from '../../headless/useCommandPalette'
+import { isMacPlatform, type Hotkey } from '../../headless/hotkey'
+import { formatShortcut } from '../controls/kbd'
+import { vTooltip } from '../../headless/tooltip'
 import { useSidebarState, type SidebarMode } from '../../headless/useSidebarState'
 import { conversationRoom, useSidebarAutoFit, SIDEBAR_AUTO_FIT_MIN_WIDTH } from '../../headless/useSidebarAutoFit'
 import { useAsidePanel, provideChatAside } from '../../headless/useAsidePanel'
@@ -117,6 +146,7 @@ import type { AddAttachmentsResult, RejectedAttachment } from '../../headless/us
 import {
   provideChatRenderContext,
   type ChatFileRef,
+  type FileChangeTarget,
   type ToolRendererMap,
 } from './chat-render-context'
 
@@ -183,8 +213,68 @@ const BUILTIN_VIEW_ICON_MOTIONS: Record<BuiltinViewId, IconMotion> = {
  * the conversation (`update:view`), and they land, through the same checks,
  * when its composer appears.
  */
+/**
+ * The pinned nav's arrangement (`navLayout`, `nav-reorder`): entry ids in the
+ * top group and in the "More" group, in order. New chat is never listed.
+ */
+/** `TChatApp`'s `commandPaletteOptions`: what it passes on to `TCommandPalette`. */
+export interface CommandPaletteOptions {
+  readonly sources?: readonly CommandSource[]
+  readonly categoryOrder?: readonly string[]
+  readonly emptyActions?: readonly CommandAction[]
+  readonly recentStorageKey?: string | null
+  readonly matcher?: CommandMatcher
+  readonly hotkey?: readonly string[] | null
+  readonly hotkeyFilter?: (event: KeyboardEvent) => boolean
+  readonly placeholder?: string
+  readonly maxResults?: number
+  /** The section an empty search leads with ("Needs you"), numbered 1 to 6. */
+  readonly pinned?: CommandPinnedGroup | null
+  /** A last row made from a non-empty query ("New chat: ..."). */
+  readonly createFromQuery?: CommandCreateFromQuery | null
+  /** What the palette lists from; a change re-sorts the listing. */
+  readonly scope?: unknown
+  /** The host is a desktop client: pinned rows open with Ctrl+1... (⌘ on a Mac), not Alt+1... */
+  readonly desktopClient?: boolean
+  /** What Tab on an empty query offers to narrow the listing to, beside the groups (a project). */
+  readonly scopes?: readonly CommandScope[]
+  /** Whether an action belongs to a scope; by default its `scopeIds` list the scope's id. */
+  readonly scopeMatcher?: CommandScopeMatcher
+  /** Offer the groups (categories) as scopes too (default true). */
+  readonly groupScopes?: boolean
+}
+
+export interface ChatNavLayout {
+  readonly main?: readonly string[]
+  readonly more?: readonly string[]
+}
+
 export interface ChatAppAttachmentsResult extends AddAttachmentsResult {
   readonly pending: readonly File[]
+}
+
+/**
+ * What a `rewindHandler` is given: the user message to rewind to, and the steps of the default
+ * behaviour to use as they are or in another order (a dialog of the app's own instead of the
+ * confirmation, say).
+ */
+export interface ChatRewindContext {
+  readonly messageId: string
+  readonly message: ChatMessage
+  /** Rewind on the server, with no confirmation; null when refused (the refusal went to `onError`). */
+  readonly rewind: () => Promise<RewindThreadResultDto | null>
+  /** Put what a rewind gave back into the composer: the text after any draft, the files as attachments. */
+  readonly restore: (result: RewindThreadResultDto) => void
+  /** The whole default: confirm, rewind, restore. */
+  readonly runDefault: () => Promise<void>
+}
+
+/** What a `forkHandler` is given: the completed answer to fork from. */
+export interface ChatForkContext {
+  readonly messageId: string
+  readonly message: ChatMessage
+  /** Fork on the server and open the new conversation; resolves with its id, or null when refused. */
+  readonly fork: () => Promise<string | null>
 }
 
 /* Re-exported so consumers import every TChatApp-facing type from one module
@@ -237,6 +327,26 @@ const props = withDefaults(
      * whose agents all run on external CLI runtimes.
      */
     builtinViews?: ReadonlyArray<BuiltinViewId>
+    /**
+     * The person may rearrange the pinned nav: drag an entry (or use its
+     * menu, or Alt+Up / Alt+Down) to reorder `mainNav` and the built-in views,
+     * and move entries into a collapsible "More" group under them and back.
+     * New chat stays first. The shell keeps nothing: it emits `nav-reorder`
+     * with the move and the new `navLayout`, which the page saves (per
+     * account, say) and passes back. The collapsed rail shows the same order
+     * but does not drag.
+     */
+    navReorderable?: boolean
+    /**
+     * The order of the pinned nav's entries by id (`mainNav` ids and built-in
+     * view ids): `main` in the top group, `more` in the "More" group. Entries
+     * neither lists keep their default order at the end of `main`, so an entry
+     * added later shows up; ids that match nothing are ignored. Works without
+     * `navReorderable` too, as a fixed arrangement.
+     */
+    navLayout?: ChatNavLayout | null
+    /** The "More" group's heading; by default the dictionary's "More". */
+    moreNavLabel?: string
     /** Initial sidebar mode. Ignored when a persisted mode is found under
      *  `sidebarStorageKey`. */
     initialSidebarMode?: SidebarMode
@@ -342,6 +452,16 @@ const props = withDefaults(
      * uses `queueWhileRunning` and `queue`).
      */
     messageQueue?: MessageQueue | null
+    /**
+     * How a message queued behind a running turn goes when Enter (or the queue button) queues it:
+     * `'IntoTurn'` hands it to the running agent when that turn can take it, `'AfterTurn'` waits for
+     * the turn to end. Ctrl+Enter (Cmd+Enter on a Mac) queues that one message the other way, and with
+     * an empty composer moves the first message waiting for the turn's end into the turn. Unset: the
+     * server queue's own default (`useChatThreads({ queueDelivery })`, else `'IntoTurn'`). A message that
+     * goes another way than the queue's default is emitted with it: `send(content, files, { delivery })`
+     * (`queue(content, files, { delivery })` for an app's own queue), which `useChatThreads().send` takes as is.
+     */
+    queueDelivery?: QueuedMessageDelivery
     /** Composer text - v-model'able. */
     inputText?: string
     /** Defaults to the current locale's. */
@@ -361,6 +481,12 @@ const props = withDefaults(
      * comes from is the app's: read it on `slash-query`. `null` / not given: no menu.
      */
     slashCommands?: ReadonlyArray<SlashMenuItem> | null
+    /**
+     * Plugin commands for the same menu, listed after `slashCommands` (in their group by `kind` and
+     * source). Their `command` is the full name the CLI takes (`team-project:name`), which is what
+     * picking one writes; `name` is the short one the menu shows.
+     */
+    slashPluginCommands?: ReadonlyArray<SlashMenuItem> | null
     /** Where reading `slashCommands` stands: the menu says "Reading…" or that it failed while the list is empty. Default `'ready'`. */
     slashCommandsState?: SlashCommandsState
     /** A line under the `/` menu's list (why some commands are missing, say). */
@@ -379,6 +505,11 @@ const props = withDefaults(
      * one); null leaves it to the framework's card or the `#approval-card` slot.
      */
     describeApproval?: ((item: PendingInteraction) => ApprovalCardModel | null) | null
+    /**
+     * Files the user attaches to their own ("Other") answer of an agent's question, turned into the
+     * paths the agent reads them at (they go into the answer). Without it the answer takes no files.
+     */
+    attachAnswerFiles?: ((files: File[]) => Promise<string[]>) | null
     /** Built-in voice (speech-to-text) mic button. Default true. */
     enableVoice?: boolean
     /**
@@ -404,6 +535,14 @@ const props = withDefaults(
     composerExtraAttachmentCount?: number
     /** Voice recognition language (BCP-47). */
     voiceLang?: string
+    /** Dictation by upload (see TThreadComposer `transcribe`). Without it, the browser's speech recognition. */
+    transcribe?: TranscribeAudio | null
+    /** Dictation shortcut, or false for none (see TThreadComposer `dictationShortcut`). Default `Ctrl+Shift+Space`. */
+    dictationShortcut?: Hotkey | false
+    /** How the dictation shortcut works: `auto` (default), `toggle` or `hold`. */
+    dictationMode?: DictationMode
+    /** With `transcribe`: seconds of silence that end a recording (`'off'`, 30, 60, 120). Default 60. */
+    dictationSilenceStop?: DictationSilenceStop
     /** Agent display name. Defaults to the current locale's. */
     agentName?: string
     /** Small label rendered after the agent name (e.g. "Pro", "Lite"). */
@@ -434,6 +573,23 @@ const props = withDefaults(
     /** Show the token line under each answer. Default false. */
     showUsage?: boolean
     /**
+     * Fold a finished turn to its answer behind a status line ("4 min · 30 steps"), opened with a click and remembered
+     * for the page's life (`TThreadMessage` `foldTurn`). Default true.
+     */
+    foldTurns?: boolean
+    /** Under a finished answer, a card of the files its turn changed (`TTurnChanges`). Default true. */
+    showTurnChanges?: boolean
+    /**
+     * The agent's latest task list docked above the composer ("Tasks 3/7", `TTaskDock`), first in the band above the
+     * box (task list, queued messages, cards), while the turn that wrote it runs (`dockedTaskList`). Default true.
+     */
+    showTaskDock?: boolean
+    /**
+     * "Open in changes" on a changed file (the turn's changed files card, an edit step): set it (or listen to
+     * `@open-file-change`) to open the file in the product's own changes view. Without it no such action shows.
+     */
+    onOpenFileChange?: (target: FileChangeTarget) => void
+    /**
      * Tool renderers by tool name: a product's own view of its own tools (a screenshot
      * tool as a picture, say). Every other tool shows the generic card. A name also
      * matches an MCP-prefixed tool (`mcp__server__name`); app-wide renderers
@@ -454,6 +610,41 @@ const props = withDefaults(
     fileHref?: (file: ChatFileRef) => string | null | undefined
     /** Offer to edit the user's messages (emits `edit` with the new text). Default false. */
     enableEdit?: boolean
+    /**
+     * Offer "Rewind to here" on the user's messages: go back to before one without sending. With a
+     * `useChatThreads` whose messages are shown it confirms, rewinds and puts the message back into the
+     * composer (`rewindHandler` replaces that); without one it emits `rewind`. Unavailable while a
+     * reply runs, a message is queued or a card waits. Default false.
+     */
+    enableRewind?: boolean
+    /** Replaces what Rewind to here does, per conversation if the app likes (`ChatRewindContext`). */
+    rewindHandler?: (context: ChatRewindContext) => void | Promise<void>
+    /**
+     * Offer "Fork from here" on completed answers: a new conversation with everything up to the
+     * answer. With a `useChatThreads` whose messages are shown it forks and opens the new
+     * conversation (`forkHandler` replaces that); without one it emits `fork`. Default false.
+     */
+    enableFork?: boolean
+    /**
+     * Offer Reply on messages: the message is quoted in a bar above the composer's text and, on
+     * send, the body starts with the quote (`withReplyQuote`; a slash command goes without it).
+     * Escape in the box drops the quote first; a click on the bar shows the original. The quote is
+     * kept per conversation in this page only. Default false.
+     */
+    enableReply?: boolean
+    /**
+     * Draw a "New" line above the first row that came while the page was hidden or unfocused
+     * (`useNewRowsMarker`); the user's own messages do not count, typing or sending removes it.
+     * Default false.
+     */
+    markNewRows?: boolean
+    /** Replaces what Fork from here does (`ChatForkContext`). */
+    forkHandler?: (context: ChatForkContext) => void | Promise<void>
+    /**
+     * Which conversation the open one was forked from, for the line at its top. By default that of
+     * the `useChatThreads` whose messages are shown; null hides the line.
+     */
+    forkedFrom?: ThreadForkOriginDto | null
     /**
      * A voice for the answers: each gets a speaker button that reads it (one at a
      * time; pressed again it stops). `createBrowserTts()` from `@tnzi/ui-ai/headless`
@@ -493,6 +684,24 @@ const props = withDefaults(
     hasOlderMessages?: boolean
     /** Older messages are loading. */
     loadingOlderMessages?: boolean
+    /**
+     * A message id of the open conversation to open at, instead of its latest turn or the position it was left at
+     * (a link to a turn). Applied once per conversation and id, when the conversation is on screen and loaded,
+     * with `revealMessage`; setting it again to another id goes there. Emits `message-revealed`.
+     */
+    openAt?: string | null
+    /**
+     * Find in the conversation (Ctrl+F, ⌘F on a Mac, while the conversation has focus): on by default. Off leaves
+     * the shortcut to the browser.
+     */
+    enableThreadFind?: boolean
+    /**
+     * The server half of find, for messages not loaded yet: `(query, { threadId, signal })` → the stored messages
+     * holding it (`useChatThreads().findInThread` for the framework's threads, or a product's own). Without it find
+     * searches what is loaded and says that it could not search the whole history. Hits in older messages are
+     * reached by emitting `load-older-messages` until the message is there.
+     */
+    threadFind?: ThreadFindSearch | null
 
     // ── Locale ──────────────────────────────────────────────────────────
     /**
@@ -557,6 +766,23 @@ const props = withDefaults(
      * the text and files in the composer), and hints when one is close.
      */
     usageLimitNotice?: UsageLimitNotice | null
+    /**
+     * What this conversation's usage is metered on, so the composer speaks only
+     * of that one's limits:
+     * - `{ kind: 'platform' }`: the deployment's credentials; the usage figures
+     *   from `accountClient` apply (the same as leaving `meter` out).
+     * - `{ kind: 'subscription', reading }`: the user's own subscription behind
+     *   an external CLI. The platform's windows neither warn nor hold back a
+     *   send; a `reading` close to its limit (`allowed_warning`) or at it
+     *   (`rejected`) shows an account notice with its reset.
+     * - `{ kind: 'ownKey', spentUsd, limitUsd, resetsAt? }`: the user's own API
+     *   key. At 90% of its monthly cap a notice shows, at 100% a stronger one.
+     *
+     * Meter notices can be dismissed; a dismissed one stays away until its
+     * reset (kept in `localStorage`). A refusal (`usageLimitNotice`) still shows
+     * whatever the meter.
+     */
+    meter?: ChatUsageMeter | null
 
     // ── Main area ───────────────────────────────────────────────────────
     /**
@@ -601,6 +827,17 @@ const props = withDefaults(
     accountAvatar?: string | null
     /** Show the account-switcher affordance. */
     accountSwitchable?: boolean
+    /**
+     * The user's usage limits for the ring beside the avatar in the account
+     * bar (`TUsageIndicator`, with `showAccountBar`): the tightest one is drawn,
+     * hovering lists them all, a row emits `usage-select`. Null or empty draws
+     * nothing. The product refreshes them; the shell fetches nothing.
+     */
+    usageSources?: readonly UsageSource[] | null
+    /** The latest refresh of `usageSources` failed: they are an earlier reading. */
+    usageStale?: boolean
+    /** When `usageSources` were read; shown in the ring's panel while `usageStale`. */
+    usageReadAt?: Date | string | number | null
 
     // ── Landing empty state ─────────────────────────────────────────────
     /** Show the landing empty state when there are no messages. */
@@ -657,6 +894,13 @@ const props = withDefaults(
      *  security, personalization, usage, appearance, about), named in the current
      *  locale. */
     settingsSections?: ReadonlyArray<SettingsSection>
+    /**
+     * One entry per setting, for a settings search: the dialog's search box
+     * finds settings and leads to their rows (`TSettingsDialog` `searchIndex`).
+     * Turns the search box on. The same index can be a command palette source
+     * (`createSettingsCommandSource`, its `onSelect` calling `openSettings(entry)`).
+     */
+    settingsSearchIndex?: ReadonlyArray<SettingsIndexEntry>
     /** Defaults to the current locale's. */
     settingsTitle?: string
     /** Asked before the settings dialog closes (unsaved changes); `false` keeps it open. */
@@ -673,8 +917,21 @@ const props = withDefaults(
     accountRole?: string
 
     // ── Command palette ─────────────────────────────────────────────────
+    /**
+     * The command palette: its hotkey (⌘K / Ctrl+K), a search entry at the
+     * end of the sidebar's brand row and at the top of the collapsed rail
+     * (with the shortcut in their tooltips).
+     */
     enableCommandPalette?: boolean
     commandActions?: ReadonlyArray<CommandAction>
+    /** `v-model:command-palette-open`: open it from anywhere, or know that it is. */
+    commandPaletteOpen?: boolean
+    /**
+     * The rest of `TCommandPalette`'s options: `sources`, `categoryOrder`,
+     * `emptyActions`, `recentStorageKey`, `matcher`, `hotkey`, `hotkeyFilter`,
+     * `placeholder`, `maxResults`.
+     */
+    commandPaletteOptions?: CommandPaletteOptions
 
     // ── Theme ───────────────────────────────────────────────────────────
     theme?: ThemePref
@@ -747,6 +1004,15 @@ const props = withDefaults(
      */
     taskIndicator?: boolean
     /**
+     * Outside tasks of the conversation on screen that the product reports (`ExternalTask`: messages delegated to
+     * another conversation), for the task indicator: counted on its chip, listed first in its panel. The framework
+     * fetches nothing; the product passes the list and acts on `open-external`, `stop-external`, `dismiss-external`
+     * and `dismiss-all-external`. Default: none.
+     */
+    externalTasks?: readonly ExternalTask[] | null
+    /** How long an outside task that needs the user (waiting on them, failed) stays after its last change, in ms. */
+    externalAttentionTtlMs?: number
+    /**
      * The side panel's tab that holds the full list of tasks (`TBackgroundTasks`): the indicator's "View all" opens it.
      * Without it the indicator has no "View all" (`view-all-tasks` is still emitted by a product's own button).
      */
@@ -809,19 +1075,30 @@ const props = withDefaults(
     composerActions: () => [],
     composerInputAttrs: undefined,
     slashCommands: null,
+    slashPluginCommands: null,
     slashCommandsState: 'ready',
     slashCommandsNote: null,
     approvals: undefined,
     messageQueue: undefined,
+    queueDelivery: undefined,
     describeApproval: null,
+    attachAnswerFiles: null,
     enableVoice: true,
     enableAttachments: false,
     composerAccept: DEFAULT_COMPOSER_ACCEPT,
     voiceLang: 'en-US',
+    transcribe: null,
+    dictationShortcut: () => DEFAULT_DICTATION_SHORTCUT,
+    dictationMode: 'auto',
+    dictationSilenceStop: DEFAULT_DICTATION_SILENCE_STOP,
     showAgentByline: true,
     showToolCalls: true,
     scrollMode: 'chat',
     showUsage: false,
+    foldTurns: true,
+    showTurnChanges: true,
+    showTaskDock: true,
+    onOpenFileChange: undefined,
     locales: () => [],
     locale: '',
     showLanding: true,
@@ -830,9 +1107,12 @@ const props = withDefaults(
     globalTheme: null,
     translateSetting: undefined,
     settingsSearchable: false,
+    settingsSearchIndex: undefined,
     settingsBeforeClose: undefined,
     settingsShowAccount: false,
     enableCommandPalette: false,
+    commandPaletteOpen: undefined,
+    commandPaletteOptions: () => ({}),
     commandActions: () => [],
     theme: 'light',
     autoApplyTheme: true,
@@ -853,6 +1133,8 @@ const props = withDefaults(
     asideOnLanding: false,
     subAgentAside: null,
     taskIndicator: true,
+    externalTasks: null,
+    externalAttentionTtlMs: EXTERNAL_ATTENTION_TTL_MS,
     tasksAside: null,
     stopTask: undefined,
     isMobile: undefined,
@@ -866,15 +1148,26 @@ const props = withDefaults(
     accountSubtitle: '',
     accountAvatar: null,
     accountSwitchable: false,
+    usageSources: null,
+    usageStale: false,
+    usageReadAt: null,
     disclaimer: '',
     models: () => [],
     model: null,
     effort: null,
     usageLimitNotice: null,
+    meter: null,
     toolRenderers: () => ({}),
     resolveAttachmentUrl: undefined,
     fileHref: undefined,
     enableEdit: false,
+    enableRewind: false,
+    rewindHandler: undefined,
+    enableFork: false,
+    enableReply: false,
+    markNewRows: false,
+    forkHandler: undefined,
+    forkedFrom: undefined,
     readAloud: null,
     threadsHasMore: false,
     threadsLoadingMore: false,
@@ -884,6 +1177,8 @@ const props = withDefaults(
     threadIcon: undefined,
     hasOlderMessages: false,
     loadingOlderMessages: false,
+    enableThreadFind: true,
+    threadFind: null,
   },
 )
 
@@ -904,11 +1199,20 @@ const emit = defineEmits<{
    */
   'nav-item-action': [itemId: string, actionId: string]
   /**
+   * The person moved a pinned nav entry (`navReorderable`). `layout` is the
+   * whole new arrangement: save it and pass it back as `navLayout`.
+   */
+  'nav-reorder': [move: NavMove, layout: ChatNavLayout]
+  /**
    * `v-model:view`. Emitted alongside `nav` (the entry's id) and alongside
    * `new-chat` / `select-thread` (back to the conversation). Ignore it to keep
    * routing by hand.
    */
   'update:view': [view: ChatAppView]
+  /** `v-model:command-palette-open`. */
+  'update:commandPaletteOpen': [open: boolean]
+  /** The palette's query as typed (for a page that searches by itself and passes `commandActions` back). */
+  'command-palette-query': [query: string]
 
   // Account bar
   /** A user-menu item was activated. Built-in ids: account / settings / sign-out.
@@ -918,26 +1222,43 @@ const emit = defineEmits<{
   /** An account-bar icon button was clicked. */
   'user-action': [id: string]
   'switch-account': []
+  /** A row of the usage ring's panel was clicked (`usageSources`). */
+  'usage-select': [source: UsageSource]
 
   // Top bar
   /** The model name in the top bar was clicked. */
   'open-model-picker': []
 
   // Composer
-  send: [content: string, files: File[]]
+  /**
+   * A message to send (or, while a turn of the server queue runs, to queue). `options.delivery` comes
+   * only with a queued message that goes another way than the queue's default (`queueDelivery`,
+   * Ctrl/Cmd+Enter); `useChatThreads().send(content, files, options)` takes it as is.
+   */
+  send: [content: string, files: File[], options?: { delivery: QueuedMessageDelivery }]
   /**
    * A message written while `isStreaming` (`queueWhileRunning`). Same arguments
    * as `send` (the files exactly as the composer held them); the composer is
    * emptied. Not checked against the usage figures: nothing is sent yet.
    * With a server message queue in effect (`messageQueue.available`) it is
-   * emitted as `send` instead, and not as `queue`.
+   * emitted as `send` instead, and not as `queue`. `options.delivery` comes with a message queued the
+   * other way than `queueDelivery` (Ctrl/Cmd+Enter).
    */
-  queue: [content: string, files: File[]]
+  queue: [content: string, files: File[], options?: { delivery: QueuedMessageDelivery }]
+  /**
+   * Ctrl/Cmd+Enter with an empty composer while a turn runs and the app keeps its own queue
+   * (`queueWhileRunning`): the user asks for a queued message to go sooner. With a server message
+   * queue the shell does it itself (the first message waiting for the turn's end goes into the turn).
+   */
+  'hurry-queued': []
   'composer-action': [id: string]
   /**
    * A key pressed in the composer (landing or thread), before the composer acts
    * on it. An open `#composer-suggestions` menu handles its navigation keys here
-   * and calls `preventDefault()` so Enter picks instead of sending.
+   * and calls `preventDefault()` so Enter picks instead of sending. It comes after
+   * the slash menu (a key the menu took arrives already prevented) and before a
+   * waiting reply quote is dropped on Escape: calling `preventDefault()` on that
+   * Escape (an own popup closing) keeps the quote.
    */
   'composer-keydown': [event: KeyboardEvent]
   /**
@@ -964,6 +1285,25 @@ const emit = defineEmits<{
   regenerate: [messageId: string]
   /** A user message was edited: send `content` in its place (`useChatThreads().editMessage`). */
   edit: [messageId: string, content: string]
+  /** Rewind to here, when no `useChatThreads` whose messages are shown handles it. */
+  rewind: [messageId: string]
+  /** Fork from here, when no `useChatThreads` whose messages are shown handles it. */
+  fork: [messageId: string]
+  /**
+   * Resend on a user message that was not sent (`delivery` `'rejected'`), when no `useChatThreads`
+   * whose messages are shown handles it (`resendMessage`).
+   */
+  resend: [messageId: string]
+  /**
+   * Check on a user message whose delivery is unconfirmed, when no `useChatThreads` whose messages are
+   * shown handles it (`checkDelivery`).
+   */
+  'check-delivery': [messageId: string]
+  /**
+   * Continue on an answer cut off by a restart or a process exit (status `'interrupted'`), when no
+   * `useChatThreads` whose messages are shown handles it (`continueTurn`).
+   */
+  continue: [messageId: string]
   feedback: [messageId: string, type: 'positive' | 'negative', reason?: string]
 
   // History paging
@@ -973,6 +1313,11 @@ const emit = defineEmits<{
   'load-more-threads': []
   /** The thread was scrolled to its top while older messages exist. */
   'load-older-messages': []
+  /**
+   * `revealMessage` (or `openAt`) ended: the message was brought into view (`found`), or it is not in the
+   * conversation, as far as older pages could be loaded.
+   */
+  'message-revealed': [messageId: string, found: boolean]
 
   // Settings + theme
   'update:theme': [theme: ThemePref]
@@ -994,6 +1339,14 @@ const emit = defineEmits<{
   'aside-change': [state: { open: boolean, tab: string | undefined }]
   /** The task indicator's "View all" was used (after `tasksAside`'s tab was shown). */
   'view-all-tasks': []
+  /** An outside task's row in the task indicator was clicked: open the other side. */
+  'open-external': [task: ExternalTask]
+  /** Stop on a stoppable outside task. */
+  'stop-external': [task: ExternalTask]
+  /** Clear on an outside task. */
+  'dismiss-external': [task: ExternalTask]
+  /** Clear all: every shown outside task that may be cleared. */
+  'dismiss-all-external': [tasks: ExternalTask[]]
 }>()
 
 // ---------------------------------------------------------------------------
@@ -1019,6 +1372,11 @@ const approvalQueue = computed(() => (props.approvals === undefined ? pickedAppr
    get the room, and what is typed waits until they are answered. */
 const cardsWaiting = computed(() => (approvalQueue.value?.items.value.length ?? 0) > 0)
 const awaitingAnswer = computed(() => effectiveIsMobile.value && cardsWaiting.value)
+/* While the agent asks a question its card takes the composer's place (any width): what is typed
+   cannot pick an answer by accident, and the draft (text and files) waits, unrendered, until the
+   questions are answered. Permission and plan cards stay above the composer. */
+const questionsWaiting = computed(() => approvalQueue.value?.items.value.some((item) => item.kind === 'question') ?? false)
+const toast = useToast()
 /* The queued messages above the composer: the queue given, or that of the `useChatThreads` whose
    conversation is on screen, picked as the cards are (`null` turns them off). While its turn has a
    server run the composer queues through it, attachments included. */
@@ -1026,6 +1384,33 @@ const messageQueue = computed<MessageQueue | null>(() =>
   props.messageQueue === undefined ? pickChatMessageQueue(chatThreads, props.messages) : props.messageQueue,
 )
 const serverQueueOn = computed(() => !!messageQueue.value?.available.value)
+/* Resend, Check and the edit of a message that was not sent go to the `useChatThreads` whose messages are
+   shown; without one they are emitted. */
+const deliveryActions = computed(() => pickChatDelivery(chatThreads, props.messages))
+/* Rewind and fork go to the same instance; without one they are emitted. */
+const threadActions = computed(() => pickChatThreadActions(chatThreads, props.messages))
+const rewindDisabled = computed(() => {
+  if (props.isStreaming) return true
+  const actions = threadActions.value
+  if (actions) return !actions.canRewind.value
+  return (messageQueue.value?.items.value.length ?? 0) > 0 || (approvalQueue.value?.items.value.length ?? 0) > 0
+})
+const forkOrigin = computed<ThreadForkOriginDto | null>(() =>
+  props.forkedFrom === undefined ? (threadActions.value?.forkedFrom.value ?? null) : props.forkedFrom,
+)
+const forkOriginText = computed(() => {
+  const title = forkOrigin.value?.threadTitle
+  return title ? t.value.chat.forkedFrom.replace('{title}', title) : t.value.chat.forkedFromDeleted
+})
+const continueAction = computed(() => pickChatContinue(chatThreads, props.messages))
+/* Continue is offered on the conversation's last message only, while no turn runs and nothing waits in
+   the queue: the server refuses it otherwise (a queued message goes first, and its turn hears of the cut). */
+const continuableId = computed(() => {
+  const list = props.messages ?? []
+  const last = list[list.length - 1]
+  if (!last || last.status !== 'interrupted' || props.isStreaming) return null
+  return (messageQueue.value?.items.value.length ?? 0) > 0 ? null : last.id
+})
 const effectiveQueueWhileRunning = computed(() => props.queueWhileRunning || serverQueueOn.value)
 
 const sidebar = useSidebarState({
@@ -1062,6 +1447,9 @@ function collapseFromHeader(): void {
 /* Whether the conversation list is folded away under its heading. Remembered
    next to the sidebar mode, under the same key (and not at all without one). */
 const threadsCollapsedKey = props.sidebarStorageKey ? `${props.sidebarStorageKey}:recents-collapsed` : null
+/* The nav's collapsed groups, by group id, beside the sidebar's own state. */
+const navCollapsedKey = props.sidebarStorageKey ? `${props.sidebarStorageKey}:nav-collapsed` : null
+const pinnedNavCollapsedKey = props.sidebarStorageKey ? `${props.sidebarStorageKey}:pinned-nav-collapsed` : null
 function readThreadsCollapsed(): boolean {
   if (!threadsCollapsedKey || typeof localStorage === 'undefined') return false
   try {
@@ -1085,7 +1473,37 @@ const settingsOpen = ref(false)
 /* The section the settings dialog shows. Tracks the user's own navigation in
    the dialog, so reopening it lands where they left off. */
 const settingsSection = ref<string | undefined>(undefined)
-const commandPaletteOpen = ref(false)
+/* Kept here and mirrored to `v-model:command-palette-open` when the page binds it. */
+const commandPaletteOpen = ref(props.commandPaletteOpen ?? false)
+watch(
+  () => props.commandPaletteOpen,
+  (open) => {
+    if (open !== undefined) commandPaletteOpen.value = open
+  },
+)
+watch(commandPaletteOpen, (open) => {
+  if (open !== props.commandPaletteOpen) emit('update:commandPaletteOpen', open)
+})
+function openCommandPalette(): void {
+  if (props.enableCommandPalette) commandPaletteOpen.value = true
+}
+/* The entries' tooltip: "Search ⌘K" (Ctrl+K elsewhere), from the hotkey in use. */
+const paletteHotkey = computed(() =>
+  props.commandPaletteOptions.hotkey === undefined ? ['mod', 'k'] : props.commandPaletteOptions.hotkey,
+)
+const paletteEntryTip = computed(() => {
+  const keys = paletteHotkey.value
+  if (!keys?.length) return t.value.palette.open
+  const mac = isMacPlatform()
+  /* ⌘K on a Mac, Ctrl+K elsewhere: the way each platform writes it. */
+  return `${t.value.palette.open} ${formatShortcut(keys, mac).caps.join(mac ? '' : '+')}`
+})
+const paletteKeyShortcuts = computed(() => {
+  const keys = paletteHotkey.value
+  if (!keys?.length) return undefined
+  const mac = isMacPlatform()
+  return keys.map((k) => (k.toLowerCase() === 'mod' ? (mac ? 'Meta' : 'Control') : k.length === 1 ? k.toUpperCase() : k)).join('+')
+})
 const copiedId = ref<string | null>(null)
 
 const composerText = computed({
@@ -1098,22 +1516,82 @@ const hasMessages = computed(() => (props.messages?.length ?? 0) > 0)
 /* The composer's `/` menu: open while a command is typed at the start of an empty box, when the
    app gives commands. It takes the composer's navigation keys before the composer does. */
 const slashMenuId = `t-slash-menu-${useId()}`
+const slashOffered = computed(() => props.slashCommands != null || props.slashPluginCommands != null)
 const slashMenu = useSlashMenu({
   text: composerText,
-  items: computed(() => props.slashCommands ?? []),
+  items: computed(() => [...(props.slashCommands ?? []), ...(props.slashPluginCommands ?? [])]),
   onPick: (item) => {
+    pickedSkill.value = item.kind === 'skill' ? item : null
     composerText.value = textWithCommand(item)
     void nextTick(focusComposer)
   },
 })
-const slashOpen = computed(() => props.slashCommands != null && slashMenu.open.value)
+const slashOpen = computed(() => slashOffered.value && slashMenu.open.value)
+/* A skill picked from the menu shows as a chip above the text for as long as its command leads it;
+   removing the chip takes the command out of the text too. */
+const pickedSkill = ref<SlashMenuItem | null>(null)
+const skillChip = computed(() =>
+  pickedSkill.value && leadingCommand(composerText.value) === pickedSkill.value.command ? pickedSkill.value : null,
+)
+watch(composerText, (text) => {
+  if (!text) pickedSkill.value = null
+})
+function removeSkillChip(): void {
+  const skill = pickedSkill.value
+  pickedSkill.value = null
+  if (skill) composerText.value = textWithoutCommand(composerText.value, skill.command)
+  void nextTick(focusComposer)
+}
+
+/* Replying: the quote waits in this page, per conversation, until it is sent or dropped. */
+const replyQuotes = ref<ReadonlyMap<string, ReplyQuote>>(new Map())
+const replyKey = computed(() => props.activeThreadId ?? '')
+const replyQuote = computed(() => (props.enableReply ? replyQuotes.value.get(replyKey.value) ?? null : null))
+function setReplyQuote(quote: ReplyQuote | null): void {
+  const next = new Map(replyQuotes.value)
+  if (quote) next.set(replyKey.value, quote)
+  else next.delete(replyKey.value)
+  replyQuotes.value = next
+}
+function onReplyMessage(message: ChatMessage): void {
+  const author = message.role === 'user'
+    ? props.accountName || t.value.account.fallbackName
+    : message.agentName || props.agentName || t.value.chat.agentName
+  setReplyQuote({ messageId: message.id, author, excerpt: replyExcerpt(message.content ?? '') })
+  void nextTick(focusComposer)
+}
+function showQuotedMessage(): void {
+  const quote = replyQuote.value
+  if (quote) messageElement(quote.messageId)?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+}
+/** The body to send: `text` with the waiting quote before it, which is then used up. */
+function withQuote(text: string): string {
+  const body = withReplyQuote(text, replyQuote.value, t.value.chat.replyQuoteHeader)
+  if (body !== text) setReplyQuote(null)
+  return body
+}
+
+/* The "New" line above the rows that came while the page was away. */
+const newRows = useNewRowsMarker({
+  rows: () => props.messages ?? [],
+  key: () => props.activeThreadId,
+  typing: composerText,
+  enabled: () => props.markNewRows,
+})
 watch(slashMenu.query, (query) => emit('slash-query', query))
 function onComposerKeydown(event: KeyboardEvent): void {
   if (slashOpen.value && slashMenu.handleKey(event)) event.preventDefault()
+  // The app sees the key first: an open popup of its own (an @-mention list) closes on this Escape
+  // and calls preventDefault(), and the waiting quote stays. An Escape nobody took drops the quote.
   emit('composer-keydown', event)
+  if (!event.defaultPrevented && event.key === 'Escape' && replyQuote.value && !isImeComposing(event)) {
+    event.preventDefault()
+    event.stopPropagation()
+    setReplyQuote(null)
+  }
 }
 const effectiveComposerInputAttrs = computed(() => {
-  if (props.slashCommands == null) return props.composerInputAttrs
+  if (!slashOffered.value) return props.composerInputAttrs
   const listed = slashOpen.value && slashMenu.results.value.length > 0
   return {
     ...props.composerInputAttrs,
@@ -1235,6 +1713,37 @@ const builtinViewAvailable = (id: BuiltinViewId) => !ENGINE_VIEW_IDS.has(id) || 
    entries that read as one list. Titled `navGroups` still follow as their own
    sections. Empty when nothing contributes, otherwise TSidebarNav would draw
    the group's margins around nothing. */
+const MORE_NAV_ID = '__more'
+const PRIMARY_NAV_ID = '__primary'
+
+/* The pinned entries in the page's arrangement: `navLayout.main` first, then
+   whatever it does not mention in default order; `navLayout.more` goes to the
+   "More" group. */
+const arrangedNav = computed<{ main: NavItem[]; more: NavItem[] }>(() => {
+  const builtin: NavItem[] = props.builtinViews.filter(builtinViewAvailable).map((id) => ({
+    id,
+    label: t.value.views[id],
+    icon: BUILTIN_VIEW_ICONS[id],
+    iconMotion: BUILTIN_VIEW_ICON_MOTIONS[id],
+    active: props.view === id,
+  }))
+  const all = [...props.mainNav, ...builtin]
+  const layout = props.navLayout
+  if (!layout) return { main: all, more: [] }
+  const byId = new Map(all.map((item) => [item.id, item]))
+  const placed = new Set<string>()
+  const take = (ids: readonly string[] | undefined): NavItem[] =>
+    (ids ?? []).flatMap((id) => {
+      const item = byId.get(id)
+      if (!item || placed.has(id)) return []
+      placed.add(id)
+      return [item]
+    })
+  const main = take(layout.main)
+  const more = take(layout.more)
+  return { main: [...main, ...all.filter((item) => !placed.has(item.id))], more }
+})
+
 const primaryNavGroup = computed<NavGroup | null>(() => {
   const newChat: NavItem[] = props.showNewChatButton
     ? [
@@ -1244,21 +1753,48 @@ const primaryNavGroup = computed<NavGroup | null>(() => {
           icon: props.newChatIcon,
           iconMotion: props.newChatIconMotion ?? undefined,
           active: isLandingView.value && props.landingIsNewChat,
+          fixed: true,
         },
       ]
     : []
 
-  const builtin: NavItem[] = props.builtinViews.filter(builtinViewAvailable).map((id) => ({
-    id,
-    label: t.value.views[id],
-    icon: BUILTIN_VIEW_ICONS[id],
-    iconMotion: BUILTIN_VIEW_ICON_MOTIONS[id],
-    active: props.view === id,
-  }))
-
-  const items = [...newChat, ...props.mainNav, ...builtin]
-  return items.length > 0 ? { id: '__primary', items } : null
+  const items = [...newChat, ...arrangedNav.value.main]
+  if (items.length === 0 && !props.navReorderable) return null
+  return {
+    id: PRIMARY_NAV_ID,
+    items,
+    reorderable: props.navReorderable,
+    moveHereLabel: t.value.sidebar.moveToTop,
+  }
 })
+
+/* Entries the person put away. Shown while it has any, and always while the
+   nav can be rearranged, so there is somewhere to drop the first one. Inline:
+   one muted row at the end of the primary run that opens them in place, not a
+   titled section, so folded it costs a row and adds no section gap. */
+const moreNavGroup = computed<NavGroup | null>(() => {
+  const items = arrangedNav.value.more
+  if (items.length === 0 && !props.navReorderable) return null
+  return {
+    id: MORE_NAV_ID,
+    label: props.moreNavLabel ?? t.value.sidebar.moreNav,
+    icon: 'lucide:ellipsis',
+    items,
+    inline: true,
+    collapsible: true,
+    defaultCollapsed: true,
+    reorderable: props.navReorderable,
+    moveHereLabel: t.value.sidebar.moveToMore,
+  }
+})
+
+/* The pinned groups after a move, read back as the arrangement to save. */
+function onNavReorder(move: NavMove): void {
+  const groups = applyNavMove(pinnedNavGroups.value, move)
+  const ids = (id: string) =>
+    (groups.find((g) => g.id === id)?.items ?? []).map((item) => item.id).filter((id) => id !== NEW_CHAT_NAV_ID)
+  emit('nav-reorder', move, { main: ids(PRIMARY_NAV_ID), more: ids(MORE_NAV_ID) })
+}
 
 /* The primary group is pinned above the scroll area; the consumer's titled
    sections scroll with the conversation history below them. Reaching New chat
@@ -1270,7 +1806,7 @@ const primaryNavGroup = computed<NavGroup | null>(() => {
    the history's height, and unlike the primary run they can be arbitrarily
    long. */
 const pinnedNavGroups = computed<ReadonlyArray<NavGroup>>(() =>
-  primaryNavGroup.value ? [primaryNavGroup.value] : [],
+  [primaryNavGroup.value, moreNavGroup.value].filter((g): g is NavGroup => g !== null),
 )
 
 /* Full list, in visual order. The rail draws every entry at once (it has no
@@ -1416,10 +1952,13 @@ const WIRED_SETTINGS_IDS = ['security', 'personalization', 'usage'] as const
 const slots = useSlots()
 
 /* A sub-agent's own view: in the side panel on `subAgentAside`'s tab when the product shows it there, else in place
-   inside its run. Stopping a task goes through the conversation's `useChatThreads` unless `stopTask` says otherwise. */
+   inside its run. Stopping a task goes through the conversation's `useChatThreads` unless `stopTask` says otherwise.
+   On a narrow screen the side panel is a screen of its own, so a phone's back steps out of the view a level at a time
+   (as Escape does) before it closes the panel. */
 const subAgentView = provideSubAgentView(createSubAgentView({
   panel: () => !!props.subAgentAside && !!slots.aside,
   stopTask: () => (props.stopTask === undefined ? pickChatStopTask(chatThreads, props.messages) : props.stopTask),
+  backLayer: () => effectiveIsMobile.value,
 }))
 /* What the side panel was before a sub-agent opened in it, to put back when the view closes. */
 let asideBeforeSubAgent: { open: boolean; tab: string | undefined } | null = null
@@ -1552,25 +2091,56 @@ const warningKey = (w: { window: string; resetsAt: string | null }) => `${w.wind
 
 interface ComposerUsageNotice {
   tone: 'limit' | 'warning'
+  scope: 'user' | 'account' | 'ownKey'
   window: UsageLimitNotice['window']
   resetsAt: string | null
   usedPercent: number | null
+  spentUsd: number | null
+  limitUsd: number | null
   dismissible: boolean
   draftKept: boolean
 }
 
+/* The conversation's own meter (a subscription or the user's own key): its
+   notice replaces the platform's windows, which say nothing about it. */
+const platformMetered = computed(() => platformMeterApplies(props.meter))
+const meterDismissals = useUsageNoticeDismissals()
+/* Bumped when a meter notice's reset passes on screen, so the reading is judged again. */
+const meterClock = ref(new Date())
+watch(() => props.meter, () => { meterClock.value = new Date() }, { deep: true })
+const meterNotice = computed(() => {
+  const notice = resolveMeterNotice(props.meter, meterClock.value)
+  return notice && !meterDismissals.isDismissed(notice, meterClock.value) ? notice : null
+})
+const NO_AMOUNTS = { spentUsd: null, limitUsd: null } as const
+
 const composerNotice = computed<ComposerUsageNotice | null>(() => {
   if (blockedNotice.value) {
-    return { tone: 'limit', ...blockedNotice.value, usedPercent: null, dismissible: true, draftKept: true }
+    return { tone: 'limit', scope: 'user', ...blockedNotice.value, usedPercent: null, ...NO_AMOUNTS, dismissible: true, draftKept: true }
   }
   if (props.usageLimitNotice) {
-    return { tone: 'limit', ...props.usageLimitNotice, usedPercent: null, dismissible: true, draftKept: false }
+    return { tone: 'limit', scope: 'user', ...props.usageLimitNotice, usedPercent: null, ...NO_AMOUNTS, dismissible: true, draftKept: false }
+  }
+  if (!platformMetered.value) {
+    const own = meterNotice.value
+    if (!own) return null
+    return {
+      tone: own.tone,
+      scope: own.kind === 'subscription' ? 'account' : 'ownKey',
+      window: null,
+      resetsAt: own.resetsAt,
+      usedPercent: own.usedPercent,
+      spentUsd: own.spentUsd,
+      limitUsd: own.limitUsd,
+      dismissible: true,
+      draftKept: false,
+    }
   }
   const exceeded = usage?.exceeded.value
-  if (exceeded) return { tone: 'limit', ...exceeded, usedPercent: null, dismissible: false, draftKept: false }
+  if (exceeded) return { tone: 'limit', scope: 'user', ...exceeded, usedPercent: null, ...NO_AMOUNTS, dismissible: false, draftKept: false }
   const warning = usage?.warning.value
   if (warning && dismissedWarning.value !== warningKey(warning)) {
-    return { tone: 'warning', window: warning.window, resetsAt: warning.resetsAt, usedPercent: warning.usedPercent, dismissible: true, draftKept: false }
+    return { tone: 'warning', scope: 'user', window: warning.window, resetsAt: warning.resetsAt, usedPercent: warning.usedPercent, ...NO_AMOUNTS, dismissible: true, draftKept: false }
   }
   return null
 })
@@ -1584,6 +2154,10 @@ function dismissComposerNotice(): void {
     emit('update:usage-limit-notice', null)
     return
   }
+  if (!platformMetered.value) {
+    if (meterNotice.value) meterDismissals.dismiss(meterNotice.value)
+    return
+  }
   const warning = usage?.warning.value
   if (warning) dismissedWarning.value = warningKey(warning)
 }
@@ -1592,6 +2166,7 @@ function dismissComposerNotice(): void {
 function onComposerNoticeExpired(): void {
   blockedNotice.value = null
   if (props.usageLimitNotice) emit('update:usage-limit-notice', null)
+  meterClock.value = new Date()
   void usage?.load()
 }
 
@@ -1740,6 +2315,23 @@ function onUserMenuSelect(id: string): void {
    Without one the request is dropped, so the narrow sheet opens on its section
    list; the wide dialog still reopens on the section the user left it on (the
    dialog keeps that itself). */
+const settingsDialogRef = ref<{ reveal: (target: SettingsRevealTarget) => Promise<unknown> } | null>(null)
+
+/**
+ * Opens the settings dialog, on a section or at one setting (a
+ * `SettingsIndexEntry` or any `{ section, anchor, groups }`): its row is
+ * scrolled into view and marked. Exposed; the account menu uses it too.
+ */
+function openSettingsAt(target?: string | SettingsRevealTarget): void {
+  if (target === undefined || typeof target === 'string') {
+    openSettings(target)
+    return
+  }
+  openSettings(target.section)
+  if (!settingsOpen.value) return
+  void nextTick(() => settingsDialogRef.value?.reveal(target))
+}
+
 function openSettings(section?: string): void {
   if (section) {
     const available =
@@ -1775,13 +2367,130 @@ function onComposerSend(text: string, files: File[]): void {
   void sendUnlessAtLimit(text, files)
 }
 
-function onComposerQueue(text: string, files: File[]): void {
+/* Words given with a refusal the agent could not take with it: they go as the next message (queued
+   while the turn runs, when the server queues), else back into the box, never lost. */
+function onRefusalWords(text: string): void {
+  if (serverQueueOn.value) {
+    emit('send', text, [])
+    return
+  }
+  if (!props.isStreaming) {
+    void sendUnlessAtLimit(text, [])
+    return
+  }
+  const draft = props.inputText?.trim()
+  emit('update:input-text', draft ? `${props.inputText}\n${text}` : text)
+  toast.info(t.value.approvals.wordsBack)
+}
+
+function onComposerQueue(text: string, files: File[], options?: ComposerQueueOptions): void {
   if (!hasMessageContent(text, files)) return
+  // What goes without saying is the queue's own default; only the other way is passed along.
+  const fallback: QueuedMessageDelivery = serverQueueOn.value ? (messageQueue.value?.delivery.value ?? 'IntoTurn') : 'IntoTurn'
+  const chosen = props.queueDelivery ?? fallback
+  const delivery = options?.alternate ? otherDelivery(chosen) : chosen
+  const extra = delivery === fallback ? null : { delivery }
   // The server queue takes it through `send`: `useChatThreads().send` queues while the run goes on,
   // with the turn's model and metadata, as any send. Not checked against the usage figures: it goes later.
-  if (serverQueueOn.value) emit('send', text, files)
-  else emit('queue', text, files)
+  newRows.clear()
+  const body = withQuote(text)
+  if (serverQueueOn.value) {
+    if (extra) emit('send', body, files, extra)
+    else emit('send', body, files)
+  } else if (extra) {
+    emit('queue', body, files, extra)
+  } else {
+    emit('queue', body, files)
+  }
   emit('update:input-text', '')
+}
+
+function otherDelivery(delivery: QueuedMessageDelivery): QueuedMessageDelivery {
+  return delivery === 'AfterTurn' ? 'IntoTurn' : 'AfterTurn'
+}
+
+/* Ctrl/Cmd+Enter in an empty composer while a turn runs: the first message waiting for the turn's end
+   goes into it (the server queue), or the app's own queue is told. */
+function onHurryQueued(): void {
+  const queue = messageQueue.value
+  if (serverQueueOn.value && queue) void queue.sendNextIntoTurn()
+  else emit('hurry-queued')
+}
+
+function onResendMessage(messageId: string): void {
+  const actions = deliveryActions.value
+  if (actions) void actions.resend(messageId)
+  else emit('resend', messageId)
+}
+
+function onContinueAnswer(messageId: string): void {
+  const action = continueAction.value
+  if (action) void action(messageId)
+  else emit('continue', messageId)
+}
+
+function onCheckDelivery(messageId: string): void {
+  const actions = deliveryActions.value
+  if (actions) void actions.check(messageId)
+  else emit('check-delivery', messageId)
+}
+
+const confirmDialog = useConfirm()
+
+/** A rewound message back in the composer: its words after any draft, its files as attachments. */
+function restoreRewound(result: RewindThreadResultDto): void {
+  if (result.text) {
+    const draft = props.inputText?.trim()
+    emit('update:input-text', draft ? `${props.inputText}\n${result.text}` : result.text)
+  }
+  const files = (result.attachments ?? []).map(
+    (a) => new File([Uint8Array.from(atob(a.data), (c) => c.charCodeAt(0))], a.fileName || 'attachment', { type: a.mediaType }),
+  )
+  if (files.length > 0) addAttachments(files)
+  void nextTick(focusComposer)
+}
+
+async function onRewindMessage(message: ChatMessage): Promise<void> {
+  const actions = threadActions.value
+  if (!actions && !props.rewindHandler) {
+    emit('rewind', message.id)
+    return
+  }
+  const rewind = async () => (actions ? actions.rewind(message.id) : null)
+  const runDefault = async () => {
+    const confirmed = await confirmDialog({
+      title: t.value.chat.rewindTitle,
+      message: t.value.chat.rewindConfirm,
+      confirmText: t.value.chat.rewindAction,
+      danger: true,
+    })
+    if (!confirmed) return
+    const result = await rewind()
+    if (result) restoreRewound(result)
+  }
+  const context: ChatRewindContext = { messageId: message.id, message, rewind, restore: restoreRewound, runDefault }
+  await (props.rewindHandler ? props.rewindHandler(context) : runDefault())
+}
+
+async function onForkMessage(message: ChatMessage): Promise<void> {
+  const actions = threadActions.value
+  if (!actions && !props.forkHandler) {
+    emit('fork', message.id)
+    return
+  }
+  const fork = async () => {
+    if (!actions) return null
+    const id = await actions.fork(message.id)
+    if (id) goToView(CHAT_VIEW_ID)
+    return id
+  }
+  await (props.forkHandler ? props.forkHandler({ messageId: message.id, message, fork }) : fork())
+}
+
+function onEditMessage(message: ChatMessage, messageId: string, content: string): void {
+  const actions = deliveryActions.value
+  if (message.delivery === 'rejected' && actions) void actions.edit(messageId, content)
+  else emit('edit', messageId, content)
 }
 
 /**
@@ -1793,7 +2502,8 @@ function onComposerQueue(text: string, files: File[]): void {
  * `accountClient`) every send goes through and the server decides.
  */
 async function sendUnlessAtLimit(text: string, files: File[]): Promise<void> {
-  if (usage?.currentLimit()) {
+  // Only the platform's windows are checked here: a subscription or the user's own key is the provider's to refuse.
+  if (platformMetered.value && usage?.currentLimit()) {
     await usage.load()
     const limit = usage.currentLimit()
     if (limit) {
@@ -1804,7 +2514,8 @@ async function sendUnlessAtLimit(text: string, files: File[]): Promise<void> {
     }
   }
   blockedNotice.value = null
-  emit('send', text, files)
+  newRows.clear()
+  emit('send', withQuote(text), files)
   emit('update:input-text', '')
 }
 
@@ -1885,6 +2596,16 @@ function focusComposer(): void {
   mountedComposer()?.focus()
 }
 
+/* The questions answered, the box comes back with the draft, and the typing goes on there when the
+   focus was on the card (it is gone with it) rather than somewhere the user put it. */
+watch(questionsWaiting, (waiting, was) => {
+  if (waiting || !was || typeof document === 'undefined') return
+  void nextTick(() => {
+    const active = document.activeElement
+    if (!active || active === document.body) focusComposer()
+  })
+})
+
 /* Held files land as soon as a composer is on screen. Turning attachments off
    drops them: they would otherwise appear the moment it is turned back on. */
 watch(
@@ -1906,6 +2627,16 @@ watch(
 defineExpose({
   addAttachments,
   focusComposer,
+  /** Open the command palette (`enableCommandPalette`). */
+  openCommandPalette,
+  /** Open the settings dialog: plainly, on a section id, or at a setting (`{ section, anchor, groups }`). */
+  openSettings: openSettingsAt,
+  /**
+   * Bring a message of the open conversation into view, near the top, loading older pages (`load-older-messages`)
+   * until it is there, and mark it for a moment. Stops following the bottom, as the reader scrolling up does.
+   * Resolves whether it was found; a later reveal or another conversation makes an earlier one resolve false.
+   */
+  revealMessage,
   /** Open the side panel, optionally on a given tab. */
   openAside: aside.show,
   closeAside: aside.hide,
@@ -1930,7 +2661,9 @@ const {
   isAtBottom: threadAtBottom,
   scrollToBottom,
   followTurn,
-} = useAutoScroll({ notContent: '.t-thread-composer-wrap', openAt: () => takeConversationReturn() })
+  stopFollowing: stopFollowingThread,
+  scrollToElement: scrollThreadToElement,
+} = useAutoScroll({ notContent: '.t-thread-composer-wrap, .t-chat-app__find', openAt: () => takeConversationReturn() })
 const turnTopOffset = (): number => (effectiveIsMobile.value ? 12 : 24)
 /* The "scroll to the latest" button: up while the end of the last message (or
    of what `#thread-end` shows after it) is below the composer, measured on every scroll and every change of size
@@ -1971,6 +2704,100 @@ const lastUserMessageId = computed(() => {
 function messageElement(id: string): HTMLElement | null {
   return threadScrollRef.value?.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(id)}"]`) ?? null
 }
+/* Find in the conversation. The bar sits over the top of the thread; hits in messages not loaded yet come
+   from `threadFind` and are reached by asking for older pages until the message arrives. */
+const OLDER_PAGE_WAIT_MS = 15_000
+function requestOlderMessages(): Promise<boolean> {
+  if (!props.hasOlderMessages) return Promise.resolve(false)
+  const firstBefore = props.messages[0]?.id
+  if (!props.loadingOlderMessages) emit('load-older-messages')
+  return new Promise((resolve) => {
+    let sawLoading = props.loadingOlderMessages
+    let settled = false
+    const finish = (arrived: boolean) => {
+      if (settled) return
+      settled = true
+      stop()
+      clearTimeout(timer)
+      resolve(arrived)
+    }
+    const stop = watch(
+      () => [props.messages[0]?.id, props.loadingOlderMessages, props.hasOlderMessages] as const,
+      ([first, loading, has]) => {
+        if (first !== firstBefore) finish(true)
+        else if (loading) sawLoading = true
+        else if (sawLoading || !has) finish(false)
+      },
+    )
+    const timer = setTimeout(() => finish(false), OLDER_PAGE_WAIT_MS)
+  })
+}
+const threadFind = useThreadFind({
+  root: () => threadScrollRef.value,
+  messages: () => props.messages ?? [],
+  threadId: () => props.activeThreadId,
+  search: () => props.threadFind,
+  hasOlderMessages: () => props.hasOlderMessages,
+  loadOlderMessages: requestOlderMessages,
+  /* Going to a hit is the reader reading elsewhere: the bottom must not pull the view back. */
+  beforeScroll: stopFollowingThread,
+})
+const findBarRef = ref<InstanceType<typeof TThreadFindBar> | null>(null)
+const findQuery = threadFind.query
+let findReturnFocus: HTMLElement | null = null
+/* Where the user last pointed: clicking message text focuses nothing, so the focus alone cannot say the
+   conversation is what they are in. */
+let lastPointerTarget: EventTarget | null = null
+function rememberPointer(event: PointerEvent): void {
+  lastPointerTarget = event.target
+}
+function conversationHasFocus(): boolean {
+  const region = threadScrollRef.value?.closest('.t-chat-app__workspace') ?? null
+  if (!region) return false
+  const active = document.activeElement
+  if (active && active !== document.body && active !== document.documentElement) return region.contains(active)
+  return lastPointerTarget instanceof Node && region.contains(lastPointerTarget)
+}
+function openThreadFind(): void {
+  if (!threadFind.isOpen.value) {
+    const active = document.activeElement
+    findReturnFocus = active instanceof HTMLElement && active !== document.body ? active : null
+  }
+  threadFind.open()
+  findBarRef.value?.focus()
+}
+function closeThreadFind(): void {
+  threadFind.close()
+  const target = findReturnFocus
+  findReturnFocus = null
+  if (target?.isConnected) target.focus({ preventScroll: true })
+}
+function onFindHotkey(event: KeyboardEvent): void {
+  if (!props.enableThreadFind || event.defaultPrevented || event.altKey || event.shiftKey) return
+  /* Chrome sends keydown events without a `key` for autofill and password-manager picks: not this shortcut. */
+  if (typeof event.key !== 'string' || (event.key.toLowerCase() !== 'f' && event.code !== 'KeyF')) return
+  const mac = isMacPlatform()
+  if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
+  if (!isChatView.value || showsLanding.value || !threadScrollRef.value || !conversationHasFocus()) return
+  event.preventDefault()
+  openThreadFind()
+}
+onMounted(() => {
+  document.addEventListener('keydown', onFindHotkey, true)
+  document.addEventListener('pointerdown', rememberPointer, true)
+})
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', onFindHotkey, true)
+  document.removeEventListener('pointerdown', rememberPointer, true)
+})
+/* Find belongs to the conversation on screen: leaving the chat view closes it. */
+watch(
+  () => isChatView.value && !showsLanding.value,
+  (inThread) => {
+    if (!inThread && threadFind.isOpen.value) threadFind.close()
+  },
+)
+
 /* A new user message at the end of the conversation on screen is a turn being
    sent (from the composer, an edit, or the product): bring it into view and
    follow its answer the way `scrollMode` says. Opening
@@ -2013,6 +2840,64 @@ watch(
   { flush: 'post' },
 )
 
+/* A message brought into view on purpose (`revealMessage`, `openAt`): older pages are asked for until it is
+   there, then it is put near the top and marked for a moment. A later reveal, or another conversation, cancels
+   an earlier one still loading. */
+const REVEAL_MARK_MS = 2400
+const revealedMessageId = ref<string | null>(null)
+let revealGeneration = 0
+let revealMarkTimer: ReturnType<typeof setTimeout> | null = null
+function markRevealed(id: string): void {
+  if (revealMarkTimer != null) clearTimeout(revealMarkTimer)
+  revealedMessageId.value = id
+  revealMarkTimer = setTimeout(() => {
+    revealMarkTimer = null
+    if (revealedMessageId.value === id) revealedMessageId.value = null
+  }, REVEAL_MARK_MS)
+}
+onBeforeUnmount(() => {
+  if (revealMarkTimer != null) clearTimeout(revealMarkTimer)
+})
+async function revealMessage(messageId: string, options: { behavior?: ScrollBehavior } = {}): Promise<boolean> {
+  const token = ++revealGeneration
+  const threadId = props.activeThreadId
+  const isCurrent = () => token === revealGeneration && props.activeThreadId === threadId
+  stopFollowingThread()
+  const loaded = await loadUntilMessage({
+    isLoaded: () => props.messages.some((m) => m.id === messageId),
+    hasOlder: () => !!props.hasOlderMessages,
+    loadOlder: requestOlderMessages,
+    isCurrent,
+    afterPage: () => nextTick(),
+  })
+  await nextTick()
+  const target = loaded && isCurrent() ? messageElement(messageId) : null
+  if (!isCurrent()) return false
+  if (target) {
+    scrollThreadToElement(target, { topOffset: turnTopOffset(), behavior: options.behavior ?? 'auto' })
+    markRevealed(messageId)
+  }
+  emit('message-revealed', messageId, !!target)
+  return !!target
+}
+/* `openAt`: once per conversation and id, when that conversation is on screen with its transcript in. Declared
+   after the open watch, so in the same flush it comes after that watch's scroll to the latest turn. */
+let openedAtKey: string | null = null
+watch(
+  [() => props.openAt, () => props.activeThreadId, () => props.openingThreadId, () => props.messages.length, () => isChatView.value && !showsLanding.value],
+  ([openAt, active, opening, count, inThread]) => {
+    if (!openAt || !active || opening || count === 0 || !inThread) return
+    const key = JSON.stringify([active, openAt])
+    if (key === openedAtKey) return
+    openedAtKey = key
+    void revealMessage(openAt)
+  },
+  { flush: 'post', immediate: true },
+)
+function openAtPending(): boolean {
+  return !!props.openAt && !!props.activeThreadId && openedAtKey !== JSON.stringify([props.activeThreadId, props.openAt])
+}
+
 /* Leaving the conversation for a page and coming back opens it where it was
    left, not at its latest turn: the transcript is drawn again from scratch
    (the page took its place), so the position is noted on the way out and
@@ -2024,6 +2909,8 @@ let conversationReturn: { threadId: string | undefined; top: number } | null = n
 function takeConversationReturn(): number | null {
   const noted = conversationReturn
   conversationReturn = null
+  // A turn to open at that was not gone to yet wins over where the conversation was left.
+  if (openAtPending()) return null
   return noted && noted.threadId === props.activeThreadId ? noted.top : null
 }
 watch(
@@ -2109,7 +2996,14 @@ provideChatRenderContext(computed(() => ({
   toolRenderers: props.toolRenderers ?? {},
   resolveAttachmentUrl: props.resolveAttachmentUrl,
   fileHref: props.fileHref,
+  openFileChange: props.onOpenFileChange,
 })))
+
+/* The conversation's task lists: an inline list says what changed since the one before it, and the latest one is
+   docked above the composer while the turn that wrote it runs (`dockedTaskList`). */
+const taskLists = computed(() => taskListHistory(props.messages ?? []))
+provideTaskListHistory(taskLists)
+const dockedTasks = computed(() => (props.showTaskDock ? dockedTaskList(props.messages ?? []) : null))
 
 /* Older messages: reaching the top of the thread asks for the page before. */
 const OLDER_MESSAGES_THRESHOLD = 80
@@ -2211,7 +3105,7 @@ function onArtifactWidthChange(w: number): void {
   <div
     ref="rootRef"
     class="t-chat-app"
-    :class="{ 't-chat-app--dark': isDark, 't-chat-app--narrow': effectiveIsMobile, 't-chat-app--pinned': pinnedToViewport, 't-chat-app--awaiting': awaitingAnswer }"
+    :class="{ 't-chat-app--dark': isDark, 't-chat-app--narrow': effectiveIsMobile, 't-chat-app--pinned': pinnedToViewport, 't-chat-app--awaiting': awaitingAnswer, 't-chat-app--questioning': questionsWaiting }"
     :style="rootStyle"
   >
     <!-- ───────────────────────── Sidebar ───────────────────────── -->
@@ -2266,7 +3160,19 @@ function onArtifactWidthChange(w: number): void {
               <span v-if="brandName" class="sr-only">{{ brandName }}</span>
             </strong>
             <strong v-else class="t-chat-app__brand-name">{{ brandName }}</strong>
-            <div v-if="$slots['brand-actions']" class="t-chat-app__brand-actions">
+            <div v-if="$slots['brand-actions'] || enableCommandPalette" class="t-chat-app__brand-actions">
+              <button
+                v-if="enableCommandPalette"
+                v-tooltip="{ text: paletteEntryTip, side: 'bottom' }"
+                type="button"
+                class="t-chat-app__brand-search"
+                :aria-label="t.palette.open"
+                :aria-keyshortcuts="paletteKeyShortcuts"
+                data-palette-entry
+                @click="openCommandPalette"
+              >
+                <Icon icon="lucide:search" aria-hidden="true" />
+              </button>
               <slot name="brand-actions" :narrow="effectiveIsMobile" />
             </div>
           </div>
@@ -2279,7 +3185,9 @@ function onArtifactWidthChange(w: number): void {
         <slot name="sidebar-nav" :nav="mainNav" :groups="pinnedNavGroups">
           <TSidebarNav
             :groups="pinnedNavGroups"
+            :storage-key="pinnedNavCollapsedKey"
             @select="onNavSelect"
+            @reorder="onNavReorder"
             @group-action="(groupId, actionId) => emit('nav-group-action', groupId, actionId)"
             @item-action="(itemId, actionId) => emit('nav-item-action', itemId, actionId)"
           />
@@ -2292,6 +3200,7 @@ function onArtifactWidthChange(w: number): void {
           <TSidebarNav
             v-if="navGroups.length > 0"
             :groups="navGroups"
+            :storage-key="navCollapsedKey"
             @select="onNavSelect"
             @group-action="(groupId, actionId) => emit('nav-group-action', groupId, actionId)"
             @item-action="(itemId, actionId) => emit('nav-item-action', itemId, actionId)"
@@ -2353,6 +3262,14 @@ function onArtifactWidthChange(w: number): void {
             @action="(id) => emit('user-action', id)"
             @switch-account="emit('switch-account')"
           >
+            <template v-if="usageSources?.length" #bar-end>
+              <TUsageIndicator
+                :sources="usageSources"
+                :stale="usageStale"
+                :read-at="usageReadAt"
+                @select="(source) => emit('usage-select', source)"
+              />
+            </template>
             <template v-if="$slots['user-menu-header']" #menu-header>
               <slot name="user-menu-header" />
             </template>
@@ -2371,15 +3288,6 @@ function onArtifactWidthChange(w: number): void {
             >
               <Icon icon="lucide:settings-2" />
             </button>
-            <button
-              v-if="enableCommandPalette"
-              type="button"
-              class="t-chat-app__foot-btn"
-              :aria-label="t.sidebar.commandPalette"
-              @click="commandPaletteOpen = true"
-            >
-              <Icon icon="lucide:command" />
-            </button>
           </div>
         </slot>
       </template>
@@ -2396,6 +3304,17 @@ function onArtifactWidthChange(w: number): void {
             @expand="sidebarMode = 'expanded'"
             @select="onNavSelect"
           >
+            <template v-if="enableCommandPalette" #top>
+              <TRailButton
+                class="t-chat-rail__btn"
+                icon="lucide:search"
+                :label="t.palette.open"
+                :tooltip="paletteEntryTip"
+                :aria-keyshortcuts="paletteKeyShortcuts"
+                data-palette-entry
+                @click="openCommandPalette"
+              />
+            </template>
             <!-- The recent conversations, beside the rail: collapsing the sidebar
                  must not put them out of reach. -->
             <template v-if="showRailThreads" #after-groups>
@@ -2551,7 +3470,10 @@ function onArtifactWidthChange(w: number): void {
         <slot name="recents" :controller="recents">
           <TRecentsPage
             :controller="recents!"
-            :title="threadsLabelText"
+            :label="threadsLabelText"
+            :show-new-chat="showNewChatButton"
+            :new-chat-label="newChatText"
+            :new-chat-icon="newChatIcon"
             :active-thread-id="activeThreadId"
             :include="recentsInclude"
             :thread-icon="threadIcon"
@@ -2559,6 +3481,7 @@ function onArtifactWidthChange(w: number): void {
             :confirm-label="deleteConfirmLabel"
             @select="openThread"
             @delete="(id) => emit('delete-thread', id)"
+            @new-chat="startNewChat"
           />
         </slot>
       </section>
@@ -2604,6 +3527,10 @@ function onArtifactWidthChange(w: number): void {
           :accept="composerAccept"
           :max-file-size="composerMaxFileSize"
           :voice-lang="voiceLang"
+          :transcribe="transcribe"
+          :dictation-shortcut="dictationShortcut"
+          :dictation-mode="dictationMode"
+          :dictation-silence-stop="dictationSilenceStop"
           :send-icon="sendIcon"
           :input-attrs="effectiveComposerInputAttrs"
           @submit="onLandingSubmit"
@@ -2612,7 +3539,7 @@ function onArtifactWidthChange(w: number): void {
           @attachments-rejected="emit('attachments-rejected', $event)"
           @input-keydown="onComposerKeydown"
         >
-          <template v-if="$slots['composer-suggestions'] || slashCommands != null" #suggestions="context">
+          <template v-if="$slots['composer-suggestions'] || slashOffered" #suggestions="context">
             <TSlashCommandMenu
               v-if="slashOpen"
               :id="slashMenuId"
@@ -2628,7 +3555,15 @@ function onArtifactWidthChange(w: number): void {
           <template v-if="$slots['landing-composer-top']" #composer-top>
             <slot name="landing-composer-top" :narrow="effectiveIsMobile" />
           </template>
-          <template v-if="$slots['composer-attachments']" #composer-attachments>
+          <template v-if="$slots['composer-attachments'] || skillChip" #composer-attachments>
+            <TComposerChip
+              v-if="skillChip"
+              :name="formatAiMessage(t.slash.skillChip, { name: skillChip.name })"
+              :icon="skillChip.icon || 'lucide:sparkles'"
+              :remove-label="t.slash.removeSkill"
+              data-skill-chip
+              @remove="removeSkillChip"
+            />
             <slot name="composer-attachments" place="landing" :narrow="effectiveIsMobile" />
           </template>
           <template v-if="$slots['landing-plan']" #plan>
@@ -2650,6 +3585,9 @@ function onArtifactWidthChange(w: number): void {
               :window="composerNotice.window"
               :resets-at="composerNotice.resetsAt"
               :used-percent="composerNotice.usedPercent"
+              :scope="composerNotice.scope"
+              :spent-usd="composerNotice.spentUsd"
+              :limit-usd="composerNotice.limitUsd"
               :dismissible="composerNotice.dismissible"
               :draft-kept="composerNotice.draftKept"
               @dismiss="dismissComposerNotice"
@@ -2677,6 +3615,19 @@ function onArtifactWidthChange(w: number): void {
         </TLandingPage>
 
         <div v-else ref="threadScrollRef" class="t-chat-app__thread t-ai-scroll">
+          <div v-if="threadFind.isOpen.value" class="t-chat-app__find" data-find-ignore>
+            <TThreadFindBar
+              ref="findBarRef"
+              v-model="findQuery"
+              :position="threadFind.position.value"
+              :total="threadFind.total.value"
+              :incomplete="threadFind.incomplete.value"
+              :busy="threadFind.busy.value"
+              @next="threadFind.next"
+              @previous="threadFind.previous"
+              @close="closeThreadFind"
+            />
+          </div>
           <div class="t-chat-app__thread-col">
           <!-- The top edge fades the way the bottom does under the composer. -->
           <div class="t-chat-app__top-fade" :class="{ 'is-visible': threadScrolled }" aria-hidden="true" />
@@ -2685,7 +3636,32 @@ function onArtifactWidthChange(w: number): void {
           <div v-if="loadingOlderMessages" class="t-chat-app__older" role="status">
             {{ t.chat.loadingOlder }}
           </div>
-          <div v-for="(msg, index) in messages" :key="msg.id" class="t-chat-app__message" :data-message-id="msg.id">
+          <div v-else-if="forkOrigin && !hasOlderMessages && messages.length > 0" class="t-chat-app__fork-origin" data-fork-origin>
+            <Icon icon="lucide:git-branch" aria-hidden="true" />
+            <button
+              v-if="forkOrigin.threadTitle"
+              type="button"
+              class="t-chat-app__fork-origin-link"
+              @click="openThread(forkOrigin.threadId)"
+            >
+              {{ forkOriginText }}
+            </button>
+            <span v-else>{{ forkOriginText }}</span>
+          </div>
+          <div
+            v-for="(msg, index) in messages"
+            :key="msg.id"
+            class="t-chat-app__message"
+            :class="{ 't-chat-app__message--revealed': revealedMessageId === msg.id }"
+            :data-message-id="msg.id"
+          >
+            <div
+              v-if="newRows.markerRowId.value === msg.id"
+              class="t-wave-divider t-chat-app__new-rows"
+              data-new-rows
+            >
+              <span>{{ t.chat.newRows }}</span>
+            </div>
             <!-- Two answers with no user message between them: the agent went on
                  by itself after a background task. A mark between them, so the
                  second does not read as the first shown twice. -->
@@ -2695,6 +3671,8 @@ function onArtifactWidthChange(w: number): void {
             >
               <span>{{ t.chat.continuedAfterBackgroundTask }}</span>
             </div>
+            <!-- The application's own line(s) before this message, inside the transcript and its scroll. -->
+            <slot name="message-before" :message="msg" :index="index" />
             <slot name="message" :message="msg" :copied="copiedId === msg.id">
               <TThreadMessage
                 :message="msg"
@@ -2705,16 +3683,29 @@ function onArtifactWidthChange(w: number): void {
                 :show-agent-byline="showAgentByline"
                 :show-tool-calls="showToolCalls"
                 :show-usage="showUsage"
+                :fold-turn="foldTurns"
+                :show-turn-changes="showTurnChanges"
                 :copied="copiedId === msg.id"
                 :enable-edit="enableEdit"
                 :edit-disabled="isStreaming"
+                :enable-rewind="enableRewind && msg.role === 'user' && msg.delivery !== 'rejected'"
+                :rewind-disabled="rewindDisabled"
+                :enable-fork="enableFork"
+                :enable-reply="enableReply"
                 :last="msg.id === lastAnswerId"
                 :enable-retry="msg.role === 'user' && !!answerAfter(index)"
+                :enable-continue="msg.id === continuableId"
                 @copy="onCopyMessage(msg)"
                 @retry="retryQuestion(index)"
                 @regenerate="emit('regenerate', $event)"
                 @feedback="(id, type) => emit('feedback', id, type)"
-                @edit="(id, content) => emit('edit', id, content)"
+                @edit="(id, content) => onEditMessage(msg, id, content)"
+                @resend="onResendMessage"
+                @check-delivery="onCheckDelivery"
+                @rewind="onRewindMessage(msg)"
+                @fork="onForkMessage(msg)"
+                @reply="onReplyMessage(msg)"
+                @continue="onContinueAnswer"
               >
                 <template v-if="$slots['agent-mark']" #agent-mark="mark">
                   <slot name="agent-mark" v-bind="mark" />
@@ -2747,16 +3738,21 @@ function onArtifactWidthChange(w: number): void {
             :accept="composerAccept"
             :max-file-size="composerMaxFileSize"
             :voice-lang="voiceLang"
+            :transcribe="transcribe"
+            :dictation-shortcut="dictationShortcut"
+            :dictation-mode="dictationMode"
+            :dictation-silence-stop="dictationSilenceStop"
             :send-icon="sendIcon"
             :input-attrs="effectiveComposerInputAttrs"
             @send="onComposerSend"
             @stop="emit('stop')"
             @queue="onComposerQueue"
+            @hurry-queued="onHurryQueued"
             @action="emit('composer-action', $event)"
             @attachments-rejected="emit('attachments-rejected', $event)"
             @input-keydown="onComposerKeydown"
           >
-            <template v-if="$slots['composer-suggestions'] || slashCommands != null" #suggestions="context">
+            <template v-if="$slots['composer-suggestions'] || slashOffered" #suggestions="context">
               <TSlashCommandMenu
                 v-if="slashOpen"
                 :id="slashMenuId"
@@ -2779,30 +3775,65 @@ function onArtifactWidthChange(w: number): void {
                 <Icon icon="lucide:arrow-down" />
               </button>
             </template>
-            <!-- Above the box, top to bottom: the app's own content, the queued messages, then the
-                 cards the agent waits on. The cards sit nearest the box: they are what needs an answer
+            <!-- Above the box, top to bottom: the app's own content, the agent's task list, the queued messages,
+                 then the cards the agent waits on. The cards sit nearest the box: they are what needs an answer
                  now, and on a phone they take the box's place. While a card waits the queue folds to its
                  title line (any width: the band scrolls at 40% of the screen, and the card must not
                  be pushed out of it); the user can open it again. -->
-            <template v-if="$slots['thread-composer-top'] || approvalQueue || messageQueue" #top>
+            <template v-if="$slots['thread-composer-top'] || approvalQueue || messageQueue || dockedTasks" #top>
               <slot name="thread-composer-top" :narrow="effectiveIsMobile" />
+              <TTaskDock v-if="dockedTasks" :items="dockedTasks.items" :running="isStreaming" />
               <TQueuedMessages v-if="messageQueue" :queue="messageQueue" :folded="cardsWaiting" />
-              <TPendingApprovals v-if="approvalQueue" :queue="approvalQueue" :describe="describeApproval">
+              <TPendingApprovals
+                v-if="approvalQueue"
+                :queue="approvalQueue"
+                :describe="describeApproval"
+                only="others"
+                @send-words="onRefusalWords"
+              >
                 <template v-if="$slots['approval-card']" #card="card">
                   <slot name="approval-card" v-bind="card" />
                 </template>
               </TPendingApprovals>
+              <!-- The agent's questions last, where the box would be: it is hidden while they wait. -->
+              <TPendingApprovals
+                v-if="approvalQueue && questionsWaiting"
+                class="t-chat-app__questions"
+                :queue="approvalQueue"
+                :describe="describeApproval"
+                only="questions"
+                :attach="attachAnswerFiles"
+              />
             </template>
-            <template v-if="$slots['composer-attachments']" #attachments>
+            <template v-if="$slots['composer-attachments'] || skillChip" #attachments>
+              <TComposerChip
+                v-if="skillChip"
+                :name="formatAiMessage(t.slash.skillChip, { name: skillChip.name })"
+                :icon="skillChip.icon || 'lucide:sparkles'"
+                :remove-label="t.slash.removeSkill"
+                data-skill-chip
+                @remove="removeSkillChip"
+              />
               <slot name="composer-attachments" place="thread" :narrow="effectiveIsMobile" />
             </template>
-            <template v-if="composerNotice" #notice>
+            <template v-if="composerNotice || replyQuote" #notice>
+              <TReplyQuoteBar
+                v-if="replyQuote"
+                :author="replyQuote.author"
+                :excerpt="replyQuote.excerpt"
+                @open="showQuotedMessage"
+                @cancel="setReplyQuote(null); focusComposer()"
+              />
               <TUsageLimitNotice
+                v-if="composerNotice"
                 variant="banner"
                 :tone="composerNotice.tone"
                 :window="composerNotice.window"
                 :resets-at="composerNotice.resetsAt"
                 :used-percent="composerNotice.usedPercent"
+                :scope="composerNotice.scope"
+                :spent-usd="composerNotice.spentUsd"
+                :limit-usd="composerNotice.limitUsd"
                 :dismissible="composerNotice.dismissible"
                 :draft-kept="composerNotice.draftKept"
                 @dismiss="dismissComposerNotice"
@@ -2817,7 +3848,13 @@ function onArtifactWidthChange(w: number): void {
                 v-if="taskIndicator"
                 :messages="messages"
                 :view-all="!!tasksAside && !!$slots.aside"
+                :external-tasks="externalTasks"
+                :attention-ttl-ms="externalAttentionTtlMs"
                 @view-all="showAllTasks"
+                @open-external="emit('open-external', $event)"
+                @stop-external="emit('stop-external', $event)"
+                @dismiss-external="emit('dismiss-external', $event)"
+                @dismiss-all-external="emit('dismiss-all-external', $event)"
               />
               <TComposerModelPicker
                 v-if="showModelPicker"
@@ -2883,12 +3920,14 @@ function onArtifactWidthChange(w: number): void {
     <!-- ───────────────────────── Settings dialog ───────────────────────── -->
     <TSettingsDialog
       v-if="enableSettings"
+      ref="settingsDialogRef"
       v-model="settingsOpen"
       v-model:active-section="settingsSection"
       :narrow="effectiveIsMobile"
       :sections="effectiveSettingsSections"
       :title="settingsTitleText"
       :searchable="settingsSearchable"
+      :search-index="settingsSearchIndex"
       :before-close="settingsBeforeClose"
       :show-account="settingsShowAccount"
       :account-name="accountName"
@@ -3048,6 +4087,8 @@ function onArtifactWidthChange(w: number): void {
       v-if="enableCommandPalette"
       v-model="commandPaletteOpen"
       :actions="commandActions"
+      v-bind="commandPaletteOptions"
+      @update:query="(q) => emit('command-palette-query', q)"
     />
 
     <!-- The app's one confirmation dialog and its notes: what `useConfirm()`
@@ -3105,6 +4146,12 @@ function onArtifactWidthChange(w: number): void {
   top: var(--tnzi-ai-viewport-top, 0px);
   height: var(--tnzi-ai-viewport-height, 100dvh);
   overscroll-behavior: none;
+}
+/* No `dvh`: the fallback above would leave the app without a height. */
+@supports not (height: 1dvh) {
+  .t-chat-app--pinned {
+    height: var(--tnzi-ai-viewport-height, 100vh);
+  }
 }
 
 /* ─── Brand header ─────────────────────────────────────────────────────── */
@@ -3227,6 +4274,26 @@ function onArtifactWidthChange(w: number): void {
 }
 /* The product's own controls at the header's right end (a mode switch, for
    one). The name before it takes the free width, so this sits flush right. */
+.t-chat-app__brand-search {
+  width: var(--tnzi-ai-icon-button-size, 32px);
+  height: var(--tnzi-ai-icon-button-size, 32px);
+  padding: 0;
+  border: none;
+  border-radius: var(--tnzi-ai-control-radius-lg);
+  background: transparent;
+  color: var(--tnzi-ai-text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--tnzi-ai-control-icon-size-lg);
+  cursor: pointer;
+  transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),
+              color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
+}
+.t-chat-app__brand-search:hover {
+  background: var(--tnzi-ai-sidebar-hover);
+  color: var(--tnzi-ai-text);
+}
 .t-chat-app__brand-actions {
   display: flex;
   align-items: center;
@@ -3270,6 +4337,19 @@ function onArtifactWidthChange(w: number): void {
 }
 
 /* ─── Main pane + topbar ───────────────────────────────────────────────── */
+/* Find in the conversation: pinned to the top of the thread while it scrolls, taking no room in it. */
+.t-chat-app__find {
+  position: sticky;
+  top: 8px;
+  z-index: var(--tnzi-ai-z-sticky, 10);
+  height: 0;
+  display: flex;
+  justify-content: flex-end;
+  padding-right: 12px;
+}
+.t-chat-app__find > * {
+  height: max-content;
+}
 .t-chat-app__main {
   --t-chat-app-topbar-height: 52px;
   flex: 1;
@@ -3460,6 +4540,21 @@ function onArtifactWidthChange(w: number): void {
    own box so the column's gap above it stays as it is. */
 /* A question and its answer read as one turn: the answer starts close under
    the question's action row. */
+/* A message brought into view on purpose (`revealMessage`, `openAt`): a tint that fades, so the eye finds it. */
+.t-chat-app__message--revealed {
+  border-radius: var(--tnzi-ai-control-radius-md);
+  animation: t-chat-app-revealed 2.4s ease-out;
+}
+@keyframes t-chat-app-revealed {
+  0%, 40% { background: var(--tnzi-ai-accent-soft); }
+  100% { background: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-chat-app__message--revealed {
+    animation: none;
+    background: var(--tnzi-ai-accent-soft);
+  }
+}
 .t-chat-app__message:has(> .t-thread-message--user) + .t-chat-app__message {
   margin-top: calc(8px - var(--t-chat-app-col-gap));
 }
@@ -3471,6 +4566,27 @@ function onArtifactWidthChange(w: number): void {
 .t-chat-app__thread-end > :slotted(.t-wave-divider) {
   margin: 14px 0;
 }
+.t-chat-app__fork-origin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 4px 0 12px;
+  font-size: var(--tnzi-ai-font-size-xs);
+  color: var(--tnzi-ai-text-tertiary);
+}
+.t-chat-app__fork-origin-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.t-chat-app__fork-origin-link:hover { color: var(--tnzi-ai-text-secondary); }
+.t-chat-app__fork-origin-link:focus-visible { outline: none; box-shadow: var(--tnzi-ai-focus-ring); border-radius: var(--tnzi-ai-radius-inner); }
 .t-chat-app__older {
   padding: 4px 0 12px;
   text-align: center;
@@ -3524,6 +4640,9 @@ function onArtifactWidthChange(w: number): void {
   padding: 0 calc(8px + var(--tnzi-ai-window-inset-right, 0px)) 0 8px;
 }
 /* A card waits on a phone: the composer keeps only its bar, so the cards are not squeezed off the screen. */
+.t-chat-app--questioning :deep(.t-thread-composer) {
+  display: none;
+}
 .t-chat-app--awaiting :deep(.t-thread-composer__input),
 .t-chat-app--awaiting :deep(.t-thread-composer__files) {
   display: none;

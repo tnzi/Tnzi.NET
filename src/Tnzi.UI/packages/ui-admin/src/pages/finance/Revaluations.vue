@@ -1,5 +1,5 @@
 <template>
-  <TCrudPage :state="crud" :all-columns="columns" :title="title" :translate="t">
+  <TCrudPage :state="crud" :all-columns="columns" :title="title" :translate="t" v-bind="$attrs">
     <template #primary>
       <NButton v-if="can('finance.revaluation.execute')" type="primary" tertiary size="small" @click="openRun">
         <template #icon>
@@ -88,6 +88,11 @@ import { makePageTranslator } from '../_shared/translate'
 import { useSafeMessage } from '../../headless/useSafeMessage'
 import { amountCell, fmtAmount, tsToIsoDate } from './money'
 import { buildRevaluationHistoryColumns, type RevaluationHistoryRow } from './revaluation-config'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const t = makePageTranslator('finance.revaluations')
@@ -276,11 +281,11 @@ const previewColumns: DataTableColumns<RevaluationRowDto> = [
 
 .fin-reval__pos strong,
 .fin-reval__pos {
-  color: var(--tnzi-success, #18a058);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
 }
 
 .fin-reval__neg {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 
 .fin-reval__skip {

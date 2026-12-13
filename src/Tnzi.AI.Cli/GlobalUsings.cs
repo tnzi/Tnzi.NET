@@ -77,3 +77,4 @@ global using Tnzi.AI.Cli.Permissions;
 global using Tnzi.AI.Cli.Registry;
 global using Tnzi.AI.Cli.Services;
 global using Tnzi.AI.Cli.Workspace;
+global using Tnzi.AI.Search;

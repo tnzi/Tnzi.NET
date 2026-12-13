@@ -74,7 +74,7 @@ public class CliRunPlacementEnqueueTests : IntegratedTestBase<CliThreadOwnership
             .ReturnsAsync(new UsageLimitDenialDto { Window = UsageLimitWindow.Weekly });
         var user = Guid.NewGuid();
         _resolver.Setup(r => r.ResolveAsync(It.IsAny<CliRunPlacementRequest>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new CliRunPlacement { TargetId = "ws-alice", UsageMeteredElsewhere = true });
+            .ReturnsAsync(new CliRunPlacement { TargetId = "ws-alice", MeteringSource = UsageMeteringSource.Subscription });
 
         var own = await EnqueueAsync(new CliRunRequestDto { AgentId = AgentId, Prompt = "x", UserId = user }, usageLimits: limits.Object);
 

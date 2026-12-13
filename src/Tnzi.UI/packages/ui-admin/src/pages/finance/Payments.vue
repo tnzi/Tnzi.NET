@@ -8,6 +8,7 @@
     :translate="t"
     :detail-width="640"
     :detail-title="detailTitle"
+    v-bind="$attrs"
   >
     <!-- 批量过账（标准 1）：只处理选中的草稿，串行执行，部分失败逐条报出。 -->
     <template #batchActions="{ selectedIds }">
@@ -106,6 +107,11 @@ import { buildDocumentColumns, buildDocumentSearchFields, DOC_STATUS_META, type 
 import { createFinanceOptionSources } from './options'
 import { amountCell, carriedExchangeRate, fmtAmount, roundMoney, tsToIsoDate, fmtDate } from './money'
 import { useViewedRecord } from './viewed-record'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const route = useRoute()

@@ -137,6 +137,43 @@ public interface IAgentThreadInternalService
         => SaveMessageAsync(threadId, MessageRole.User, content, messageId: messageId, ct: ct);
 
     /// <summary>
+    /// 在一条已有的消息前面加一行说明（<see cref="ThreadMessageDto.Notices"/>），例如「从账号 A 换到账号 B，接着跑」。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 说明不是对话内容：不交给模型、不进搜索，只在界面上那条消息前面显示一行。接在已有的后面，一条消息最多留
+    /// <see cref="ThreadMessageNotice.MaxPerMessage"/> 条（多了丢最早的），每条至多 <see cref="ThreadMessageNotice.MaxTextLength"/> 字。
+    /// 外部运行进行中的说明不用它：<c>CliUsageLimitDecision.Notice</c> 等走事件，随那一轮的回答存下。
+    /// </para>
+    /// <para>默认实现什么都不做，返回 false（替换了本接口的实现不存说明）。</para>
+    /// </remarks>
+    /// <returns>消息在这条线程里、说明已存下时为 true。</returns>
+    Task<bool> AddMessageNoticeAsync(Guid threadId, Guid messageId, ThreadMessageNotice notice, CancellationToken ct = default)
+        => Task.FromResult(false);
+
+    /// <summary>
+    /// 保存一轮「继续被中断的一轮」的提示：一条用户角色的消息，状态为 <see cref="ThreadMessageStatuses.Continuation"/>
+    /// （它是平台写的提示，不是用户说的话；界面显示一行说明而不是正文），带上被继续的那一轮的每轮元数据。
+    /// </summary>
+    /// <remarks>默认实现存成一条普通的用户消息（没有状态）。</remarks>
+    Task<Guid> SaveContinuationMessageAsync(
+        Guid threadId, string content, IReadOnlyDictionary<string, JsonElement>? metadata, CancellationToken ct = default)
+        => SaveUserMessageAsync(threadId, content, metadata, ct: ct);
+
+    /// <summary>
+    /// 保存一条带客户端 id（<c>ChatRequestDto.ClientMessageId</c>）的用户消息：同一条线程里一个客户端 id 只写得下一条。
+    /// 线程里已经有这个 id 的消息（包括同一时刻另一个请求刚写下的）时抛 409 <c>AI_DUPLICATE_CLIENT_MESSAGE</c> 的
+    /// <see cref="BusinessException"/>，调用方据此不开这一轮。其余同 <see cref="SaveUserMessageAsync"/>。
+    /// </summary>
+    /// <remarks>
+    /// 默认实现不存客户端 id、不去重（给替换了本接口的实现保持编译）：那样的实现上同一个 id 再发一次照常开一轮。
+    /// </remarks>
+    Task<Guid> SaveUserMessageWithClientIdAsync(
+        Guid threadId, string content, IReadOnlyDictionary<string, JsonElement>? metadata, Guid clientMessageId,
+        Guid? messageId = null, DateTime? sentAt = null, CancellationToken ct = default)
+        => SaveUserMessageAsync(threadId, content, metadata, messageId, sentAt, ct);
+
+    /// <summary>
     /// 记下主人在 <paramref name="sentAt"/> 往线程里发了一条消息、但它还没写进线程（排进了线程的消息队列）：
     /// 线程的「主人最近发消息的时间」只往后推，列表里这一行在主人发出的那一刻就挪到该在的位置。
     /// </summary>
@@ -166,6 +203,31 @@ public interface IAgentThreadInternalService
     /// </summary>
     Task<int> DeleteMessagesFromAsync(Guid threadId, int fromOrder, CancellationToken ct = default)
         => throw new NotSupportedException("This thread service cannot rewind a thread.");
+
+    /// <summary>
+    /// 回退线程到用户消息 <paramref name="messageId"/> 之前（<c>IChatThreadRewind</c>）：在线程的消息锁内、同一事务里先问
+    /// <paramref name="stillIdle"/>（线程是否仍然空闲），再删掉这条消息及其后的全部消息与附件，并记下 <see cref="AgentThread.TurnsRewound"/>。
+    /// <paramref name="stillIdle"/> 失败时原样返回它、什么都不删。消息不是这条线程的用户消息时 400 <c>AI_MESSAGE_NOT_REWINDABLE</c>。
+    /// </summary>
+    Task<Result<ThreadRewindCut>> RewindToUserMessageAsync(
+        Guid threadId, Guid messageId, Func<CancellationToken, Task<Result>> stillIdle, CancellationToken ct = default)
+        => Task.FromResult(Result<ThreadRewindCut>.Failure(
+            "This thread service cannot rewind a thread.", 501, ErrorCodes.InternalError));
+
+    /// <summary>
+    /// 线程被回退过、这是之后的第一轮：读出并清掉 <see cref="AgentThread.TurnsRewound"/>（条件更新，并发的两轮只有一轮读到 true）。
+    /// </summary>
+    Task<bool> ConsumeTurnsRewoundAsync(Guid threadId, CancellationToken ct = default)
+        => Task.FromResult(false);
+
+    /// <summary>
+    /// 分叉（<c>IChatThreadFork</c>）：为 <paramref name="ownerId"/> 新建一条线程，沿用源线程的 Agent、标题与元数据，
+    /// 复制源线程里 <paramref name="throughOrder"/> 及之前的全部消息（原样的顺序、每轮元数据、工具调用）与它们的附件，
+    /// 记下分叉来源。返回新线程的 id。
+    /// </summary>
+    Task<Guid> CopyThroughAsync(
+        Guid sourceThreadId, Guid throughMessageId, int throughOrder, Guid ownerId, CancellationToken ct = default)
+        => throw new NotSupportedException("This thread service cannot fork a thread.");
 
     /// <summary>
     /// 记下服务端的一轮把回答写进了线程（<see cref="AgentThread.ReplyTime"/>，只往后走）：主人在 <paramref name="repliedAt"/>

@@ -695,7 +695,7 @@ defineExpose({
   gap: 16px;
 }
 .t-usage-dashboard__errors {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   border: 1px solid rgb(var(--tnzi-error-rgb) / 0.4);
   background: rgb(var(--tnzi-error-rgb) / 0.04);
 }

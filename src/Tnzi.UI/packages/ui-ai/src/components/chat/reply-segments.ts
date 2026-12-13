@@ -10,6 +10,7 @@
  * blocks, which keeps every piece a complete markdown block.
  */
 import type { ToolCallInfo } from '../../headless/useChat'
+import { isResolvedInteraction } from '../../headless/resolution-receipt'
 
 export interface ReplySegment {
   /** The text before the tool calls of this segment. */
@@ -28,10 +29,14 @@ export interface SegmentedReply {
 const hasOffset = (call: ToolCallInfo): call is ToolCallInfo & { textOffset: number } =>
   typeof call.textOffset === 'number' && Number.isFinite(call.textOffset) && call.textOffset >= 0
 
-/** A piece of a reply in reading order: text, or tool calls made back to back. */
+/**
+ * A piece of a reply in reading order: text, tool calls made back to back, or the receipt of a call
+ * that waited on the user (a permission, questions, a plan) once it was resolved.
+ */
 export type ReplyPart =
   | { readonly kind: 'text'; readonly text: string; readonly last: boolean }
   | { readonly kind: 'run'; readonly toolCalls: readonly ToolCallInfo[] }
+  | { readonly kind: 'receipt'; readonly toolCall: ToolCallInfo }
 
 /**
  * The reply as text and runs of tool calls. Calls with no reply text between them are
@@ -43,11 +48,25 @@ export type ReplyPart =
  */
 export function replyParts(reply: SegmentedReply): ReplyPart[] {
   const parts: ReplyPart[] = []
-  const addRun = (calls: readonly ToolCallInfo[]): void => {
+  const addCalls = (calls: readonly ToolCallInfo[]): void => {
     if (calls.length === 0) return
     const previous = parts[parts.length - 1]
     if (previous?.kind === 'run') parts[parts.length - 1] = { kind: 'run', toolCalls: [...previous.toolCalls, ...calls] }
     else parts.push({ kind: 'run', toolCalls: [...calls] })
+  }
+  // A resolved request is a receipt of its own, always in view: it is not a step of the run it sits in.
+  const addRun = (calls: readonly ToolCallInfo[]): void => {
+    let pending: ToolCallInfo[] = []
+    for (const call of calls) {
+      if (!isResolvedInteraction(call)) {
+        pending = [...pending, call]
+        continue
+      }
+      addCalls(pending)
+      pending = []
+      parts.push({ kind: 'receipt', toolCall: call })
+    }
+    addCalls(pending)
   }
 
   addRun(reply.lead)

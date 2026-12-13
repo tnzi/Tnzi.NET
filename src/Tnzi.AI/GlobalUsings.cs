@@ -92,3 +92,4 @@ global using Tnzi.AI.Permissions;
 global using System.ClientModel.Primitives;
 global using System.IO;
 global using System.Threading.Channels;
+global using Tnzi.AI.Search;

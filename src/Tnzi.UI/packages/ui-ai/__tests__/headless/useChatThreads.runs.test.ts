@@ -172,7 +172,9 @@ describe('usage limit', () => {
     };
     const chat = useChatThreads(deps() as never);
     await chat.send('hi');
-    expect(chat.messages.value[1].error).toBe('Stop it first.');
+    // Refused before its turn started: the message says it was not sent, and there is no reply row.
+    expect(chat.messages.value).toHaveLength(1);
+    expect(chat.messages.value[0]).toMatchObject({ role: 'user', delivery: 'rejected', error: 'Stop it first.' });
   });
 });
 
@@ -205,7 +207,7 @@ describe('edit and regenerate', () => {
 
     await chat.editMessage('u1', 'first, edited');
 
-    expect(calls[0].body).toEqual({ threadId: 't1', editMessageId: 'u1', message: 'first, edited' });
+    expect(calls[0].body).toEqual({ threadId: 't1', editMessageId: 'u1', message: 'first, edited', clientMessageId: expect.any(String) });
     expect(chat.messages.value.map((m) => [m.id, m.content])).toEqual([['u1b', 'first, edited'], ['a1b', 'one, edited']]);
   });
 
@@ -442,7 +444,7 @@ describe('error codes reach the product', () => {
     });
   });
 
-  it('a refused turn writes the code and details on the reply row', async () => {
+  it('a refused message carries the code and details on its row', async () => {
     const envelope = JSON.stringify({
       succeeded: false, code: 400, message: 'Turn metadata is too large', errorCode: 'AI_INVALID_TURN_METADATA', errorDetails: { maxBytes: 4096 },
     });
@@ -452,8 +454,9 @@ describe('error codes reach the product', () => {
     };
     const chat = useChatThreads(deps() as never);
     await chat.send('hi');
-    expect(chat.messages.value[1]).toMatchObject({
-      status: 'error', error: 'Turn metadata is too large', errorCode: 'AI_INVALID_TURN_METADATA', errorDetails: { maxBytes: 4096 },
+    expect(chat.messages.value).toHaveLength(1);
+    expect(chat.messages.value[0]).toMatchObject({
+      delivery: 'rejected', error: 'Turn metadata is too large', errorCode: 'AI_INVALID_TURN_METADATA', errorDetails: { maxBytes: 4096 },
     });
   });
 

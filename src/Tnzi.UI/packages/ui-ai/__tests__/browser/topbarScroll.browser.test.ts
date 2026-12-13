@@ -26,13 +26,16 @@ const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 type Playwright = typeof import('playwright')
 type Browser = Awaited<ReturnType<Playwright['chromium']['launch']>>
 type Page = Awaited<ReturnType<Browser['newPage']>>
+// A variable, not a literal: Vite resolves a literal specifier when it transforms this file,
+// so a machine without Playwright would fail the whole file instead of skipping it.
+const PLAYWRIGHT = 'playwright'
 let browser: Browser | null = null
 let skipReason = ''
 if (!existsSync(resolve(pkgRoot, 'dist/chat.js')) || !existsSync(resolve(pkgRoot, 'dist/style.css'))) {
   skipReason = 'dist/ is not built (run `pnpm build` first)'
 } else {
   try {
-    const playwright = (await import(/* @vite-ignore */ 'playwright' as string)) as Playwright
+    const playwright = (await import(/* @vite-ignore */ PLAYWRIGHT)) as Playwright
     browser = await playwright.chromium.launch()
   } catch (error) {
     skipReason = `Playwright with Chromium is not available here (${(error as Error).message.split('\n')[0]})`

@@ -8,6 +8,7 @@
     :detail-width="720"
 :detail-title="detailTitle"
     show-batch
+    v-bind="$attrs"
   >
     <!-- One row per document: party leads, status + number are chips beside it,
          dates underneath, money (and what is still open) right-aligned. -->
@@ -128,6 +129,11 @@ import { createFinanceOptionSources } from './options'
 import { amountCell, fmtAmount, fmtDate } from './money'
 import { useViewedRecord } from './viewed-record'
 import DocumentEditor, { type DocumentEditorPayload, type EditableDocument } from './components/DocumentEditor.vue'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const t = makePageTranslator('finance.expenses')

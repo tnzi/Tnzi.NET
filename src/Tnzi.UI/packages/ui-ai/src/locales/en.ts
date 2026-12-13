@@ -1,3 +1,5 @@
+import { controlsEn } from './controls-en';
+
 export const en = {
   chat: {
     placeholder: 'Type a message...',
@@ -23,7 +25,18 @@ export const en = {
     errorRateLimit: 'Rate limit exceeded. Please wait a moment.',
     generationStopped: 'Generation stopped',
     /** A turn that only compacted the conversation's context (`/compact`). */
+    /** A turn that moved to another CLI, when the server gave no line of its own. {from}, {to} = the CLIs' names. */
+    handoffFallback: 'Switched from {from} to {to}',
     conversationCompacted: 'Conversation compacted',
+    /** An answer cut off from outside: by a service restart, by the agent's process exiting, or neither said. */
+    interruptedByRestart: 'The service restarted; the answer was cut off',
+    interruptedByProcessExit: 'The agent process exited; the answer was cut off',
+    interrupted: 'The answer was cut off',
+    /** Continue an interrupted answer. */
+    continueAnswer: 'Continue',
+    /** The turn that continued an interrupted answer, in place of a user message. */
+    continuationNotice: 'Continued the interrupted answer; your message was not sent again',
+    continuationInfo: 'The agent first checks whether the last step already finished, does not redo finished steps, then carries on.',
     /** An answer is done and the agent waits for its background tasks before it goes on (the tasks follow). */
     waitingForBackgroundTasks: 'Still running in the background',
     /** Between two answers with no user message between them: the agent went on by itself once a background task finished. */
@@ -54,6 +67,46 @@ export const en = {
     editMessage: 'Edit message',
     saveEdit: 'Send',
     cancelEdit: 'Cancel',
+    /** On a user message: go back to before it, without sending; it returns to the composer. */
+    rewindHere: 'Rewind to here',
+    rewindTitle: 'Rewind to this message?',
+    rewindConfirm: 'This message and everything after it leave the conversation. The message goes back into the composer.',
+    rewindAction: 'Rewind',
+    /** Why rewinding is unavailable right now. */
+    rewindUnavailable: 'Not while a reply is running or messages are queued',
+    /** On an answer: start a new conversation from it. */
+    forkHere: 'Fork from here',
+    /** On a message: quote it in the next message. */
+    reply: 'Reply',
+    /** The line that starts a reply, in the message the agent receives. {author} = whose message is quoted. Must stay in REPLY_QUOTE_HEADERS. */
+    replyQuoteHeader: "Replying to {author}'s earlier message:",
+    /** The quote bar above the composer. {author} = whose message is quoted. */
+    replyingTo: 'Replying to {author}',
+    cancelReply: 'Cancel reply',
+    /** The line above the first row that came while the page was away. */
+    newRows: 'New',
+    /** The marker of a conversation forked from another. */
+    forkedConversation: 'Forked conversation',
+    /** The line at the top of a forked conversation. {title} = the source conversation's title. */
+    forkedFrom: 'Forked from {title}',
+    /** The same line when the source conversation is gone. */
+    forkedFromDeleted: 'Forked from a deleted conversation',
+    /** Under a user message whose attachments are still being read or uploaded. */
+    deliveryUploading: 'Waiting for upload…',
+    /** Under a user message the server has not acknowledged yet. */
+    deliverySending: 'Sending…',
+    /** Under a user message whose arrival the server could not be asked about. */
+    deliveryUnconfirmed: "Couldn't confirm delivery",
+    /** Behind the info button beside "Couldn't confirm delivery". */
+    deliveryUnconfirmedInfo: 'The connection dropped before the server confirmed this message. Check asks whether it arrived; nothing is sent twice.',
+    /** Asks the server again whether the message arrived. */
+    deliveryCheck: 'Check',
+    /** {reason} = why it was not sent. */
+    deliveryRejected: 'Not sent: {reason}',
+    deliveryRejectedNoReason: 'Not sent',
+    /** The reason when the server proved not to have the message. */
+    deliveryLost: 'it did not reach the server',
+    deliveryResend: 'Resend',
     searchThreads: 'Search conversations',
     noThreadsFound: 'No conversations found',
     loadMoreThreads: 'Show more',
@@ -124,6 +177,9 @@ export const en = {
     deleteThreadConfirm: 'Delete this conversation?',
     emptyActive: 'No conversations yet.',
     emptyArchived: 'No archived conversations.',
+    /** The confirmation before deleting the checked conversations. {count} = how many. */
+    deleteMany: 'Delete {count} conversations?',
+    deleteManyText: 'They cannot be restored.',
   },
   /* Tool steps in an answer (TToolStep and the views built on it). */
   tools: {
@@ -258,6 +314,22 @@ export const en = {
     /** {group} = nav group label. */
     collapseGroup: 'Collapse {group}',
     expandGroup: 'Expand {group}',
+    /** Read after a collapsed group's name: its items' badges added up. */
+    groupBadgeCount: '{count} inside',
+    /** Read after a collapsed group's name when its items have badges that are not counts. */
+    groupBadgeDot: 'something new inside',
+    /** A sidebar entry's menu when the groups can be rearranged (`TSidebarNav` `reorderable`). */
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    /** Into another group, named by that group (`NavGroup.moveHereLabel` replaces the whole phrase). */
+    moveToGroup: 'Move to {group}',
+    /** Heard after a move: where the entry is now. */
+    movedTo: 'Moved to position {position}',
+    movedToGroup: 'Moved to {group}, position {position}',
+    /** The collapsible group the shell keeps the rest of its entries in (`TChatApp` `navLayout`). */
+    moreNav: 'More',
+    moveToMore: 'Move to More',
+    moveToTop: 'Move to the top',
   },
   composer: {
     /** Accessible name of the model picker. */
@@ -326,6 +398,14 @@ export const en = {
     voiceLanguageNotSupported: "Voice input doesn't support this language in this browser. Type your message instead.",
     voiceAborted: 'Voice input was interrupted. Try again.',
     voiceUnavailable: "Voice input couldn't start. Try again, or type your message instead.",
+    /** The primary button and screen-reader status while a dictation's recording is turned into text. */
+    transcribing: 'Transcribing…',
+    /** Notice above the text when a recording could not be transcribed; the recording is kept for Retry. */
+    transcriptionFailed: 'Transcription failed',
+    retryTranscription: 'Retry',
+    /** {seconds} = the silence limit the recording stopped at. */
+    voiceSilenceStopped: 'Dictation stopped after {seconds} seconds without speech.',
+    voiceMaxDurationStopped: 'Dictation stopped at its 10-minute limit.',
   },
   account: {
     signOut: 'Sign out',
@@ -353,6 +433,8 @@ export const en = {
     search: 'Search',
     searchAria: 'Search settings',
     noResults: 'No matching settings.',
+    /** The list of settings found, in place of the sections while a search is typed. */
+    results: 'Settings found',
     /** Accessible name of the settings dialog's section list. */
     sections: 'Settings sections',
     language: 'Language',
@@ -507,6 +589,21 @@ export const en = {
     loadFailed: 'Usage could not be loaded.',
     noLimits: 'No usage limits apply to your account.',
   },
+  /* The usage ring beside the avatar (`TUsageIndicator`). */
+  usageIndicator: {
+    title: 'Usage limits',
+    /** Accessible name of the ring: {name} = tightest limit, {percent} = whole number. */
+    ringShare: 'Usage limits: {name}, {percent}% used',
+    /** Accessible name of the ring for a limit without a share: {status} = one of the status words below. */
+    ringStatus: 'Usage limits: {name}, {status}',
+    /** {percent} = whole number. */
+    percent: '{percent}%',
+    statusOk: 'Within limit',
+    statusNear: 'Near limit',
+    statusExhausted: 'Limit reached',
+    /** The figures shown are from an earlier read (the latest refresh failed). {time} = when they were read. */
+    readAt: 'Read at {time}',
+  },
   /* Usage-limit wording shared by the settings page, the composer notice and a refused reply. */
   usageLimits: {
     /** BCP-47 tag for dates and times in this dictionary's language. */
@@ -539,6 +636,12 @@ export const en = {
     warningSession: "You've used {percent}% of your session limit.",
     /** {percent} = whole number. */
     warningWeekly: "You've used {percent}% of your weekly limit.",
+    /** The user's own subscription (behind an external CLI) is close to its limit. */
+    subscriptionWarning: 'Your subscription is close to its usage limit.',
+    /** The user's own API key: {percent} = whole number, {spent} / {limit} = amounts. */
+    ownKeyWarning: "Your API key has used {percent}% of this month's limit ({spent} of {limit}).",
+    /** {spent} / {limit} = amounts. */
+    ownKeyReached: "Your API key has reached this month's limit ({spent} of {limit}).",
     dismiss: 'Dismiss',
   },
   views: {
@@ -553,6 +656,21 @@ export const en = {
     placeholder: 'Type a command or search...',
     noResults: 'No matching actions.',
     escHint: 'Esc',
+    /** The section of the actions run lately, shown on an empty search. */
+    recent: 'Recent',
+    /** While an async source is still being asked. */
+    searching: 'Searching...',
+    /** {source} = the source's category. */
+    sourceFailed: "Couldn't search {source}.",
+    /** The entry that opens the palette (sidebar, rail). */
+    open: 'Search',
+    /** The search box's placeholder while the scope list shows (Tab on an empty query). */
+    scopePlaceholder: 'Narrow to...',
+    /** Accessible name of the scope list. */
+    scopes: 'Scopes',
+    noScopes: 'No matching scopes.',
+    /** A chip's remove button; {scope} = the scope's label. */
+    removeScope: 'Remove {scope}',
   },
   reasoning: {
     thinking: 'Thinking...',
@@ -637,10 +755,8 @@ export const en = {
     /** The side panel's list, and the short name for a tab or a button that shows it. */
     listTitle: 'Tasks',
     listEmpty: 'No tasks yet',
-    /** The composer's task indicator (`TTaskIndicator`). {count} = tasks running. */
+    /** The composer's task indicator (`TTaskIndicator`) when nothing is under way. */
     indicator: 'Tasks',
-    indicatorRunning: '{count} tasks running',
-    indicatorOneRunning: '1 task running',
     /** The indicator's panel with nothing left running. */
     noneRunning: 'Nothing is running',
     /** Opens the full list. */
@@ -654,6 +770,96 @@ export const en = {
     /** {count} = lines the run's steps added / removed in files. */
     linesAdded: '{count} lines added',
     linesRemoved: '{count} lines removed',
+    /** The indicator's chip: counts of what is under way, joined by ` · ` ("2 delegates · 1 command"). */
+    chipDelegate: '1 delegate',
+    chipDelegates: '{count} delegates',
+    chipCommand: '1 command',
+    chipCommands: '{count} commands',
+    chipAgent: '1 sub-agent',
+    chipAgents: '{count} sub-agents',
+    /** {count} = entries that need the user. Accessible addition to the chip's label. */
+    chipAttention: '{count} need you',
+    /** Outside tasks the product reports (`ExternalTask`): the heading of their group. */
+    externalTitle: 'Delegated',
+    /** An outside task's kind, on its second line. */
+    delegate: 'Delegated',
+    /** Where an outside task stands (`ExternalTaskStatus`). */
+    externalStatus: {
+      pending: 'Waiting to deliver',
+      running: 'In progress',
+      awaiting: 'Waiting for you',
+      answered: 'Answered',
+      failed: 'Failed',
+    },
+    /** How an outside task came out (`ExternalTaskOutcomeKind`), in place of its status word. */
+    externalOutcome: {
+      done: 'Done',
+      blocked: 'Blocked',
+      'needs-decision': 'Needs your decision',
+      declined: 'Declined',
+    },
+    /** {title} = the entry's title. Accessible name of a row's clear button. */
+    dismissNamed: 'Clear {title}',
+    dismiss: 'Clear',
+    /** Clears every entry that may be cleared. */
+    dismissAll: 'Clear all',
+  },
+  find: {
+    /** The find-in-conversation field's placeholder and label. */
+    placeholder: 'Find in conversation',
+    /** {current} = the hit shown; {total} = hits in the conversation. */
+    position: '{current} of {total}',
+    noResults: 'No results',
+    /** The server could not search the whole history: hits in older messages may be missing. */
+    incomplete: "Couldn't search the whole history",
+    previous: 'Previous match (Shift+Enter)',
+    next: 'Next match (Enter)',
+    close: 'Close (Esc)',
+  },
+  turn: {
+    /** {duration} = how long the turn worked ("4 min"); {steps} = its steps ("30 steps"). The folded turn's status line. */
+    foldedSummary: '{duration} · {steps}',
+    /** The folded turn's status line when it took no steps. */
+    foldedDuration: '{duration}',
+    seconds: '{count} sec',
+    minutes: '{count} min',
+    hoursMinutes: '{hours} h {minutes} min',
+    oneStep: '1 step',
+    steps: '{count} steps',
+    showWork: 'Show the work',
+    hideWork: 'Hide the work',
+    /** {count} = files changed in the turn. Title of the changed files card. */
+    changedFiles: 'Changed {count} files',
+    changedOneFile: 'Changed 1 file',
+    /** {count} = files not listed. */
+    moreFiles: '{count} more files',
+    openInChanges: 'Open in changes',
+    /** {path} = the file's path. Accessible name of a file row that shows its diff. */
+    showDiff: 'Show changes to {path}',
+    renamedFrom: 'Renamed from {path}',
+    created: 'New',
+    deleted: 'Deleted',
+    truncated: 'Truncated',
+    noLines: 'No line changes',
+    /** {count} = items done, {total} = all items. The docked task list. */
+    tasksProgress: 'Tasks {count}/{total}',
+    tasks: 'Tasks',
+    showTasks: 'Show all tasks',
+    hideTasks: 'Hide tasks',
+    taskAdded: 'Added',
+    taskStarted: 'Started',
+    taskCompleted: 'Completed',
+    taskRemoved: 'Removed',
+    /** {count} = items removed. The removed items of a replaced list, folded into one line that opens on them. */
+    tasksRemoved: 'Removed {count}',
+    taskPending: 'To do',
+    taskInProgress: 'In progress',
+    taskDone: 'Done',
+    /** The inline list's title when it is the first list of the conversation. */
+    taskListCreated: 'Task list',
+    /** The inline list's title when it changed. */
+    taskListUpdated: 'Updated tasks',
+    taskListCleared: 'Cleared the task list',
   },
   feedback: {
     helpful: 'Helpful',
@@ -775,6 +981,10 @@ export const en = {
     active: 'On',
     /** {label} = the primary action, e.g. "New task". */
     primaryMenu: '{label}: more options',
+    /** A tab's close button (`TTabStrip`). {label} = the tab. */
+    closeTab: 'Close {label}',
+    /** Read after a tab whose content has changes not saved. */
+    unsavedTab: 'Unsaved changes',
   },
   list: {
     loadingMore: 'Loading more',
@@ -794,6 +1004,9 @@ export const en = {
     /** {message} = why it failed. */
     failed: "Couldn't send your answer: {message}",
     closed: 'This card is no longer waiting for an answer',
+    /** A card answered on another device or page before this answer arrived. */
+    alreadyApproved: 'Already approved',
+    alreadyDeclined: 'Already declined',
     /** {action} = one of the action* entries. */
     permissionTitle: 'The agent wants to {action}',
     allowOnce: 'Allow once',
@@ -830,6 +1043,74 @@ export const en = {
     feedbackPlaceholder: 'For example: leave the database alone, only change the page',
     planEmpty: 'The agent handed over no plan.',
     planDraft: 'This is the draft the agent wrote while thinking.',
+    /** Opens a box for what to tell the agent with the refusal. */
+    denyWithWords: 'Deny and tell it…',
+    denyWordsPlaceholder: 'What should it do instead?',
+    denyWordsSend: 'Deny and send',
+    /** {index} and {count}: which question of how many. */
+    questionStep: '{index} of {count}',
+    previousQuestion: 'Previous question',
+    nextQuestion: 'Next question',
+    /** Read out on a question card: how to answer it with the keyboard. */
+    questionKeys: 'Press 1 to 9 to pick, left and right arrows to change question, Enter on the last one to send, Escape to fold the card.',
+    /** The folded question card. {title} = the card's title. */
+    waitingFor: 'Waiting for your answer: {title}',
+    attachFiles: 'Attach files',
+    /** The words given with a refusal could not be sent as a message: they are put back in the box. */
+    wordsBack: "Your words couldn't be sent; they are back in the message box",
+    /** {tool} = the tool's name. */
+    receiptAllowed: 'You allowed {tool}',
+    receiptDenied: 'You denied {tool}',
+    /** {text} = the line before; {detail} = the command, file or address. */
+    receiptWithDetail: '{text}: {detail}',
+    /** {text} = the line before; {feedback} = what the user told the agent. */
+    receiptSaid: '{text}, and said: {feedback}',
+    receiptTimedOut: 'Request cancelled (timed out)',
+    receiptCancelled: 'Request cancelled (the run ended)',
+    receiptAnswered: 'You answered',
+    receiptDeclined: 'You skipped the questions',
+    receiptPlanApproved: 'You approved the plan',
+    receiptPlanReturned: 'You sent the plan back',
+    receiptPlan: 'The plan',
+    receiptOnPhone: 'Answered on your phone',
+    receiptOnTablet: 'Answered on your tablet',
+    receiptOnDesktop: 'Answered on your computer',
+    /** {device} = the device or client as the answer named it. */
+    receiptOnDevice: 'Answered on {device}',
+    /** {where} = one of the on* entries; {time} = the time. */
+    receiptFooter: '{where} · {time}',
+    /** A list row answered elsewhere ({where} = one of the rowOn* entries). */
+    rowApproved: 'Approved',
+    rowApprovedWhere: 'Approved {where}',
+    rowDeclined: 'Declined',
+    rowDeclinedWhere: 'Declined {where}',
+    rowExpired: 'Timed out',
+    rowCancelled: 'Cancelled',
+    rowOnPhone: 'on your phone',
+    rowOnTablet: 'on your tablet',
+    rowOnDesktop: 'on your computer',
+    /** {device} = the device or client as the answer named it. */
+    rowOnDevice: 'on {device}',
+    /** A list row whose card needs more than one row (a code to type): opens the full card. */
+    rowOpen: 'Open',
+  },
+  waiting: {
+    /** {time} = the time left before the deadline wakes the agent. */
+    wakesIn: 'Wakes up in {time}',
+    /** {time} = the time left before the agent stops waiting. */
+    givesUpIn: 'Stops waiting in {time}',
+    due: 'Deadline reached',
+    /** A time left of an hour or more. */
+    hours: '{hours}h {minutes}m',
+    /** A time left of a day or more. */
+    days: '{days}d {hours}h',
+    woken: 'It happened; the agent carried on',
+    wokenAtDeadline: 'Deadline reached; the agent carried on',
+    cancelled: 'Wait cancelled',
+    expired: 'Time ran out; the agent stopped waiting',
+    cancel: 'Stop waiting',
+    /** {message} = why it failed. */
+    cancelFailed: "Couldn't stop the wait: {message}",
   },
   queue: {
     /** Accessible name of the queued messages above the composer. */
@@ -849,6 +1130,10 @@ export const en = {
     /** Behind the info button beside "With the agent". */
     handedInfo: 'The agent reads it after its current step',
     stopped: 'The turn was stopped, so this was not sent',
+    /** Held: the turn it waited for (or was handed to) failed or was interrupted. */
+    turnFailed: 'The previous turn failed, so this was not sent',
+    /** In the title row when messages are held: sends every held one as one turn. */
+    resume: 'Resume sending',
     /** {reason} = why its turn was refused. */
     failed: 'Not sent: {reason}',
     /** A held message whose refusal came with no reason the page can show. */
@@ -868,6 +1153,8 @@ export const en = {
     stopAndSend: 'Stop and send',
     /** Tooltip of "Stop and send". */
     stopAndSendHint: 'This turn cannot take a message while it works: stop it and send this one right away',
+    /** The toggle on a waiting message: on, it waits for the turn to end instead of going into it. */
+    afterTurn: 'Send after this turn',
     /** Accessible name of a queued message's attachments. */
     attachments: 'Attachments',
     send: 'Send',
@@ -885,6 +1172,12 @@ export const en = {
     loadFailed: "Couldn't read the commands here. Type / again in a moment.",
     none: 'No skill or command matches',
     keys: '↑↓ to choose · Enter to insert · Esc to close',
+    /** Group headings of the menu. */
+    commands: 'Commands',
+    skills: 'Skills',
+    /** The chip above the composer after a skill is chosen. {name} = the skill. */
+    skillChip: 'Skill: {name}',
+    removeSkill: 'Remove skill',
   },
   context: {
     /** The context meter's tooltip and accessible name: tokens used against the window. */
@@ -892,83 +1185,8 @@ export const en = {
     /** The same when the window's size is not known. */
     usedOnly: 'Context {used}',
   },
-  imageViewer: {
-    /** Accessible name of the full-size image viewer when the picture has no name. */
-    label: 'Image',
-    previous: 'Previous image',
-    next: 'Next image',
-    /** {index} = the picture shown, {count} = how many there are. */
-    counter: '{index} / {count}',
-    failed: "This image couldn't be loaded",
-    zoomIn: 'Zoom in',
-    zoomOut: 'Zoom out',
-    /** The button between the two zoom buttons: shows the zoom as {percent}%, a press fits the picture again. */
-    fit: 'Fit to screen',
-    /** {percent} = the zoom, 100 when the picture fits the screen. */
-    zoomLevel: '{percent}%',
-  },
-  common: {
-    /** Read for something going on that has no words of its own (a `TSegmented` option's `running`). */
-    running: 'Working',
-    loading: 'Loading...',
-    error: 'Error',
-    cancel: 'Cancel',
-    confirm: 'Confirm',
-    save: 'Save',
-    delete: 'Delete',
-    edit: 'Edit',
-    close: 'Close',
-    search: 'Search',
-    noData: 'No data',
-    retry: 'Retry',
-    refresh: 'Refresh',
-    all: 'All',
-    user: 'User',
-    actions: 'Actions',
-    yes: 'Yes',
-    no: 'No',
-    minimize: 'Minimize',
-    maximize: 'Maximize',
-    restore: 'Restore',
-    resizeColumn: 'Resize column {name}',
-    moreInfo: 'More information',
-    /** A searchable list (`TSearchSelect`) that found nothing for the words typed. */
-    noMatches: 'No matches',
-    /** Empties a field (`TSearchSelect`'s clear button). */
-    clear: 'Clear',
-    /** A list whose options could not be loaded. */
-    loadFailed: 'Could not load',
-    /** A remove button on a chip or a file; `{name}` is what it removes. */
-    removeItem: 'Remove {name}',
-    /** The navigation landmark of a breadcrumb. */
-    breadcrumb: 'Breadcrumb',
-    /** The button that shows the folded middle of a long breadcrumb. */
-    showPath: 'Show the whole path',
-    /** A file on its way up or down; `{percent}` is how far along. */
-    uploading: 'Uploading {percent}%',
-    downloading: 'Downloading {percent}%',
-    /** A file whose transfer failed. */
-    transferFailed: 'Failed',
-    /** A tag already in the list; `{value}` is the tag. */
-    tagDuplicate: '"{value}" is already in the list',
-    /** A tag longer than the list allows. */
-    tagTooLong: 'Up to {max} characters each',
-    /** A list that holds no more tags. */
-    tagTooMany: 'Up to {max} items',
-    /** What a carousel is, for screen readers (`aria-roledescription`). */
-    carousel: 'Carousel',
-    /** What one slide of a carousel is, for screen readers. */
-    slide: 'Slide',
-    /** Which slide of how many. */
-    slideOf: '{index} of {total}',
-    previousSlide: 'Previous slide',
-    nextSlide: 'Next slide',
-    /** A carousel dot. */
-    goToSlide: 'Slide {index}',
-    /** A number stepper's plus and minus buttons. */
-    increase: 'Increase',
-    decrease: 'Decrease',
-  },
+  imageViewer: controlsEn.imageViewer,
+  common: controlsEn.common,
 };
 
 /**

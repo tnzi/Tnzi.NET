@@ -1,7 +1,8 @@
 <template>
   <template v-if="client">
     <TChatLauncher
-      :unread-count="store.totalUnread"
+      :unread-count="store.unmutedUnread"
+      :muted-unread="store.mutedUnread"
       :effect="store.config.newMessageEffect"
       :attention="attentionSeq"
       @open="openChat"
@@ -158,7 +159,7 @@ if (client) {
         if (!store.windowVisible) attentionSeq.value++
         const hidden = typeof document !== 'undefined' && document.hidden
         if (store.config.flashTitleOnMessage && hidden) {
-          titleFlash.flash(`(${store.totalUnread}) ${t('launcher.newMessages')}`)
+          titleFlash.flash(`(${store.unmutedUnread}) ${t('launcher.newMessages')}`)
         }
       }
     },
@@ -183,7 +184,7 @@ if (client) {
   }, { immediate: true })
 
   // Once everything is read (here or elsewhere), stop flashing the tab title.
-  watch(() => store.totalUnread, (n) => { if (n === 0) titleFlash.stop() })
+  watch(() => store.unmutedUnread, (n) => { if (n === 0) titleFlash.stop() })
 
   // Keep the sound engine in sync with the deployment config. The initial
   // configure runs in onMounted after the first loadConfig; this watch also

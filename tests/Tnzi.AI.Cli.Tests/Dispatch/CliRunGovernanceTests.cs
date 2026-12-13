@@ -375,7 +375,7 @@ public class CliRunGovernanceTests : IntegratedTestBase<CliBudgetDbContext>
     public async Task Execute_ARunMeteredElsewhere_OpensNoWindow_EvenWithTheLimitReached()
     {
         var run = await SeedClaimedRunAsync();
-        await DbContext.Set<CliRun>().Where(r => r.Id == run.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.UsageMeteredElsewhere, true));
+        await DbContext.Set<CliRun>().Where(r => r.Id == run.Id).ExecuteUpdateAsync(s => s.SetProperty(r => r.MeteringSource, UsageMeteringSource.Subscription));
         var limits = UsageLimitBeginning(Result<UsageLimitReservation>.Failure(
             "You have reached your weekly usage limit.", 429, ErrorCodes.UsageLimitReached, new UsageLimitDenialDto { Window = UsageLimitWindow.Weekly }));
         var fixture = new ExecutorFixture(this) { UsageLimits = limits.Object };

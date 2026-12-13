@@ -37,6 +37,13 @@ internal sealed class StreamJsonFrame
     public JsonElement? Message { get; set; }
 
     /// <summary>
+    /// <c>user</c> 帧（工具结果）：claude 附带的结构化结果，文件工具（<c>Edit</c> / <c>MultiEdit</c> / <c>Write</c>）的
+    /// 带 <c>filePath</c>、<c>structuredPatch</c>（带真实行号的改动段）与新建文件的 <c>type</c> / <c>content</c>。
+    /// </summary>
+    [JsonPropertyName("tool_use_result")]
+    public JsonElement? ToolUseResult { get; set; }
+
+    /// <summary>
     /// assistant / user 帧：这条消息属于哪个工具调用里的子 agent（<c>Task</c>）；主对话的消息为 null。
     /// 上下文窗口的占用只看主对话：子 agent 有它自己的上下文。
     /// </summary>
@@ -202,7 +209,10 @@ internal sealed class StreamJsonFrame
 internal sealed record StreamJsonRateLimit(string Status, DateTimeOffset? ResetsAt, string? RateLimitType)
 {
     /// <summary>请求被这个上限拒绝了。</summary>
-    public bool IsRejected => string.Equals(Status, "rejected", StringComparison.Ordinal);
+    public bool IsRejected => string.Equals(Status, CliRateLimitStatuses.Rejected, StringComparison.Ordinal);
+
+    /// <summary>交给上层的读数（事件上的 <see cref="CliAgentEvent.RateLimit"/>）。</summary>
+    public CliRateLimitReading ToReading() => new() { Status = Status, RateLimitType = RateLimitType, ResetsAt = ResetsAt };
 
     /// <summary>读一份 <c>rate_limit_info</c>；不是对象或没有 <c>status</c> 时为 null。</summary>
     public static StreamJsonRateLimit? Read(JsonElement? element)

@@ -976,11 +976,11 @@ onMounted(async () => {
 }
 
 .fin-reports__check--ok {
-  color: var(--tnzi-success, #18a058);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
 }
 
 .fin-reports__check--bad {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 
 .fin-reports__truncation {

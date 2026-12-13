@@ -48,6 +48,36 @@ export interface ControlsText {
   /** `TInputNumber`'s buttons. */
   increase: string
   decrease: string
+  /** `TStatusTag`'s words for each status (`status.ts`). */
+  statusPending: string
+  statusRunning: string
+  statusSuccess: string
+  statusAttention: string
+  statusFailed: string
+  statusEnded: string
+  pagination: string
+  previousPage: string
+  nextPage: string
+  pageNumber: string
+  pageRange: string
+  resizePane: string
+  customColor: string
+  hexColor: string
+  colorRed: string
+  colorOrange: string
+  colorYellow: string
+  colorGreen: string
+  colorTeal: string
+  colorBlue: string
+  colorIndigo: string
+  colorPurple: string
+  colorPink: string
+  colorBrown: string
+  colorGrey: string
+  moreOptions: string
+  scrollBack: string
+  scrollForward: string
+  unread: string
 }
 
 const ENGLISH: ControlsText = {
@@ -80,6 +110,35 @@ const ENGLISH: ControlsText = {
   goToSlide: 'Slide {index}',
   increase: 'Increase',
   decrease: 'Decrease',
+  statusPending: 'Waiting',
+  statusRunning: 'In progress',
+  statusSuccess: 'Done',
+  statusAttention: 'Needs you',
+  statusFailed: 'Failed',
+  statusEnded: 'Ended',
+  pagination: 'Pagination',
+  previousPage: 'Previous page',
+  nextPage: 'Next page',
+  pageNumber: 'Page {page}',
+  pageRange: '{from}–{to} of {total}',
+  resizePane: 'Resize',
+  customColor: 'Custom color',
+  hexColor: 'Hex color',
+  colorRed: 'Red',
+  colorOrange: 'Orange',
+  colorYellow: 'Yellow',
+  colorGreen: 'Green',
+  colorTeal: 'Teal',
+  colorBlue: 'Blue',
+  colorIndigo: 'Indigo',
+  colorPurple: 'Purple',
+  colorPink: 'Pink',
+  colorBrown: 'Brown',
+  colorGrey: 'Gray',
+  moreOptions: 'More',
+  scrollBack: 'Scroll back',
+  scrollForward: 'Scroll forward',
+  unread: 'Unread',
 }
 
 export function useControlsText(): ComputedRef<ControlsText> {
@@ -117,6 +176,35 @@ export function useControlsText(): ComputedRef<ControlsText> {
       goToSlide: common.goToSlide ?? ENGLISH.goToSlide,
       increase: common.increase ?? ENGLISH.increase,
       decrease: common.decrease ?? ENGLISH.decrease,
+      statusPending: common.statusPending ?? ENGLISH.statusPending,
+      statusRunning: common.statusRunning ?? ENGLISH.statusRunning,
+      statusSuccess: common.statusSuccess ?? ENGLISH.statusSuccess,
+      statusAttention: common.statusAttention ?? ENGLISH.statusAttention,
+      statusFailed: common.statusFailed ?? ENGLISH.statusFailed,
+      statusEnded: common.statusEnded ?? ENGLISH.statusEnded,
+      pagination: common.pagination ?? ENGLISH.pagination,
+      previousPage: common.previousPage ?? ENGLISH.previousPage,
+      nextPage: common.nextPage ?? ENGLISH.nextPage,
+      pageNumber: common.pageNumber ?? ENGLISH.pageNumber,
+      pageRange: common.pageRange ?? ENGLISH.pageRange,
+      resizePane: common.resizePane ?? ENGLISH.resizePane,
+      customColor: common.customColor ?? ENGLISH.customColor,
+      hexColor: common.hexColor ?? ENGLISH.hexColor,
+      colorRed: common.colorRed ?? ENGLISH.colorRed,
+      colorOrange: common.colorOrange ?? ENGLISH.colorOrange,
+      colorYellow: common.colorYellow ?? ENGLISH.colorYellow,
+      colorGreen: common.colorGreen ?? ENGLISH.colorGreen,
+      colorTeal: common.colorTeal ?? ENGLISH.colorTeal,
+      colorBlue: common.colorBlue ?? ENGLISH.colorBlue,
+      colorIndigo: common.colorIndigo ?? ENGLISH.colorIndigo,
+      colorPurple: common.colorPurple ?? ENGLISH.colorPurple,
+      colorPink: common.colorPink ?? ENGLISH.colorPink,
+      colorBrown: common.colorBrown ?? ENGLISH.colorBrown,
+      colorGrey: common.colorGrey ?? ENGLISH.colorGrey,
+      moreOptions: common.moreOptions ?? ENGLISH.moreOptions,
+      scrollBack: common.scrollBack ?? ENGLISH.scrollBack,
+      scrollForward: common.scrollForward ?? ENGLISH.scrollForward,
+      unread: common.unread ?? ENGLISH.unread,
     }
   })
 }

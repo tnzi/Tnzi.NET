@@ -1,12 +1,13 @@
 using System.Runtime.CompilerServices;
 using Tnzi.AI.Events.Handlers;
 using Tnzi.AI.Infrastructure.Streaming;
+using BusinessException = Tnzi.Exceptions.BusinessException;
 
 namespace Tnzi.AI.Cli.Tests;
 
 /// <summary>
 /// A thread's message queue end to end: messages written while a turn runs wait on the server and go out as one turn when
-/// it ends, a stopped turn holds them, "send now" stops the turn and sends one message alone first, the sweep sends what a
+/// it ends, a stopped, failed or interrupted turn holds them (and "resume" sends the held ones as one turn), "send now" stops the turn and sends one message alone first, the sweep sends what a
 /// lost end event left behind, and only the thread's owner reaches the queue.
 /// </summary>
 /// <remarks>
@@ -72,7 +73,7 @@ public class ChatQueueTests : CliChatTurnTestBase
                 : Result.Success<string?>(model));
 
         services.AddScoped<IChatService>(sp => _chat ?? new ChatService(
-            CreateFacade(new RecordingHandler()),
+            CreateFacade(new RecordingHandler(), sp),
             new TestOptionsMonitor<AIOptions>(new AIOptions()),
             sp,
             agentPolicy: _policy.Object,
@@ -81,7 +82,10 @@ public class ChatQueueTests : CliChatTurnTestBase
             attachments: sp.GetRequiredService<IAgentAttachmentService>(),
             chatOptions: new TestOptionsMonitor<AiChatOptions>(_chatOptions),
             usagePolicy: usagePolicy.Object,
-            originPolicy: _originPolicy.Object));
+            originPolicy: _originPolicy.Object,
+            messages: sp.GetRequiredService<IRepository<AgentThreadMessage, Guid>>(),
+            threads: sp.GetRequiredService<IRepository<AgentThread, Guid>>(),
+            queue: sp.GetRequiredService<IChatQueueService>()));
         services.AddScoped<IChatQueueMetadataMerger>(_ =>
             _customMerger ?? new ConfiguredChatQueueMetadataMerger(new TestOptionsMonitor<AiChatOptions>(_chatOptions)));
         services.AddScoped<IChatQueueDelivery>(sp =>
@@ -112,8 +116,22 @@ public class ChatQueueTests : CliChatTurnTestBase
             sp.GetRequiredService<IAgentThreadInternalService>()));
     }
 
+    /// <summary>
+    /// Each executor works on a scope of its own, as a run does on a host: it runs in the background while the test reads and
+    /// writes through its own <see cref="IntegratedTestBase{TDbContext}.DbContext"/>, and one DbContext must not be used by both at once.
+    /// </summary>
+    protected override IServiceProvider ExecutorServices()
+    {
+        var scope = ServiceProvider.CreateScope();
+        _executorScopes.Add(scope);
+        return scope.ServiceProvider;
+    }
+
+    private readonly List<IServiceScope> _executorScopes = [];
+
     public override void Dispose()
     {
+        _executorScopes.ForEach(scope => scope.Dispose());
         base.Dispose();
         TestScratch.Delete(_databaseDirectory);
     }
@@ -157,7 +175,7 @@ public class ChatQueueTests : CliChatTurnTestBase
 
         var queued = await QueueAsync(threadId, "hello");
 
-        queued.State.ShouldBe(QueuedMessageState.Delivering, "it went out on the spot");
+        queued.State.ShouldBe(QueuedMessageState.Sent, "it went out on the spot");
         var run = (await RunsAsync(threadId)).ShouldHaveSingleItem();
         run.Prompt.ShouldBe("hello");
         (await QueueRowsAsync(threadId)).ShouldBeEmpty();
@@ -194,11 +212,11 @@ public class ChatQueueTests : CliChatTurnTestBase
 
     /// <summary>
     /// A session the application does not let queue (signed in on a temporary device with a one-time pass): queueing,
-    /// editing and sending now are refused with 403 <c>AI_QUEUE_NOT_ALLOWED</c> and change nothing; listing and removing still work.
+    /// editing, sending now and resuming are refused with 403 <c>AI_QUEUE_NOT_ALLOWED</c> and change nothing; listing and removing still work.
     /// The policy is told what is being done, in which thread, for whom.
     /// </summary>
     [Fact]
-    public async Task ASessionThePolicyRefuses_CannotQueueEditOrSendNow()
+    public async Task ASessionThePolicyRefuses_CannotQueueEditSendNowOrResume()
     {
         var (threadId, firstRun) = await StartTurnAsync("work");
         var queued = await QueueAsync(threadId, "written before the pass session");
@@ -208,8 +226,9 @@ public class ChatQueueTests : CliChatTurnTestBase
         var add = await Service.AddAsync(threadId, User, new QueueMessageRequestDto { Text = "from the pass device" });
         var edit = await Service.UpdateAsync(threadId, queued.Id, User, new UpdateQueuedMessageDto { Text = "changed" });
         var sendNow = await Service.SendNowAsync(threadId, queued.Id, User);
+        var resume = await Service.ResumeAsync(threadId, User);
 
-        foreach (var refused in new Result[] { add, edit, sendNow })
+        foreach (var refused in new Result[] { add, edit, sendNow, resume })
         {
             refused.Code.ShouldBe(403);
             refused.ErrorCode.ShouldBe(ErrorCodes.QueueNotAllowed);
@@ -220,14 +239,16 @@ public class ChatQueueTests : CliChatTurnTestBase
         row.SendNow.ShouldBeFalse();
         (await ReloadRunAsync(firstRun)).CancelRequested.ShouldBeFalse("a refused send-now stops nothing");
 
-        policy.Seen.Select(r => r.Operation).ShouldBe([ChatQueueOperation.Queue, ChatQueueOperation.Edit, ChatQueueOperation.SendNow]);
+        policy.Seen.Select(r => r.Operation).ShouldBe(
+            [ChatQueueOperation.Queue, ChatQueueOperation.Edit, ChatQueueOperation.SendNow, ChatQueueOperation.Resume]);
         policy.Seen.ShouldAllBe(r => r.ThreadId == threadId && r.UserId == User && r.AgentId == AgentId);
         policy.Seen[0].MessageId.ShouldBeNull();
         policy.Seen[2].MessageId.ShouldBe(queued.Id);
+        policy.Seen[3].MessageId.ShouldBeNull();
 
         (await ListAsync(threadId)).ShouldHaveSingleItem("listing sends nothing, so the policy is not asked");
         (await Service.RemoveAsync(threadId, queued.Id, User)).Succeeded.ShouldBeTrue("removing sends nothing either");
-        policy.Seen.Count.ShouldBe(3);
+        policy.Seen.Count.ShouldBe(4);
     }
 
     /// <summary>The policy's own status and code reach the caller; a policy that allows changes nothing.</summary>
@@ -357,7 +378,7 @@ public class ChatQueueTests : CliChatTurnTestBase
         await CompleteAsync((await RunsAsync(threadId))[^1].Id);
 
         var idle = await QueueAsync(threadId, "then mark the rest read");
-        idle.State.ShouldBe(QueuedMessageState.Delivering, "nothing ran, so it went at once");
+        idle.State.ShouldBe(QueuedMessageState.Sent, "nothing ran, so it went at once");
 
         var runs = await RunsAsync(threadId);
         runs.Select(r => r.Prompt).ShouldBe(["triage the inbox", "and archive the newsletters", "then mark the rest read"]);
@@ -416,10 +437,169 @@ public class ChatQueueTests : CliChatTurnTestBase
         var sent = await Service.SendNowAsync(threadId, queued.Id, User);
 
         sent.Succeeded.ShouldBeTrue(sent.Message);
-        sent.Data!.State.ShouldBe(QueuedMessageState.Delivering);
+        sent.Data!.State.ShouldBe(QueuedMessageState.Sent);
         (await RunsAsync(threadId))[^1].Prompt.ShouldBe("then compress the rest");
         (await QueueRowsAsync(threadId)).ShouldBeEmpty();
     }
+
+    // ---------------------------------------------------------------- a failed or interrupted turn holds them
+
+    /// <summary>
+    /// A turn that failed (the model's API, a usage limit) or was interrupted (a timeout, its host lost) holds what waited
+    /// for it and what was handed to it and not taken in: sent straight after, they would most likely meet the same failure
+    /// one by one. The end event and the sweep reach the same result.
+    /// </summary>
+    [Theory]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.ProviderError, false, "The turn before it failed, so this was not sent.")]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.ProviderError, true, "The turn before it failed, so this was not sent.")]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.UsageLimit, false, "The turn before it failed, so this was not sent.")]
+    [InlineData(CliRunStatus.TimedOut, CliRunFailureReason.HardTimeout, false, "The turn before it was interrupted, so this was not sent.")]
+    [InlineData(CliRunStatus.TimedOut, CliRunFailureReason.HardTimeout, true, "The turn before it was interrupted, so this was not sent.")]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.Interrupted, false, "The turn before it was interrupted, so this was not sent.")]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.Interrupted, true, "The turn before it was interrupted, so this was not sent.")]
+    public async Task WhenTheTurnFailsOrIsInterrupted_ItsWaitingAndUntakenMessagesAreHeld(
+        CliRunStatus status, CliRunFailureReason reason, bool bySweep, string failure)
+    {
+        var (threadId, firstRun) = await StartTurnAsync("migrate the database");
+        await CannotTakeMessagesAsync(firstRun);
+        await QueueAsync(threadId, "then seed it");
+        await QueueAsync(threadId, "and run the smoke tests");
+        var handed = await InsertRowAsync(threadId, "use the staging copy", QueuedMessageState.HandedOver, TimeSpan.Zero);
+        await DbContext.Set<QueuedThreadMessage>().Where(m => m.Id == handed)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.HandedToRunId, (Guid?)firstRun).SetProperty(m => m.AfterRunId, (Guid?)firstRun));
+
+        await MarkEndedAsync(firstRun, status, reason);
+        await DeliverEndAsync(firstRun, bySweep);
+
+        (await RunsAsync(threadId)).Count.ShouldBe(1, "nothing is sent after a turn that did not finish well");
+        var list = await ListAsync(threadId);
+        list.Count.ShouldBe(3);
+        list.ShouldAllBe(m => m.State == QueuedMessageState.Held);
+        list.ShouldAllBe(m => m.FailureCode == ErrorCodes.QueuedTurnFailed);
+        list.ShouldAllBe(m => m.Failure == failure);
+        (await QueueRowsAsync(threadId)).ShouldAllBe(m => m.HandedToRunId == null, "a held row is no longer with any turn");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenTheTurnIsStopped_TheSweepHoldsThemAsTheEventDoes(bool bySweep)
+    {
+        var (threadId, firstRun) = await StartTurnAsync("rename the module");
+        await CannotTakeMessagesAsync(firstRun);
+        await QueueAsync(threadId, "and its tests");
+        await QueueAsync(threadId, "and the docs");
+
+        await MarkEndedAsync(firstRun, CliRunStatus.Cancelled, CliRunFailureReason.Cancelled);
+        await DeliverEndAsync(firstRun, bySweep);
+
+        (await RunsAsync(threadId)).Count.ShouldBe(1);
+        var list = await ListAsync(threadId);
+        list.Count.ShouldBe(2);
+        list.ShouldAllBe(m => m.State == QueuedMessageState.Held && m.FailureCode == ErrorCodes.QueuedTurnStopped);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WhenTheTurnCompletes_ItsMessagesGoAsOneTurn_ByEventOrSweep(bool bySweep)
+    {
+        var (threadId, firstRun) = await StartTurnAsync("update the changelog");
+        await CannotTakeMessagesAsync(firstRun);
+        await QueueAsync(threadId, "add the date");
+        await QueueAsync(threadId, "and the version");
+
+        await MarkEndedAsync(firstRun, CliRunStatus.Completed, null);
+        await DeliverEndAsync(firstRun, bySweep);
+
+        var runs = await RunsAsync(threadId);
+        runs.Count.ShouldBe(2);
+        runs[^1].Prompt.ShouldBe("add the date\n\nand the version");
+        (await QueueRowsAsync(threadId)).ShouldBeEmpty();
+    }
+
+    /// <summary>
+    /// Held after a failure, the messages go as one turn when the user resumes them; when that turn succeeds the queue goes on
+    /// as before, and a failure after it holds again.
+    /// </summary>
+    [Fact]
+    public async Task Resume_SendsTheHeldMessagesAsOneTurn_ThenTheQueueGoesOn_AndAnotherFailureHoldsAgain()
+    {
+        var (threadId, firstRun) = await StartTurnAsync("profile the endpoint");
+        await CannotTakeMessagesAsync(firstRun);
+        await QueueAsync(threadId, "focus on the database calls");
+        await QueueAsync(threadId, "and suggest indexes");
+        await MarkEndedAsync(firstRun, CliRunStatus.Failed, CliRunFailureReason.ProviderError);
+        await DeliverEndAsync(firstRun);
+        (await ListAsync(threadId)).ShouldAllBe(m => m.State == QueuedMessageState.Held);
+
+        var resumed = await Service.ResumeAsync(threadId, User);
+
+        resumed.Succeeded.ShouldBeTrue(resumed.Message);
+        resumed.Data.ShouldBeEmpty("they went out as one turn");
+        var runs = await RunsAsync(threadId);
+        runs.Count.ShouldBe(2);
+        var second = runs[^1];
+        second.Prompt.ShouldBe("focus on the database calls\n\nand suggest indexes");
+
+        // The resumed turn succeeds: what is queued behind it goes as before
+        await CannotTakeMessagesAsync(second.Id);
+        await QueueAsync(threadId, "write it up");
+        await MarkEndedAsync(second.Id, CliRunStatus.Completed, null);
+        await DeliverEndAsync(second.Id);
+        runs = await RunsAsync(threadId);
+        runs.Count.ShouldBe(3);
+        var third = runs[^1];
+        third.Prompt.ShouldBe("write it up");
+
+        // That one fails: what waits for it is held again
+        await CannotTakeMessagesAsync(third.Id);
+        await QueueAsync(threadId, "and email it");
+        await MarkEndedAsync(third.Id, CliRunStatus.Failed, CliRunFailureReason.RateLimited);
+        await DeliverEndAsync(third.Id);
+        (await RunsAsync(threadId)).Count.ShouldBe(3);
+        var held = (await ListAsync(threadId)).ShouldHaveSingleItem();
+        held.State.ShouldBe(QueuedMessageState.Held);
+        held.FailureCode.ShouldBe(ErrorCodes.QueuedTurnFailed);
+    }
+
+    [Fact]
+    public async Task Resume_WhileATurnRuns_PutsTheHeldMessagesBehindIt_WithoutStoppingIt()
+    {
+        var (threadId, firstRun) = await StartTurnAsync("lint the project");
+        await CannotTakeMessagesAsync(firstRun);
+        var held = await InsertRowAsync(threadId, "fix what it finds", QueuedMessageState.Held, TimeSpan.FromMinutes(1));
+        await DbContext.Set<QueuedThreadMessage>().Where(m => m.Id == held).ExecuteUpdateAsync(s => s
+            .SetProperty(m => m.Failure, "The turn before it failed, so this was not sent.")
+            .SetProperty(m => m.FailureCode, ErrorCodes.QueuedTurnFailed));
+
+        var resumed = await Service.ResumeAsync(threadId, User);
+
+        resumed.Succeeded.ShouldBeTrue(resumed.Message);
+        var row = resumed.Data.ShouldHaveSingleItem();
+        row.State.ShouldBe(QueuedMessageState.Queued);
+        row.AfterRunId.ShouldBe(firstRun);
+        row.Failure.ShouldBeNull();
+        row.FailureCode.ShouldBeNull();
+        (await ReloadRunAsync(firstRun)).CancelRequested.ShouldBeFalse("resuming never stops a turn");
+
+        await MarkEndedAsync(firstRun, CliRunStatus.Completed, null);
+        await DeliverEndAsync(firstRun);
+        (await RunsAsync(threadId))[^1].Prompt.ShouldBe("fix what it finds");
+    }
+
+    [Theory]
+    [InlineData(CliRunStatus.Completed, null, ChatTurnEnding.Completed)]
+    [InlineData(CliRunStatus.Cancelled, CliRunFailureReason.Cancelled, ChatTurnEnding.Cancelled)]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.ProviderError, ChatTurnEnding.Failed)]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.UsageLimit, ChatTurnEnding.Failed)]
+    [InlineData(CliRunStatus.Failed, null, ChatTurnEnding.Failed)]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.Interrupted, ChatTurnEnding.Interrupted)]
+    [InlineData(CliRunStatus.Failed, CliRunFailureReason.IdleTimeout, ChatTurnEnding.Interrupted)]
+    [InlineData(CliRunStatus.TimedOut, CliRunFailureReason.HardTimeout, ChatTurnEnding.Interrupted)]
+    [InlineData(CliRunStatus.TimedOut, null, ChatTurnEnding.Interrupted)]
+    public void TheEndingOfARun_FollowsItsStatusAndFailureReason(CliRunStatus status, CliRunFailureReason? reason, ChatTurnEnding expected)
+        => ChatTurnEndings.FromCliRun(status, reason).ShouldBe(expected);
 
     // ---------------------------------------------------------------- send now
 
@@ -1161,8 +1341,11 @@ public class ChatQueueTests : CliChatTurnTestBase
         await WaitUntilAsync(() => Task.FromResult(claude.Handed.Count == 1), "it is written to the process");
 
         claude.FinishTakingHandedInTheResult("Built, linted, and the server is up.", backgroundTask: "srv");
+        // taken in, the row is Delivered until the turn's end settles it as Sent, which may follow at once: wait for either
         await WaitUntilAsync(
-            async () => (await QueueRowsAsync(threadId)).SingleOrDefault()?.State == QueuedMessageState.Delivered, "it is recorded as taken in");
+            async () => await ReadAsync(db => db.Set<QueuedThreadMessage>().AsNoTracking()
+                .AnyAsync(m => m.ThreadId == threadId && (m.State == QueuedMessageState.Delivered || m.State == QueuedMessageState.Sent))),
+            "it is recorded as taken in");
         await Task.Delay(300);
 
         (await RunsAsync(threadId)).ShouldHaveSingleItem("the message went into the turn that took it: nothing is sent again")
@@ -1196,11 +1379,12 @@ public class ChatQueueTests : CliChatTurnTestBase
             async () => (await RunEventsAsync(runId)).Any(m => m.Type == CliAgentEventType.TurnCompleted), "the turn's answer is in");
 
         await QueueAsync(threadId, "now stop it");
-        await WaitUntilAsync(async () => (await RunsAsync(threadId)).Count == 2, "it goes as a turn of its own");
+        // the delivery starts the turn first and marks the row sent after it: wait for both
+        await WaitUntilAsync(
+            async () => (await RunsAsync(threadId)).Count == 2 && (await QueueRowsAsync(threadId)).Count == 0, "it goes as a turn of its own");
 
         claude.Handed.ShouldBeEmpty("nothing is written into a process that waits between two turns");
         (await RunsAsync(threadId))[^1].Prompt.ShouldBe("now stop it");
-        (await QueueRowsAsync(threadId)).ShouldBeEmpty();
 
         claude.FinishBackgroundTask("The server stopped.");
         await execution.WaitAsync(TestTimeout);
@@ -1239,11 +1423,375 @@ public class ChatQueueTests : CliChatTurnTestBase
         (await RunsAsync(threadId))[^1].Prompt.ShouldBe("now review it");
     }
 
+    // ---------------------------------------------------------------- how a message goes while a turn runs
+
+    /// <summary>
+    /// Messages queued to go after the turn are not handed to a turn that could take them: they wait for it to end and go
+    /// with the others as one turn.
+    /// </summary>
+    [Fact]
+    public async Task AfterTurnMessages_AreNotHandedToTheRunningTurn_AndGoAsOneTurnWhenItEnds()
+    {
+        var (threadId, runId) = await StartTurnAsync("build and test");
+        var claude = new WorkingClaude();
+        var execution = await ExecuteAsync(runId, claude);
+        await WaitUntilAsync(() => Task.FromResult(claude.Working), "the turn is at work");
+
+        var first = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "then tag a release", Delivery = QueuedMessageDelivery.AfterTurn });
+        await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "and write the notes", Delivery = QueuedMessageDelivery.AfterTurn });
+        await Task.Delay(300);
+
+        first.Delivery.ShouldBe(QueuedMessageDelivery.AfterTurn);
+        claude.Handed.ShouldBeEmpty("a message meant for after the turn is not put into it");
+        (await ListAsync(threadId)).ShouldAllBe(m => m.State == QueuedMessageState.Queued);
+
+        claude.FinishTakingHanded("Built and tested.");
+        await execution.WaitAsync(TestTimeout);
+        await DeliverEndOfLastRunAsync();
+
+        var runs = await RunsAsync(threadId);
+        runs.Count.ShouldBe(2);
+        runs[^1].Prompt.ShouldBe("then tag a release\n\nand write the notes");
+    }
+
+    /// <summary>
+    /// A message marked to go into the turn is handed over at once even behind ones that wait for the turn to end, and only
+    /// that one: the messages queued after it to go after the turn are not taken along. The rest go as one turn after.
+    /// </summary>
+    [Fact]
+    public async Task AnIntoTurnMessage_GoesPastAfterTurnOnes_AndTakesNoneOfThemAlong()
+    {
+        var (threadId, runId) = await StartTurnAsync("build and test");
+        var claude = new WorkingClaude();
+        var execution = await ExecuteAsync(runId, claude);
+        await WaitUntilAsync(() => Task.FromResult(claude.Working), "the turn is at work");
+
+        await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "afterwards: tag it", Delivery = QueuedMessageDelivery.AfterTurn });
+        var now = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "skip the slow tests", Delivery = QueuedMessageDelivery.IntoTurn });
+        await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "afterwards: write the notes", Delivery = QueuedMessageDelivery.AfterTurn });
+        var alsoNow = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "and the flaky one", Delivery = QueuedMessageDelivery.IntoTurn });
+        await WaitUntilAsync(() => Task.FromResult(claude.Handed.Count == 2), "the two marked messages reach the process");
+        await Task.Delay(300);
+
+        claude.Handed.ShouldBe([now.Id.ToString(), alsoNow.Id.ToString()], "only the messages marked to go into the turn");
+
+        claude.FinishTakingHanded("Done without them.");
+        await execution.WaitAsync(TestTimeout);
+        await DeliverEndOfLastRunAsync();
+
+        var runs = await RunsAsync(threadId);
+        runs.Count.ShouldBe(2, "the marked messages went into the running turn, the rest as one turn after it");
+        runs[^1].Prompt.ShouldBe("afterwards: tag it\n\nafterwards: write the notes");
+    }
+
+    /// <summary>
+    /// Switching a waiting message to go into the turn hands it over (the empty composer's Ctrl+Enter); once handed over its
+    /// way of going is settled and changing it is refused.
+    /// </summary>
+    [Fact]
+    public async Task SwitchingAWaitingMessageIntoTheTurn_HandsItOver_AndAHandedOverOneCannotChange()
+    {
+        var (threadId, runId) = await StartTurnAsync("build and test");
+        var claude = new WorkingClaude();
+        var execution = await ExecuteAsync(runId, claude);
+        await WaitUntilAsync(() => Task.FromResult(claude.Working), "the turn is at work");
+        var waiting = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "use the release build", Delivery = QueuedMessageDelivery.AfterTurn });
+        await Task.Delay(300);
+        claude.Handed.ShouldBeEmpty();
+
+        var switched = await Service.SetDeliveryAsync(threadId, waiting.Id, User, QueuedMessageDelivery.IntoTurn);
+
+        switched.Succeeded.ShouldBeTrue(switched.Message);
+        switched.Data!.Delivery.ShouldBe(QueuedMessageDelivery.IntoTurn);
+        await WaitUntilAsync(() => Task.FromResult(claude.Handed.Count == 1), "it reaches the process");
+        await WaitUntilAsync(async () => (await QueueRowsAsync(threadId)).Single().State == QueuedMessageState.HandedOver, "it is handed over");
+        var refused = await Service.SetDeliveryAsync(threadId, waiting.Id, User, QueuedMessageDelivery.AfterTurn);
+        refused.Code.ShouldBe(409);
+        refused.ErrorCode.ShouldBe(ErrorCodes.QueuedMessageDelivering);
+        (await Service.SetDeliveryAsync(threadId, Guid.NewGuid(), User, QueuedMessageDelivery.AfterTurn)).Code.ShouldBe(404);
+        (await Service.SetDeliveryAsync(threadId, waiting.Id, SomeoneElse, QueuedMessageDelivery.AfterTurn)).Code.ShouldBe(404);
+
+        claude.FinishTakingHanded("Used the release build.");
+        await execution.WaitAsync(TestTimeout);
+        await DeliverEndOfLastRunAsync();
+        (await RunsAsync(threadId)).ShouldHaveSingleItem();
+    }
+
+    /// <summary>With no turn running both ways go at once; a way the server does not know is refused.</summary>
+    [Fact]
+    public async Task WithNothingRunning_AnAfterTurnMessageGoesAtOnce_AndAnUnknownWayIsRefused()
+    {
+        var threadId = await SeedThreadAsync();
+
+        var sent = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "hello", Delivery = QueuedMessageDelivery.AfterTurn });
+        var unknown = await Service.AddAsync(threadId, User, new QueueMessageRequestDto { Text = "x", Delivery = (QueuedMessageDelivery)7 });
+
+        sent.State.ShouldBe(QueuedMessageState.Sent);
+        (await RunsAsync(threadId)).ShouldHaveSingleItem().Prompt.ShouldBe("hello");
+        unknown.Code.ShouldBe(400);
+    }
+
+    /// <summary>
+    /// Send now makes a message that waited for the turn's end go into the turn, when the turn can take it.
+    /// </summary>
+    [Fact]
+    public async Task SendNow_OnAnAfterTurnMessage_HandsItToATurnThatTakesIt()
+    {
+        var (threadId, runId) = await StartTurnAsync("build and test");
+        var claude = new WorkingClaude();
+        var execution = await ExecuteAsync(runId, claude);
+        await WaitUntilAsync(() => Task.FromResult(claude.Working), "the turn is at work");
+        var waiting = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "stop after the build", Delivery = QueuedMessageDelivery.AfterTurn });
+
+        var sent = await Service.SendNowAsync(threadId, waiting.Id, User);
+
+        sent.Succeeded.ShouldBeTrue(sent.Message);
+        await WaitUntilAsync(() => Task.FromResult(claude.Handed.Count == 1), "it reaches the process");
+        (await ReloadRunAsync(runId)).CancelRequested.ShouldBeFalse();
+        claude.FinishTakingHanded("Stopped after the build.");
+        await execution.WaitAsync(TestTimeout);
+    }
+
+    // ---------------------------------------------------------------- client ids and sent receipts
+
+    /// <summary>
+    /// Queueing twice with the same client id (a request that broke off, sent again) queues one message: the second answer
+    /// is the first message as it is now, also once it went out. Another thread may use the same id.
+    /// </summary>
+    [Fact]
+    public async Task QueueingAgainWithTheSameClientId_AnswersTheFirstMessage_AndQueuesNoOther()
+    {
+        var (threadId, firstRun) = await StartTurnAsync("refactor the parser");
+        var clientId = Guid.NewGuid();
+
+        var first = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "also update the docs", ClientMessageId = clientId });
+        var again = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "also update the docs", ClientMessageId = clientId });
+
+        again.Id.ShouldBe(first.Id);
+        again.ClientMessageId.ShouldBe(clientId);
+        (await QueueRowsAsync(threadId)).ShouldHaveSingleItem();
+
+        await CompleteAsync(firstRun);
+        await DeliverEndOfLastRunAsync();
+        var afterSent = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "also update the docs", ClientMessageId = clientId });
+
+        afterSent.Id.ShouldBe(first.Id);
+        afterSent.State.ShouldBe(QueuedMessageState.Sent);
+        (await RunsAsync(threadId)).Count.ShouldBe(2, "the message went once");
+
+        var otherThread = await SeedThreadAsync();
+        var elsewhere = await QueueWithAsync(otherThread, new QueueMessageRequestDto { Text = "hello", ClientMessageId = clientId });
+        elsewhere.Id.ShouldNotBe(first.Id);
+    }
+
+    /// <summary>
+    /// A message that went out leaves the list but stays readable by id as sent, pointing at the thread's user message it
+    /// became; once the retention has passed the sweep removes it.
+    /// </summary>
+    [Fact]
+    public async Task ASentMessage_LeavesTheList_StaysReadableAsSent_UntilTheRetentionPasses()
+    {
+        var (threadId, firstRun) = await StartTurnAsync("refactor the parser");
+        var queued = await QueueAsync(threadId, "also update the docs");
+
+        await CompleteAsync(firstRun);
+        await DeliverEndOfLastRunAsync();
+
+        (await ListAsync(threadId)).ShouldBeEmpty();
+        var read = await Service.GetAsync(threadId, queued.Id, User);
+        read.Succeeded.ShouldBeTrue(read.Message);
+        read.Data!.State.ShouldBe(QueuedMessageState.Sent);
+        var question = await DbContext.Set<AgentThreadMessage>().AsNoTracking()
+            .Where(m => m.ThreadId == threadId && m.Role == MessageRole.User).OrderBy(m => m.Order).LastAsync();
+        read.Data.ThreadMessageId.ShouldBe(question.Id);
+        (await Service.GetAsync(threadId, queued.Id, SomeoneElse)).Code.ShouldBe(404);
+
+        await Delivery.SweepAsync();
+        (await SentRowsAsync(threadId)).ShouldHaveSingleItem("still within the retention");
+
+        await DbContext.Set<QueuedThreadMessage>().Where(m => m.Id == queued.Id)
+            .ExecuteUpdateAsync(u => u.SetProperty(m => m.SentAt, DateTime.UtcNow - _chatOptions.Queue.SentRetention - TimeSpan.FromMinutes(1)));
+        await Delivery.SweepAsync();
+
+        (await SentRowsAsync(threadId)).ShouldBeEmpty();
+        (await Service.GetAsync(threadId, queued.Id, User)).ErrorCode.ShouldBe(ErrorCodes.QueuedMessageNotFound);
+    }
+
+    /// <summary>A message the agent took in mid-turn becomes a sent receipt when the turn that took it ends.</summary>
+    [Fact]
+    public async Task AMessageTakenInMidTurn_IsSentWhenItsTurnEnds()
+    {
+        var (threadId, runId) = await StartTurnAsync("build and test");
+        var claude = new WorkingClaude();
+        var execution = await ExecuteAsync(runId, claude);
+        await WaitUntilAsync(() => Task.FromResult(claude.Working), "the turn is at work");
+        var queued = await QueueAsync(threadId, "also run the linter");
+        await WaitUntilAsync(() => Task.FromResult(claude.Handed.Count == 1), "it reaches the process");
+
+        claude.FinishTakingHanded("Linted.");
+        await execution.WaitAsync(TestTimeout);
+        await DeliverEndOfLastRunAsync();
+
+        var sent = (await SentRowsAsync(threadId)).ShouldHaveSingleItem();
+        sent.Id.ShouldBe(queued.Id);
+        sent.ThreadMessageId.ShouldNotBeNull();
+    }
+
+    /// <summary>
+    /// The same chat request sent twice at once (a client that resent a message whose request broke off) starts one turn:
+    /// one user message, one run; the other is refused as a duplicate before any run is queued.
+    /// </summary>
+    [Fact]
+    public async Task TheSameClientMessageTwiceAtOnce_StoresOneMessage_AndStartsOneRun()
+    {
+        var threadId = await SeedThreadAsync();
+        var clientId = Guid.NewGuid();
+
+        var outcomes = await Task.WhenAll(
+            Task.Run(() => TryStartTurnAsync(threadId, "deploy it", clientId)),
+            Task.Run(() => TryStartTurnAsync(threadId, "deploy it", clientId)));
+
+        (await RunsAsync(threadId)).ShouldHaveSingleItem();
+        var stored = await DbContext.Set<AgentThreadMessage>().AsNoTracking()
+            .Where(m => m.ThreadId == threadId && m.Role == MessageRole.User).ToListAsync();
+        stored.ShouldHaveSingleItem().ClientMessageId.ShouldBe(clientId);
+        outcomes.Count(o => o.RunId is not null).ShouldBe(1);
+        var refused = outcomes.Single(o => o.Refusal is not null).Refusal!;
+        refused.Code.ShouldBe(ErrorCodes.DuplicateClientMessage);
+        refused.HttpStatusCode.ShouldBe(409);
+    }
+
+    /// <summary>
+    /// Sent again after it got through, the message starts no second turn: the answer names the message and the run still
+    /// answering it, and the lookup by client id says the same. An id that never got through is not found.
+    /// </summary>
+    [Fact]
+    public async Task AClientMessageSentAgain_IsRefusedWithWhereItIs_AndTheLookupFindsIt()
+    {
+        var threadId = await SeedThreadAsync();
+        var clientId = Guid.NewGuid();
+        var first = await TryStartTurnAsync(threadId, "deploy it", clientId);
+        var runId = first.RunId.ShouldNotBeNull();
+
+        var again = await TryStartTurnAsync(threadId, "deploy it", clientId);
+
+        var refusal = again.Refusal.ShouldNotBeNull();
+        refusal.Code.ShouldBe(ErrorCodes.DuplicateClientMessage);
+        var where = refusal.ErrorDetails.ShouldBeOfType<ClientMessageDto>();
+        where.ThreadId.ShouldBe(threadId);
+        where.RunId.ShouldBe(runId);
+        var question = await DbContext.Set<AgentThreadMessage>().AsNoTracking().SingleAsync(m => m.ThreadId == threadId && m.Role == MessageRole.User);
+        where.MessageId.ShouldBe(question.Id);
+        (await RunsAsync(threadId)).ShouldHaveSingleItem();
+
+        using var scope = ServiceProvider.CreateScope();
+        var chat = scope.ServiceProvider.GetRequiredService<IChatService>();
+        var found = await chat.GetClientMessageAsync(clientId, User);
+        found.Succeeded.ShouldBeTrue(found.Message);
+        found.Data!.MessageId.ShouldBe(question.Id);
+        found.Data.RunId.ShouldBe(runId);
+        (await chat.GetClientMessageAsync(clientId, SomeoneElse)).ErrorCode.ShouldBe(ErrorCodes.ClientMessageNotFound);
+        (await chat.GetClientMessageAsync(Guid.NewGuid(), User)).Code.ShouldBe(404);
+
+        await CompleteAsync(runId);
+        var done = await chat.GetClientMessageAsync(clientId, User);
+        done.Data!.RunId.ShouldBeNull("nothing answers it any more");
+    }
+
+    /// <summary>
+    /// A message refused before its turn started left nothing behind: the lookup does not find it, and sending it again with
+    /// the same client id goes.
+    /// </summary>
+    [Fact]
+    public async Task ARefusedMessage_IsNotFound_AndGoesWhenSentAgainWithTheSameId()
+    {
+        var threadId = await SeedThreadAsync();
+        var clientId = Guid.NewGuid();
+        using var scope = ServiceProvider.CreateScope();
+        var chat = scope.ServiceProvider.GetRequiredService<IChatService>();
+
+        var refused = await Should.ThrowAsync<BusinessException>(async () =>
+        {
+            await foreach (var _ in chat.ChatStreamingAsync(new ChatRequestDto
+                           {
+                               AgentId = AgentId, ThreadId = threadId, UserId = User, Message = "deploy it", Model = ForbiddenModel,
+                               ClientMessageId = clientId
+                           }))
+            {
+            }
+        });
+        refused.Code.ShouldBe(ErrorCodes.ModelNotAllowed);
+        (await chat.GetClientMessageAsync(clientId, User)).ErrorCode.ShouldBe(ErrorCodes.ClientMessageNotFound);
+
+        var again = await TryStartTurnAsync(threadId, "deploy it", clientId);
+
+        again.RunId.ShouldNotBeNull(again.Refusal?.Message);
+        (await RunsAsync(threadId)).ShouldHaveSingleItem();
+    }
+
+    /// <summary>The lookup by client id also finds a queued message, waiting or sent.</summary>
+    [Fact]
+    public async Task TheLookupByClientId_FindsAQueuedMessage()
+    {
+        var (threadId, firstRun) = await StartTurnAsync("refactor the parser");
+        var clientId = Guid.NewGuid();
+        var queued = await QueueWithAsync(threadId, new QueueMessageRequestDto { Text = "also update the docs", ClientMessageId = clientId });
+        using var scope = ServiceProvider.CreateScope();
+        var chat = scope.ServiceProvider.GetRequiredService<IChatService>();
+
+        var waiting = await chat.GetClientMessageAsync(clientId, User);
+
+        waiting.Succeeded.ShouldBeTrue(waiting.Message);
+        waiting.Data!.Queued.ShouldNotBeNull().Id.ShouldBe(queued.Id);
+        waiting.Data.MessageId.ShouldBeNull("it is not in the conversation yet");
+
+        await CompleteAsync(firstRun);
+        await DeliverEndOfLastRunAsync();
+        var sent = await chat.GetClientMessageAsync(clientId, User);
+        sent.Data!.Queued!.State.ShouldBe(QueuedMessageState.Sent);
+        sent.Data.MessageId.ShouldNotBeNull();
+        sent.Data.RunId.ShouldBe((await RunsAsync(threadId))[^1].Id, "the turn it went out as is still running");
+    }
+
+    /// <summary>Starts a chat turn carrying a client id: its run, or the refusal it met before any event.</summary>
+    private async Task<(Guid? RunId, BusinessException? Refusal)> TryStartTurnAsync(Guid threadId, string text, Guid clientMessageId)
+    {
+        using var scope = ServiceProvider.CreateScope();
+        var chat = scope.ServiceProvider.GetRequiredService<IChatService>();
+        try
+        {
+            await foreach (var evt in chat.ChatStreamingAsync(new ChatRequestDto
+                           {
+                               AgentId = AgentId, ThreadId = threadId, UserId = User, Message = text, ClientMessageId = clientMessageId
+                           }))
+            {
+                if (evt.EventType == RunStreamEventTypes.RunStarted)
+                {
+                    return (evt.RunId, null);
+                }
+            }
+        }
+        catch (BusinessException ex)
+        {
+            return (null, ex);
+        }
+
+        throw new InvalidOperationException("The turn neither started nor was refused.");
+    }
+
+    private async Task<QueuedMessageDto> QueueWithAsync(Guid threadId, QueueMessageRequestDto request)
+    {
+        var result = await Service.AddAsync(threadId, User, request);
+        result.Succeeded.ShouldBeTrue(result.Message);
+        return result.Data!;
+    }
+
+
     /// <summary>A queue whose record of a taken message takes a while (the window a slow database leaves open).</summary>
     private sealed class SlowToMarkDelivered(IChatQueueDelivery inner, TimeSpan delay) : IChatQueueDelivery
     {
-        public Task<Guid?> AdvanceAsync(Guid threadId, Guid? finishedRunId, bool stopped, CancellationToken ct = default)
-            => inner.AdvanceAsync(threadId, finishedRunId, stopped, ct);
+        public Task<Guid?> AdvanceAsync(Guid threadId, Guid? finishedRunId, ChatTurnEnding ending, CancellationToken ct = default)
+            => inner.AdvanceAsync(threadId, finishedRunId, ending, ct);
 
         public Task<int> SweepAsync(CancellationToken ct = default) => inner.SweepAsync(ct);
 
@@ -1494,6 +2042,27 @@ public class ChatQueueTests : CliChatTurnTestBase
             .SetProperty(r => r.Status, CliRunStatus.Cancelled)
             .SetProperty(r => r.CompletedAt, DateTime.UtcNow));
 
+    /// <summary>The host that runs it writes this end (as the executor would on a failure, a timeout or a lost host).</summary>
+    private async Task MarkEndedAsync(Guid runId, CliRunStatus status, CliRunFailureReason? reason)
+        => await DbContext.Set<CliRun>().Where(r => r.Id == runId).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.Status, status)
+            .SetProperty(r => r.FailureReason, reason)
+            .SetProperty(r => r.Error, status == CliRunStatus.Completed ? null : "it ended")
+            .SetProperty(r => r.CompletedAt, DateTime.UtcNow));
+
+    /// <summary>The end reaches the queue by the event (the bus hands it to the handler) or, the event lost, by the sweep.</summary>
+    private async Task DeliverEndAsync(Guid runId, bool bySweep)
+    {
+        if (bySweep)
+        {
+            await Delivery.SweepAsync();
+        }
+        else
+        {
+            await DeliverEndAsync(runId);
+        }
+    }
+
     /// <summary>The bus hands the executor's end event to the queue's handler.</summary>
     private async Task DeliverEndOfLastRunAsync()
         => await new ChatQueueRunFinishedHandler(ServiceProvider.GetRequiredService<IServiceScopeFactory>()).HandleAsync(Finished[^1]);
@@ -1503,7 +2072,11 @@ public class ChatQueueTests : CliChatTurnTestBase
     {
         var run = await ReloadRunAsync(runId);
         await new ChatQueueRunFinishedHandler(ServiceProvider.GetRequiredService<IServiceScopeFactory>())
-            .HandleAsync(new CliRunFinishedEvent { RunId = run.Id, AgentId = run.AgentId, ThreadId = run.ThreadId, UserId = run.CreatorId, Status = run.Status });
+            .HandleAsync(new CliRunFinishedEvent
+            {
+                RunId = run.Id, AgentId = run.AgentId, ThreadId = run.ThreadId, UserId = run.CreatorId, Status = run.Status,
+                FailureReason = run.FailureReason
+            });
     }
 
     private Task<List<CliRun>> RunsAsync(Guid threadId)
@@ -1520,8 +2093,15 @@ public class ChatQueueTests : CliChatTurnTestBase
         return await read(scope.ServiceProvider.GetRequiredService<CliChatDbContext>());
     }
 
+    /// <summary>The thread's rows still in its queue: a message that went out stays only as a sent receipt (<see cref="SentRowsAsync"/>).</summary>
     private Task<List<QueuedThreadMessage>> QueueRowsAsync(Guid threadId)
-        => ReadAsync(db => db.Set<QueuedThreadMessage>().AsNoTracking().Where(m => m.ThreadId == threadId).ToListAsync());
+        => ReadAsync(db => db.Set<QueuedThreadMessage>().AsNoTracking()
+            .Where(m => m.ThreadId == threadId && m.State != QueuedMessageState.Sent).ToListAsync());
+
+    /// <summary>The thread's sent receipts: messages that went out, kept for <c>SentRetention</c>.</summary>
+    private Task<List<QueuedThreadMessage>> SentRowsAsync(Guid threadId)
+        => ReadAsync(db => db.Set<QueuedThreadMessage>().AsNoTracking()
+            .Where(m => m.ThreadId == threadId && m.State == QueuedMessageState.Sent).ToListAsync());
 
     private async Task<Guid> InsertRowAsync(Guid threadId, string text, QueuedMessageState state, TimeSpan age, Guid? attachmentId = null)
     {

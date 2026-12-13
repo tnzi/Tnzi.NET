@@ -39,6 +39,7 @@
  */
 
 import { ref, readonly, watch, onScopeDispose, type Ref, type DeepReadonly } from 'vue';
+import { revealTop } from './message-reveal';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -94,6 +95,12 @@ export interface UseAutoScrollReturn {
   following: DeepReadonly<Ref<boolean>>;
   /** Scroll to the bottom and follow it from there (lifts a `followTurn` limit). */
   scrollToBottom: (behavior?: ScrollBehavior) => void;
+  /**
+   * Scroll so that `target` (an element inside the container) stands `topOffset` px below the top of the view, and
+   * stop following there, as after the reader scrolled up: a position still to be applied (`openAt`) and a
+   * `followTurn` limit are dropped. Following resumes when the reader comes back down to the bottom.
+   */
+  scrollToElement: (target: HTMLElement, options?: { topOffset?: number; behavior?: ScrollBehavior }) => void;
   /**
    * Follow, but no further than the point where `find()`'s element reaches
    * the top of the view. Call it once the element is rendered.
@@ -445,6 +452,22 @@ export function useAutoScroll(options: UseAutoScrollOptions = {}): UseAutoScroll
     isAtBottom.value = true;
   }
 
+  function scrollToElement(target: HTMLElement, options: { topOffset?: number; behavior?: ScrollBehavior } = {}): void {
+    limitFind = null;
+    pendingOpenTop = null;
+    stopFollowing();
+    const el = containerRef.value;
+    if (!el) return;
+    const top = revealTop(
+      { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight, top: el.getBoundingClientRect().top },
+      target.getBoundingClientRect().top,
+      options.topOffset ?? 0,
+    );
+    if (options.behavior === 'smooth') el.scrollTo({ top, behavior: 'smooth' });
+    else write(el, top);
+    measure();
+  }
+
   function followTurn(find: () => HTMLElement | null, turnOptions: FollowTurnOptions = {}): void {
     limitFind = find;
     limitOffset = turnOptions.topOffset;
@@ -476,6 +499,7 @@ export function useAutoScroll(options: UseAutoScrollOptions = {}): UseAutoScroll
     isAtBottom: readonly(isAtBottom),
     following: readonly(following),
     scrollToBottom,
+    scrollToElement,
     followTurn,
     stopFollowing,
   };

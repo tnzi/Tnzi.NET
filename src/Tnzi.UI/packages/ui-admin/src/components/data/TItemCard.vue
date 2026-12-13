@@ -57,10 +57,34 @@
       <slot name="meta">
         <div v-if="subtitle || meta.length" class="t-item-card__meta">
           <span v-if="subtitle" class="t-item-card__desc" :title="subtitle">{{ subtitle }}</span>
-          <span v-for="(m, i) in meta" :key="i" class="t-item-card__meta-item" :title="m.title ?? m.text">
-            <TSvgIcon v-if="m.icon" :icon="m.icon" :size="13" />
-            <span class="t-item-card__meta-text">{{ m.text }}</span>
-          </span>
+          <template v-for="(m, i) in meta" :key="i">
+            <!-- A linked item is its own target: its click and keys stop at the
+                 link so the card behind it does not open as well. -->
+            <a
+              v-if="metaHref(m)"
+              class="t-item-card__meta-item t-item-card__meta-item--link"
+              :class="m.tone && m.tone !== 'default' ? `t-item-card__meta-item--${m.tone}` : undefined"
+              :href="metaHref(m)"
+              :title="m.title ?? m.text"
+              :target="m.href && m.external ? '_blank' : undefined"
+              :rel="m.href && m.external ? 'noopener noreferrer' : undefined"
+              @click.stop="onMetaClick($event, m)"
+              @keydown.enter.stop
+              @keydown.space.stop
+            >
+              <TSvgIcon v-if="m.icon" :icon="m.icon" :size="13" />
+              <span class="t-item-card__meta-text">{{ m.text }}</span>
+            </a>
+            <span
+              v-else
+              class="t-item-card__meta-item"
+              :class="m.tone && m.tone !== 'default' ? `t-item-card__meta-item--${m.tone}` : undefined"
+              :title="m.title ?? m.text"
+            >
+              <TSvgIcon v-if="m.icon" :icon="m.icon" :size="13" />
+              <span class="t-item-card__meta-text">{{ m.text }}</span>
+            </span>
+          </template>
         </div>
       </slot>
 
@@ -133,6 +157,7 @@
  */
 import { NCheckbox, NTag } from 'naive-ui'
 import { TSvgIcon } from '@tnzi/ui'
+import { useRouter, type RouteLocationRaw } from 'vue-router'
 
 export type ItemCardTone = 'default' | 'primary' | 'info' | 'success' | 'warning' | 'error'
 
@@ -149,6 +174,14 @@ export interface ItemCardMeta {
   text: string
   /** `title` attribute when the text is truncated. */
   title?: string
+  /** Colour of the item (a due date that has passed reads `error`). Default muted. */
+  tone?: ItemCardTone
+  /** Link target outside the app (a URL, `mailto:`, `tel:`). The item becomes a link that does not open the card. */
+  href?: string
+  /** With `href`: open in a new tab. */
+  external?: boolean
+  /** Route inside the app (vue-router), the same as `href` otherwise. Wins over `href`. */
+  to?: RouteLocationRaw
 }
 
 interface Props {
@@ -221,6 +254,24 @@ defineSlots<{
   /** Full-width band under the row (a nested list, a breakdown); isolated like `actions`. */
   footer?: () => unknown
 }>()
+
+// Optional (a plain inject, `undefined` without a router installed): a card
+// rendered outside a router keeps its `href` links and renders `to` items as
+// plain text.
+const router = useRouter() as ReturnType<typeof useRouter> | undefined
+
+function metaHref(m: ItemCardMeta): string | undefined {
+  if (m.to !== undefined && router) return router.resolve(m.to).href
+  return m.href || undefined
+}
+
+function onMetaClick(event: MouseEvent, m: ItemCardMeta): void {
+  if (m.to === undefined || !router) return
+  // Modified clicks keep the browser's own behaviour (new tab, new window).
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return
+  event.preventDefault()
+  void router.push(m.to)
+}
 
 function onActivate(event: MouseEvent): void {
   if (!props.clickable) return
@@ -299,11 +350,11 @@ function onKeydown(event: KeyboardEvent): void {
   background: rgb(23 38 60 / 0.06);
   color: var(--tnzi-base-text-muted);
 }
-.t-item-card__glyph--primary { background: var(--tnzi-primary); color: #fff; }
-.t-item-card__glyph--info { background: var(--tnzi-info); color: #fff; }
-.t-item-card__glyph--success { background: var(--tnzi-success); color: #fff; }
-.t-item-card__glyph--warning { background: var(--tnzi-warning); color: #fff; }
-.t-item-card__glyph--error { background: var(--tnzi-error); color: #fff; }
+.t-item-card__glyph--primary { background: var(--tnzi-primary); color: var(--tnzi-on-primary, #fff); }
+.t-item-card__glyph--info { background: var(--tnzi-info); color: var(--tnzi-on-info, #fff); }
+.t-item-card__glyph--success { background: var(--tnzi-success); color: var(--tnzi-on-success, #fff); }
+.t-item-card__glyph--warning { background: var(--tnzi-warning); color: var(--tnzi-on-warning, #fff); }
+.t-item-card__glyph--error { background: var(--tnzi-error); color: var(--tnzi-on-error, #fff); }
 .t-item-card__avatar {
   width: 100%;
   height: 100%;
@@ -349,9 +400,35 @@ function onKeydown(event: KeyboardEvent): void {
   min-width: 0;
   max-width: 100%;
 }
+.t-item-card__meta > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
 .t-item-card__meta-item > svg {
   flex-shrink: 0;
 }
+.t-item-card__meta-item--link {
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
+  text-decoration: none;
+  border-radius: 3px;
+}
+.t-item-card__meta-item--link:hover .t-item-card__meta-text {
+  text-decoration: underline;
+}
+.t-item-card__meta-item--link:focus-visible {
+  outline: 2px solid var(--tnzi-primary);
+  outline-offset: 1px;
+}
+/* After the link colour, so a toned link keeps its tone. */
+.t-item-card__meta-item--primary { color: var(--tnzi-primary-text, var(--tnzi-primary)); }
+.t-item-card__meta-item--info { color: var(--tnzi-info-text, var(--tnzi-info)); }
+.t-item-card__meta-item--success { color: var(--tnzi-success-text, var(--tnzi-success)); }
+.t-item-card__meta-item--warning { color: var(--tnzi-warning-text, var(--tnzi-warning)); }
+.t-item-card__meta-item--error { color: var(--tnzi-error-text, var(--tnzi-error)); }
 /* An item longer than a whole line truncates; its full text is the item's
    `title` (the `title` of the meta entry, else its text). */
 .t-item-card__meta-text {

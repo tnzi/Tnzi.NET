@@ -167,23 +167,23 @@ async function handleClick(action: QuickAction): Promise<void> {
   height: 44px;
   border-radius: var(--tnzi-admin-radius-md, 8px);
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.12);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-widget-quick-actions__icon[data-tone='info'] {
   background: rgb(var(--tnzi-info-rgb, 32 128 240) / 0.12);
-  color: var(--tnzi-info);
+  color: var(--tnzi-info-text, var(--tnzi-info));
 }
 .t-widget-quick-actions__icon[data-tone='success'] {
   background: rgb(var(--tnzi-success-rgb, 24 160 88) / 0.12);
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-widget-quick-actions__icon[data-tone='warning'] {
   background: rgb(var(--tnzi-warning-rgb, 240 160 32) / 0.12);
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
 }
 .t-widget-quick-actions__icon[data-tone='error'] {
   background: rgb(var(--tnzi-error-rgb, 208 48 80) / 0.12);
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 .t-widget-quick-actions__label {
   font-size: 12px;

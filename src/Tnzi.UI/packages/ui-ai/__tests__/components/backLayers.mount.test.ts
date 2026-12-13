@@ -29,6 +29,8 @@ const { default: TCollapsibleSidebar } = await import('../../src/components/layo
 const { default: TAsidePanel } = await import('../../src/components/layout/TAsidePanel.vue');
 const { default: TPopoverMenu } = await import('../../src/components/overlay/TPopoverMenu.vue');
 const { default: TActionMenu } = await import('../../src/components/overlay/TActionMenu.vue');
+const { default: TTaskPanel } = await import('../../src/components/reasoning/TTaskPanel.vue');
+const { createSubAgentView, provideSubAgentView } = await import('../../src/components/reasoning/sub-agent-view');
 
 let app: App | null = null;
 
@@ -190,5 +192,47 @@ describe('drawer, panel and menus', () => {
     await settle();
     expect(popoverOpen.value).toBe(false);
     expect(actionOpen.value).toBe(false);
+  });
+});
+
+describe('a task’s view', () => {
+  const task = (id: string, parentId?: string) => ({
+    id, name: 'Agent', status: 'completed' as const, ...(parentId ? { parentId } : { textOffset: 0 }),
+    task: { taskId: `t-${id}`, kind: 'agent' as const, status: 'completed', description: id, steps: [] },
+  });
+  const messages = [{ id: 'm1', role: 'assistant' as const, content: '', createdAt: '', toolCalls: [task('a1'), task('a2', 'a1')] }];
+
+  function mountPanel(backLayer: boolean) {
+    const view = createSubAgentView({ backLayer: () => backLayer });
+    mount(() => h(defineComponent({
+      setup() {
+        provideSubAgentView(view);
+        return () => h(TTaskPanel, { messages });
+      },
+    })));
+    return view;
+  }
+
+  it('takes back where the view says so, one level per press, keeping its entry while a level is open', async () => {
+    const view = mountPanel(true);
+    view.open('a1');
+    view.open('a2', { from: 'a1' });
+    await settle();
+    const layer = recorded.at(-1)!;
+    expect(active(layer)).toBe(true);
+
+    expect(await layer.onBack()).toBe(false);
+    expect(view.current.value).toBe('a1');
+    expect(await layer.onBack()).toBeUndefined();
+    expect(view.current.value).toBeNull();
+    await settle();
+    expect(active(layer)).toBe(false);
+  });
+
+  it('leaves back alone by default', async () => {
+    const view = mountPanel(false);
+    view.open('a1');
+    await settle();
+    expect(active(recorded.at(-1)!)).toBe(false);
   });
 });

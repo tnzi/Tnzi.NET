@@ -4,7 +4,7 @@
  * swipe lands).
  */
 import { describe, expect, it } from 'vitest'
-import { addTags, checkTag, hasTagSeparator, splitTagText } from '../../src/components/controls/tag-input'
+import { addTags, checkTag, hasTagSeparator, splitTagText, tagLabelOf } from '../../src/components/controls/tag-input'
 import { decimalsOf, normalizeNumber, parseNumberText, stepNumber } from '../../src/components/controls/input-number'
 import {
   CAROUSEL_EDGE_RESISTANCE,
@@ -129,5 +129,17 @@ describe('carousel rules', () => {
     expect(ownsKeys(input)).toBe(true)
     expect(ownsKeys(button)).toBe(false)
     expect(ownsKeys(null)).toBe(false)
+  })
+})
+
+describe('tagLabelOf', () => {
+  it('reads a map or a function, and falls back to the value for a missing or blank label', () => {
+    expect(tagLabelOf('u-1', { 'u-1': 'Alice' })).toBe('Alice')
+    expect(tagLabelOf('u-2', { 'u-1': 'Alice' })).toBe('u-2')
+    expect(tagLabelOf('toString', {})).toBe('toString')
+    expect(tagLabelOf('u-1', { 'u-1': '  ' })).toBe('u-1')
+    expect(tagLabelOf('de', (v) => (v === 'de' ? 'German' : undefined))).toBe('German')
+    expect(tagLabelOf('fr', (v) => (v === 'de' ? 'German' : null))).toBe('fr')
+    expect(tagLabelOf('x', undefined)).toBe('x')
   })
 })

@@ -68,4 +68,15 @@ describe('TEmpty', () => {
     expect(w.find('.custom-desc').exists()).toBe(true)
     expect(w.findComponent({ name: 'TSvgIcon' }).exists()).toBe(false)
   })
+
+  it('has no hint line by default', () => {
+    expect(mount(TEmpty).find('.t-empty__hint').exists()).toBe(false)
+  })
+
+  it('renders the hint under the text, or the hint slot', () => {
+    const w = mount(TEmpty, { props: { text: 'No invoices', hint: 'Invoices you send appear here.' } })
+    expect(w.find('.t-empty__hint').text()).toBe('Invoices you send appear here.')
+    const slotted = mount(TEmpty, { slots: { hint: '<a class="custom-hint">Import</a>' } })
+    expect(slotted.find('.t-empty__hint .custom-hint').exists()).toBe(true)
+  })
 })

@@ -167,6 +167,177 @@ public class CliRunUsageLimitRetryTests : IntegratedTestBase<CliBudgetDbContext>
         persisted.ProviderSessionId.ShouldBe("limited-session", "the next execution continues the session that holds this turn");
     }
 
+    [Fact]
+    public async Task AccountAAtItsLimit_ContinuesOnAccountB_InTheSameTurn_WithTheSessionCopied()
+    {
+        var run = await SeedTurnAsync();
+        var copier = new RecordingCopier(result: true);
+        var handler = new RecordingHandler(answer: true,
+            signIn: _ => new CliSignInSwitch { SignInId = "account-b", ConfigDirectory = "/accounts/b" });
+        var adapter = new LimitedAdapter(Limited(sessionId: "limited-session"), Answered());
+
+        await CreateExecutor(adapter, handler, new AccountAContributor("/accounts/a"), copier)
+            .ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        var persisted = await ReloadAsync(run.Id);
+        persisted.Status.ShouldBe(CliRunStatus.Completed);
+        persisted.Output.ShouldBe("the answer");
+
+        adapter.Contexts.Count.ShouldBe(2);
+        adapter.Contexts[0].Environment["CLAUDE_CONFIG_DIR"].ShouldBe("/accounts/a");
+        adapter.Contexts[1].Environment["CLAUDE_CONFIG_DIR"].ShouldBe("/accounts/b", "the retry runs on account B's configuration directory");
+
+        // 已经返回的工具调用不再执行：续接停下那一次的会话，只发一句说明，不重发提示
+        adapter.Contexts[1].ResumeSessionId.ShouldBe("limited-session");
+        adapter.Contexts[1].Prompt.ShouldBe(CliRunExecutor.UsageLimitContinuation);
+        CliRunExecutor.UsageLimitContinuation.ShouldContain("do not make them again");
+
+        var copy = copier.Copies.ShouldHaveSingleItem();
+        copy.SessionId.ShouldBe("limited-session");
+        copy.FromConfigDirectory.ShouldBe("/accounts/a");
+        copy.ToConfigDirectory.ShouldBe("/accounts/b");
+        copy.From.SignInId.ShouldBe("account-a");
+        copy.To.SignInId.ShouldBe("account-b");
+        copy.AttemptNumber.ShouldBe(1);
+
+        var context = handler.Calls.ShouldHaveSingleItem();
+        context.AttemptNumber.ShouldBe(1);
+        context.SignInId.ShouldBe("account-a");
+        context.SessionId.ShouldBe("limited-session");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ASessionThatCannotBeCopied_ResendsTheFullPrompt(bool copierThrows)
+    {
+        var run = await SeedTurnAsync();
+        var copier = new RecordingCopier(result: false, fail: copierThrows);
+        var handler = new RecordingHandler(answer: true, signIn: _ => new CliSignInSwitch { SignInId = "account-b", ConfigDirectory = "/accounts/b" });
+        var adapter = new LimitedAdapter(Limited(sessionId: "limited-session"), Answered());
+
+        await CreateExecutor(adapter, handler, new AccountAContributor("/accounts/a"), copier)
+            .ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        copier.Copies.Count.ShouldBe(1);
+        adapter.Contexts.Count.ShouldBe(2);
+        adapter.Contexts[1].Environment["CLAUDE_CONFIG_DIR"].ShouldBe("/accounts/b");
+        adapter.Contexts[1].ResumeSessionId.ShouldNotBe("limited-session", "account B's directory has no record of the stopped session");
+        adapter.Contexts[1].Prompt.ShouldStartWith("what did we decide?");
+        (await ReloadAsync(run.Id)).Status.ShouldBe(CliRunStatus.Completed);
+    }
+
+    [Fact]
+    public async Task TheSameConfigDirectory_NeedsNoCopy()
+    {
+        var run = await SeedTurnAsync();
+        var copier = new RecordingCopier(result: false);
+        var adapter = new LimitedAdapter(Limited(sessionId: "limited-session"), Answered());
+
+        await CreateExecutor(adapter, new RecordingHandler(answer: true, signIn: _ => new CliSignInSwitch { SignInId = "account-b" }),
+                new AccountAContributor("/accounts/a"), copier)
+            .ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        copier.Copies.ShouldBeEmpty();
+        adapter.Contexts[1].ResumeSessionId.ShouldBe("limited-session");
+    }
+
+    [Fact]
+    public async Task SeveralAccounts_EachStopIsHandledOnce_UpToTheConfiguredContinuations()
+    {
+        var run = await SeedTurnAsync();
+        var accounts = new[] { "/accounts/b", "/accounts/c" };
+        var handler = new RecordingHandler(answer: true,
+            signIn: c => new CliSignInSwitch { SignInId = $"account-{c.AttemptNumber}", ConfigDirectory = accounts[c.AttemptNumber - 1] });
+        var adapter = new LimitedAdapter(Limited(sessionId: "limited-session"), Limited(sessionId: "limited-session"), third: Answered());
+
+        await CreateExecutor(adapter, handler, new AccountAContributor("/accounts/a"), new RecordingCopier(result: true), maxContinuations: 2)
+            .ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        (await ReloadAsync(run.Id)).Status.ShouldBe(CliRunStatus.Completed);
+        handler.Calls.Select(c => (c.RunId, c.AttemptNumber)).ShouldBe([(run.Id, 1), (run.Id, 2)]);
+        adapter.Contexts.Select(c => c.Environment["CLAUDE_CONFIG_DIR"]).ShouldBe(["/accounts/a", "/accounts/b", "/accounts/c"]);
+    }
+
+    [Fact]
+    public async Task TheBuiltInCopier_MovesTheSessionRecordBetweenConfigDirectories()
+    {
+        const string from = "/accounts/a";
+        const string to = "/accounts/b";
+        var fileSystem = new InMemoryHostFileSystem();
+        await fileSystem.CreateDirectoryAsync("/accounts/a/projects/thread-project", CancellationToken.None);
+        await fileSystem.WriteAllTextAsync("/accounts/a/projects/thread-project/limited-session.jsonl", "{\"type\":\"user\"}\n", CancellationToken.None);
+        var target = new TestCliHost((_, _) => Task.FromResult<ICliProcess>(new FakeProcess()), fileSystem: fileSystem);
+        var provider = new CliProviderDescriptor
+        {
+            Key = "claude", DisplayName = "Claude Code", Protocol = CliAgentProtocol.StreamJson, DefaultExecutable = "claude",
+            UserConfigIsolation = CliUserConfigIsolation.ProvidedConfigDirectory,
+            SessionStorePaths = ["projects/{project}/{session}.jsonl", "projects/{project}/{session}"]
+        };
+        var profile = CliLaunchProfile.Default with { ProjectDirectoryName = "thread-project" };
+
+        var copied = await new CliSessionStoreTranscriptCopier().CopyAsync(new CliSessionTranscriptCopy
+        {
+            RunId = Guid.NewGuid(), AttemptNumber = 1, Provider = provider, Target = target,
+            SessionId = "limited-session", From = profile with { ConfigDirectory = from }, To = profile with { ConfigDirectory = to },
+            FromConfigDirectory = from, ToConfigDirectory = to
+        }, CancellationToken.None);
+
+        copied.ShouldBeTrue();
+        (await fileSystem.ReadAllTextAsync("/accounts/b/projects/thread-project/limited-session.jsonl", CancellationToken.None))
+            .ShouldBe("{\"type\":\"user\"}\n");
+
+        var missing = await new CliSessionStoreTranscriptCopier().CopyAsync(new CliSessionTranscriptCopy
+        {
+            RunId = Guid.NewGuid(), AttemptNumber = 1, Provider = provider, Target = target,
+            SessionId = "no-such-session", From = profile with { ConfigDirectory = from }, To = profile with { ConfigDirectory = to },
+            FromConfigDirectory = from, ToConfigDirectory = to
+        }, CancellationToken.None);
+        missing.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task TheContinuation_DoesNotCountTheStoppedAttemptTwice()
+    {
+        // 停下那一次结束时的会话累计值 3；接着跑的那一次续接同一个会话，报的累计值 103 里含着那 3
+        var run = await SeedTurnAsync();
+        var adapter = new LimitedAdapter(
+            Limited(usage: new CliAgentTokenUsage { InputTokens = 3 }) with { Result = Limited().Result with { Usage = new Dictionary<string, CliAgentTokenUsage> { ["model-x"] = new() { InputTokens = 3 } }, UsageIsSessionTotal = true } },
+            Answered() with { Result = Answered().Result with { Usage = new Dictionary<string, CliAgentTokenUsage> { ["model-x"] = new() { InputTokens = 103, OutputTokens = 20 } }, UsageIsSessionTotal = true } });
+
+        await CreateExecutor(adapter, new RecordingHandler(answer: true)).ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        var usage = JsonSerializer.Deserialize<Dictionary<string, CliAgentTokenUsage>>((await ReloadAsync(run.Id)).UsageJson!, TnziJsonDefaults.Options)!;
+        usage["model-x"].InputTokens.ShouldBe(103, "3 before the limit plus 100 after it, not 3 + 103");
+        usage["model-x"].OutputTokens.ShouldBe(20);
+    }
+
+    [Fact]
+    public async Task RepliesReportedAgainByTheContinuation_AreCountedOnce()
+    {
+        // 逐帧累加的用量：接着跑的进程把停下前那条回复（msg_1）又报了一遍
+        var run = await SeedTurnAsync();
+        var first = new CliMessageUsage("model-x", new CliAgentTokenUsage { InputTokens = 3, OutputTokens = 1 });
+        var second = new CliMessageUsage("model-x", new CliAgentTokenUsage { InputTokens = 100, OutputTokens = 20 });
+        var adapter = new LimitedAdapter(
+            Limited() with { Result = Limited().Result with
+            {
+                Usage = new Dictionary<string, CliAgentTokenUsage> { ["model-x"] = first.Usage },
+                MessageUsage = new Dictionary<string, CliMessageUsage> { ["msg_1"] = first }
+            } },
+            Answered() with { Result = Answered().Result with
+            {
+                Usage = new Dictionary<string, CliAgentTokenUsage> { ["model-x"] = new() { InputTokens = 103, OutputTokens = 21 } },
+                MessageUsage = new Dictionary<string, CliMessageUsage> { ["msg_1"] = first, ["msg_2"] = second }
+            } });
+
+        await CreateExecutor(adapter, new RecordingHandler(answer: true)).ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        var usage = JsonSerializer.Deserialize<Dictionary<string, CliAgentTokenUsage>>((await ReloadAsync(run.Id)).UsageJson!, TnziJsonDefaults.Options)!;
+        usage["model-x"].InputTokens.ShouldBe(103);
+        usage["model-x"].OutputTokens.ShouldBe(21);
+    }
+
     // ── helpers ──────────────────────────────────────────────────────────────
 
     private sealed record Attempt(string? SessionId, CliAgentResult Result);
@@ -242,7 +413,10 @@ public class CliRunUsageLimitRetryTests : IntegratedTestBase<CliBudgetDbContext>
     private async Task<CliRun> ReloadAsync(Guid runId)
         => await DbContext.Set<CliRun>().AsNoTracking().IgnoreQueryFilters().FirstAsync(r => r.Id == runId);
 
-    private CliRunExecutor CreateExecutor(ICliProtocolAdapter adapter, ICliUsageLimitHandler? handler)
+    private CliRunExecutor CreateExecutor(
+        ICliProtocolAdapter adapter, ICliUsageLimitHandler? handler, ICliLaunchProfileContributor? contributor = null,
+        ICliSessionTranscriptCopier? copier = null, int maxContinuations = 1,
+        CliUserConfigIsolation isolation = CliUserConfigIsolation.ExcludeUserSettings)
     {
         var runs = ServiceProvider.GetRequiredService<IRepository<CliRun, Guid>>();
         var descriptor = new CliProviderDescriptor
@@ -250,7 +424,11 @@ public class CliRunUsageLimitRetryTests : IntegratedTestBase<CliBudgetDbContext>
             Key = "claude",
             DisplayName = "Claude Code",
             Protocol = CliAgentProtocol.StreamJson,
-            DefaultExecutable = "claude"
+            DefaultExecutable = "claude",
+            UserConfigIsolation = isolation,
+            ConfigDirectoryEnvironmentVariable = "CLAUDE_CONFIG_DIR",
+            ProjectDirectoryNameEnvironmentVariable = "CLAUDE_CODE_PROJECT_DIR_NAME",
+            SessionStorePaths = ["projects/{project}/{session}.jsonl", "projects/{project}/{session}"]
         };
         var registry = new Mock<ICliProviderRegistry>();
         registry.Setup(r => r.Find("claude")).Returns(descriptor);
@@ -278,7 +456,7 @@ public class CliRunUsageLimitRetryTests : IntegratedTestBase<CliBudgetDbContext>
             .ReturnsAsync(new Agent { Id = AgentId, Name = "agent" });
 
         var options = new Mock<IOptionsMonitor<CliAgentOptions>>();
-        options.Setup(m => m.CurrentValue).Returns(new CliAgentOptions { Enabled = true });
+        options.Setup(m => m.CurrentValue).Returns(new CliAgentOptions { Enabled = true, MaxUsageLimitContinuations = maxContinuations });
 
         return new CliRunExecutor(
             runs,
@@ -301,23 +479,66 @@ public class CliRunUsageLimitRetryTests : IntegratedTestBase<CliBudgetDbContext>
             ServiceProvider.GetRequiredService<ICurrentTenant>(),
             NullLogger<CliRunExecutor>.Instance,
             ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
-            usageLimitHandler: handler);
+            usageLimitHandler: handler,
+            profileContributors: contributor is null ? null : [contributor],
+            sessionTranscriptCopier: copier);
     }
 
-    private sealed class RecordingHandler(bool answer, bool fail = false) : ICliUsageLimitHandler
+    private sealed class RecordingHandler(bool answer, bool fail = false, Func<CliUsageLimitContext, CliSignInSwitch?>? signIn = null)
+        : ICliUsageLimitHandler
     {
         public List<CliUsageLimitContext> Calls { get; } = [];
 
-        public Task<bool> OnUsageLimitAsync(CliUsageLimitContext context, CancellationToken cancellationToken)
+        public Task<CliUsageLimitDecision> OnUsageLimitAsync(CliUsageLimitContext context, CancellationToken cancellationToken)
         {
             Calls.Add(context);
-            return fail ? throw new InvalidOperationException("the store is down") : Task.FromResult(answer);
+            if (fail)
+            {
+                throw new InvalidOperationException("the store is down");
+            }
+
+            if (!answer)
+            {
+                return Task.FromResult(CliUsageLimitDecision.Stop);
+            }
+
+            return Task.FromResult(signIn?.Invoke(context) is { } other
+                ? CliUsageLimitDecision.ContinueWith(other)
+                : CliUsageLimitDecision.Continue);
+        }
+    }
+
+    /// <summary>启动档案里的初始登录：账号 A 与它的配置目录。</summary>
+    private sealed class AccountAContributor(string configDirectory) : ICliLaunchProfileContributor
+    {
+        public Task<CliLaunchProfile> ContributeAsync(CliLaunchProfileRequest request, CliLaunchProfile profile, CancellationToken cancellationToken)
+            => Task.FromResult(profile with
+            {
+                SignInId = "account-a",
+                ConfigDirectory = configDirectory,
+                ProjectDirectoryName = "thread-project",
+                Environment = new Dictionary<string, string>(profile.Environment, StringComparer.OrdinalIgnoreCase)
+                {
+                    ["CLAUDE_CONFIG_DIR"] = configDirectory
+                }
+            });
+    }
+
+    private sealed class RecordingCopier(bool result, bool fail = false) : ICliSessionTranscriptCopier
+    {
+        public List<CliSessionTranscriptCopy> Copies { get; } = [];
+
+        public Task<bool> CopyAsync(CliSessionTranscriptCopy copy, CancellationToken cancellationToken)
+        {
+            Copies.Add(copy);
+            return fail ? throw new IOException("the disk is full") : Task.FromResult(result);
         }
     }
 
     /// <summary>每一次执行照脚本走：一条带会话 id 的状态事件，然后给出那一次的结果。</summary>
     private sealed class LimitedAdapter(
-        Attempt first, Attempt second, Func<int, Task>? onAttempt = null, bool blockSecondUntilCancelled = false) : ICliProtocolAdapter
+        Attempt first, Attempt second, Func<int, Task>? onAttempt = null, bool blockSecondUntilCancelled = false, Attempt? third = null)
+        : ICliProtocolAdapter
     {
         private int _attempt;
 
@@ -327,7 +548,7 @@ public class CliRunUsageLimitRetryTests : IntegratedTestBase<CliBudgetDbContext>
 
         public CliAgentProtocol Protocol => CliAgentProtocol.StreamJson;
 
-        private Attempt Current => _attempt == 1 ? first : second;
+        private Attempt Current => _attempt switch { 1 => first, 2 => second, _ => third ?? second };
 
         public CliProcessSpec BuildProcess(CliAgentLaunchContext context)
         {
@@ -346,7 +567,7 @@ public class CliRunUsageLimitRetryTests : IntegratedTestBase<CliBudgetDbContext>
                 await onAttempt(_attempt);
             }
 
-            if (_attempt == 2)
+            if (_attempt >= 2 && Current.Result.Status == CliRunStatus.Completed)
             {
                 SecondStarted.TrySetResult();
                 if (blockSecondUntilCancelled)

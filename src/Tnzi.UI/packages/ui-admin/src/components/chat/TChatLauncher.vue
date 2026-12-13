@@ -1,37 +1,50 @@
 <template>
-  <NBadge :value="unreadCount" :show="unreadCount > 0" :max="99" type="error" :offset="[-2, 2]">
+  <!-- The badge sits beside the button, not inside it: the attention
+       animations rotate / scale the button only, so the number never rides a
+       transformed layer. -->
+  <TUnreadBadge
+    class="t-chat-launcher__wrap"
+    :count="unreadCount > 0 ? unreadCount : mutedUnread"
+    :dot="unreadCount === 0 && mutedUnread > 0"
+  >
     <button
       ref="btnRef"
       class="t-chat-launcher"
       type="button"
       :title="t('launcher.title')"
+      :aria-label="ariaLabel"
       @click="emit('open')"
       @animationend="onAnimEnd"
     >
       <Icon icon="nimbus:chat-dots" :width="20" :height="20" />
     </button>
-  </NBadge>
+  </TUnreadBadge>
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
-import { NBadge } from 'naive-ui'
+import { computed, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { ChatNewMessageEffect } from '@tnzi/core/services/chat'
 import { translatePageKey } from '../../i18n/translate'
+import TUnreadBadge from './TUnreadBadge.vue'
 
 const props = withDefaults(
   defineProps<{
+    /** Unread messages in conversations that are not muted - shown as a number. */
     unreadCount: number
+    /** Unread messages in muted conversations - shown as a dot when nothing else is unread. */
+    mutedUnread?: number
     /** Attention animation style; None disables it. */
     effect?: ChatNewMessageEffect
     /** Bump this counter to (re)play the animation once - e.g. on each new message. */
     attention?: number
   }>(),
-  { effect: ChatNewMessageEffect.None, attention: 0 },
+  { effect: ChatNewMessageEffect.None, attention: 0, mutedUnread: 0 },
 )
 const emit = defineEmits<{ open: [] }>()
 const t = (k: string) => translatePageKey('chat', k)
+const ariaLabel = computed(() =>
+  props.unreadCount > 0 ? `${t('launcher.title')} (${props.unreadCount})` : t('launcher.title'))
 
 const btnRef = ref<HTMLButtonElement | null>(null)
 const EFFECT_CLASSES = [
@@ -64,6 +77,13 @@ watch(
 </script>
 
 <style scoped>
+.t-chat-launcher__wrap {
+  --t-unread-badge-top: -3px;
+  --t-unread-badge-right: -5px;
+  --t-unread-badge-dot-top: 4px;
+  --t-unread-badge-dot-right: 4px;
+}
+
 .t-chat-launcher {
   display: inline-flex;
   align-items: center;

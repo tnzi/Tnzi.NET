@@ -452,7 +452,7 @@ defineExpose({ reload: load })
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 
 .t-recon__count-label {

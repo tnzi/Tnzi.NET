@@ -1,7 +1,8 @@
 <template>
   <div class="t-uul">
     <NSpin :show="loading">
-      <TEmpty v-if="!loading && !data" :text="t('loadFailed')" size="small" />
+      <!-- A failed read is an error with a retry, as in a detail section, never an empty state. -->
+      <TLoadState v-if="!loading && loadError" :error="loadError" :error-title="t('loadFailed')" @retry="load" />
       <div v-else-if="data && draft" class="t-uul__blocks">
         <!-- What the user has used, per window. -->
         <TDetailBlock icon="mdi:gauge" :title="t('user.usageTitle')" :hint="t('user.usageHint')">
@@ -118,7 +119,8 @@
  */
 import { computed, ref, watch } from 'vue'
 import { NButton, NPopconfirm, NProgress, NSpin, NTag } from 'naive-ui'
-import { TEmpty, TSvgIcon } from '@tnzi/ui'
+import { TSvgIcon } from '@tnzi/ui'
+import TLoadState from '../display/TLoadState.vue'
 import { useSafeMessage } from '../../headless/useSafeMessage'
 import { formatDateTime } from '@tnzi/core/utils'
 import { UsageLimitWindow, type SaveUsagePolicyDto, type UserUsageLimitsDto } from '@tnzi/core/services/ai'
@@ -163,6 +165,8 @@ const bridge = props.bridge ?? createUsageLimitBridge({ client: useAdminClient()
 const loading = ref(true)
 const busy = ref<'save' | 'clear' | 'reset' | null>(null)
 const data = ref<UserUsageLimitsDto | null>(null)
+/** The last read's failure; shown with a retry in place of the panel. */
+const loadError = ref<unknown>(null)
 const draft = ref<SaveUsagePolicyDto | null>(null)
 
 /** Only the latest load lands: with `userId` switched mid-flight, A's settings must not fill B's form. */
@@ -171,6 +175,7 @@ let loadSeq = 0
 async function load(): Promise<void> {
   const seq = ++loadSeq
   loading.value = true
+  loadError.value = null
   try {
     const next = await bridge.getUser(props.userId)
     if (seq !== loadSeq) return
@@ -178,7 +183,7 @@ async function load(): Promise<void> {
   } catch (err) {
     if (seq !== loadSeq) return
     data.value = null
-    message.error(t('loadFailedWith', { message: err instanceof Error ? err.message : String(err) }))
+    loadError.value = err instanceof Error || typeof err === 'string' ? err : true
   } finally {
     if (seq === loadSeq) loading.value = false
   }
@@ -359,6 +364,6 @@ defineExpose({ reload: load })
 .t-uul__problem {
   margin-right: auto;
   font-size: 12px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>

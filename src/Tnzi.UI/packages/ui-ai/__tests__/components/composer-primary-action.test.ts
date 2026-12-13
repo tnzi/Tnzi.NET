@@ -70,4 +70,13 @@ describe('composerPrimaryAction with a queue that takes words only', () => {
     expect(composerPrimaryAction({ ...base, queueAttachments: false, hasFiles: true }).kind).toBe('stop');
     expect(composerPrimaryAction({ ...base, hasFiles: true }).kind).toBe('queue');
   });
+
+  it('waits, disabled, while a recording is transcribed, with or without text in the box', () => {
+    expect(decide({ transcribing: true })).toEqual({ kind: 'transcribing', enabled: false });
+    expect(decide({ transcribing: true, hasContent: true })).toEqual({ kind: 'transcribing', enabled: false });
+  });
+
+  it('still offers stop over a transcription while a turn runs', () => {
+    expect(decide({ transcribing: true, running: true })).toEqual({ kind: 'stop', enabled: true });
+  });
 });

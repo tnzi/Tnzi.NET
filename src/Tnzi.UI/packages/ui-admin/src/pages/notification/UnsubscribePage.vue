@@ -192,7 +192,7 @@ async function resubscribe(): Promise<void> {
 }
 
 .t-unsub__state-icon--ok {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 
 .t-unsub__address {
@@ -218,6 +218,6 @@ async function resubscribe(): Promise<void> {
 .t-unsub__error {
   margin: 0;
   font-size: 13px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>

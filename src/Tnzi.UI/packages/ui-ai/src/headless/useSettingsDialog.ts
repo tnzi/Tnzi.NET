@@ -18,6 +18,12 @@ export interface SettingsSection {
   badge?: number
   /** What the badge says to a screen reader, such as "2 need your attention". */
   badgeLabel?: string
+  /**
+   * What this section is about, in a sentence or two: behind a `TInfoTip` beside
+   * the section's name in the list while it is open. The pane has no heading of
+   * its own, so this is where a section explains itself.
+   */
+  tip?: string
 }
 
 /** A run of sections sharing one group key. `key` is `''` for the leading

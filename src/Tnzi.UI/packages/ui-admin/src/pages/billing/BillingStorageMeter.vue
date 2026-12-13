@@ -65,6 +65,6 @@ const overText = computed(() => {
   max-width: 360px;
 }
 .t-billing-storage__over {
-  color: var(--tnzi-warning, #f0a020);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020));
 }
 </style>

@@ -247,6 +247,11 @@
   --tnzi-ai-page-padding-x:        32px;
   --tnzi-ai-page-padding-x-narrow: 16px;
   --tnzi-ai-page-padding-bottom:   32px;
+  /* TSettingsDialog's pane: the gutter each side of the open section, in the
+     centred dialog and in the narrow sheet. A section that lines up with that
+     edge (or bleeds past it) uses these. */
+  --tnzi-ai-settings-pane-padding-x:        24px;
+  --tnzi-ai-settings-pane-padding-x-narrow: 14px;
   --tnzi-ai-composer-radius: 22px;
 
   /* The full round end of a pill (switches, tags, progress bars). The other
@@ -324,6 +329,39 @@
      code wash alone. A product that wants coloured code sets this token. */
   --tnzi-ai-code-frame-bg:    rgba(255, 255, 255, 0.5);
   --tnzi-ai-code-inline-text: var(--tnzi-ai-text);
+  /* Syntax colours, for code a page colours itself (a JSON view, a log, a
+     diff): the same hues the highlighted blocks get from Shiki's GitHub
+     themes, so hand-coloured code and highlighted code agree. */
+  --tnzi-ai-code-text:        #24292e;
+  --tnzi-ai-code-keyword:     #d73a49;
+  --tnzi-ai-code-string:      #032f62;
+  --tnzi-ai-code-number:      #005cc5;
+  --tnzi-ai-code-comment:     #6a737d;
+  --tnzi-ai-code-function:    #6f42c1;
+  --tnzi-ai-code-type:        #6f42c1;
+  --tnzi-ai-code-property:    #005cc5;
+  --tnzi-ai-code-tag:         #22863a;
+  --tnzi-ai-code-punctuation: #586069;
+  --tnzi-ai-code-added:       #22863a;
+  --tnzi-ai-code-added-bg:    #f0fff4;
+  --tnzi-ai-code-removed:     #b31d28;
+  --tnzi-ai-code-removed-bg:  #ffeef0;
+
+  /* Categorical palette: colours that tell things apart and mean nothing
+     else (a label's, a calendar's, a chart's series, a topic's). Not the
+     status colours: a red label does not say anything failed. Each reads
+     with white text on it except yellow (dark text). */
+  --tnzi-ai-palette-red:    #e5484d;
+  --tnzi-ai-palette-orange: #f76b15;
+  --tnzi-ai-palette-yellow: #ffc53d;
+  --tnzi-ai-palette-green:  #30a46c;
+  --tnzi-ai-palette-teal:   #12a594;
+  --tnzi-ai-palette-blue:   #0090ff;
+  --tnzi-ai-palette-indigo: #3e63dd;
+  --tnzi-ai-palette-purple: #8e4ec6;
+  --tnzi-ai-palette-pink:   #d6409f;
+  --tnzi-ai-palette-brown:  #ad7f58;
+  --tnzi-ai-palette-grey:   #8d8d86;
 
   /* Workflow node states - reuse the status palette so a failed node is the
    * same red as every other failure in the product. The handoff accent is
@@ -389,6 +427,16 @@
   --tnzi-ai-font-size-2xl:   22px;
   --tnzi-ai-font-size-3xl:   28px;
   --tnzi-ai-font-size-4xl:   36px;   /* the greeting of a landing page */
+  /* The conversation's five sizes (docs/design/ui-ai-design-system.md 3.3):
+     every text of the chat, reasoning, approvals and cli components is one of
+     them. One root sets them all; the steps keep its proportions. A theme that
+     sets the root re-declares the steps in its scope (DERIVED_TOKENS). */
+  --tnzi-ai-chat-font-size-root:    15px;
+  --tnzi-ai-chat-font-size-body:    var(--tnzi-ai-chat-font-size-root);
+  --tnzi-ai-chat-font-size-label:   calc(var(--tnzi-ai-chat-font-size-root) * 13 / 15);
+  --tnzi-ai-chat-font-size-caption: calc(var(--tnzi-ai-chat-font-size-root) * 12 / 15);
+  --tnzi-ai-chat-font-size-badge:   calc(var(--tnzi-ai-chat-font-size-root) * 11 / 15);
+  --tnzi-ai-chat-font-size-code:    calc(var(--tnzi-ai-chat-font-size-root) * 13 / 15);
   --tnzi-ai-type-caption-size: 12px;     --tnzi-ai-type-caption-line-height: 18px;
   --tnzi-ai-type-body-size: 13px;        --tnzi-ai-type-body-line-height: 20px;
   --tnzi-ai-type-body-lg-size: 14px;     --tnzi-ai-type-body-lg-line-height: 22px;
@@ -516,6 +564,16 @@
   --tnzi-ai-neutral-border: rgba(25, 25, 24, 0.12);
 }
 
+/* A browser without `dvh` would hold the token as written and then drop every
+   declaration that reads it. A theme that sets the token itself still wins:
+   its rule is more specific or comes later. */
+@supports not (height: 1dvh) {
+  :root,
+  [data-tnzi-ai-unthemed] {
+    --tnzi-ai-pending-approvals-max-height: 40vh;
+  }
+}
+
 /* Chinese headlines in the serif display face fall back to a thin Song, which
    reads as a different product beside the sans body; a sans reads calmer.
    `:lang(zh)` matches zh-CN, zh-TW and zh-Hans alike, from the page's `lang`. */
@@ -572,6 +630,30 @@
   --tnzi-ai-chat-user-bg:   #2a2a28;
   --tnzi-ai-code-bg:        #121211;
   --tnzi-ai-code-frame-bg:    rgba(255, 255, 255, 0.03);
+  --tnzi-ai-code-text:        #e1e4e8;
+  --tnzi-ai-code-keyword:     #f97583;
+  --tnzi-ai-code-string:      #9ecbff;
+  --tnzi-ai-code-number:      #79b8ff;
+  --tnzi-ai-code-comment:     #8b949e;
+  --tnzi-ai-code-function:    #b392f0;
+  --tnzi-ai-code-type:        #b392f0;
+  --tnzi-ai-code-property:    #79b8ff;
+  --tnzi-ai-code-tag:         #85e89d;
+  --tnzi-ai-code-punctuation: #a0a7b0;
+  --tnzi-ai-code-added:       #85e89d;
+  --tnzi-ai-code-added-bg:    rgba(46, 160, 67, 0.15);
+  --tnzi-ai-code-removed:     #fdaeb7;
+  --tnzi-ai-code-removed-bg:  rgba(248, 81, 73, 0.15);
+  /* The palette a step brighter on the dark canvas; yellow and teal hold. */
+  --tnzi-ai-palette-red:    #ec5d5e;
+  --tnzi-ai-palette-orange: #ff801f;
+  --tnzi-ai-palette-green:  #33b074;
+  --tnzi-ai-palette-blue:   #3b9eff;
+  --tnzi-ai-palette-indigo: #5472e4;
+  --tnzi-ai-palette-purple: #9a5cd0;
+  --tnzi-ai-palette-pink:   #de51a8;
+  --tnzi-ai-palette-brown:  #b88c67;
+  --tnzi-ai-palette-grey:   #7b7b74;
   --tnzi-ai-reasoning-bg:   color-mix(in srgb, var(--tnzi-ai-warning) 10%, transparent);
   --tnzi-ai-handoff-accent: #a78bfa;
 

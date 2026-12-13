@@ -5,11 +5,21 @@
  * Text parts: `header`, `title`, `after` (trailing, muted), `subtitle`,
  * `text` (two lines in a media list), `footer`; each also a slot. `media`
  * slot for an avatar or icon. `link` makes the row tappable with a chevron
- * (a string navigates the view there). Swipe actions go in
+ * (a string navigates the view there). `tip` puts an ⓘ right after the
+ * title that opens a note in a popover (`TMobileInfoTip`); a tap on it does
+ * not tap the row, and the row's end (`after`, a switch) stays in line with
+ * the rows without one. Swipe actions go in
  * `#actions-right` / `#actions-left` (`TMobileSwipeAction`).
+ *
+ * `badge` is a count or a short word at the row's end. Its colour comes from
+ * `badgeTone` (`accent`, `danger`, `neutral`; colours from
+ * `--tnzi-mobile-badge-<tone>-bg` / `-text`); `badgeColor` still takes one of
+ * the engine's named colours and loses to `badgeTone` when both are given.
  */
 import { computed, useSlots } from 'vue';
 import { EngineListItem, EngineSwipeoutActions } from '../../engine/components';
+import TMobileInfoTip from '../overlay/TMobileInfoTip.vue';
+import type { MobileBadgeTone } from '../types';
 
 defineOptions({ name: 'TMobileListItem' });
 
@@ -20,7 +30,12 @@ const props = withDefaults(defineProps<{
   header?: string | number;
   footer?: string | number;
   after?: string | number;
+  /** A note behind an ⓘ right after the title (`TMobileInfoTip`). */
+  tip?: string;
   badge?: string | number;
+  /** The badge's tone: `accent` (the primary colour), `danger`, `neutral`. */
+  badgeTone?: MobileBadgeTone;
+  /** One of the engine's named colours (`red`, `blue`); `badgeTone` wins. */
   badgeColor?: string;
   link?: boolean | string;
   selected?: boolean;
@@ -35,7 +50,9 @@ const props = withDefaults(defineProps<{
   header: undefined,
   footer: undefined,
   after: undefined,
+  tip: undefined,
   badge: undefined,
+  badgeTone: undefined,
   badgeColor: undefined,
   link: undefined,
   selected: false,
@@ -74,14 +91,18 @@ const tappable = computed(() => props.link !== undefined && props.link !== false
 <template>
   <EngineListItem
     class="tnzi-mobile-list-item"
-    :title="props.title"
+    :class="[
+      props.badgeTone ? `tnzi-mobile-list-item--badge-${props.badgeTone}` : undefined,
+      props.tip ? 'tnzi-mobile-list-item--tip' : undefined,
+    ]"
+    :title="props.tip ? undefined : props.title"
     :subtitle="props.subtitle"
     :text="props.text"
     :header="props.header"
     :footer="props.footer"
     :after="props.after"
     :badge="props.badge"
-    :badge-color="props.badgeColor"
+    :badge-color="props.badgeTone ? undefined : props.badgeColor"
     :link="tappable ? props.link : undefined"
     :selected="props.selected"
     :no-chevron="props.noChevron"
@@ -93,7 +114,11 @@ const tappable = computed(() => props.link !== undefined && props.link !== false
     @swipeout:deleted="emit('deleted')"
   >
     <template v-if="slots.media" #media><slot name="media" /></template>
-    <template v-if="slots.title" #title><slot name="title" /></template>
+    <template v-if="props.tip" #title>
+      <span class="tnzi-mobile-list-item__title-text"><slot name="title">{{ props.title }}</slot></span>
+      <TMobileInfoTip class="tnzi-mobile-list-item__tip" :text="props.tip" />
+    </template>
+    <template v-else-if="slots.title" #title><slot name="title" /></template>
     <template v-if="slots.subtitle" #subtitle><slot name="subtitle" /></template>
     <template v-if="slots.text" #text><slot name="text" /></template>
     <template v-if="slots.header" #header><slot name="header" /></template>

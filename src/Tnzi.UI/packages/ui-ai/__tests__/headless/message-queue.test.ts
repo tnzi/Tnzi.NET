@@ -3,6 +3,8 @@ import type { QueuedMessageDto } from '@tnzi/core/services/ai';
 import {
   createMessageQueue,
   isChangeable,
+  deliveryOf,
+  nextAfterTurn,
   queuedLine,
   queuedText,
   waitsToGo,
@@ -18,7 +20,7 @@ import {
  * this page taking it away is a turn the page did not start, so `onDelivered` fires.
  */
 function message(id: string, patch: Partial<QueuedMessageDto> = {}): QueuedMessageDto {
-  return { id, threadId: 't-1', text: id, state: 'Queued', sendNow: false, queuedTime: '2026-11-09T00:00:00Z', ...patch };
+  return { id, threadId: 't-1', text: id, state: 'Queued', delivery: 'IntoTurn', sendNow: false, queuedTime: '2026-11-09T00:00:00Z', ...patch };
 }
 
 const ok = <T>(data: T) => ({ succeeded: true, success: true, code: 200, data });
@@ -29,8 +31,8 @@ function fakeApi(initial: QueuedMessageDto[] = []) {
   return {
     set: (next: QueuedMessageDto[]) => (server = [...next]),
     getQueue: vi.fn(async () => ok([...server])),
-    queueMessage: vi.fn(async (_t: string, input: { text: string }) => {
-      const queued = message(`q-${server.length + 1}`, { text: input.text, afterRunId: 'r-1' });
+    queueMessage: vi.fn(async (_t: string, input: { text: string; delivery?: 'IntoTurn' | 'AfterTurn' | null }) => {
+      const queued = message(`q-${server.length + 1}`, { text: input.text, afterRunId: 'r-1', delivery: input.delivery ?? 'IntoTurn' });
       server = [...server, queued];
       return ok(queued);
     }),
@@ -45,6 +47,15 @@ function fakeApi(initial: QueuedMessageDto[] = []) {
     sendQueuedMessageNow: vi.fn(async (_t: string, id: string) => {
       server = server.map((m) => (m.id === id ? { ...m, sendNow: true, state: 'Queued' as const } : m));
       return ok(server.find((m) => m.id === id)!);
+    }),
+    setQueuedMessageDelivery: vi.fn(async (_t: string, id: string, delivery: 'IntoTurn' | 'AfterTurn') => {
+      server = server.map((m) => (m.id === id ? { ...m, delivery } : m));
+      return ok(server.find((m) => m.id === id)!);
+    }),
+    /** No turn runs: the held ones go out as one turn and leave the queue. */
+    resumeQueue: vi.fn(async () => {
+      server = server.filter((m) => m.state !== 'Held');
+      return ok([...server]);
     }),
   };
 }
@@ -72,6 +83,9 @@ describe('queue helpers', () => {
     expect(queuedLine(message('a', { state: 'Held' }))).toBe('stopped');
     expect(queuedLine(message('a', { state: 'Held', failureCode: 'AI_MODEL_NOT_ALLOWED' }))).toBe('failed');
     expect(queuedLine(message('a', { state: 'Held', failure: 'nope' }))).toBe('failed');
+    expect(
+      queuedLine(message('a', { state: 'Held', failure: 'The turn before it failed, so this was not sent.', failureCode: 'AI_QUEUED_TURN_FAILED' })),
+    ).toBe('turn-failed');
     expect(queuedLine(message('a', { state: 'HandedOver' }))).toBe('handed');
   });
 
@@ -123,7 +137,7 @@ describe('createMessageQueue', () => {
 
     await queue.add({ text: 'one' });
     await queue.add({ text: 'two' });
-    expect(api.queueMessage).toHaveBeenCalledWith('t-1', { text: 'one' });
+    expect(api.queueMessage).toHaveBeenCalledWith('t-1', { text: 'one', clientMessageId: expect.any(String) });
     expect(queue.items.value.map((m) => m.text)).toEqual(['one', 'two']);
 
     expect(await queue.edit('q-1', '  better  ')).toBe(true);
@@ -293,6 +307,55 @@ describe('createMessageQueue', () => {
     expect(api.getQueue).toHaveBeenCalledTimes(1);
   });
 
+  it('counts the held messages, and resuming them sends them as one turn the conversation then follows', async () => {
+    const api = fakeApi([message('a', { state: 'Held', failureCode: 'AI_QUEUED_TURN_FAILED' }), message('b', { state: 'Held', failureCode: 'AI_QUEUED_TURN_FAILED' })]);
+    const onDelivered = vi.fn();
+    const queue = createMessageQueue({ api: api as never, onDelivered });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(2));
+    expect(queue.held.value).toBe(2);
+
+    const pending = queue.resume();
+    expect(queue.resuming.value).toBe(true);
+    expect(await pending).toBe(true);
+
+    expect(api.resumeQueue).toHaveBeenCalledWith('t-1');
+    expect(queue.resuming.value).toBe(false);
+    expect(queue.items.value).toEqual([]);
+    expect(queue.held.value).toBe(0);
+    expect(onDelivered).toHaveBeenCalledTimes(1);
+  });
+
+  it('resuming while a turn runs lists them waiting behind it, and follows nothing yet', async () => {
+    const api = fakeApi([message('a', { state: 'Held', failureCode: 'AI_QUEUED_TURN_FAILED' })]);
+    api.resumeQueue.mockResolvedValueOnce(ok([message('a', { afterRunId: 'r-2' })]));
+    const onDelivered = vi.fn();
+    const queue = createMessageQueue({ api: api as never, onDelivered });
+    queue.follow('t-1', true, true);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(1));
+
+    await queue.resume();
+
+    expect(queue.items.value[0]!.state).toBe('Queued');
+    expect(queue.held.value).toBe(0);
+    expect(onDelivered).not.toHaveBeenCalled();
+  });
+
+  it('a refused resume is reported as resume-queue and the queue is read again', async () => {
+    const api = fakeApi([message('a', { state: 'Held' })]);
+    api.resumeQueue.mockResolvedValueOnce(refused('AI_QUEUE_NOT_ALLOWED', 403) as never);
+    const onError = vi.fn();
+    const queue = createMessageQueue({ api: api as never, onError });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(1));
+
+    expect(await queue.resume()).toBe(false);
+
+    expect(onError).toHaveBeenCalledWith('resume-queue', expect.objectContaining({ errorCode: 'AI_QUEUE_NOT_ALLOWED' }));
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(2));
+    expect(queue.items.value[0]!.state).toBe('Held');
+  });
+
   it('a message queued when nothing ran went at once: it is not listed and the conversation is followed', async () => {
     const api = fakeApi();
     api.queueMessage.mockResolvedValueOnce(ok(message('now', { state: 'Delivering', afterRunId: null })));
@@ -457,7 +520,7 @@ describe('createMessageQueue', () => {
     const queued = await queue.add({ text: 'for the first one' }, 't-1');
 
     expect(queued?.text).toBe('for the first one');
-    expect(api.queueMessage).toHaveBeenCalledWith('t-1', { text: 'for the first one' });
+    expect(api.queueMessage).toHaveBeenCalledWith('t-1', { text: 'for the first one', clientMessageId: expect.any(String) });
     expect(queue.items.value).toEqual([]);
     queue.dispose();
   });
@@ -518,5 +581,116 @@ describe('createMessageQueue', () => {
     queue.dispose();
     await vi.advanceTimersByTimeAsync(QUEUE_POLL_MS * 3);
     expect(api.getQueue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('how a queued message goes while a turn runs', () => {
+  it('deliveryOf reads a row from a server that does not say as going into the turn', () => {
+    expect(deliveryOf(message('a', { delivery: 'AfterTurn' }))).toBe('AfterTurn');
+    expect(deliveryOf({ ...message('a'), delivery: undefined as never })).toBe('IntoTurn');
+  });
+
+  it('nextAfterTurn: the first one still waiting for the turn to end, in the order they go', () => {
+    const items = [
+      message('a', { delivery: 'AfterTurn', state: 'Held' }),
+      message('b'),
+      message('c', { delivery: 'AfterTurn' }),
+      message('d', { delivery: 'AfterTurn' }),
+    ];
+    expect(nextAfterTurn(items)?.id).toBe('c');
+    expect(nextAfterTurn([message('b')])).toBeUndefined();
+  });
+
+  it('a message goes into the turn by default: no delivery is sent, and every message carries a client id of its own', async () => {
+    const api = fakeApi();
+    const queue = createMessageQueue({ api: api as never, intervalMs: 0 });
+    queue.follow('t-1', true, true);
+    expect(queue.delivery.value).toBe('IntoTurn');
+
+    await queue.add({ text: 'one' });
+    await queue.add({ text: 'two' });
+
+    const [first, second] = api.queueMessage.mock.calls.map((call) => call[1] as Record<string, unknown>);
+    expect(first).not.toHaveProperty('delivery');
+    expect(first!.clientMessageId).toEqual(expect.any(String));
+    expect(second!.clientMessageId).not.toBe(first!.clientMessageId);
+    queue.dispose();
+  });
+
+  it('the default option applies to a message queued without one; its own delivery and client id win', async () => {
+    const api = fakeApi();
+    const queue = createMessageQueue({ api: api as never, intervalMs: 0, delivery: () => 'AfterTurn' });
+    queue.follow('t-1', true, true);
+    expect(queue.delivery.value).toBe('AfterTurn');
+
+    await queue.add({ text: 'later' });
+    await queue.add({ text: 'now', delivery: 'IntoTurn', clientMessageId: 'c-1' });
+
+    expect(api.queueMessage.mock.calls[0]![1]).toMatchObject({ text: 'later', delivery: 'AfterTurn' });
+    expect(api.queueMessage.mock.calls[1]![1]).toEqual({ text: 'now', clientMessageId: 'c-1' });
+    expect(queue.items.value.map((m) => [m.text, m.delivery])).toEqual([['later', 'AfterTurn'], ['now', 'IntoTurn']]);
+    queue.dispose();
+  });
+
+  it('setDelivery changes a waiting message and shows it as the server has it', async () => {
+    const api = fakeApi([message('a')]);
+    const queue = createMessageQueue({ api: api as never, intervalMs: 0 });
+    queue.follow('t-1', true, true);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(1));
+
+    expect(await queue.setDelivery('a', 'AfterTurn')).toBe(true);
+    expect(api.setQueuedMessageDelivery).toHaveBeenCalledWith('t-1', 'a', 'AfterTurn');
+    expect(queue.items.value[0]!.delivery).toBe('AfterTurn');
+    expect(queue.busy.value.size).toBe(0);
+    queue.dispose();
+  });
+
+  it('a refused change (already handed over) is reported and the list read again', async () => {
+    const api = fakeApi([message('a')]);
+    const onError = vi.fn();
+    const queue = createMessageQueue({ api: api as never, intervalMs: 0, onError });
+    queue.follow('t-1', true, true);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(1));
+    api.setQueuedMessageDelivery.mockResolvedValueOnce(refused('AI_QUEUED_MESSAGE_DELIVERING') as never);
+
+    expect(await queue.setDelivery('a', 'AfterTurn')).toBe(false);
+    expect(onError).toHaveBeenCalledWith('queue-delivery', expect.objectContaining({ errorCode: 'AI_QUEUED_MESSAGE_DELIVERING' }));
+    await vi.waitFor(() => expect(api.getQueue).toHaveBeenCalledTimes(2));
+    queue.dispose();
+  });
+
+  it('sendNextIntoTurn moves only the first message waiting for the turn to end, and the next one the second time', async () => {
+    const api = fakeApi([
+      message('a'),
+      message('b', { delivery: 'AfterTurn', state: 'Held' }),
+      message('c', { delivery: 'AfterTurn' }),
+      message('d', { delivery: 'AfterTurn' }),
+    ]);
+    const queue = createMessageQueue({ api: api as never, intervalMs: 0 });
+    queue.follow('t-1', true, true);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(4));
+
+    // Two presses in a row: the second does not pick the one the first is changing.
+    const [one, two] = await Promise.all([queue.sendNextIntoTurn(), queue.sendNextIntoTurn()]);
+    expect([one, two]).toEqual([true, true]);
+    expect(api.setQueuedMessageDelivery.mock.calls.map((call) => call[1])).toEqual(['c', 'd']);
+    expect(queue.items.value.map((m) => [m.id, m.delivery])).toEqual([
+      ['a', 'IntoTurn'], ['b', 'AfterTurn'], ['c', 'IntoTurn'], ['d', 'IntoTurn'],
+    ]);
+
+    // None left waiting for the turn's end: nothing changes.
+    expect(await queue.sendNextIntoTurn()).toBe(false);
+    expect(api.setQueuedMessageDelivery).toHaveBeenCalledTimes(2);
+    queue.dispose();
+  });
+
+  it('sendNextIntoTurn does nothing while no turn runs', async () => {
+    const api = fakeApi([message('a', { delivery: 'AfterTurn' })]);
+    const queue = createMessageQueue({ api: api as never, intervalMs: 0 });
+    queue.follow('t-1', false, false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(1));
+    expect(await queue.sendNextIntoTurn()).toBe(false);
+    expect(api.setQueuedMessageDelivery).not.toHaveBeenCalled();
+    queue.dispose();
   });
 });

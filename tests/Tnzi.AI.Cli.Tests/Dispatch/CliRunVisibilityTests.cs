@@ -263,6 +263,36 @@ public class CliRunVisibilityTests : IntegratedTestBase<CliVisibilityDbContext>
         result.Data!.Items.Count.ShouldBe(3);
     }
 
+    // ── 执行目标忙 ────────────────────────────────────────────────────────────
+
+    /// <summary>在等执行目标的运行带出使用方说的忙碌原因；已经结束的运行不带。</summary>
+    [Fact]
+    public async Task AWaitingRunOnABusyTarget_CarriesTheBusyReason_InGetAndInTheList()
+    {
+        var since = DateTime.UtcNow.AddMinutes(-7);
+        await SeedRuntimeAsync(busySince: since, busyReportedAt: DateTime.UtcNow.AddSeconds(-5));
+        var waiting = await SeedRunAsync(TestHelper.DefaultTestUserId);
+        var finished = await SeedRunAsync(TestHelper.DefaultTestUserId, CliRunStatus.Failed);
+
+        var one = (await CreateDispatcher().GetAsync(waiting)).Data!;
+        one.TargetBusyReason.ShouldBe("The workspace is under memory pressure.");
+        one.TargetBusySince.ShouldNotBeNull().ShouldBe(since, TimeSpan.FromSeconds(1));
+
+        var list = (await CreateDispatcher().GetListAsync(new CliRunQueryDto())).Data!.Items;
+        list.Single(r => r.Id == waiting).TargetBusyReason.ShouldBe("The workspace is under memory pressure.");
+        list.Single(r => r.Id == finished).TargetBusyReason.ShouldBeNull();
+        (await CreateDispatcher().GetAsync(finished)).Data!.TargetBusySince.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task ABusyReportThatWasNotRenewed_IsNotShown()
+    {
+        await SeedRuntimeAsync(busySince: DateTime.UtcNow.AddMinutes(-30), busyReportedAt: DateTime.UtcNow.AddMinutes(-10));
+        var waiting = await SeedRunAsync(TestHelper.DefaultTestUserId);
+
+        (await CreateDispatcher().GetAsync(waiting)).Data!.TargetBusyReason.ShouldBeNull();
+    }
+
     // ── 夹具 ──────────────────────────────────────────────────────────────────
 
     private CliAgentDispatcher CreateDispatcher()
@@ -310,6 +340,25 @@ public class CliRunVisibilityTests : IntegratedTestBase<CliVisibilityDbContext>
         DbContext.ChangeTracker.Clear();
 
         return run.Id;
+    }
+
+    private async Task SeedRuntimeAsync(DateTime busySince, DateTime busyReportedAt)
+    {
+        DbContext.Set<CliRuntime>().Add(new CliRuntime
+        {
+            Id = RuntimeId,
+            HostId = "ws-alice",
+            ProviderKey = "claude",
+            Name = "claude @ ws-alice",
+            ExecutablePath = "/usr/local/bin/claude",
+            Mode = CliRuntimeMode.RemoteDaemon,
+            Status = CliRuntimeStatus.Offline,
+            BusySince = busySince,
+            BusyReportedAt = busyReportedAt,
+            BusyReason = "The workspace is under memory pressure."
+        });
+        await DbContext.SaveChangesAsync();
+        DbContext.ChangeTracker.Clear();
     }
 
     private async Task SeedMessageAsync(Guid runId)

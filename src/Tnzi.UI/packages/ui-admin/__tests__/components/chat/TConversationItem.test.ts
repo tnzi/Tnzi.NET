@@ -4,13 +4,6 @@ import TConversationItem from '../../../src/components/chat/TConversationItem.vu
 import { ConversationType, UserPresenceStatus } from '@tnzi/core/services/chat'
 import type { ConversationListItemDto } from '@tnzi/core/services/chat'
 
-// Passthrough stub so the avatar's #badge slot renders without naive's NBadge chrome.
-const NBadgeStub = {
-  name: 'NBadge',
-  props: ['value', 'show', 'max'],
-  template: '<div class="n-badge-stub"><slot /></div>',
-}
-
 function makeItem(overrides: Partial<ConversationListItemDto> = {}): ConversationListItemDto {
   return {
     id: 'conv-1',
@@ -34,7 +27,6 @@ function mountItem(item: ConversationListItemDto) {
   // presence dot). The disabled marker is independent of this toggle.
   return mount(TConversationItem, {
     props: { item, active: false, presence: true },
-    global: { stubs: { NBadge: NBadgeStub } },
   })
 }
 
@@ -57,5 +49,39 @@ describe('TConversationItem - disabled peer marker', () => {
       makeItem({ type: ConversationType.Group, peerStatus: null, peerDisabled: true }),
     )
     expect(wrapper.find('.t-chat-avatar__disabled').exists()).toBe(false)
+  })
+})
+
+describe('TConversationItem - unread badge', () => {
+  it('shows the unread number', () => {
+    const wrapper = mountItem(makeItem({ unreadCount: 5 }))
+    const sup = wrapper.find('.t-unread-badge__sup')
+    expect(sup.exists()).toBe(true)
+    expect(sup.text()).toBe('5')
+    expect(sup.classes()).not.toContain('t-unread-badge__sup--dot')
+  })
+
+  it('shows a dot instead of the number for a muted conversation', () => {
+    const wrapper = mountItem(makeItem({ unreadCount: 5, isMuted: true }))
+    const sup = wrapper.find('.t-unread-badge__sup')
+    expect(sup.classes()).toContain('t-unread-badge__sup--dot')
+    expect(sup.text()).toBe('')
+  })
+
+  it('shows nothing when everything is read', () => {
+    const wrapper = mountItem(makeItem({ unreadCount: 0 }))
+    expect(wrapper.find('.t-unread-badge__sup').exists()).toBe(false)
+  })
+})
+
+describe('TConversationItem - peer roles', () => {
+  it('shows the direct peer\'s role beside the title', () => {
+    const wrapper = mountItem(makeItem({ peerRoles: ['Finance', 'HR'] }))
+    expect(wrapper.find('.t-role-tags').text()).toContain('Finance')
+    expect(wrapper.find('.t-role-tags').attributes('title')).toBe('Finance, HR')
+  })
+
+  it('shows no tags when the server sends no roles', () => {
+    expect(mountItem(makeItem()).find('.t-role-tags').exists()).toBe(false)
   })
 })

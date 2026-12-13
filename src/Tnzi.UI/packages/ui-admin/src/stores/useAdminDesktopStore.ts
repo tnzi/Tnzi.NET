@@ -40,6 +40,8 @@ export interface WindowLocation {
    * window, the record's name stayed stranded on the list page after a back.
    */
   title: string
+  /** `title` is display text (a record name), shown as it is, not an i18n key. */
+  titleIsText?: boolean
   icon?: string
   /**
    * A shell surface instead of a route (see `headless/desktop-panels`). Chat is
@@ -67,6 +69,8 @@ export interface AdminDesktopWindow {
   icon?: string
   /** Title shown in the title bar and on the taskbar button. */
   title: string
+  /** `title` is display text (a record name), shown as it is, not an i18n key. */
+  titleIsText?: boolean
   /** Navigation stack. `stack[stackIndex]` is where the window is now. */
   stack: WindowLocation[]
   stackIndex: number
@@ -440,9 +444,9 @@ export const useAdminDesktopStore = defineStore('admin-desktop', () => {
     const win = find(id)
     if (!win) return
     const current = win.stack[win.stackIndex]
-    if (win.title === title && current?.title === title) return
-    const stack = win.stack.map((l, i) => (i === win.stackIndex ? { ...l, title } : l))
-    patch(id, { title, stack })
+    if (win.title === title && win.titleIsText && current?.title === title && current.titleIsText) return
+    const stack = win.stack.map((l, i) => (i === win.stackIndex ? { ...l, title, titleIsText: true } : l))
+    patch(id, { title, titleIsText: true, stack })
   }
 
   /**
@@ -455,7 +459,7 @@ export const useAdminDesktopStore = defineStore('admin-desktop', () => {
     const win = find(id)
     if (!win) return
     const stack = [...win.stack.slice(0, win.stackIndex + 1), toLocation(to)]
-    patch(id, { stack, stackIndex: stack.length - 1, title: to.title, icon: to.icon ?? win.icon })
+    patch(id, { stack, stackIndex: stack.length - 1, title: to.title, titleIsText: false, icon: to.icon ?? win.icon })
   }
 
   /** In-place navigation - the window equivalent of `router.replace`. */
@@ -464,7 +468,7 @@ export const useAdminDesktopStore = defineStore('admin-desktop', () => {
     if (!win) return
     const stack = [...win.stack]
     stack[win.stackIndex] = toLocation(to)
-    patch(id, { stack, title: to.title, icon: to.icon ?? win.icon })
+    patch(id, { stack, title: to.title, titleIsText: false, icon: to.icon ?? win.icon })
   }
 
   /** Whether this window has anywhere to go back to. Drives the back
@@ -481,7 +485,7 @@ export const useAdminDesktopStore = defineStore('admin-desktop', () => {
     const win = find(id)
     const target = win?.stack[index]
     if (!win || !target) return
-    patch(id, { stackIndex: index, title: target.title, icon: target.icon ?? win.icon })
+    patch(id, { stackIndex: index, title: target.title, titleIsText: target.titleIsText === true, icon: target.icon ?? win.icon })
   }
 
   function back(id: string): void {

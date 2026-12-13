@@ -23,7 +23,7 @@ export const TXN_STATUS_META: Record<string, { type: 'warning' | 'success' | 'de
 function amountCellFor(r: BankTransactionRow) {
   const amount = r.amount ?? 0
   const text = fmtMoney(amount, r.currency)
-  return h('span', { style: `font-variant-numeric: tabular-nums; color: ${amount >= 0 ? 'var(--tnzi-success, #18a058)' : 'var(--tnzi-text-2, inherit)'};` }, text)
+  return h('span', { style: `font-variant-numeric: tabular-nums; color: ${amount >= 0 ? 'var(--tnzi-success-text, var(--tnzi-success, #18a058))' : 'var(--tnzi-text-2, inherit)'};` }, text)
 }
 
 /** Suggestion badge: match rule + confidence percentage (only for suggested rows). */

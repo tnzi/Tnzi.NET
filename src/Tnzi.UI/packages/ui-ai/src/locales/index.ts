@@ -9,3 +9,6 @@
 export type { AiLocaleMessages } from './en';
 export { en } from './en';
 export { zhCn } from './zh-cn';
+export type { AiControlsMessages } from './controls-en';
+export { controlsEn } from './controls-en';
+export { controlsZhCn } from './controls-zh-cn';

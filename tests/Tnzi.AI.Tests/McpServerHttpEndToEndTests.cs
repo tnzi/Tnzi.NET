@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Hosting.Server;
@@ -7,6 +8,7 @@ using System.Net.Http.Json;
 using System.Reflection;
 using System.Text;
 using System.Text.Json.Nodes;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Tnzi.AI.Infrastructure.Mcp;
@@ -132,6 +134,38 @@ public class McpServerHttpEndToEndTests
             var image = result.Content[1].ShouldBeOfType<ImageContentBlock>();
             image.MimeType.ShouldBe("image/png");
             image.DecodedData.ToArray().ShouldBe(png);
+        }
+        finally
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Endpoint_ToolsList_CarriesADefinedToolsMeta_AndNoneForOthers()
+    {
+        var app = await CreateAppAsync();
+
+        try
+        {
+            var host = app.Services.GetRequiredService<IMcpServerHost>();
+            host.ExposeTool(Define("relay", RelaySchema, (_, _) => Task.FromResult(new CallToolResult())));
+            host.ExposeTool(new McpToolDefinition
+            {
+                Name = "always",
+                Description = "Kept loaded",
+                InputSchema = JsonDocument.Parse(RelaySchema).RootElement.Clone(),
+                Meta = new JsonObject { ["anthropic/alwaysLoad"] = true },
+                Handler = (_, _) => Task.FromResult(new CallToolResult())
+            });
+
+            await using var client = await ConnectAsync(app, StaticKeyHeaders);
+            var tools = await client.ListToolsAsync();
+
+            var always = tools.Single(t => t.Name == "always").ProtocolTool.Meta.ShouldNotBeNull();
+            always["anthropic/alwaysLoad"]!.GetValue<bool>().ShouldBeTrue();
+            tools.Single(t => t.Name == "relay").ProtocolTool.Meta.ShouldBeNull();
         }
         finally
         {
@@ -277,6 +311,38 @@ public class McpServerHttpEndToEndTests
 
             await Should.ThrowAsync<OperationCanceledException>(() => call);
             await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally
+        {
+            await app.StopAsync();
+            await app.DisposeAsync();
+        }
+    }
+
+    [Fact]
+    public async Task Endpoint_DefinedTool_ReceivesTheToolCallIdFromMeta_AndNullWithoutIt()
+    {
+        var app = await CreateAppAsync();
+
+        try
+        {
+            var seen = new ConcurrentQueue<string?>();
+            var host = app.Services.GetRequiredService<IMcpServerHost>();
+            host.ExposeTool(Define("relay", RelaySchema, (call, _) =>
+            {
+                seen.Enqueue(call.ToolCallId);
+                return Task.FromResult(new CallToolResult { Content = [new TextContentBlock { Text = "ok" }] });
+            }));
+
+            await using var client = await ConnectAsync(app, StaticKeyHeaders);
+            var arguments = new Dictionary<string, object?> { ["device"] = "dev-1", ["command"] = "uptime" };
+            await client.CallToolAsync("relay", arguments, options: new RequestOptions
+            {
+                Meta = new JsonObject { [McpToolCallIds.ClaudeCodeToolUseIdKey] = "toolu_01AbC" }
+            });
+            await client.CallToolAsync("relay", arguments);
+
+            seen.ToArray().ShouldBe(["toolu_01AbC", null]);
         }
         finally
         {

@@ -90,6 +90,26 @@
   min-width: 0;
   padding-top: calc((var(--tnzi-ai-dialog-close-size, 32px) - 24px) / 2);
 }
+/* The title's icon: a 24px box on the title's first line, a picture filling it. */
+.t-dialog__icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-top: calc((var(--tnzi-ai-dialog-close-size, 32px) - 24px) / 2);
+  margin-right: -4px;
+  overflow: hidden;
+  border-radius: var(--tnzi-ai-radius-inner);
+  color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
+  font-size: var(--tnzi-ai-font-size-xl);
+}
+.t-dialog__icon > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
 .t-dialog__title {
   margin: 0;
   font-size: var(--tnzi-ai-dialog-title-size, 18px);

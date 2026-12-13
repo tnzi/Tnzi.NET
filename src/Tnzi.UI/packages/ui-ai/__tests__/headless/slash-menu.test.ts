@@ -102,3 +102,47 @@ describe('useSlashMenu', () => {
     expect(picked).not.toHaveBeenCalled();
   });
 });
+
+describe('slash menu groups', () => {
+  it('lists commands, then skills, each by source, and the flat order follows', async () => {
+    const { groupSlashItems, filterSlashItems } = await import('../../src/headless/slash-menu');
+    const items = [
+      { command: 'deploy', name: 'deploy', kind: 'skill' as const, sourceLabel: 'Project' },
+      { command: 'compact', name: 'compact', sourceLabel: 'Built in' },
+      { command: 'team-project:review', name: 'review', sourceLabel: 'team-project' },
+      { command: 'docs', name: 'docs', kind: 'skill' as const, sourceLabel: 'User' },
+      { command: 'clear', name: 'clear', sourceLabel: 'Built in' },
+    ];
+    const groups = groupSlashItems(filterSlashItems(items, ''));
+    expect(groups.map((g) => g.kind)).toEqual(['command', 'skill']);
+    expect(groups[0]!.sources.map((s) => s.source)).toEqual(['Built in', 'team-project']);
+    expect(groups[0]!.sources[0]!.items.map((e) => [e.item.command, e.index])).toEqual([
+      ['compact', 0],
+      ['clear', 1],
+    ]);
+    expect(groups[1]!.sources.flatMap((s) => s.items.map((e) => e.index))).toEqual([3, 4]);
+  });
+
+  it('useSlashMenu results walk the menu in its grouped order', async () => {
+    const { useSlashMenu } = await import('../../src/headless/slash-menu');
+    const { ref } = await import('vue');
+    const menu = useSlashMenu({
+      text: ref('/'),
+      items: ref([
+        { command: 'skill-a', name: 'skill-a', kind: 'skill' as const },
+        { command: 'cmd-b', name: 'cmd-b' },
+      ]),
+      onPick: () => {},
+    });
+    expect(menu.results.value.map((i) => i.command)).toEqual(['cmd-b', 'skill-a']);
+  });
+
+  it('reads and removes the leading command', async () => {
+    const { leadingCommand, textWithoutCommand } = await import('../../src/headless/slash-menu');
+    expect(leadingCommand('/team:x do it')).toBe('team:x');
+    expect(leadingCommand('/team:x')).toBe('team:x');
+    expect(leadingCommand('say /x')).toBeNull();
+    expect(textWithoutCommand('/team:x  do it', 'team:x')).toBe('do it');
+    expect(textWithoutCommand('/other do', 'team:x')).toBe('/other do');
+  });
+});

@@ -176,3 +176,36 @@ describe('TChatApp.addAttachments', () => {
     expect(shell.value!.addAttachments([file('a.pdf', 10, 'application/pdf')])).toBeNull();
   });
 });
+
+describe('TThreadComposer drop inside a page drop zone', () => {
+  const fileDrag = (type: string, files: File[]) => {
+    const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files, dropEffect: 'none' } });
+    return event;
+  };
+
+  it('a file dropped on the composer is attached once and the enclosing zone neither lights up nor takes it', async () => {
+    const { registerFileDropZone } = await import('../../src/headless/file-drop-owner');
+    const page = ref<HTMLElement | null>(null);
+    const el = mountApp(() =>
+      h('div', { ref: page, class: 'page-drop' }, [h(TThreadComposer, { modelValue: '', enableAttachments: true })]),
+    );
+    await settle();
+    const pageFiles = vi.fn();
+    const pageOver = vi.fn();
+    const unregister = registerFileDropZone(page.value!, { onFiles: pageFiles, onOverChange: pageOver });
+
+    const textarea = el.querySelector('textarea')!;
+    textarea.dispatchEvent(fileDrag('dragenter', []));
+    await settle();
+    expect(el.querySelector('.t-thread-composer')?.classList.contains('is-dragover')).toBe(true);
+    expect(pageOver).not.toHaveBeenCalled();
+
+    textarea.dispatchEvent(fileDrag('drop', [file('notes.pdf', 10, 'application/pdf')]));
+    await settle();
+    expect(chipNames(el)).toEqual(['notes.pdf']);
+    expect(pageFiles).not.toHaveBeenCalled();
+    expect(el.querySelector('.t-thread-composer')?.classList.contains('is-dragover')).toBe(false);
+    unregister();
+  });
+});

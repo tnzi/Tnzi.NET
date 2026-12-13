@@ -234,7 +234,7 @@ function handleRefresh(): void {
   min-width: 0;
 }
 .t-widget-card__icon {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   flex-shrink: 0;
 }
 .t-widget-card__title {

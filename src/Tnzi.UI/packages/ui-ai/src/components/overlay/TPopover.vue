@@ -289,7 +289,9 @@ const scopeAttrs = useConfigScopeAttrs()
       tabindex="-1"
       data-popover
       @focusin="onPanelFocusIn"
-     :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
+      :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']"
+      :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']"
+    >
       <slot :close="() => close()" />
     </div>
   </div>

@@ -1,7 +1,7 @@
 namespace Tnzi.AI.Events.Handlers;
 
 /// <summary>
-/// 线程上的一轮外部运行结束：等它的排队消息往前走（合成一轮发出，或者这一轮被停下时扣住）。
+/// 线程上的一轮外部运行结束：等它的排队消息往前走（合成一轮发出，或者这一轮被停下、失败、中断时扣住）。
 /// </summary>
 /// <remarks>
 /// <para>
@@ -33,6 +33,7 @@ public class ChatQueueRunFinishedHandler : IEventHandler<CliRunFinishedEvent>
 
         using var scope = _scopeFactory.CreateScope();
         var delivery = scope.ServiceProvider.GetRequiredService<IChatQueueDelivery>();
-        await delivery.AdvanceAsync(threadId, @event.RunId, stopped: @event.Status == CliRunStatus.Cancelled, cancellationToken);
+        await delivery.AdvanceAsync(
+            threadId, @event.RunId, ChatTurnEndings.FromCliRun(@event.Status, @event.FailureReason), cancellationToken);
     }
 }

@@ -219,6 +219,86 @@ describe('Settings page (TSettingsPage integration)', () => {
     expect(wrapper.text()).toContain('Parameters')
   })
 
+  it('★ hideSettings hides one field and keeps the rest of its group', async () => {
+    const config: AdminSettingsConfig = { hideSettings: ['system-general.System:SiteName'] }
+    const wrapper = mount(TSettingsPage, {
+      global: { provide: { [ADMIN_SETTINGS_CONFIG_KEY]: config } },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('General')
+    expect(wrapper.text()).toContain('Bool Flag')
+    expect(wrapper.text()).not.toContain('Site Name')
+  })
+
+  it('hideSettings takes a bare field key or a predicate; a group left empty drops out', async () => {
+    getDefinitions.mockResolvedValue([clone(demoGroup), clone(budgetGroup)])
+    const byKey: AdminSettingsConfig = { hideSettings: ['AI:Budget:CacheTtl'] }
+    const w1 = mount(TSettingsPage, { global: { provide: { [ADMIN_SETTINGS_CONFIG_KEY]: byKey } } })
+    await flushPromises()
+    expect(w1.text()).not.toContain('Budget')
+
+    const byPredicate: AdminSettingsConfig = { hideSettings: (field) => field.type === 'Boolean' }
+    const w2 = mount(TSettingsPage, { global: { provide: { [ADMIN_SETTINGS_CONFIG_KEY]: byPredicate } } })
+    await flushPromises()
+    expect(w2.text()).toContain('Site Name')
+    expect(w2.text()).not.toContain('Bool Flag')
+  })
+
+  it('★ restore defaults on a group with hidden fields resets only the fields on screen', async () => {
+    const group = clone(demoGroup)
+    group.fields = group.fields.map((f) => ({ ...f, isOverridden: true, isSet: true }))
+    getDefinitions.mockResolvedValue([group])
+    const config: AdminSettingsConfig = { hideSettings: ['System:SiteName'] }
+    const wrapper = mount(TSettingsPage, { global: { provide: { [ADMIN_SETTINGS_CONFIG_KEY]: config } } })
+    await flushPromises()
+
+    wrapper.findComponent(NPopconfirm).vm.$emit('positive-click')
+    await flushPromises()
+
+    expect(resetGroup).not.toHaveBeenCalled()
+    expect(saveGroup).toHaveBeenCalledWith('system-general', { 'System:BoolFlag': null })
+  })
+
+  it('★ the nav shows module names in the active language', async () => {
+    getDefinitions.mockResolvedValue([{ ...clone(demoGroup), moduleName: 'Operations' }])
+    const app = useAdminAppStore()
+    app.extendLocaleMessages({
+      'zh-cn': { admin: { modules: { system: { settings: { moduleNames: { Operations: '运营' } } } } } },
+    })
+    app.setLocale('zh-cn')
+    const wrapper = mount(TSettingsPage)
+    await flushPromises()
+    expect(wrapper.text()).toContain('运营')
+    expect(wrapper.text()).not.toContain('Operations')
+  })
+
+  it("★ an app's own AI settings join the framework's AI group in the nav, from a section or a backend module", async () => {
+    const appGroup: SettingsCenterGroupDto = {
+      key: 'app-ai-services', moduleName: 'AiServices', displayName: 'Providers', i18nKey: null, description: null,
+      icon: null, order: 5, fields: [makeField({ key: 'AiServices:Endpoint', label: 'Endpoint' })],
+    }
+    getDefinitions.mockResolvedValue([clone(budgetGroup), appGroup])
+    const app = useAdminAppStore()
+    // The app's backend module reads as the framework's AI group (or declare Module = "AI" on the backend).
+    app.extendLocaleMessages({
+      en: { admin: { modules: { system: { settings: { moduleNames: { AiServices: 'AI' } } } } } },
+    })
+    const config: AdminSettingsConfig = {
+      sections: [{ key: 'keys', label: 'API keys', group: 'AI', component: { template: '<div />' } }],
+    }
+    const wrapper = mount(TSettingsPage, { global: { provide: { [ADMIN_SETTINGS_CONFIG_KEY]: config } } })
+    await flushPromises()
+
+    const sections = wrapper.findComponent(TDetailLayout).props('sections') as { key: string; group?: string }[]
+    const groupOf = (key: string) => sections.find((s) => s.key === key)?.group
+    expect(groupOf('custom:keys')).toBe('AI')
+    expect(groupOf('ai-budget')).toBe('AI')
+    expect(groupOf('app-ai-services')).toBe('AI')
+    const titles = wrapper.findAll('.n-menu-item-group-title').map((n) => n.text().trim())
+    expect(titles.filter((text) => text === 'AI')).toHaveLength(1)
+  })
+
   it('hideAdvanced drops the built-in Advanced Parameters entry', async () => {
     const config: AdminSettingsConfig = { hideAdvanced: true }
     const wrapper = mount(TSettingsPage, {

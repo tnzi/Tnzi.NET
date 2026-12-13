@@ -10,7 +10,7 @@ import { computed } from 'vue';
 import { Icon } from '@iconify/vue';
 import { TAvatar } from '@tnzi/ui/components';
 import { useAiI18n } from '../../i18n/index';
-import type { ChatMessage } from '../../headless/useChat';
+import { handoffLine, type ChatMessage } from '../../headless/useChat';
 import { useReasoningActivity } from '../../headless/useReasoningActivity';
 import type { FeedbackValue } from './TMessageFeedback.vue';
 import TMessageResponse from './TMessageResponse.vue';
@@ -30,7 +30,10 @@ const props = withDefaults(defineProps<{
    * feedback, whatever `showActions` and `showFeedback` say. The `actions` slot is not rendered.
    */
   readonly?: boolean;
+  /** A Reply button in the answer's actions (`reply`). */
+  enableReply?: boolean;
 }>(), {
+  enableReply: false,
   showFeedback: false,
   showBranch: false,
   showActions: true,
@@ -42,9 +45,14 @@ const emit = defineEmits<{
   regenerate: [messageId: string];
   edit: [messageId: string];
   feedback: [messageId: string, type: FeedbackValue, reason?: string];
+  reply: [messageId: string];
 }>();
 
 const t = useAiI18n();
+/* The turn moved to another CLI: a quiet line above its answer (`message.handoff`). */
+const handoffText = computed(() => (props.message.role === 'assistant' ? handoffLine(props.message.handoff, t.value.chat.handoffFallback) : ''));
+/* Lines the application left before this message (`message.notices`). */
+const noticeLines = computed(() => (props.message.notices ?? []).map((n) => n.text?.trim()).filter((text): text is string => !!text));
 
 // Assistant action pills rendered through the canonical TMessageActions.
 // Copy is TMessageActions' built-in icon button; regenerate is a labeled pill.
@@ -104,6 +112,9 @@ const feedbackValue = computed<FeedbackValue>(() => {
       class="t-chat-message__content"
       :class="{ 't-chat-message__content--user': isUser }"
     >
+      <div v-for="(line, i) in noticeLines" :key="`notice-${i}`" class="t-chat-message__handoff" role="note" data-notice>{{ line }}</div>
+      <div v-if="handoffText" class="t-chat-message__handoff" role="note" data-handoff>{{ handoffText }}</div>
+
       <!-- Agent name -->
       <span
         v-if="isAssistant && message.agentName"
@@ -136,14 +147,19 @@ const feedbackValue = computed<FeedbackValue>(() => {
         :attachments="message.attachments!"
       />
 
+      <!-- The platform's prompt that continued an interrupted answer: a notice, not the user's words -->
+      <div v-if="isUser && message.status === 'continuation'" class="t-chat-message__stopped" role="note" data-continuation>
+        {{ t.chat.continuationNotice }}
+      </div>
+
       <!-- Message bubble -->
       <div
-        v-if="message.content"
+        v-else-if="message.content"
         class="t-chat-message__bubble"
         :class="{ 't-chat-message__bubble--user': isUser, 't-chat-message__bubble--assistant': isAssistant }"
       >
         <!-- User: plain text -->
-        <p v-if="isUser" class="whitespace-pre-wrap text-sm">
+        <p v-if="isUser" class="whitespace-pre-wrap text-chat-body">
           {{ message.content }}
         </p>
 
@@ -182,6 +198,16 @@ const feedbackValue = computed<FeedbackValue>(() => {
         <span class="t-chat-message__stopped-mark" aria-hidden="true" />
         {{ t.chat.generationStopped }}
       </div>
+      <div
+        v-else-if="isAssistant && message.status === 'interrupted'"
+        class="t-chat-message__stopped"
+        role="status"
+        data-interrupted
+      >
+        {{ message.interruption?.cause === 'service_restart'
+          ? t.chat.interruptedByRestart
+          : message.interruption?.cause === 'process_exited' ? t.chat.interruptedByProcessExit : t.chat.interrupted }}
+      </div>
 
       <!-- Actions (assistant only, not while streaming) -->
       <div
@@ -193,6 +219,8 @@ const feedbackValue = computed<FeedbackValue>(() => {
             v-if="showActions"
             :content="message.content ?? ''"
             :actions="messageActions"
+            :enable-reply="enableReply"
+            @reply="emit('reply', message.id)"
             @copy="emit('copy', message.id)"
           />
           <TMessageFeedback
@@ -229,7 +257,7 @@ const feedbackValue = computed<FeedbackValue>(() => {
   align-items: flex-end;
 }
 .t-chat-message__agent-name {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-weight: 500;
   color: var(--tnzi-ai-text-secondary);
 }
@@ -256,7 +284,7 @@ const feedbackValue = computed<FeedbackValue>(() => {
   background: color-mix(in srgb, var(--tnzi-ai-danger) 6%, var(--tnzi-ai-surface));
   border-radius: var(--tnzi-ai-control-radius-lg);
   color: var(--tnzi-ai-danger);
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
 }
 .t-chat-message__error-icon {
   flex-shrink: 0;
@@ -271,7 +299,7 @@ const feedbackValue = computed<FeedbackValue>(() => {
   background: none;
   color: var(--tnzi-ai-danger);
   font: inherit;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   cursor: pointer;
   padding: 2px 6px;
   border-radius: var(--tnzi-ai-control-radius-tiny);
@@ -279,11 +307,18 @@ const feedbackValue = computed<FeedbackValue>(() => {
 .t-chat-message__error-retry:hover {
   background: color-mix(in srgb, var(--tnzi-ai-danger) 10%, transparent);
 }
+.t-chat-message__handoff {
+  align-self: stretch;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--tnzi-ai-chat-font-size-caption);
+  color: var(--tnzi-ai-text-tertiary);
+}
 .t-chat-message__stopped {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
   user-select: none;
 }

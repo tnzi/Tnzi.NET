@@ -2,7 +2,7 @@
  * The page of `formPieces.browser.test.ts`, on the built `@tnzi/ui-ai/controls`: a
  * `TCarousel` of three slides (a link in each, a `TImage` in the first) above tall
  * content, so the page scrolls; a `TTagInput`, a `TInputNumber` and a
- * `TSwatchPicker` in `TField`s; and a row of `TImage`s far down the page, loaded
+ * `TSwatchPicker` in `TField`s, a `TSlider` in one; and a row of `TImage`s far down the page, loaded
  * through an image cache whose loader sends an Authorization header (the server
  * refuses a request without it). What the controls hold is mirrored into
  * `window.__state` for the test to read. A `TSegmented` with counts and a
@@ -17,6 +17,7 @@ import {
   TField,
   TImage,
   TInputNumber,
+  TSlider,
   TButton,
   TSegmented,
   TSwatchPicker,
@@ -25,7 +26,7 @@ import {
 
 disableRemoteIcons()
 
-const state = reactive({ topic: 'tools', index: 0, tags: ['rust'] as string[], count: 5 as number | null, colour: 'teal' as string | null, loads: [] as string[] })
+const state = reactive({ topic: 'tools', index: 0, tags: ['rust'] as string[], count: 5 as number | null, level: 40, levelChanges: [] as number[], colour: 'teal' as string | null, loads: [] as string[] })
 ;(window as unknown as { __state: typeof state }).__state = state
 
 const cache = createImageCache({
@@ -95,6 +96,20 @@ createApp({
           h(TInputNumber, { id, class: 'count', modelValue: state.count, min: 1, max: 10, unit: 'articles', 'onUpdate:modelValue': (v: number | null) => (state.count = v) }),
       }),
       h(TSwatchPicker, { label: 'Topic colour', options: swatches, modelValue: state.colour, 'onUpdate:modelValue': (v: string | null) => (state.colour = v) }),
+      h(TField, { label: 'Level' }, {
+        default: () =>
+          h(TSlider, {
+            class: 'level',
+            modelValue: state.level,
+            min: 0,
+            max: 100,
+            step: 5,
+            showValue: true,
+            formatValue: (v: number) => `${v}%`,
+            'onUpdate:modelValue': (v: number) => (state.level = v),
+            onChange: (v: number) => state.levelChanges.push(v),
+          }),
+      }),
       h('div', { style: 'height: 2400px; background: linear-gradient(#fff, #eee)' }, 'Tall content'),
       h('div', { class: 'far', style: 'display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px' },
         [2, 3, 4, 5].map((n) => h(TImage, { src: `/img/${n}.svg`, alt: `Logo ${n}`, ratio: 1 }))),

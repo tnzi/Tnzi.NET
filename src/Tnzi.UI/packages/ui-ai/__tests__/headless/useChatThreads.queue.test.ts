@@ -39,13 +39,14 @@ function deps() {
       answerRunPermission: vi.fn(async () => ({ succeeded: true, code: 200 })),
       getQueue: vi.fn(async () => ok([...queue])),
       queueMessage: vi.fn(async (threadId: string, input: { text: string }) => {
-        const queued = { id: `q-${queue.length + 1}`, threadId, text: input.text, state: 'Queued', sendNow: false, afterRunId: 'r-1', queuedTime: '' };
+        const queued = { id: `q-${queue.length + 1}`, threadId, text: input.text, state: 'Queued', delivery: 'IntoTurn', sendNow: false, afterRunId: 'r-1', queuedTime: '' };
         queue = [...queue, queued];
         return ok(queued);
       }),
       updateQueuedMessage: vi.fn(),
       removeQueuedMessage: vi.fn(),
       sendQueuedMessageNow: vi.fn(),
+      resumeQueue: vi.fn(),
     },
   };
 }
@@ -76,7 +77,7 @@ describe('useChatThreads message queue', () => {
     await chat.send('  and run the tests  ', [], { metadata: { device: 'd-7' } });
 
     expect(d.chatApi.queueMessage).toHaveBeenCalledWith('t-1', {
-      text: 'and run the tests', model: 'sonnet', effort: 'high', metadata: { device: 'd-7' },
+      text: 'and run the tests', model: 'sonnet', effort: 'high', metadata: { device: 'd-7' }, clientMessageId: expect.any(String),
     });
     expect(chat.messageQueue.items.value.map((m) => m.text)).toEqual(['and run the tests']);
     expect(chat.messages.value.filter((m) => m.role === 'user')).toHaveLength(1);

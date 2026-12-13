@@ -27,7 +27,7 @@
       <div v-else class="t-resource-picker__grid">
         <TEntityCard v-for="item in assigned" :key="item.value" :class="{ 't-resource-picker__card--off': item.enabled === false }">
           <div class="flex items-center gap-8px mb-4px">
-            <TSvgIcon v-if="icon" :icon="icon" :size="16" color="var(--tnzi-primary, #6d5ce7)" />
+            <TSvgIcon v-if="icon" :icon="icon" :size="16" color="var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7))" />
             <span class="t-resource-picker__name flex-1">{{ item.title }}</span>
             <NTag v-if="item.enabled === false" size="small" type="warning" :bordered="false">{{ disabledTag }}</NTag>
           </div>
@@ -210,7 +210,7 @@ const filteredAvailable = computed(() => {
 .t-resource-picker__notice {
   margin: 0 0 12px;
   font-size: 12px;
-  color: var(--tnzi-warning, #b7791f);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #b7791f));
 }
 .t-resource-picker__extra {
   margin-top: 6px;

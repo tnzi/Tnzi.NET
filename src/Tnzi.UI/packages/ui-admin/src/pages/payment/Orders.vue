@@ -21,6 +21,7 @@
     :form-modal-width="760"
     :show-create="false"
     :show-batch="false"
+    v-bind="$attrs"
   >
     <!-- One row per payment: the trade number identifies the record, the state
          and channel are chips, the business order and timing sit underneath, and
@@ -166,6 +167,11 @@ import { buildOrderColumns, orderAmount, orderFormSchema, orderStatusOptions } f
 import { makePageTranslator } from '../_shared/translate'
 import { formatCurrency } from '@tnzi/core'
 import type { PaymentDto, PaymentStatisticsDto } from '@tnzi/core/services/payment'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const t = makePageTranslator('payment.orders')
 

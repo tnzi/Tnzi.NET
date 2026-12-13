@@ -212,7 +212,7 @@ defineExpose({ format, minify, isValid, errorMessage })
   color: var(--tnzi-base-text-muted);
 }
 .t-json-editor__status--error {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;

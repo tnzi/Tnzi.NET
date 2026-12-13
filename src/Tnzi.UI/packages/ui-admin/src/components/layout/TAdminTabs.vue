@@ -56,7 +56,7 @@
             class="t-admin-tabs__icon"
             aria-hidden="true"
           />
-          <span class="t-admin-tabs__title" :title="renderTitle(tab.title)">{{ renderTitle(tab.title) }}</span>
+          <span class="t-admin-tabs__title" :title="renderTitle(tab)">{{ renderTitle(tab) }}</span>
           <button
             v-if="!tabStore.isTabRetain(tab.id) && themeStore.tabStyle !== 'slider'"
             class="t-admin-tabs__close"
@@ -109,7 +109,7 @@
             class="t-admin-tabs__icon"
             aria-hidden="true"
           />
-          <span class="t-admin-tabs__title" :title="renderTitle(tab.title)">{{ renderTitle(tab.title) }}</span>
+          <span class="t-admin-tabs__title" :title="renderTitle(tab)">{{ renderTitle(tab) }}</span>
           <button
             v-if="!tabStore.isTabRetain(tab.id) && themeStore.tabStyle !== 'slider'"
             class="t-admin-tabs__close"
@@ -249,7 +249,10 @@ function onTabClick(tab: AdminTab): void {
   emit('tabClick', tab)
 }
 
-function renderTitle(raw: string): string {
+function renderTitle(tab: AdminTab): string {
+  const raw = tab.title
+  // A record name set through `useTabTitle` is text, never a key.
+  if (tab.titleIsText) return raw
   if (props.translate) {
     const translated = props.translate(raw)
     if (translated && translated !== raw) return translated
@@ -627,11 +630,11 @@ defineExpose({ contextTarget, contextVisible, onContextSelect })
 }
 .t-admin-tabs[data-style='chrome'] .t-admin-tabs__tab:hover {
   z-index: 9;
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
 }
 .t-admin-tabs[data-style='chrome'] .t-admin-tabs__tab--active {
   z-index: 10;
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
 }
 /* The SVG arc background. Default transparent; hover gets a soft grey
    (matches soybean #dee1e6); active gets primary tinted to white at 10%
@@ -714,11 +717,11 @@ defineExpose({ contextTarget, contextVisible, onContextSelect })
   background-color: transparent;
 }
 .t-admin-tabs[data-style='button'] .t-admin-tabs__tab:hover {
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
   border-color: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.30);
 }
 .t-admin-tabs[data-style='button'] .t-admin-tabs__tab--active {
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
   background-color: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.10);
   border-color: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.30);
 }
@@ -743,10 +746,10 @@ defineExpose({ contextTarget, contextVisible, onContextSelect })
   border-bottom: 2px solid transparent;
 }
 .t-admin-tabs[data-style='slider'] .t-admin-tabs__tab:hover {
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
 }
 .t-admin-tabs[data-style='slider'] .t-admin-tabs__tab--active {
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
   background-color: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.10);
   border-bottom-color: var(--tnzi-primary, #646cff);
 }
@@ -826,7 +829,7 @@ defineExpose({ contextTarget, contextVisible, onContextSelect })
 }
 .t-admin-tabs__reload:hover {
   background-color: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.06);
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
 }
 /* Phase H3 D4: generic action button (fullscreen) - same chrome as
    reload but no spin animation. */
@@ -847,7 +850,7 @@ defineExpose({ contextTarget, contextVisible, onContextSelect })
 }
 .t-admin-tabs__action:hover {
   background-color: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.06);
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
 }
 /* Phase H2 D5: spin while reloadFlag is false (soybean's
    animate-spin animate-duration-750). */

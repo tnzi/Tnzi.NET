@@ -8,6 +8,7 @@
     :title="title"
     :row-actions="rowActions"
     :translate="t"
+    v-bind="$attrs"
   >
     <template #form="{ formData, mode }">
       <TFormSchemaRenderer
@@ -82,6 +83,11 @@ import { createFinanceOptionSources } from './options'
 import { fmtAmount, tsToIsoDate, fmtDate } from './money'
 import { moneyPairColumns } from '../../components/finance'
 import { buildReconciliationSearchFields, buildReconciliationColumns, reconciliationFormSchema, type ReconciliationRow } from './reconciliation-config'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const t = makePageTranslator('finance.reconciliations')
@@ -338,16 +344,16 @@ const rowActions: RowAction<ReconciliationRow>[] = [
   border-radius: 4px;
   font-weight: 600;
   font-size: 12px;
-  color: var(--tnzi-primary, #2080f0);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #2080f0));
   background: var(--tnzi-primary-suppl, rgba(32, 128, 240, 0.12));
 }
 
 .fin-recon__check--ok strong {
-  color: var(--tnzi-success, #18a058);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
 }
 
 .fin-recon__check--bad strong {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 
 .fin-recon__actions {

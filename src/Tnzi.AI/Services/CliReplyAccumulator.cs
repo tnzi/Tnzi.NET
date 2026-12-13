@@ -127,9 +127,59 @@ public sealed class CliReplyAccumulator
             case CliAgentEventType.Task:
                 return UpdateTask(evt);
 
+            case CliAgentEventType.PermissionRequest:
+            case CliAgentEventType.PermissionResolved:
+                return RecordInteraction(evt);
+
             default:
                 return CliReplyUpdate.None;
         }
+    }
+
+    /// <summary>
+    /// 请求与结局记在它那次调用上（<see cref="ToolCallDetail.Interaction"/>），回复里于是留着一份回执。
+    /// 找不到那次调用（请求没带调用 id、调用没出现过）时什么也不记。
+    /// </summary>
+    private CliReplyUpdate RecordInteraction(CliAgentEvent evt)
+    {
+        if (evt.Permission is not { } permission
+            || string.IsNullOrEmpty(evt.CallId)
+            || !_byId.TryGetValue(evt.CallId, out var entry))
+        {
+            return CliReplyUpdate.None;
+        }
+
+        var interaction = entry.Call.Interaction ?? new ToolInteractionDetail();
+        interaction.RequestId = permission.RequestId ?? interaction.RequestId;
+        interaction.Kind = permission.Kind;
+        interaction.Status = permission.Status.ToString();
+        if (evt.Type == CliAgentEventType.PermissionRequest)
+        {
+            interaction.Title = permission.Title;
+            interaction.Plan = permission.Plan;
+            interaction.Questions = permission.Questions?
+                .Select(q => new ToolInteractionQuestion { Question = q.Question, Header = q.Header, MultiSelect = q.MultiSelect })
+                .ToList();
+            interaction.OptionId = null;
+            interaction.OptionLabel = null;
+            interaction.Answers = null;
+            interaction.Feedback = null;
+            interaction.ResolvedOn = null;
+            interaction.ResolvedAt = null;
+        }
+        else
+        {
+            interaction.OptionId = permission.OptionId;
+            interaction.OptionLabel = permission.OptionLabel;
+            interaction.Answers = permission.Answers?.ToDictionary(a => a.Key, a => a.Value.ToList(), StringComparer.Ordinal);
+            interaction.Feedback = permission.Message;
+            interaction.ResolvedOn = permission.ResolvedOn;
+            interaction.ResolvedAt = permission.ResolvedAt ?? evt.CreatedAt;
+        }
+
+        entry.Call.Interaction = interaction;
+        MarkChanged(entry.Turn);
+        return Changed(entry.Call);
     }
 
     private string? AppendText(string? content)
@@ -226,6 +276,7 @@ public sealed class CliReplyAccumulator
         call.IsSuccess = !failed;
         call.Result = ToBlocks(evt);
         call.Error = failed ? FirstText(call.Result) : null;
+        call.FileChanges = evt.FileChanges is { Count: > 0 } changes ? changes.ToList() : call.FileChanges;
 
         if (entry.StartedAt is { } start && evt.CreatedAt is { } end && end >= start)
         {

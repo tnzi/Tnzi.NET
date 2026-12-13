@@ -27,7 +27,19 @@
         <TSvgIcon :icon="icon" :size="20" />
       </span>
       <div class="t-stat-card__main">
-        <div class="t-stat-card__label">{{ label }}</div>
+        <div class="t-stat-card__label">
+          <span class="t-stat-card__label-text">{{ label }}</span>
+          <!-- The ⓘ is its own target: a tap on it does not open the card. -->
+          <span
+            v-if="hint"
+            class="t-stat-card__hint"
+            @click.stop
+            @keydown.enter.stop
+            @keydown.space.stop
+          >
+            <THint :content="hint" :size="13" :aria-label="label" />
+          </span>
+        </div>
         <div class="t-stat-card__value" :class="`t-stat-card__value--${tone}`">
           <span class="t-stat-card__number">
             <template v-if="value == null">{{ EMPTY_DASH }}</template>
@@ -57,6 +69,7 @@ import { computed } from 'vue'
 import { NCard, NNumberAnimation } from 'naive-ui'
 import { useRouter, type RouteLocationRaw } from 'vue-router'
 import { TSvgIcon } from '@tnzi/ui'
+import THint from '../display/THint.vue'
 
 export type TKpiCardTone = 'default' | 'success' | 'warning' | 'error'
 
@@ -71,6 +84,8 @@ export interface TKpiCardProps {
   icon?: string
   /** Value (and icon block) colour. */
   tone?: TKpiCardTone
+  /** What the figure counts or how it is worked out, in an ⓘ beside the label. */
+  hint?: string
   /** Animate numeric values via NNumberAnimation (default true). */
   animated?: boolean
   /**
@@ -92,6 +107,7 @@ const props = withDefaults(defineProps<TKpiCardProps>(), {
   suffix: undefined,
   icon: undefined,
   tone: 'default',
+  hint: undefined,
   animated: true,
   to: undefined,
   interactive: false,
@@ -173,37 +189,51 @@ const precision = computed<number>(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
+  width: var(--tnzi-admin-kpi-icon-size, 36px);
+  height: var(--tnzi-admin-kpi-icon-size, 36px);
+  border-radius: var(--tnzi-admin-kpi-icon-radius, 8px);
 }
+/* `--tnzi-admin-kpi-icon-bg` replaces the tile behind every tone's glyph (a
+   neutral fill, `transparent` for a bare glyph); unset, each tone tints its
+   own. */
 .t-stat-card__icon--default {
-  color: var(--tnzi-primary, #6d5ce7);
-  background: rgb(109 92 231 / 0.1);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
+  background: var(--tnzi-admin-kpi-icon-bg, rgb(var(--tnzi-primary-rgb, 109 92 231) / 0.1));
 }
 .t-stat-card__icon--success {
-  color: var(--tnzi-success, #18a058);
-  background: rgb(24 160 88 / 0.12);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
+  background: var(--tnzi-admin-kpi-icon-bg, rgb(24 160 88 / 0.12));
 }
 .t-stat-card__icon--warning {
-  color: var(--tnzi-warning, #f0a020);
-  background: rgb(240 160 32 / 0.12);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020));
+  background: var(--tnzi-admin-kpi-icon-bg, rgb(240 160 32 / 0.12));
 }
 .t-stat-card__icon--error {
-  color: var(--tnzi-error, #d03050);
-  background: rgb(208 48 80 / 0.12);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
+  background: var(--tnzi-admin-kpi-icon-bg, rgb(208 48 80 / 0.12));
 }
 .t-stat-card__main {
   flex: 1 1 auto;
   min-width: 0;
 }
 .t-stat-card__label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   font-size: 12px;
   color: var(--tnzi-base-text-muted, #888);
   margin-bottom: 4px;
+}
+.t-stat-card__label-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.t-stat-card__hint {
+  flex-shrink: 0;
+  display: inline-flex;
 }
 .t-stat-card__value {
   display: flex;
@@ -211,14 +241,14 @@ const precision = computed<number>(() => {
   gap: 6px;
   flex-wrap: wrap;
   min-width: 0;
-  font-size: 24px;
+  font-size: var(--tnzi-admin-kpi-value-size, 24px);
   font-weight: 600;
   line-height: 1.1;
   color: var(--tnzi-base-text, #1f2937);
 }
-.t-stat-card__value--success { color: var(--tnzi-success, #18a058); }
-.t-stat-card__value--warning { color: var(--tnzi-warning, #f0a020); }
-.t-stat-card__value--error { color: var(--tnzi-error, #d03050); }
+.t-stat-card__value--success { color: var(--tnzi-success-text, var(--tnzi-success, #18a058)); }
+.t-stat-card__value--warning { color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020)); }
+.t-stat-card__value--error { color: var(--tnzi-error-text, var(--tnzi-error, #d03050)); }
 /* The figure is the card. It must never be the thing that gets truncated:
    an ellipsised KPI reads as "$…", which is not a smaller version of the
    answer, it is no answer at all - and unlike a clipped label there is no
@@ -254,7 +284,11 @@ const precision = computed<number>(() => {
    just occupies less width. */
 @media (max-width: 767px) {
   .t-stat-card__value {
-    font-size: 20px;
+    font-size: var(--tnzi-admin-kpi-value-size-phone, 20px);
+  }
+  .t-stat-card__icon {
+    width: var(--tnzi-admin-kpi-icon-size-phone, var(--tnzi-admin-kpi-icon-size, 36px));
+    height: var(--tnzi-admin-kpi-icon-size-phone, var(--tnzi-admin-kpi-icon-size, 36px));
   }
 }
 </style>

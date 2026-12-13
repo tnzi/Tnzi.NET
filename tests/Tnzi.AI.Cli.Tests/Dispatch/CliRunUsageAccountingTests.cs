@@ -111,10 +111,12 @@ public class CliRunUsageAccountingTests : IntegratedTestBase<CliBudgetDbContext>
         usageLog.UserIds.ShouldAllBe(id => id == owner);
     }
 
-    [Fact]
-    public async Task UsageMeteredElsewhere_IsShownOnTheRun_ButNeitherChargedNorLogged()
+    [Theory]
+    [InlineData(UsageMeteringSource.Subscription)]
+    [InlineData(UsageMeteringSource.OwnKey)]
+    public async Task UsageMeteredElsewhere_IsLoggedWithItsSource_WithoutCost_AndNotCharged(UsageMeteringSource source)
     {
-        // 使用方的模型网关已经按上游的应答记过账：CLI 报的这一份再计一次就是两倍
+        // 用户自己的订阅或 key 付的钱：token 照记（用户要看自己在各对话上的用量），不带成本，也不进平台的窗口
         await SeedBindingAsync();
         var run = await SeedClaimedRunAsync();
         var limits = Allowing();
@@ -122,7 +124,7 @@ public class CliRunUsageAccountingTests : IntegratedTestBase<CliBudgetDbContext>
         var composer = new Mock<ICliLaunchEnvironmentComposer>();
         composer.Setup(c => c.ComposeAsync(It.IsAny<CliProviderDescriptor>(), It.IsAny<string>(), It.IsAny<CliWorkspace>(), It.IsAny<ICliHostTarget>(),
                 It.IsAny<CliAgentOptions>(), It.IsAny<CliLaunchProfile>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new CliLaunchEnvironment { UsageMeteredElsewhere = true });
+            .ReturnsAsync(new CliLaunchEnvironment { MeteringSource = source });
 
         await new ExecutorFixture(this, Totals(At0704()) with { UsageIsSessionTotal = false })
             {
@@ -131,10 +133,46 @@ public class CliRunUsageAccountingTests : IntegratedTestBase<CliBudgetDbContext>
             .Build().ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
 
         var persisted = await ReloadAsync(run.Id);
+        persisted.MeteringSource.ShouldBe(source);
         persisted.UsageMeteredElsewhere.ShouldBeTrue();
         ReadUsage(persisted.UsageJson)[Sonnet].OutputTokens.ShouldBe(13509, "the run still shows what the CLI reported");
         limits.Verify(l => l.SettleAsync(It.IsAny<UsageLimitReservation>(), It.Is<decimal>(c => c > 0), It.IsAny<CancellationToken>()), Times.Never);
-        usageLog.Rows.ShouldBeEmpty();
+
+        usageLog.Rows.ShouldNotBeEmpty();
+        usageLog.Rows.ShouldAllBe(r => r.Cost == null);
+        usageLog.Sources.ShouldAllBe(s => s == source);
+        usageLog.Rows.Single(r => r.Model == Sonnet).OutputTokens.ShouldBe(13509);
+        usageLog.ThreadIds.ShouldAllBe(t => t == persisted.ThreadId);
+    }
+
+    [Fact]
+    public async Task PlatformRuns_AreLoggedAsPlatform_WithCost()
+    {
+        await SeedBindingAsync();
+        var run = await SeedClaimedRunAsync();
+        var usageLog = new CapturingUsageLog();
+
+        await new ExecutorFixture(this, Totals(At0704()) with { UsageIsSessionTotal = false }) { UsageLimits = Allowing().Object, UsageLog = usageLog }
+            .Build().ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        (await ReloadAsync(run.Id)).MeteringSource.ShouldBe(UsageMeteringSource.Platform);
+        usageLog.Sources.ShouldAllBe(s => s == UsageMeteringSource.Platform);
+        usageLog.Rows.ShouldContain(r => r.Cost > 0m);
+    }
+
+    [Fact]
+    public async Task EveryUsageRow_CarriesTheRunId()
+    {
+        // 消费方按运行去重（同一运行的用量也可能经它自己的模型网关到达）：每一行都带上这次 CLI 运行的 id
+        await SeedBindingAsync();
+        var run = await SeedClaimedRunAsync();
+        var usageLog = new CapturingUsageLog();
+
+        await new ExecutorFixture(this, Totals(At0704()) with { UsageIsSessionTotal = false }) { UsageLimits = Allowing().Object, UsageLog = usageLog }
+            .Build().ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        usageLog.RunIds.ShouldNotBeEmpty();
+        usageLog.RunIds.ShouldAllBe(id => id == run.Id);
     }
 
     [Fact]
@@ -529,8 +567,17 @@ public class CliRunUsageAccountingTests : IntegratedTestBase<CliBudgetDbContext>
 
         public List<Guid?> UserIds { get; } = [];
 
+        public List<UsageMeteringSource> Sources { get; } = [];
+
+        public List<Guid?> ThreadIds { get; } = [];
+
+        public List<Guid?> RunIds { get; } = [];
+
         public Task LogUsageAsync(UsageLogEntry entry, CancellationToken ct = default)
         {
+            RunIds.Add(entry.RunId);
+            Sources.Add(entry.MeteringSource);
+            ThreadIds.Add(entry.ThreadId);
             Rows.Add(new LoggedRow(entry.Model, entry.InputTokens, entry.OutputTokens, entry.CachedInputTokens,
                 entry.CacheCreationTokens, entry.EstimatedCostUsd));
             UserIds.Add(entry.UserId);

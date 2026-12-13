@@ -176,7 +176,7 @@ const effectiveSearchPlaceholder = computed(
   color: var(--tnzi-base-text-muted, #6b7280);
 }
 .t-crud-page__search-toggle:hover :deep(.n-button__content) {
-  color: var(--tnzi-primary, #06b6d4);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #06b6d4));
 }
 
 /* Advanced panel - sits below the simple row, NCollapseTransition handles

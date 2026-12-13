@@ -32,10 +32,33 @@ public class CliReattachTests : IntegratedTestBase<CliBudgetDbContext>
         services.AddScoped<IRepository<CliRuntime, Guid>, EFCoreRepository<CliBudgetDbContext, CliRuntime, Guid>>();
     }
 
+    private readonly string _databaseDirectory = TestScratch.CreateDirectory("reattach-db");
+    private readonly List<IServiceScope> _executorScopes = [];
+
+    /// <summary>
+    /// A file database with a connection per DbContext: the executor runs in the background while the test polls the
+    /// database, and neither one DbContext nor the base's one shared in-memory connection may be used by both at once.
+    /// </summary>
+    protected override bool ConfigureDatabase(DbContextOptionsBuilder options)
+    {
+        options.UseSqlite($"Data Source={Path.Combine(_databaseDirectory, "runs.sqlite")};Pooling=False");
+        return true;
+    }
+
+    /// <summary>The services of a new scope, for one executor (as a run has on a host), disposed with the test.</summary>
+    private IServiceProvider ExecutorServices()
+    {
+        var scope = ServiceProvider.CreateScope();
+        _executorScopes.Add(scope);
+        return scope.ServiceProvider;
+    }
+
     public override void Dispose()
     {
         TestScratch.Delete(_configuredLocalRoot);
+        _executorScopes.ForEach(scope => scope.Dispose());
         base.Dispose();
+        TestScratch.Delete(_databaseDirectory);
     }
 
     // ── 进程仍在：接回来，从序号 N 接着 ────────────────────────────────────────
@@ -571,7 +594,8 @@ public class CliReattachTests : IntegratedTestBase<CliBudgetDbContext>
 
     private CliRunExecutor CreateExecutor(ICliHost host, string providerKey)
     {
-        var runs = ServiceProvider.GetRequiredService<IRepository<CliRun, Guid>>();
+        var services = ExecutorServices();
+        var runs = services.GetRequiredService<IRepository<CliRun, Guid>>();
 
         var registry = new Mock<ICliProviderRegistry>();
         registry.Setup(r => r.Find(providerKey)).Returns(CliBuiltInProviders.All[providerKey]);
@@ -583,9 +607,9 @@ public class CliReattachTests : IntegratedTestBase<CliBudgetDbContext>
         var options = Options();
         return new CliRunExecutor(
             runs,
-            ServiceProvider.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliRuntime, Guid>>(),
+            services.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
+            services.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
+            services.GetRequiredService<IRepository<CliRuntime, Guid>>(),
             agents.Object,
             registry.Object,
             new CliProtocolAdapterFactory(ServiceProvider),

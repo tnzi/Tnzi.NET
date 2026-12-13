@@ -24,6 +24,7 @@
     :form-modal-width="760"
     :row-actions="rowActions"
     :row-actions-max-inline="3"
+    v-bind="$attrs"
   >
     <template #form="{ formData, mode }">
       <TFormSchemaRenderer
@@ -166,6 +167,11 @@ import TFormSchemaRenderer from '../_shared/form-schema'
 import { notificationTemplateColumns, notificationTemplateFormSchema } from './template-config'
 import { makePageTranslator } from '../_shared/translate'
 import { NotificationType } from '@tnzi/core/services/notification'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 type TemplateRow = Record<string, unknown>
 
@@ -352,7 +358,7 @@ const t = makePageTranslator('notification.templates')
   padding: 12px;
   border: 1px solid var(--tnzi-error, #d03050);
   border-radius: 6px;
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
   font-size: 13px;
 }
 .t-notif-preview__subject {

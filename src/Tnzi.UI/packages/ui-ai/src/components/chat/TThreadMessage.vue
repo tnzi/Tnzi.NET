@@ -24,27 +24,49 @@
  *
  * State stays outside: `copied` is a prop and the clipboard write happens in
  * the consumer, so a thread of N messages keeps one reset timer instead of N.
+ *
+ * A user message the client sent says where it stands (`message.delivery`), in a
+ * line under the bubble, until the server took it: "Waiting for upload…" and a
+ * faint "Sending…" while it goes; "Not sent" with the reason, Resend and Edit
+ * when it was refused or proved not to have arrived; "Couldn't confirm delivery"
+ * with Check when the server could not be asked. Once it got there only the time
+ * in the action row is left.
  */
 import { Icon } from '@iconify/vue'
 import TMessageResponse from './TMessageResponse.vue'
 import TMessageAttachments from './TMessageAttachments.vue'
 import TReasoningStage from '../reasoning/TReasoningStage.vue'
 import TToolRun from '../reasoning/TToolRun.vue'
+import TResolutionReceipt from '../approvals/TResolutionReceipt.vue'
+import { receiptLabels } from '../approvals/labels'
+import { receiptOf, type ResolutionReceiptModel } from '../../headless/resolution-receipt'
+import type { ToolCallInfo } from '../../headless/useChat'
 import { replyToolCalls } from '../../headless/cli-tasks'
 import { provideMessageToolCalls } from '../reasoning/sub-agent-view'
 import { computed, nextTick, ref, useSlots } from 'vue'
 import TRelativeTime from '../controls/TRelativeTime.vue'
+import TInfoTip from '../controls/TInfoTip.vue'
+import { CLIENT_MESSAGE_NOT_FOUND_ERROR_CODE } from '../../headless/client-message-id'
 import { vTooltip } from '../../headless/tooltip'
 import { readableText, useReadAloud } from '../../headless/read-aloud'
-import { useAiI18n } from '../../i18n/index'
+import { formatAiMessage, useAiI18n, useAiLocale } from '../../i18n/index'
 import { formatCompactNumber } from '../../utils/format'
 import TUsageLimitNotice from './TUsageLimitNotice.vue'
 import { USAGE_LIMIT_REACHED_ERROR_CODE } from '../../headless/usage-limits'
 import { isImeComposing } from '@tnzi/core/utils'
 import { useAutoGrowTextarea } from '../../headless/useAutoGrowTextarea'
 import { useReasoningActivity } from '../../headless/useReasoningActivity'
-import type { ChatMessage } from '../../headless/useChat'
+import { handoffLine, type ChatMessage } from '../../headless/useChat'
 import { replyParts, segmentReply, type ReplyPart, type SegmentedReply } from './reply-segments'
+import TTurnChanges from './TTurnChanges.vue'
+import { expandedTurns, foldReply, isTurnFoldable, turnDurationMs } from './turn-fold'
+import { isAlwaysVisible, useChatRenderContext } from './chat-render-context'
+import { resolveToolEntry, EXIT_PLAN_MODE_TOOL } from '../reasoning/built-in-tool-renderers'
+import { bareToolName } from '../reasoning/tool-steps'
+import { isTaskStep } from '../reasoning/task-steps'
+import { isTaskListCall } from '../../headless/task-list'
+import { turnFileChanges } from '../../headless/turn-changes'
+import { parseReplyQuote } from '../../headless/reply-quote'
 
 const props = withDefaults(
   defineProps<{
@@ -94,6 +116,17 @@ const props = withDefaults(
      */
     editDisabled?: boolean
     /**
+     * Offer to rewind to this user message: go back to before it without sending. The request is
+     * emitted (`rewind`); `TChatApp` confirms it and puts the message back into the composer.
+     */
+    enableRewind?: boolean
+    /** Rewinding is unavailable for now (a reply runs, a message is queued, a card waits). */
+    rewindDisabled?: boolean
+    /** Offer to fork a new conversation from this answer, once it has completed (`fork`). */
+    enableFork?: boolean
+    /** Offer Reply on this message (`reply`): the host quotes it in the next message. */
+    enableReply?: boolean
+    /**
      * A record to read, not a conversation to act in: no Retry on a failed answer (its failure
      * line still says that and why it failed), no action row (copy, regenerate, ratings, the
      * `actions` slot) and no edit of a user message, whatever `showActions` and `enableEdit` say.
@@ -110,6 +143,21 @@ const props = withDefaults(
     showTime?: boolean
     /** The language of the message, for read aloud. */
     lang?: string
+    /**
+     * Fold a finished turn to its answer: the thinking, the tool calls and the text between them go behind one status
+     * line ("4 min · 30 steps") that opens them again. Only a turn with a start and an end time folds
+     * (`turnStartedAt` / `turnEndedAt`); kept in view are the answer, a failure, sub-agents and background tasks,
+     * a plan, and steps registered `alwaysVisible` (a file handed over, a receipt).
+     */
+    foldTurn?: boolean
+    /** Under a finished answer, the files its turn changed (`TTurnChanges`). */
+    showTurnChanges?: boolean
+    /**
+     * Offer Continue on an answer cut off by a restart or a process exit (status `'interrupted'`), which
+     * emits `continue`. The consumer decides when it may (the last answer, no turn running, nothing
+     * queued); the button also needs the run to continue and is gone once the answer was continued.
+     */
+    enableContinue?: boolean
   }>(),
   {
     agentLabel: '',
@@ -122,11 +170,18 @@ const props = withDefaults(
     showUsage: false,
     enableEdit: false,
     editDisabled: false,
+    enableRewind: false,
+    rewindDisabled: false,
+    enableFork: false,
+    enableReply: false,
     readonly: false,
     last: false,
     enableRetry: false,
     showTime: true,
     lang: undefined,
+    foldTurn: true,
+    showTurnChanges: true,
+    enableContinue: false,
   },
 )
 
@@ -138,7 +193,25 @@ const emit = defineEmits<{
   edit: [messageId: string, content: string]
   /** Retry under a user message: answer it again. */
   retry: [messageId: string]
+  /** Resend on a user message that was not sent (`delivery` `'rejected'`). */
+  resend: [messageId: string]
+  /** Check on a user message whose delivery is unconfirmed: ask the server again whether it arrived. */
+  'check-delivery': [messageId: string]
+  /** Rewind to this user message: go back to before it, without sending. */
+  rewind: [messageId: string]
+  /** Fork a new conversation from this completed answer. */
+  fork: [messageId: string]
+  /** Reply to this message: quote it in the next one. */
+  reply: [messageId: string]
+  /** Continue on an interrupted answer: start a turn that carries on where it stopped. */
+  continue: [messageId: string]
 }>()
+
+/* A user message that starts with a reply quote (`withReplyQuote`) shows the quote compactly. */
+const replyQuote = computed(() => (props.message.role === 'user' && props.message.content ? parseReplyQuote(props.message.content) : null))
+
+/* Only a completed answer can be forked from: not one that failed, stopped or still runs. */
+const forkable = computed(() => !props.message.isStreaming && (props.message.status == null || props.message.status === 'done'))
 
 /* Read aloud: a button only when the app gave the conversation a voice. */
 const readAloud = useReadAloud()
@@ -202,6 +275,60 @@ const reply = computed<SegmentedReply>(() =>
    between them, read as one line (`TToolRun`). */
 const parts = computed<ReplyPart[]>(() => replyParts(reply.value))
 
+/* A call that waited on the user, once resolved: its receipt (what was allowed, answered or approved). */
+const aiLocale = useAiLocale()
+const receipt = (call: ToolCallInfo): ResolutionReceiptModel | null => receiptOf(call, receiptLabels(t.value.approvals), aiLocale.value)
+
+/* A finished turn folds to its answer (see `foldTurn`). What stays in view: sub-agents and background tasks, a plan,
+   and what a renderer keeps in view, except the task list (it is docked above the composer). */
+const renderContext = useChatRenderContext()
+function keptWhenFolded(call: ToolCallInfo): boolean {
+  if (isTaskStep(call)) return true
+  if (bareToolName(call.name) === EXIT_PLAN_MODE_TOOL) return true
+  if (isTaskListCall(call)) return false
+  return isAlwaysVisible(call, resolveToolEntry(call.name, renderContext.value.toolRenderers))
+}
+/* The turn moved to another CLI: a quiet line above its answer (`message.handoff`). */
+const handoffText = computed(() => handoffLine(props.message.handoff, t.value.chat.handoffFallback))
+/* Lines the application left before this message (`message.notices`), in the handoff line's quiet style. */
+const noticeLines = computed(() => (props.message.notices ?? []).map((n) => n.text?.trim()).filter((text): text is string => !!text))
+
+const fold = computed(() =>
+  props.foldTurn && isTurnFoldable(props.message)
+    ? foldReply(parts.value, keptWhenFolded, { failed: props.message.status === 'error', hasReasoning: !!props.message.reasoning })
+    : null,
+)
+const canFold = computed(() => fold.value?.hidesAnything === true)
+const folded = computed(() => canFold.value && !expandedTurns.has(props.message.id))
+const shownParts = computed(() => (folded.value ? fold.value!.shown : parts.value))
+function toggleFold(): void {
+  if (expandedTurns.has(props.message.id)) expandedTurns.delete(props.message.id)
+  else expandedTurns.add(props.message.id)
+}
+function formatDuration(ms: number): string {
+  const turn = t.value.turn
+  const seconds = Math.max(1, Math.round(ms / 1000))
+  if (seconds < 60) return formatAiMessage(turn.seconds, { count: seconds })
+  const minutes = Math.round(seconds / 60)
+  if (minutes < 60) return formatAiMessage(turn.minutes, { count: minutes })
+  return formatAiMessage(turn.hoursMinutes, { hours: Math.floor(minutes / 60), minutes: minutes % 60 })
+}
+const foldSummary = computed(() => {
+  const ms = turnDurationMs(props.message)
+  const steps = fold.value?.steps ?? 0
+  if (ms == null) return ''
+  const duration = formatDuration(ms)
+  if (steps === 0) return formatAiMessage(t.value.turn.foldedDuration, { duration })
+  const stepWords = steps === 1 ? t.value.turn.oneStep : formatAiMessage(t.value.turn.steps, { count: steps })
+  return formatAiMessage(t.value.turn.foldedSummary, { duration, steps: stepWords })
+})
+
+/* The files the turn changed, once it is over (the sub-agents' edits count too). */
+const showChanges = computed(
+  () => props.showTurnChanges && props.showToolCalls && !props.message.isStreaming && !waiting.value
+    && turnFileChanges(props.message.toolCalls).files.length > 0,
+)
+
 /* The run still going: the answer streams and nothing has been written after it
    (the text after it is still blank). */
 const activeRunIndex = computed(() => {
@@ -218,7 +345,7 @@ const showFinalResponse = computed(
   () =>
     (props.message.isStreaming ?? false)
     || (!props.message.content && props.message.status !== 'error' && props.message.status !== 'usage_limit'
-        && props.message.status !== 'compacted'),
+        && props.message.status !== 'compacted' && props.message.status !== 'interrupted'),
 )
 
 /* With the byline off nothing else says "still writing" before the first words
@@ -245,6 +372,39 @@ const markInRun = computed(() => showPendingMark.value && activeRunIndex.value >
    user, or the external CLI's own account), and when it resets. */
 const usageLimitScope = computed<'user' | 'account'>(() =>
   props.message.errorCode === USAGE_LIMIT_REACHED_ERROR_CODE ? 'user' : 'account',
+)
+
+/* Where a user message the client sent stands; nothing to say once it got there. */
+/* An answer cut off from outside: why, in plain words, and whether it can still be continued. */
+const interruptionText = computed(() => {
+  switch (props.message.interruption?.cause) {
+    case 'service_restart':
+      return t.value.chat.interruptedByRestart
+    case 'process_exited':
+      return t.value.chat.interruptedByProcessExit
+    default:
+      return t.value.chat.interrupted
+  }
+})
+const canContinue = computed(
+  () =>
+    props.enableContinue
+    && !props.readonly
+    && props.message.status === 'interrupted'
+    && !!props.message.interruption?.runId
+    && !props.message.interruption?.continuedAt,
+)
+
+const delivery = computed(() => {
+  const state = props.message.role === 'user' ? props.message.delivery : null
+  return state && state !== 'sent' ? state : null
+})
+
+/* Why a refused message was not sent: the client's words for "it never arrived", else the server's. */
+const rejectedReason = computed(() =>
+  props.message.errorCode === CLIENT_MESSAGE_NOT_FOUND_ERROR_CODE
+    ? t.value.chat.deliveryLost
+    : (props.message.error?.trim() ?? ''),
 )
 
 /* Inline edit of a user message. */
@@ -298,7 +458,16 @@ function onEditKeydown(event: KeyboardEvent): void {
     @click="onMessageTap"
     :aria-busy="message.role !== 'user' && message.isStreaming ? 'true' : undefined"
   >
-    <template v-if="message.role === 'user'">
+    <div v-for="(line, i) in noticeLines" :key="`notice-${i}`" class="t-thread-message__handoff t-thread-message__notice" role="note" data-notice>
+      <span class="t-thread-message__handoff-text">{{ line }}</span>
+    </div>
+    <!-- The platform's prompt that continued an interrupted answer: the user wrote nothing, so a notice, not a bubble. -->
+    <div v-if="message.role === 'user' && message.status === 'continuation'" class="t-thread-message__continuation" role="note" data-continuation>
+      <Icon icon="lucide:corner-down-right" class="t-thread-message__continuation-icon" aria-hidden="true" />
+      <span>{{ t.chat.continuationNotice }}</span>
+      <TInfoTip :text="t.chat.continuationInfo" side="top" align="end" />
+    </div>
+    <template v-else-if="message.role === 'user'">
       <TMessageAttachments
         v-if="message.attachments?.length"
         :attachments="message.attachments"
@@ -335,10 +504,68 @@ function onEditKeydown(event: KeyboardEvent): void {
       </div>
       <template v-else>
         <div v-if="message.content" class="t-thread-message__bubble t-thread-message__bubble--user">
-          {{ message.content }}
+          <!-- A reply: the quote it starts with, compact, then what was written. -->
+          <template v-if="replyQuote">
+            <span class="t-thread-message__quote" data-reply-quote>
+              <span class="t-thread-message__quote-author">{{ formatAiMessage(t.chat.replyingTo, { author: replyQuote.author }) }}</span>
+              <span class="t-thread-message__quote-text">{{ replyQuote.excerpt }}</span>
+            </span><span data-reply-body>{{ replyQuote.body }}</span>
+          </template>
+          <template v-else>{{ message.content }}</template>
         </div>
         <div
-          v-if="!readonly && (showActions || enableEdit)"
+          v-if="delivery"
+          class="t-thread-message__delivery"
+          :class="`is-${delivery}`"
+          :role="delivery === 'rejected' || delivery === 'unconfirmed' ? 'alert' : 'status'"
+          :data-delivery="delivery"
+        >
+          <template v-if="delivery === 'uploading'">{{ t.chat.deliveryUploading }}</template>
+          <template v-else-if="delivery === 'sending'">{{ t.chat.deliverySending }}</template>
+          <template v-else-if="delivery === 'unconfirmed'">
+            <Icon icon="lucide:cloud-off" class="t-thread-message__delivery-icon" aria-hidden="true" />
+            <span>{{ t.chat.deliveryUnconfirmed }}</span>
+            <TInfoTip :text="t.chat.deliveryUnconfirmedInfo" side="top" align="end" />
+            <button
+              v-if="!readonly"
+              type="button"
+              class="t-thread-message__delivery-action"
+              data-delivery-check
+              @click="emit('check-delivery', message.id)"
+            >
+              <Icon icon="lucide:refresh-cw" aria-hidden="true" />
+              {{ t.chat.deliveryCheck }}
+            </button>
+          </template>
+          <template v-else>
+            <Icon icon="lucide:circle-alert" class="t-thread-message__delivery-icon" aria-hidden="true" />
+            <span>{{ rejectedReason ? formatAiMessage(t.chat.deliveryRejected, { reason: rejectedReason }) : t.chat.deliveryRejectedNoReason }}</span>
+            <template v-if="!readonly">
+              <button
+                type="button"
+                class="t-thread-message__delivery-action"
+                :disabled="editDisabled"
+                data-delivery-resend
+                @click="emit('resend', message.id)"
+              >
+                <Icon icon="lucide:rotate-ccw" aria-hidden="true" />
+                {{ t.chat.deliveryResend }}
+              </button>
+              <button
+                type="button"
+                class="t-thread-message__delivery-action"
+                :disabled="editDisabled"
+                data-delivery-edit
+                @click="startEdit"
+              >
+                <Icon icon="lucide:pencil" aria-hidden="true" />
+                {{ t.chat.editMessage }}
+              </button>
+            </template>
+          </template>
+        </div>
+        <div
+          v-if="!readonly && (showActions || enableEdit || enableRewind)"
           class="t-thread-message__actions t-thread-message__actions--user"
         >
           <TRelativeTime v-if="showTime && message.createdAt" class="t-thread-message__time" :time="message.createdAt" focusable />
@@ -367,6 +594,29 @@ function onEditKeydown(event: KeyboardEvent): void {
             <Icon icon="lucide:pencil" />
           </button>
           <button
+            v-if="enableRewind"
+            v-tooltip="rewindDisabled ? t.chat.rewindUnavailable : t.chat.rewindHere"
+            type="button"
+            class="t-thread-message__action"
+            :aria-label="t.chat.rewindHere"
+            :disabled="rewindDisabled"
+            data-message-rewind
+            @click="emit('rewind', message.id)"
+          >
+            <Icon icon="lucide:undo-2" />
+          </button>
+          <button
+            v-if="enableReply"
+            v-tooltip="t.chat.reply"
+            type="button"
+            class="t-thread-message__action"
+            :aria-label="t.chat.reply"
+            data-message-reply
+            @click="emit('reply', message.id)"
+          >
+            <Icon icon="lucide:reply" />
+          </button>
+          <button
             v-if="showActions"
             v-tooltip="copied ? t.chat.copied : t.chat.copy"
             type="button"
@@ -382,6 +632,9 @@ function onEditKeydown(event: KeyboardEvent): void {
     </template>
 
     <template v-else>
+      <div v-if="handoffText" class="t-thread-message__handoff" role="note" data-handoff>
+        <span class="t-thread-message__handoff-text">{{ handoffText }}</span>
+      </div>
       <slot v-if="showAgentByline" name="role" :message="message">
         <div class="t-thread-message__role">
           <slot name="agent-mark" :message="message" :streaming="isStreaming" placement="byline">
@@ -399,8 +652,22 @@ function onEditKeydown(event: KeyboardEvent): void {
         </div>
       </slot>
 
+      <button
+        v-if="canFold"
+        type="button"
+        class="t-thread-message__fold"
+        :aria-expanded="!folded"
+        :title="folded ? t.turn.showWork : t.turn.hideWork"
+        data-turn-fold
+        data-find-expand
+        @click="toggleFold"
+      >
+        <span>{{ foldSummary }}</span>
+        <Icon icon="lucide:chevron-right" class="t-thread-message__fold-chevron" aria-hidden="true" />
+      </button>
+
       <TReasoningStage
-        v-if="message.reasoning"
+        v-if="message.reasoning && !folded"
         :status="isReasoning ? 'running' : 'done'"
       >
         {{ message.reasoning }}
@@ -411,12 +678,18 @@ function onEditKeydown(event: KeyboardEvent): void {
            do not say where, from built-in agents, lead). Whatever text arrived stays
            visible; a failure is said UNDER it rather than replacing it, so a stream
            that died halfway keeps its half. -->
-      <template v-for="(part, p) in parts" :key="p">
+      <template v-for="(part, p) in shownParts" :key="p">
         <TMessageResponse
           v-if="part.kind === 'text' && (part.text.trim() || (part.last && showFinalResponse && !showPendingMark))"
           class="t-thread-message__body"
           :content="part.text"
           :streaming="part.kind === 'text' && part.last && (message.isStreaming ?? false)"
+        />
+        <TResolutionReceipt
+          v-else-if="part.kind === 'receipt' && receipt(part.toolCall)"
+          class="t-thread-message__receipt"
+          :receipt="receipt(part.toolCall)!"
+          :plan-label="t.approvals.receiptPlan"
         />
         <TToolRun
           v-else-if="part.kind === 'run'"
@@ -461,6 +734,12 @@ function onEditKeydown(event: KeyboardEvent): void {
         role="status"
         :aria-label="t.chat.generating"
       />
+      <TTurnChanges
+        v-if="showChanges"
+        class="t-thread-message__changes"
+        :tool-calls="message.toolCalls ?? []"
+        :message-id="message.id"
+      />
       <div v-if="waiting" class="t-thread-message__waiting" role="status">
         <Icon icon="lucide:activity" class="t-thread-message__waiting-icon" aria-hidden="true" />
         <span>{{ t.chat.waitingForBackgroundTasks }}</span>
@@ -489,6 +768,21 @@ function onEditKeydown(event: KeyboardEvent): void {
       <div v-else-if="message.status === 'stopped'" class="t-thread-message__stopped">
         <span class="t-thread-message__stopped-mark" aria-hidden="true" />
         {{ t.chat.generationStopped }}
+      </div>
+      <div v-else-if="message.status === 'interrupted'" class="t-thread-message__interrupted" role="status" data-interrupted>
+        <Icon icon="lucide:unplug" class="t-thread-message__interrupted-icon" aria-hidden="true" />
+        <span>{{ interruptionText }}</span>
+        <TInfoTip v-if="message.interruption?.detail" :text="message.interruption.detail" side="top" align="start" />
+        <button
+          v-if="canContinue"
+          type="button"
+          class="t-thread-message__continue"
+          data-continue
+          @click="emit('continue', message.id)"
+        >
+          <Icon icon="lucide:play" aria-hidden="true" />
+          {{ t.chat.continueAnswer }}
+        </button>
       </div>
       <!-- A /compact turn has no answer of its own: one quiet line says what happened, with no copy, rating or regenerate. -->
       <div v-else-if="message.status === 'compacted'" class="t-thread-message__stopped" role="status">
@@ -560,6 +854,28 @@ function onEditKeydown(event: KeyboardEvent): void {
           >
             <Icon icon="lucide:refresh-ccw" />
           </button>
+          <button
+            v-if="enableReply && message.content"
+            v-tooltip="t.chat.reply"
+            type="button"
+            class="t-thread-message__action"
+            :aria-label="t.chat.reply"
+            data-message-reply
+            @click="emit('reply', message.id)"
+          >
+            <Icon icon="lucide:reply" />
+          </button>
+          <button
+            v-if="enableFork && forkable"
+            v-tooltip="t.chat.forkHere"
+            type="button"
+            class="t-thread-message__action"
+            :aria-label="t.chat.forkHere"
+            data-message-fork
+            @click="emit('fork', message.id)"
+          >
+            <Icon icon="lucide:git-branch" />
+          </button>
         </slot>
         <TRelativeTime v-if="showTime && message.createdAt" class="t-thread-message__time" :time="message.createdAt" focusable />
       </div>
@@ -596,7 +912,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   background: var(--tnzi-ai-surface);
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: var(--tnzi-ai-field-font-size, 15px);
+  font-size: var(--tnzi-ai-field-font-size, var(--tnzi-ai-chat-font-size-body));
   line-height: 1.6;
   outline: none;
   transition: border-color var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease),
@@ -613,7 +929,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   border: none;
   background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   cursor: pointer;
 }
 .t-thread-message__editor-btn--primary {
@@ -621,10 +937,29 @@ function onEditKeydown(event: KeyboardEvent): void {
   background: var(--tnzi-ai-fill-primary);
   color: var(--tnzi-ai-on-fill-primary);
 }
-.t-thread-message__editor-btn:disabled { opacity: 0.5; cursor: default; }
+.t-thread-message__editor-btn:disabled { opacity: var(--tnzi-ai-disabled-opacity); cursor: default; }
 .t-thread-message__attachments { max-width: 75%; justify-content: flex-end; }
 /* `#user-content`: the bubble's width at most, right-aligned like it; a slot
    whose content rendered nothing takes no room (no gap). */
+.t-thread-message__quote {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 6px;
+  padding: 2px 0 2px 8px;
+  border-left: 2px solid var(--tnzi-ai-border);
+  color: var(--tnzi-ai-text-secondary);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
+  white-space: normal;
+}
+.t-thread-message__quote-author { font-weight: 500; }
+.t-thread-message__quote-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: pre-line;
+}
 .t-thread-message__user-content {
   display: flex;
   flex-direction: column;
@@ -644,17 +979,53 @@ function onEditKeydown(event: KeyboardEvent): void {
   border-radius: var(--tnzi-ai-message-bubble-radius, var(--tnzi-ai-radius-surface));
   max-width: var(--tnzi-ai-message-bubble-max-width, 85%);
   font-family: var(--tnzi-ai-font-prose);
-  font-size: var(--tnzi-ai-type-prose-size);
+  font-size: var(--tnzi-ai-chat-font-size-body);
   line-height: var(--tnzi-ai-type-prose-line-height);
   color: var(--tnzi-ai-text);
   white-space: pre-wrap;
   word-break: break-word;
 }
+.t-thread-message__delivery {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 6px;
+  max-width: var(--tnzi-ai-message-bubble-max-width, 85%);
+  color: var(--tnzi-ai-text-tertiary);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
+  text-align: right;
+}
+.t-thread-message__delivery.is-unconfirmed { color: var(--tnzi-ai-text-secondary); }
+.t-thread-message__delivery.is-rejected { color: var(--tnzi-ai-danger); }
+.t-thread-message__delivery-icon {
+  flex-shrink: 0;
+}
+.t-thread-message__delivery-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.t-thread-message__delivery-action:hover:not(:disabled) {
+  background: var(--tnzi-ai-hover);
+}
+.t-thread-message__delivery-action:focus-visible {
+  outline: none;
+  box-shadow: var(--tnzi-ai-focus-ring);
+}
+.t-thread-message__delivery-action:disabled { opacity: var(--tnzi-ai-disabled-opacity); cursor: default; }
 .t-thread-message__role {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-thread-message__role strong {
@@ -670,11 +1041,11 @@ function onEditKeydown(event: KeyboardEvent): void {
   border-radius: var(--tnzi-ai-control-radius-tiny);
   background: var(--tnzi-ai-text);
   color: var(--tnzi-ai-bg);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   flex-shrink: 0;
 }
 .t-thread-message__tag {
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   padding: 1px 6px;
   border: none;
   background: var(--tnzi-ai-fill-secondary);
@@ -694,7 +1065,7 @@ function onEditKeydown(event: KeyboardEvent): void {
 /* The answer: no bubble, the prose face at 15/21 (the `prose` text style). */
 .t-thread-message__body {
   font-family: var(--tnzi-ai-font-prose);
-  font-size: var(--tnzi-ai-type-prose-size);
+  font-size: var(--tnzi-ai-chat-font-size-body);
   line-height: var(--tnzi-ai-type-prose-line-height);
   font-weight: var(--tnzi-ai-font-weight-regular);
   word-break: break-word;
@@ -730,20 +1101,42 @@ function onEditKeydown(event: KeyboardEvent): void {
   align-items: center;
   align-self: flex-start;
   height: var(--tnzi-ai-type-prose-line-height);
-  font-size: var(--tnzi-ai-font-size-xl);
+  font-size: var(--tnzi-ai-control-icon-size-lg);
   line-height: 1;
   color: var(--tnzi-ai-text);
 }
 /* A run of tool calls sits between the pieces of text it was made between; its
    line is 32px tall, so the turn's 8px gap is enough on either side. */
 .t-thread-message__tools { margin: -4px 0; }
+/* The folded turn's status line: quiet, like a run's line, the chevron turning down when open. */
+.t-thread-message__fold {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
+  background: transparent;
+  color: var(--tnzi-ai-text-secondary);
+  font: inherit;
+  font-size: var(--tnzi-ai-chat-font-size-label);
+  cursor: pointer;
+}
+.t-thread-message__fold:hover { color: var(--tnzi-ai-text); }
+.t-thread-message__fold:focus-visible { outline: var(--tnzi-ai-focus-outline); outline-offset: 2px; }
+.t-thread-message__fold-chevron { transition: transform 0.15s ease; }
+.t-thread-message__fold[aria-expanded='true'] .t-thread-message__fold-chevron { transform: rotate(90deg); }
+.t-thread-message__changes { margin-top: 4px; }
 /* The working mark at the start of a run's line: one line of the run (20px), the
    product's mark scaled to it. */
 .t-thread-message__run-mark {
   display: inline-flex;
   align-items: center;
   height: 20px;
-  font-size: var(--tnzi-ai-font-size-lg);
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   line-height: 1;
   color: var(--tnzi-ai-text);
 }
@@ -752,7 +1145,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
   user-select: none;
 }
@@ -765,7 +1158,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   background: color-mix(in srgb, var(--tnzi-ai-danger) 6%, var(--tnzi-ai-surface));
   border-radius: var(--tnzi-ai-control-radius-lg);
   color: var(--tnzi-ai-danger);
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
 }
 .t-thread-message__error-icon {
   flex-shrink: 0;
@@ -780,7 +1173,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   background: none;
   color: var(--tnzi-ai-danger);
   font: inherit;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   cursor: pointer;
   padding: 2px 6px;
   border-radius: var(--tnzi-ai-control-radius-tiny);
@@ -788,12 +1181,89 @@ function onEditKeydown(event: KeyboardEvent): void {
 .t-thread-message__error-retry:hover {
   background: color-mix(in srgb, var(--tnzi-ai-danger) 10%, transparent);
 }
+.t-thread-message__interrupted {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 6px;
+  padding: 8px 12px;
+  border: 1px solid var(--tnzi-ai-warning-border);
+  background: var(--tnzi-ai-warning-soft);
+  border-radius: var(--tnzi-ai-control-radius-lg);
+  color: var(--tnzi-ai-warning-text);
+  font-size: var(--tnzi-ai-chat-font-size-label);
+}
+.t-thread-message__interrupted-icon {
+  flex-shrink: 0;
+  font-size: var(--tnzi-ai-control-icon-size-sm);
+}
+.t-thread-message__continue {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  border: 1px solid var(--tnzi-ai-border-strong);
+  background: var(--tnzi-ai-surface);
+  color: var(--tnzi-ai-text);
+  font: inherit;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
+  cursor: pointer;
+}
+.t-thread-message__continue:hover {
+  background: var(--tnzi-ai-hover);
+}
+.t-thread-message__continue:focus-visible {
+  outline: var(--tnzi-ai-focus-outline);
+  outline-offset: 2px;
+}
+/* A turn that moved to another CLI: a quiet line between two rules, above the answer. */
+.t-thread-message__handoff {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  margin-bottom: 8px;
+  color: var(--tnzi-ai-text-tertiary);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
+  line-height: 18px;
+}
+/* A notice spans the transcript's width above a user bubble too, which the user row aligns to its end. */
+.t-thread-message__notice {
+  align-self: stretch;
+}
+.t-thread-message__handoff::before,
+.t-thread-message__handoff::after {
+  content: '';
+  flex: 1 1 24px;
+  min-width: 16px;
+  border-top: 1px solid var(--tnzi-ai-divider);
+}
+/* It wraps rather than truncates: on a phone the line is short, and its end says what was handed over. */
+.t-thread-message__handoff-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.t-thread-message__continuation {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  font-size: var(--tnzi-ai-chat-font-size-caption);
+  color: var(--tnzi-ai-text-tertiary);
+}
+.t-thread-message__continuation-icon {
+  flex-shrink: 0;
+}
 .t-thread-message__waiting {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-thread-message__waiting-icon {
@@ -811,7 +1281,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   align-items: center;
   gap: 6px;
   margin-top: 6px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
   user-select: none;
 }
@@ -870,7 +1340,7 @@ function onEditKeydown(event: KeyboardEvent): void {
   color: var(--tnzi-ai-text-secondary);
   border-radius: var(--tnzi-ai-message-action-radius, var(--tnzi-ai-control-radius-tiny));
   font-family: inherit;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-weight: var(--tnzi-ai-font-weight-control);
   cursor: pointer;
   transition: color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
@@ -899,7 +1369,7 @@ function onEditKeydown(event: KeyboardEvent): void {
 /* "5 days ago": the full date and time is its tooltip. */
 .t-thread-message__time {
   padding: 0 4px;
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   color: var(--tnzi-ai-text-tertiary);
 }
 </style>

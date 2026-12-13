@@ -380,7 +380,7 @@ function onOpenSettings(): void {
   font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.01em;
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 
 .t-desktop-start__brand-name {
@@ -516,7 +516,7 @@ function onOpenSettings(): void {
 /* The cube's tint carries the toggle's on state - the whole button is the
    switch, matching the sidebar footer rather than inventing a second idiom. */
 .t-desktop-start__footer-btn.is-active {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   opacity: 1;
 }
 </style>

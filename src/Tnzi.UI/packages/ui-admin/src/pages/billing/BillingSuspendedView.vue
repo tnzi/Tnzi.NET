@@ -1,7 +1,7 @@
 <template>
   <div class="t-billing-suspended t-page-scroll" data-testid="billing-suspended">
     <div class="t-billing-suspended__head t-surface-card">
-      <TSvgIcon icon="mdi:pause-circle-outline" :size="36" color="var(--tnzi-error)" />
+      <TSvgIcon icon="mdi:pause-circle-outline" :size="36" color="var(--tnzi-error-text, var(--tnzi-error))" />
       <div class="flex flex-col gap-4px min-w-0">
         <h2 class="t-billing-suspended__title">{{ t('suspended.title') }}</h2>
         <p class="t-billing-suspended__text" data-testid="billing-suspended-text">

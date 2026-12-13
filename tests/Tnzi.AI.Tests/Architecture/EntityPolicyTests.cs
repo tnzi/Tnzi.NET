@@ -146,6 +146,8 @@ public class EntityPolicyTests : IDisposable
         [typeof(SubAgentType)] = (true, false, false),
         [typeof(ToolPermissionRuleEntity)] = (true, false, false),
         [typeof(Provider)] = (false, true, true),
+        // 搜索拼写词表：全库一张、每日重建；只在纠正后的搜索对本人有结果时才采用，故不按租户隔离。
+        [typeof(SearchTerm)] = (false, false, false),
         // ---- Tnzi.AI (core) - Agent resource grant junctions ----
         // 租户级软删除结合实体，FK 仅指向同程序集的 Agent。资源（工具组/技能/知识库）
         // 按值引用，故 MT=true, SD=true, SR=false（不是共享资源，不实现 IScopedResource）。

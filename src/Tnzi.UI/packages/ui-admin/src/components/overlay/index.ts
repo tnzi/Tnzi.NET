@@ -6,3 +6,11 @@
 export { default as TModalShell } from './TModalShell.vue'
 export { default as TDrawerShell } from './TDrawerShell.vue'
 export { default as TOverlayTheme } from './TOverlayTheme.vue'
+export {
+  OVERLAY_WIDTHS,
+  isOverlayWidthPreset,
+  resolveOverlayWidth,
+  type OverlayWidth,
+  type OverlayWidthPreset,
+  type DrawerWidth,
+} from './overlay-width'

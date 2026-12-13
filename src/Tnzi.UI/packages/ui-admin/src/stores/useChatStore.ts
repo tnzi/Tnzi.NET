@@ -3,7 +3,7 @@ import { ref, computed } from 'vue'
 import type { ConversationListItemDto, ChatMessageDto, PresenceChangedPayload, ConversationMemberSettingsDto, ChatClientConfigDto } from '@tnzi/core/services/chat'
 import type { ChatImBridge } from '../services/bridges/chat-im-bridge'
 import type { NewMessagePayload, MessageRecalledPayload, MessageReadPayload } from '@tnzi/core/services/chat'
-import { MessageContentType, UserPresenceStatus, ChatSoundEffect, ChatNewMessageEffect } from '@tnzi/core/services/chat'
+import { ConversationType, MessageContentType, UserPresenceStatus, ChatSoundEffect, ChatNewMessageEffect } from '@tnzi/core/services/chat'
 import { useAdminAuthStore } from './useAdminAuthStore'
 
 /** Default FEATURE FLAGS (groups / sounds / presence / limits) used as the base
@@ -26,6 +26,7 @@ export const DEFAULT_CHAT_CONFIG: ChatClientConfigDto = Object.freeze({
   newMessageEffect: ChatNewMessageEffect.Shake,
   flashTitleOnMessage: true,
   enableFileMessages: true,
+  showUserRoles: false,
 })
 
 /**
@@ -74,6 +75,10 @@ export const useChatStore = defineStore('admin-chat', () => {
   // must therefore never suppress the unread badge / notification sound.
   const windowVisible = ref(false)
   const messagesByConv = ref<Record<string, ChatMessageView[]>>({})
+  // Role names of each group's members, by conversation then user id, for the
+  // tags beside a group message's sender. Filled only when the deployment
+  // shows roles (config.showUserRoles); messages carry no roles of their own.
+  const memberRolesByConv = ref<Record<string, Record<string, string[]>>>({})
   const loading = ref(false)
   const presenceByUser = ref<Record<string, { status: UserPresenceStatus; lastSeenAt?: string | null }>>({})
   const myStatus = ref<UserPresenceStatus>(UserPresenceStatus.Online)
@@ -81,6 +86,11 @@ export const useChatStore = defineStore('admin-chat', () => {
   const ownerId = ref('')
 
   const totalUnread = computed(() => conversations.value.reduce((s, c) => s + (c.unreadCount || 0), 0))
+  // Muted conversations stay out of the launcher's number and the tab-title
+  // count: muting means "don't ask for my attention". They still show as a dot.
+  const unmutedUnread = computed(() =>
+    conversations.value.reduce((s, c) => s + (c.isMuted ? 0 : (c.unreadCount || 0)), 0))
+  const mutedUnread = computed(() => totalUnread.value - unmutedUnread.value)
   const activeConversation = computed(() => conversations.value.find(c => c.id === activeId.value) ?? null)
   const sortedConversations = computed(() =>
     [...conversations.value].sort((a, b) => {
@@ -110,6 +120,7 @@ export const useChatStore = defineStore('admin-chat', () => {
     activeId.value = null
     windowVisible.value = false
     messagesByConv.value = {}
+    memberRolesByConv.value = {}
     loading.value = false
     presenceByUser.value = {}
     myStatus.value = UserPresenceStatus.Online
@@ -199,6 +210,19 @@ export const useChatStore = defineStore('admin-chat', () => {
     if (at !== session) return
     const conv = conversations.value.find(c => c.id === id)
     if (conv?.peerUserId && config.value.enablePresence) loadPresence([conv.peerUserId]).catch(() => undefined)
+    if (conv?.type === ConversationType.Group && config.value.showUserRoles) loadMemberRoles(id).catch(() => undefined)
+  }
+
+  /** Members' role names of one conversation (one detail read); best-effort - tags are decoration. */
+  async function loadMemberRoles(id: string) {
+    const at = session
+    const detail = await requireBridge().getConversation(id)
+    if (at !== session || !detail) return
+    const roles: Record<string, string[]> = {}
+    for (const m of detail.members ?? []) {
+      if (m.roles?.length) roles[m.userId] = m.roles
+    }
+    memberRolesByConv.value = { ...memberRolesByConv.value, [id]: roles }
   }
 
   async function sendText(id: string, content: string) {
@@ -485,11 +509,11 @@ export const useChatStore = defineStore('admin-chat', () => {
   }
 
   return {
-    conversations, activeId, windowVisible, messagesByConv, loading,
+    conversations, activeId, windowVisible, messagesByConv, memberRolesByConv, loading,
     presenceByUser, myStatus, config, ownerId,
-    totalUnread, activeConversation, sortedConversations,
+    totalUnread, unmutedUnread, mutedUnread, activeConversation, sortedConversations,
     init, reset, claimForUser,
-    setWindowVisible, fetchConversations, loadConfig, ensureConfig, openConversation, sendText, markRead,
+    setWindowVisible, fetchConversations, loadConfig, ensureConfig, openConversation, loadMemberRoles, sendText, markRead,
     appendMessage, applyIncomingMessage, applyRecall, applyRead, refreshUnread,
     searchContacts, startDirect, createGroup,
     getConversationDetail, addMembers, removeMember, renameGroup,

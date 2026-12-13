@@ -16,6 +16,7 @@
     :show-batch="false"
     :show-default-search="false"
     :translate="t"
+    v-bind="$attrs"
   >
     <template #toolbarLeft>
       <NSelect
@@ -98,6 +99,11 @@ import TStatusBadge from '../../components/display/TStatusBadge.vue'
 import TListShell from '../../components/crud/TListShell.vue'
 import TTableRenderer from '../../components/crud/renderers/TTableRenderer.vue'
 import TDetailHost from '../../components/detail/TDetailHost.vue'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createInvoiceBridge({ client: useAdminClient() })
 const message = useMessage()

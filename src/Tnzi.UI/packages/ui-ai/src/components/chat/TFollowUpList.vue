@@ -70,7 +70,7 @@ function normalize(item: string | FollowUpItem): FollowUpItem {
   gap: 0;
 }
 .t-follow-up-list__label {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary, #9a9a9a);
   padding: 0 2px 6px;
 }
@@ -85,7 +85,7 @@ function normalize(item: string | FollowUpItem): FollowUpItem {
   background: transparent;
   color: var(--tnzi-ai-text, #1a1a1a);
   font-family: inherit;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 1.5;
   text-align: left;
   cursor: pointer;

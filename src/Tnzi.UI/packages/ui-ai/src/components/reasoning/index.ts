@@ -79,6 +79,7 @@ export { default as TTaskPanel } from './TTaskPanel.vue';
 export { default as TSubAgentPanel } from './TTaskPanel.vue';
 export { default as TBackgroundTasks } from './TBackgroundTasks.vue';
 export { default as TTaskRow } from './TTaskRow.vue';
+export { default as TExternalTaskRow } from './TExternalTaskRow.vue';
 export { default as TTaskIndicator } from './TTaskIndicator.vue';
 export { default as TBackgroundCommandStep } from './TBackgroundCommandStep.vue';
 export { default as TRunImages } from './TRunImages.vue';
@@ -89,10 +90,20 @@ export {
   provideMessageToolCalls,
   useMessageToolCalls,
   useTaskStopping,
+  isTaskViewEscape,
+  findTaskOpener,
+  leaveTaskView,
+  TASK_OPENER_ATTRIBUTE,
 } from './sub-agent-view';
-export type { SubAgentView, SubAgentViewOptions, StopTaskHandler, TaskStopping } from './sub-agent-view';
+export type { SubAgentView, SubAgentViewOptions, StopTaskHandler, TaskStopping, LeaveTaskViewOptions } from './sub-agent-view';
 export { isTaskStep, taskStepDescription, taskStepState } from './task-steps';
 export { runImages, runLineChanges, callLineChanges, lineDiff } from './run-extras';
+/* File edits as diffs, and the agent's task list as a checklist. */
+export { default as TFileDiff } from './TFileDiff.vue';
+export { default as TFileEditCall } from './TFileEditCall.vue';
+export { default as TTaskChecklist } from './TTaskChecklist.vue';
+export { default as TTaskListCall } from './TTaskListCall.vue';
+export { describeTaskList } from './built-in-tool-renderers';
 export type { RunImage, LineChanges } from './run-extras';
 export { default as TSubtaskCard } from './TSubtaskCard.vue';
 export { default as TAgentPlan } from './TAgentPlan.vue';

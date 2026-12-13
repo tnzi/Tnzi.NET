@@ -9,9 +9,14 @@
  * agent takes it in it is a message of the conversation and leaves the list (`MessageQueue.items` does
  * not hold it). What happens to the messages later (when they go, when the agent reads them) is behind
  * an info button, not a line on the card. A held
- * message says why it waits (the turn was stopped, its turn was refused, the agent did not take it)
- * and goes only through "Send now". The list goes away when nothing is queued, so it folds itself
- * once the messages went out.
+ * message says why it waits (the turn was stopped, failed or was interrupted, its turn was refused,
+ * the agent did not take it) and goes through its own "Send now", or with the other held ones through
+ * "Resume sending" in the title row (one turn, in the order written). The list goes away when nothing
+ * is queued, so it folds itself once the messages went out.
+ *
+ * A waiting message (`Queued` or `Held`) has a toggle for how it goes while the turn runs: off, it
+ * goes into the turn when the turn can take it; on (pressed, an hourglass), it waits for the turn to
+ * end. Its tooltip names it; a message already handed over or going out has none (it can no longer change).
  *
  * `folded` starts it as one line with a Show button (a phone, while answer cards take the room);
  * the user can open it again.
@@ -29,7 +34,7 @@ import TIconButton from '../controls/TIconButton.vue'
 import TInfoTip from '../controls/TInfoTip.vue'
 import { vTooltip } from '../../headless/tooltip'
 import { vScrollHint } from '../../headless/scroll-hint'
-import { isChangeable, queuedLine, queuedText, type MessageQueue } from '../../headless/message-queue'
+import { deliveryOf, isChangeable, queuedLine, queuedText, type MessageQueue } from '../../headless/message-queue'
 
 const props = withDefaults(
   defineProps<{
@@ -55,7 +60,9 @@ const running = computed(() => props.queue.running.value)
 const waiting = computed(() => items.value.filter((m) => m.state !== 'Held').length)
 /* What the info beside the title says while the turn runs: the agent reads them as it works, unless
    one of those waiting would have to stop the turn (it goes as the next turn, with the ones after it). */
-const toAgent = computed(() => items.value.every((m) => !isChangeable(m) || m.sendNowStopsTurn === false))
+const toAgent = computed(() =>
+  items.value.every((m) => !isChangeable(m) || (m.sendNowStopsTurn === false && deliveryOf(m) === 'IntoTurn')),
+)
 const busy = (id: string) => props.queue.busy.value.has(id)
 
 /* An edited message that left (it went out, or was removed elsewhere) or can no longer be changed (it is
@@ -143,6 +150,8 @@ function lineText(item: QueuedMessageDto): string | null {
       return t.value.queue.handed
     case 'stopped':
       return t.value.queue.stopped
+    case 'turn-failed':
+      return t.value.queue.turnFailed
     case 'failed': {
       const why = reason(item)
       return why ? formatAiMessage(t.value.queue.failed, { reason: why }) : t.value.queue.failedNoReason
@@ -167,6 +176,11 @@ function sendHint(item: QueuedMessageDto): string | undefined {
   return stopsTurn(item) ? t.value.queue.stopAndSendHint : t.value.queue.sendNowHint
 }
 
+/* The toggle flips it between going into the running turn and waiting for the turn's end. */
+function toggleDelivery(item: QueuedMessageDto): void {
+  void props.queue.setDelivery(item.id, deliveryOf(item) === 'AfterTurn' ? 'IntoTurn' : 'AfterTurn')
+}
+
 function attachmentName(attachment: { fileName?: string | null; mediaType: string }): string {
   return attachment.fileName || attachment.mediaType
 }
@@ -188,6 +202,18 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
       <span v-if="open && running && waiting > 0" class="t-queued-messages__hint" data-queued-hint>
         <TInfoTip :text="toAgent ? t.queue.hintToAgent : t.queue.hint" :label="t.queue.about" side="top" align="start" />
       </span>
+      <TButton
+        v-if="queue.held.value > 0"
+        variant="secondary"
+        size="tiny"
+        class="t-queued-messages__resume"
+        icon="lucide:play"
+        :loading="queue.resuming.value"
+        data-queued-resume
+        @click="queue.resume()"
+      >
+        {{ t.queue.resume }}
+      </TButton>
       <button
         type="button"
         class="t-queued-messages__toggle"
@@ -204,7 +230,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
         v-for="item in items"
         :key="item.id"
         class="t-queued-messages__item"
-        :class="{ 'is-held': item.state === 'Held', 'is-failed': queuedLine(item) === 'failed', 'is-with-agent': !isChangeable(item) }"
+        :class="{ 'is-held': item.state === 'Held', 'is-failed': queuedLine(item) === 'failed' || queuedLine(item) === 'turn-failed', 'is-with-agent': !isChangeable(item) }"
         data-queued-message
         :data-queued-id="item.id"
         :data-state="item.state"
@@ -247,6 +273,15 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
             </div>
           </div>
           <div v-if="isChangeable(item)" class="t-queued-messages__actions">
+            <TIconButton
+              icon="lucide:hourglass"
+              :label="t.queue.afterTurn"
+              :active="deliveryOf(item) === 'AfterTurn'"
+              :disabled="busy(item.id)"
+              data-queued-delivery
+              :data-delivery="deliveryOf(item)"
+              @click="toggleDelivery(item)"
+            />
             <TIconButton icon="lucide:pencil" :label="t.queue.edit" :disabled="busy(item.id)" data-queued-edit @click="startEdit(item)" />
             <TIconButton icon="lucide:x" :label="t.queue.remove" tone="danger" :disabled="busy(item.id)" data-queued-remove @click="queue.remove(item.id)" />
             <!-- The secondary (outlined) button in either theme: it is one action of the row, not the page's
@@ -281,7 +316,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
   text-align: left;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 1.5;
 }
 .t-queued-messages__head {
@@ -313,8 +348,14 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   cursor: pointer;
+}
+.t-queued-messages__resume {
+  margin-left: auto;
+}
+.t-queued-messages__resume + .t-queued-messages__toggle {
+  margin-left: 0;
 }
 .t-queued-messages__toggle:hover {
   background: var(--tnzi-ai-hover);
@@ -336,6 +377,13 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   max-height: 32dvh;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-queued-messages__list {
+    max-height: 32vh;
+  }
 }
 .t-queued-messages__list[data-more-below] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
@@ -373,7 +421,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   gap: 2px;
   margin: 2px 0 0;
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
 .t-queued-messages__item.is-failed .t-queued-messages__line {
   color: var(--tnzi-ai-danger);
@@ -386,7 +434,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   padding: 0;
   list-style: none;
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
 .t-queued-messages__file {
   display: inline-flex;
@@ -423,7 +471,8 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
   color: inherit;
   font: inherit;
   /* 16px on a phone: smaller text makes iOS zoom the page on focus. */
-  font-size: var(--tnzi-ai-font-size-lg);
+  --tnzi-ai-field-font-size: var(--tnzi-ai-font-size-lg);
+  font-size: var(--tnzi-ai-field-font-size, var(--tnzi-ai-chat-font-size-label));
   resize: vertical;
 }
 .t-queued-messages__editor:focus {
@@ -439,7 +488,7 @@ function attachmentName(attachment: { fileName?: string | null; mediaType: strin
 }
 @media (min-width: 600px) {
   .t-queued-messages__editor {
-    font-size: var(--tnzi-ai-font-size-sm);
+    font-size: var(--tnzi-ai-chat-font-size-label);
   }
 }
 </style>

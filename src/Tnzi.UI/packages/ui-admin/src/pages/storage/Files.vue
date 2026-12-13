@@ -1475,7 +1475,7 @@ watch(
   cursor: pointer;
 }
 .t-storage-file-page__name-link:hover {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   text-decoration: underline;
 }
 .t-storage-file-page__refs {

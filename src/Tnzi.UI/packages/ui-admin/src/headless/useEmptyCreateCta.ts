@@ -1,5 +1,12 @@
-import { computed, type ComputedRef } from 'vue'
+import { computed, inject, type ComputedRef, type InjectionKey } from 'vue'
 import type { UseCrudPageReturn } from './useCrudPage'
+
+/**
+ * The list shell's create label (`createText` on `TListShell` and the page
+ * shells), provided to the renderers inside it so the empty-state call to
+ * action names the same object as the header's create button.
+ */
+export const LIST_CREATE_TEXT_KEY: InjectionKey<() => string | undefined> = Symbol('tnzi-admin-list-create-text')
 
 /**
  * What a list says when it is empty and nobody is searching: what the page is
@@ -16,7 +23,7 @@ export interface ListEmptyContent {
 export interface UseEmptyCreateCtaReturn {
   /** Whether the empty state should offer a Create call-to-action. */
   showCreateCta: ComputedRef<boolean>
-  /** Translated button label (falls back to 'Create' without a translator). */
+  /** Button label: the shell's `createText`, else the translated generic one ('Create' without a translator). */
   createCtaLabel: ComputedRef<string>
   /** Click handler - opens the create form via `state.openCreate()`. */
   onEmptyCreate: () => void
@@ -68,7 +75,10 @@ export function useEmptyCreateCta<T, TId extends string | number = string | numb
     return !filtered.value
   })
 
+  const shellCreateText = inject(LIST_CREATE_TEXT_KEY, null)
   const createCtaLabel = computed(() => {
+    const own = shellCreateText?.()
+    if (own) return own
     const t = getTranslate()
     return t ? t('admin.crud.create') : 'Create'
   })

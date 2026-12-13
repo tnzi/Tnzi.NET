@@ -23,6 +23,9 @@ public class ChatContactService : ApplicationService, IChatContactService
     private readonly IFunctionAuthorizationService? _functionAuthorization;
     private readonly IChatAccessService? _chatAccess;
 
+    /// <summary>界面上显示的角色名（可选：未注册时不显示角色）。</summary>
+    private readonly ChatRoleLabelResolver? _roleLabels;
+
     /// <summary>
     /// 目录的租户边界。★ <c>User</c> 刻意不实现 <c>IMultiTenant</c>（登录链路要跨租户找人），没有全局过滤器替它把关：
     /// 不经它裁剪，多租户部署里任何一个持 <c>chat.use</c> 的人换着关键字搜就能把全部租户的用户名单拖出来，
@@ -38,7 +41,8 @@ public class ChatContactService : ApplicationService, IChatContactService
         IOptionsSnapshot<ChatOptions> options,
         IUserTenantScopeProvider userScope,
         IFunctionAuthorizationService? functionAuthorization = null,
-        IChatAccessService? chatAccess = null)
+        IChatAccessService? chatAccess = null,
+        ChatRoleLabelResolver? roleLabels = null)
         : base(serviceProvider)
     {
         _userRepository = Check.NotNull(userRepository);
@@ -52,6 +56,7 @@ public class ChatContactService : ApplicationService, IChatContactService
         // Optional: gate contact results by `chat.use`. Null / no-gate → fail-open
         // (nobody hidden), so standalone Chat keeps working without Authorization.
         _chatAccess = chatAccess;
+        _roleLabels = roleLabels;
     }
 
     public async Task<Result<IReadOnlyList<ChatContactDto>>> SearchUsersAsync(string? keyword)
@@ -117,6 +122,9 @@ public class ChatContactService : ApplicationService, IChatContactService
         var detailByUserId = await LoadDetailsAsync(taken.Select(u => u.Id).ToList());
 
         var list = taken.Select(u => ToContactDto(u, detailByUserId)).ToList();
+        var roles = await ResolveRolesAsync(list.Select(c => c.UserId));
+        foreach (var contact in list)
+            contact.Roles = roles.GetValueOrDefault(contact.UserId);
 
         return Ok<IReadOnlyList<ChatContactDto>>(list);
     }
@@ -156,6 +164,7 @@ public class ChatContactService : ApplicationService, IChatContactService
         // decision - ChatOptions.ExposeContactDetails, on by default. Bio is the user's
         // own blurb and stays regardless.
         var exposeDetails = _options.Value.ExposeContactDetails;
+        var roles = await ResolveRolesAsync(new[] { userId });
         return Ok(new ChatContactProfileDto
         {
             UserId = userId,
@@ -166,9 +175,20 @@ public class ChatContactService : ApplicationService, IChatContactService
             Email = exposeDetails ? user.Email : null,
             Phone = exposeDetails ? user.PhoneNumber : null,
             Bio = detail?.Bio,
+            Roles = roles.GetValueOrDefault(userId),
             Status = pr?.Status ?? UserPresenceStatus.Offline,
             LastSeenAt = pr?.LastSeenAt
         });
+    }
+
+    /// <summary>每个用户要显示的角色名，转成 DTO 用的列表；关闭或未注册时为空字典（不查库）。</summary>
+    private async Task<Dictionary<Guid, List<string>>> ResolveRolesAsync(IEnumerable<Guid> userIds)
+    {
+        if (_roleLabels is null || !_roleLabels.Enabled)
+            return new Dictionary<Guid, List<string>>();
+
+        var resolved = await _roleLabels.ResolveAsync(userIds);
+        return resolved.ToDictionary(kv => kv.Key, kv => kv.Value.ToList());
     }
 
     private async Task<Dictionary<Guid, UserDetail>> LoadDetailsAsync(

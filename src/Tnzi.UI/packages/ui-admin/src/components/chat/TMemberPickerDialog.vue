@@ -29,7 +29,7 @@
          constant; on a phone (isSm) it flexes to a dvh-capped height so it
          never exceeds the viewport with the keyboard up. Inline height:
          NScrollbar's root does not inherit the scoped attr. -->
-    <NScrollbar class="t-member-picker__list" :style="{ height: isSm ? 'auto' : '280px', maxHeight: isSm ? '50dvh' : undefined }">
+    <NScrollbar class="t-member-picker__list" :style="{ height: isSm ? 'auto' : '280px', maxHeight: isSm ? vh(50) : undefined }">
       <div
         v-for="c in candidates"
         :key="c.userId"
@@ -38,7 +38,10 @@
         @click="toggle(c)"
       >
         <TChatAvatar :name="c.name" :file-id="c.avatarFileId" :seed="c.userId" :size="30" />
-        <span class="t-member-picker__name">{{ c.name }}</span>
+        <span class="t-member-picker__label">
+          <span class="t-member-picker__name">{{ c.name }}</span>
+          <TRoleTags :roles="c.roles" />
+        </span>
         <NCheckbox :checked="selected.has(c.userId)" @click.stop @update:checked="toggle(c)" />
       </div>
       <div v-if="candidates.length === 0" class="t-member-picker__empty">
@@ -71,8 +74,10 @@ import type { ChatContactDto } from '@tnzi/core/services/chat'
 import { useChatStore } from '../../stores/useChatStore'
 import { translatePageKey } from '../../i18n/translate'
 import { useBreakpoint } from '../../headless/useBreakpoint'
+import { vh } from '../../headless/viewport-height'
 import TChatDialog from './TChatDialog.vue'
 import TChatAvatar from './TChatAvatar.vue'
+import TRoleTags from './TRoleTags.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -233,8 +238,16 @@ defineExpose({ reset, load, candidates, selected, toggle, onConfirm, keyword })
   background: var(--chat-active, rgb(51 54 57 / 0.1));
 }
 
-.t-member-picker__name {
+.t-member-picker__label {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.t-member-picker__name {
+  flex: 0 1 auto;
   min-width: 0;
   font-size: 13.5px;
   color: var(--chat-text, #1f1f1f);

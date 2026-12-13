@@ -43,6 +43,41 @@ public class RegisterPushDeviceDto
 }
 
 /// <summary>
+/// 给当前登录用户的一台设备续租约。
+/// </summary>
+/// <remarks>令牌走请求体，理由同 <see cref="UnregisterPushDeviceDto"/>。</remarks>
+public class RenewPushDeviceDto
+{
+    /// <summary>要续期的推送令牌。</summary>
+    [Required]
+    [MaxLength(500)]
+    public string Token { get; set; } = null!;
+}
+
+/// <summary>
+/// 注册失败时随错误码一起返回的详情，告诉客户端要不要重试、何时重试。
+/// </summary>
+/// <remarks>
+/// <list type="table">
+/// <item><term><c>NOTIFICATION_PUSH_TOKEN_REJECTED</c>（422）</term><description>网关拒绝这个令牌，不入库；向推送 SDK 要一个新令牌再注册，同一个令牌重试没有意义。</description></item>
+/// <item><term><c>NOTIFICATION_PUSH_GATEWAY_THROTTLED</c>（429）</term><description>网关节流，什么都没改，原有的注册照常收推送；过 <see cref="RetryAfterSeconds"/> 再试。</description></item>
+/// <item><term><c>NOTIFICATION_PUSH_GATEWAY_UNAVAILABLE</c>（503）</term><description>网关不可达，什么都没改，原有的注册照常收推送；退避重试。</description></item>
+/// <item><term><c>NOTIFICATION_PUSH_STORE_FAILED</c>（503）</term><description>验证过了但没写进库；应当重试。</description></item>
+/// </list>
+/// </remarks>
+public class PushRegistrationFailureDetails
+{
+    /// <summary>客户端是否应当重试这次注册（同一个令牌）。</summary>
+    public bool Retryable { get; set; }
+
+    /// <summary>建议的等待秒数；没有建议时为 <see langword="null"/>，由客户端自己退避。</summary>
+    public int? RetryAfterSeconds { get; set; }
+
+    /// <summary>这台设备原有的注册（如果有）是否原样保留、仍在收推送。</summary>
+    public bool PreviousRegistrationKept { get; set; }
+}
+
+/// <summary>
 /// 按令牌注销一台设备（登出时用）。
 /// </summary>
 /// <remarks>
@@ -87,6 +122,9 @@ public class AnonymousDeviceRegistrationDto
     /// 客户端不需要为此写一条控制流分支。
     /// </remarks>
     public string? DeviceKey { get; set; }
+
+    /// <summary>这次注册给出的租约到期时间（UTC）。到期前再注册一次或调续期接口即可延长。</summary>
+    public DateTime ExpiresAt { get; set; }
 }
 
 /// <summary>
@@ -118,6 +156,15 @@ public class PushDeviceDto
     public string? ExternalDeviceId { get; set; }
 
     public DateTime LastSeenAt { get; set; }
+
+    /// <summary>
+    /// 注册租约的到期时间（UTC）。过了它不再向这台设备投递，到期前注册或续期会延长它。
+    /// </summary>
+    /// <remarks>租约出现之前注册、此后再没注册过的行，按最后上报时间加租约时长算出这个值。</remarks>
+    public DateTime ExpiresAt { get; set; }
+
+    /// <summary>租约是否已过期（过期的设备不再收到推送）。</summary>
+    public bool IsExpired { get; set; }
 
     public DateTime CreationTime { get; set; }
 }
@@ -207,6 +254,11 @@ public class PushDeviceResolution
     /// <summary>在注册表里已经找不到的设备 Id。</summary>
     public List<Guid> DeviceIdsNotFound { get; set; } = [];
 
+    /// <summary>
+    /// 还在注册表里、但租约已过期的设备 Id：不投递。客户端续期或重新注册后它就回来，Id 不变。
+    /// </summary>
+    public List<Guid> DeviceIdsExpired { get; set; } = [];
+
     /// <summary>是否每个请求的设备都解析到了。</summary>
-    public bool IsComplete => DeviceIdsNotFound.Count == 0;
+    public bool IsComplete => DeviceIdsNotFound.Count == 0 && DeviceIdsExpired.Count == 0;
 }

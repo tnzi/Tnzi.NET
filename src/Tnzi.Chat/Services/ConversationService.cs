@@ -30,6 +30,9 @@ public class ConversationService : ApplicationService, IConversationService
     /// </summary>
     private readonly IFunctionAuthorizationService? _functionAuthorization;
 
+    /// <summary>界面上显示的角色名（可选：未注册时成员与单聊对象不带角色）。</summary>
+    private readonly ChatRoleLabelResolver? _roleLabels;
+
     public ConversationService(
         IServiceProvider serviceProvider,
         IRepository<Conversation, Guid> conversationRepository,
@@ -43,7 +46,8 @@ public class ConversationService : ApplicationService, IConversationService
         IUserTenantScopeProvider userScope,
         IRepository<User, Guid> userRepository,
         IFileReadAccessProbe? fileAccess = null,
-        IFunctionAuthorizationService? functionAuthorization = null) : base(serviceProvider)
+        IFunctionAuthorizationService? functionAuthorization = null,
+        ChatRoleLabelResolver? roleLabels = null) : base(serviceProvider)
     {
         _conversationRepository = Check.NotNull(conversationRepository);
         _memberRepository = Check.NotNull(memberRepository);
@@ -57,6 +61,15 @@ public class ConversationService : ApplicationService, IConversationService
         _userRepository = Check.NotNull(userRepository);
         _fileAccess = fileAccess;
         _functionAuthorization = functionAuthorization;
+        _roleLabels = roleLabels;
+    }
+
+    /// <summary>每个用户要显示的角色名；关闭或未注册时为空字典（不查库）。</summary>
+    private async Task<IReadOnlyDictionary<Guid, IReadOnlyList<string>>> ResolveRoleLabelsAsync(IEnumerable<Guid> userIds)
+    {
+        if (_roleLabels is null || !_roleLabels.Enabled)
+            return new Dictionary<Guid, IReadOnlyList<string>>();
+        return await _roleLabels.ResolveAsync(userIds);
     }
 
     internal static string DirectKeyFor(Guid a, Guid b) =>
@@ -460,6 +473,7 @@ public class ConversationService : ApplicationService, IConversationService
         var ids = members.Select(m => m.UserId).ToList();
         var profiles = await _contactService.ResolveProfilesAsync(ids);
         var presenceMap = (await _presence.ResolveEffectiveAsync(ids)).ToDictionary(p => p.UserId);
+        var roleLabels = await ResolveRoleLabelsAsync(ids);
         var mine = me.HasValue ? members.FirstOrDefault(m => m.UserId == me.Value) : null;
 
         var dto = new ConversationDto
@@ -488,7 +502,8 @@ public class ConversationService : ApplicationService, IConversationService
                     Role = m.Role,
                     Alias = m.Alias,
                     Status = pr?.Status,
-                    LastSeenAt = pr?.LastSeenAt
+                    LastSeenAt = pr?.LastSeenAt,
+                    Roles = roleLabels.TryGetValue(m.UserId, out var labels) ? labels.ToList() : null
                 };
             }).ToList()
         };
@@ -601,10 +616,12 @@ public class ConversationService : ApplicationService, IConversationService
             // (the conversation stays, but they can no longer take part). Empty when the
             // gate is inactive → no one flagged.
             var disabledPeers = await _access.FilterDisabledAsync(peerIds);
+            var peerRoles = await ResolveRoleLabelsAsync(peerIds);
             foreach (var i in items.Where(i => i.PeerUserId.HasValue))
             {
                 if (presenceMap.TryGetValue(i.PeerUserId!.Value, out var pr)) i.PeerStatus = pr.Status;
                 i.PeerDisabled = disabledPeers.Contains(i.PeerUserId!.Value);
+                if (peerRoles.TryGetValue(i.PeerUserId!.Value, out var labels)) i.PeerRoles = labels.ToList();
             }
         }
 

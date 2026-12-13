@@ -293,7 +293,7 @@ function summaryColumnsOf(srow: Record<string, VNodeChild>): CardColumn[] {
   border: none;
   border-radius: 6px;
   background: transparent;
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
   cursor: pointer;
 }
 .t-data-cards__check:active {

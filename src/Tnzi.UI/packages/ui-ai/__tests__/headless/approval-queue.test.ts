@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApprovalQueue, type ApprovalSource, type PendingInteraction } from '../../src/headless/approval-queue';
+import { createApprovalQueue, type ApprovalSource, type PendingInteraction, answerThroughSource, toApprovalOutcome } from '../../src/headless/approval-queue';
 
 const NOW = Date.parse('2026-11-08T10:00:00Z');
 const later = (minutes = 5) => new Date(NOW + minutes * 60_000).toISOString();
@@ -134,8 +134,8 @@ describe('createApprovalQueue', () => {
     queue.follow('t1', false);
     await vi.waitFor(() => expect(queue.items.value).toHaveLength(2));
 
-    await expect(queue.answer('a:1', { optionId: 'allow_once' })).resolves.toBe('answered');
-    await expect(queue.answer('a:2', { optionId: 'x' })).resolves.toBe('closed');
+    await expect(queue.answer('a:1', { optionId: 'allow_once' })).resolves.toEqual({ status: 'answered', resolution: null });
+    await expect(queue.answer('a:2', { optionId: 'x' })).resolves.toEqual({ status: 'closed', resolution: null });
     expect(queue.items.value).toEqual([]);
     // still listed by its source for a moment: stays out
     await queue.refresh();
@@ -230,13 +230,37 @@ describe('createApprovalQueue', () => {
     const first = queue.answer('a:1', { optionId: 'allow_once' });
     expect(queue.answering.value.has('a:1')).toBe(true);
     finish?.();
-    await expect(first).resolves.toBe('answered');
+    await expect(first).resolves.toEqual({ status: 'answered', resolution: null });
     expect(queue.answering.value.has('a:1')).toBe(false);
     expect(a.answer).toHaveBeenCalledWith(expect.objectContaining({ key: 'a:1' }), { optionId: 'allow_once' });
 
-    await expect(queue.answer('a:2', { optionId: 'x' })).resolves.toBe('closed');
+    await expect(queue.answer('a:2', { optionId: 'x' })).resolves.toEqual({ status: 'closed', resolution: null });
     expect(queue.items.value).toEqual([]);
-    await expect(queue.answer('missing', { optionId: 'x' })).resolves.toBe('closed');
+    await expect(queue.answer('missing', { optionId: 'x' })).resolves.toEqual({ status: 'closed', resolution: null });
+  });
+
+  it('passes on how a closed item had ended, and treats nothing returned as answered', async () => {
+    const a = source('a', () => [item('a:1'), item('a:2', at(1))]);
+    const resolution = { status: 'approved' as const, optionLabel: 'Allow once', resolvedOn: 'phone' };
+    a.answer.mockImplementationOnce(async () => ({ status: 'closed' as const, resolution }));
+    a.answer.mockImplementationOnce(async () => undefined);
+    const queue = createApprovalQueue({ sources: [a], intervalMs: 0 });
+    queue.follow('t1', false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(2));
+
+    await expect(queue.answer('a:1', { optionId: 'x' })).resolves.toEqual({ status: 'closed', resolution });
+    await expect(queue.answer('a:2', { optionId: 'x' })).resolves.toEqual({ status: 'answered', resolution: null });
+    expect(queue.items.value).toEqual([]);
+  });
+
+  it('answers outside a queue through the source, with the same outcome', async () => {
+    const a = source('a', () => []);
+    a.answer.mockImplementationOnce(async () => 'closed' as const);
+    a.answer.mockImplementationOnce(async () => ({ status: 'answered' as const, resolution: { status: 'declined' as const } }));
+    await expect(answerThroughSource(a, item('a:9'), { optionId: 'x' })).resolves.toEqual({ status: 'closed', resolution: null });
+    // a resolution only goes with `closed`
+    await expect(answerThroughSource(a, item('a:9'), { optionId: 'x' })).resolves.toEqual({ status: 'answered', resolution: null });
+    expect(toApprovalOutcome('answered')).toEqual({ status: 'answered', resolution: null });
   });
 
   it('a refused answer keeps the card and rejects', async () => {
@@ -249,5 +273,85 @@ describe('createApprovalQueue', () => {
     await expect(queue.answer('a:1', { optionId: 'x' })).rejects.toThrow('nope');
     expect(queue.items.value).toHaveLength(1);
     expect(queue.answering.value.size).toBe(0);
+  });
+  it('refresh() joins an ask already out; refresh({ afterChanges }) waits for it and asks again', async () => {
+    let list: PendingInteraction[] = [];
+    const releases: Array<() => void> = [];
+    const a = source('a', () => {
+      const snapshot = list;
+      return new Promise<readonly PendingInteraction[]>((r) => releases.push(() => r(snapshot)));
+    });
+    const queue = createApprovalQueue({ sources: [a], intervalMs: 0 });
+    queue.follow('t1', false);
+    expect(a.load).toHaveBeenCalledTimes(1);
+
+    // The caller changes something after the ask went out
+    list = [item('a:new')];
+    const joined = queue.refresh();
+    const fresh = queue.refresh({ afterChanges: true });
+    const freshToo = queue.refresh({ afterChanges: true });
+    expect(a.load).toHaveBeenCalledTimes(1);
+
+    releases.shift()?.();
+    await joined;
+    // The joined ask read the sources before the change
+    expect(queue.items.value).toEqual([]);
+    await vi.waitFor(() => expect(a.load).toHaveBeenCalledTimes(2));
+    releases.shift()?.();
+    await Promise.all([fresh, freshToo]);
+    // Both waiting callers shared the one new ask, which sees the change
+    expect(a.load).toHaveBeenCalledTimes(2);
+    expect(queue.items.value.map((i) => i.key)).toEqual(['a:new']);
+  });
+
+  it('refresh({ afterChanges }) with nothing out asks at once, and still asks after an ask that failed', async () => {
+    const a = source('a', () => [item('a:1')]);
+    const queue = createApprovalQueue({ sources: [a], intervalMs: 0 });
+    queue.follow('t1', false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(1));
+    await queue.refresh({ afterChanges: true });
+    expect(a.load).toHaveBeenCalledTimes(2);
+
+    a.load.mockRejectedValueOnce(new Error('down'));
+    const errors: string[] = [];
+    const failing = createApprovalQueue({ sources: [a], intervalMs: 0, onError: (_e, id) => errors.push(id) });
+    failing.follow('t2', false);
+    await failing.refresh({ afterChanges: true });
+    expect(errors).toEqual(['a']);
+    expect(failing.items.value.map((i) => i.key)).toEqual(['a:1']);
+  });
+
+  it('tells onAnswered of an answer that came back, not of one that failed; a throwing listener does not change the outcome', async () => {
+    const a = source('a', () => [item('a:1'), item('a:2', at(1)), item('a:3', at(2))]);
+    a.answer.mockImplementationOnce(async () => 'answered' as const);
+    a.answer.mockRejectedValueOnce(new Error('nope'));
+    a.answer.mockImplementationOnce(async () => 'closed' as const);
+    const seen: Array<[string, string, string]> = [];
+    let throwNext = false;
+    const queue = createApprovalQueue({
+      sources: [a],
+      intervalMs: 0,
+      onAnswered: (it, answer, outcome) => {
+        seen.push([it.key, answer.optionId, outcome.status]);
+        if (throwNext) throw new Error('listener');
+      },
+    });
+    queue.follow('t1', false);
+    await vi.waitFor(() => expect(queue.items.value).toHaveLength(3));
+
+    await queue.answer('a:1', { optionId: 'yes' });
+    await expect(queue.answer('a:2', { optionId: 'yes' })).rejects.toThrow('nope');
+    throwNext = true;
+    const unhandled = vi.fn();
+    const original = globalThis.queueMicrotask;
+    globalThis.queueMicrotask = (cb) => original(() => { try { cb(); } catch (error) { unhandled(error); } });
+    try {
+      await expect(queue.answer('a:3', { optionId: 'no' })).resolves.toEqual({ status: 'closed', resolution: null });
+      await Promise.resolve();
+    } finally {
+      globalThis.queueMicrotask = original;
+    }
+    expect(unhandled).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([['a:1', 'yes', 'answered'], ['a:3', 'no', 'closed']]);
   });
 });

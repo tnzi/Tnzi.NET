@@ -13,7 +13,8 @@
       </div>
     </div>
     <p v-if="inlineHint" class="t-detail-block__hint">{{ inlineHint }}</p>
-    <slot />
+    <TLoadState v-if="props.loading || blockFailed" :loading="props.loading" :error="props.error" :error-title="props.errorTitle" :min-height="64" v-bind="retryBinding" />
+    <slot v-else />
   </div>
 </template>
 
@@ -36,12 +37,17 @@
  * Spacing BETWEEN blocks is the host's: a section decides whether its blocks
  * are separated by a rule, a divider or nothing.
  *
+ * Data states, as on `TDetailSection`: `loading` (a spinner) and `error` (an
+ * error alert with Retry, emitting `retry` when listened to) replace the body;
+ * the title and `#actions` stay.
+ *
  * (Doc comment in the script, not above the root element: a leading comment
  * node in `<template>` makes the component multi-root and breaks fallthrough.)
  */
-import { computed } from 'vue'
+import { computed, getCurrentInstance } from 'vue'
 import { TSvgIcon } from '@tnzi/ui'
 import THint from '../display/THint.vue'
+import TLoadState from '../display/TLoadState.vue'
 import type { TDetailSectionHintMode } from './TDetailSection.vue'
 
 /** Where a block's `hint` goes; the same two placements as a section's. */
@@ -60,13 +66,31 @@ interface Props {
    * the block it explains.
    */
   hintMode?: TDetailBlockHintMode
+  /** The block's data is loading: a spinner replaces the body. */
+  loading?: boolean
+  /** The block's data failed to load (`Error`, message or `true`): an error alert replaces the body. */
+  error?: unknown
+  /** Title of the error alert (default "Failed to load data"). */
+  errorTitle?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
   icon: undefined,
   hint: undefined,
   hintMode: 'inline',
+  loading: false,
+  error: undefined,
+  errorTitle: undefined,
 })
+
+const emit = defineEmits<{
+  /** The error alert's Retry button. */
+  (e: 'retry'): void
+}>()
+
+const instance = getCurrentInstance()
+const blockFailed = computed(() => props.error !== undefined && props.error !== null && props.error !== false && props.error !== '')
+const retryBinding = computed(() => (instance?.vnode.props?.onRetry ? { onRetry: () => emit('retry') } : {}))
 
 // One hint, two mutually exclusive placements, as in TDetailSection.
 const inlineHint = computed(() => (props.hintMode === 'inline' ? props.hint : undefined))

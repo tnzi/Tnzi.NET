@@ -17,15 +17,27 @@
  * once the components stopped being split across two directories.
  */
 export { default as TChatApp } from './components/chat/TChatApp.vue';
-export type { ThemePref, ChatAppView, BuiltinViewId, ChatAppAttachmentsResult } from './components/chat/TChatApp.vue';
+export type { ThemePref, ChatAppView, BuiltinViewId, ChatAppAttachmentsResult, ChatNavLayout, CommandPaletteOptions } from './components/chat/TChatApp.vue';
 export type { ThreadItem } from './components/chat/TThreadList.vue';
 export type { ThreadIcon, ThreadIconResolver } from './components/chat/thread-icon';
 export { default as TRecentsPage } from './components/chat/TRecentsPage.vue';
 export { RECENTS_VIEW_ID } from './headless/recents';
 export type { RecentThreadsController, RecentsPreferences } from './headless/recents';
 export type { ChatScrollMode } from './headless/useAutoScroll';
+/* The server half of find in the conversation (`threadFind`), for a product that keeps its threads itself. */
+export type { ThreadFindSearch, ThreadFindServerResult, ThreadFindHit } from './headless/useThreadFind';
+/* What a conversation's usage is metered on (`meter`): which limits the composer speaks of. */
+export type { ChatUsageMeter, PlatformUsageMeter, SubscriptionUsageMeter, OwnKeyUsageMeter } from './headless/usage-meter';
+/* The limits the usage ring beside the avatar shows (`usageSources`), and the ring itself for an account bar of a product's own. */
+export type { UsageSource, UsageSourceStatus } from './headless/usage-indicator';
+export { default as TUsageIndicator } from './components/context/TUsageIndicator.vue';
 export type { LandingChip } from './components/chat/TLandingPage.vue';
+export type { DictationSilenceStop } from './components/chat/composer-types';
+export type { DictationMode } from './headless/useDictationShortcut';
+export type { TranscribeAudio, TranscribeContext } from './headless/useVoiceInput';
 export type { NavItem, NavGroup, NavGroupAction, NavItemAction, NavBadgeTone } from './components/layout/TSidebarNav.vue';
+export { applyNavMove } from './headless/nav-reorder';
+export type { NavMove } from './headless/nav-reorder';
 /* The rail's building blocks, for a product's own entries in the `#rail` /
    `#rail-threads` slots: an icon button with its tooltip, a button opening a
    panel beside the rail, the conversation list that panel shows by default,
@@ -45,7 +57,8 @@ export { useChatViewFill } from './headless/useChatViewFill';
 export { default as TAsidePanel } from './components/layout/TAsidePanel.vue';
 /* What the shell's own composer pieces take: the `/` menu's commands, and the cards a
    conversation waits on its user for (`approvals`, `describeApproval`). */
-export type { SlashMenuItem } from './headless/slash-menu';
+export type { SlashMenuItem, SlashItemKind } from './headless/slash-menu';
+export type { ReplyQuote } from './headless/reply-quote';
 export type { SlashCommandsState } from './components/chat/TSlashCommandMenu.vue';
 export type { ApprovalQueue, ApprovalSource, PendingInteraction } from './headless/approval-queue';
 export type { ApprovalCardModel } from './headless/approval-card';

@@ -124,3 +124,40 @@ export function sizeNavbar(navbarEl: Element | null | undefined): void {
   if (!navbarEl) return;
   engineApp()?.navbar?.size?.(navbarEl);
 }
+
+/**
+ * The element the engine moves an open overlay into (the engine app's root),
+ * as a plain element, or undefined before the app exists. Handing it to an
+ * overlay as its container makes the engine wrap it with the overlay's own
+ * DOM helper: an app whose bundler loaded the engine's overlay modules and
+ * its core with two copies of that helper otherwise fails to move the
+ * overlay ("appendChild ... is not of type 'Node'").
+ */
+export function overlayContainer(): HTMLElement | undefined {
+  const el = engineApp()?.el;
+  return el instanceof HTMLElement ? el : undefined;
+}
+
+const HELD_SHEET_PARAMS = ['swipeToClose', 'closeByBackdropClick', 'closeByOutsideClick', 'closeOnEscape'] as const;
+const heldSheets = new WeakMap<object, Record<string, unknown>>();
+
+/**
+ * Keep the engine's sheet on `sheetEl` from closing by a swipe down, a tap
+ * on the backdrop or outside, or Escape (`held`), or give those back. The
+ * engine reads these settings at each gesture, so they apply at once. A
+ * sheet the engine has not created yet is left alone; call again once it is
+ * open.
+ */
+export function holdSheetOpen(sheetEl: Element | null | undefined, held: boolean): void {
+  const sheet = (sheetEl as { f7Modal?: { params?: Record<string, unknown> } } | null | undefined)?.f7Modal;
+  const params = sheet?.params;
+  if (!sheet || !params) return;
+  const saved = heldSheets.get(sheet);
+  if (held && !saved) {
+    heldSheets.set(sheet, Object.fromEntries(HELD_SHEET_PARAMS.map(key => [key, params[key]])));
+    for (const key of HELD_SHEET_PARAMS) params[key] = false;
+  } else if (!held && saved) {
+    heldSheets.delete(sheet);
+    for (const key of HELD_SHEET_PARAMS) params[key] = saved[key];
+  }
+}

@@ -567,7 +567,7 @@ provideLoginContext(loginContext)
   border: 1px solid transparent;
 }
 .t-login__notice--warning {
-  color: var(--tnzi-warning, #b45309);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #b45309));
   background: rgb(var(--tnzi-warning-rgb, 245 158 11) / 0.1);
   border-color: rgb(var(--tnzi-warning-rgb, 245 158 11) / 0.35);
 }

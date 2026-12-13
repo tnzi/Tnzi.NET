@@ -27,9 +27,13 @@ import type {
   OptOutQueryDto,
   CreateOptOutDto,
   AnonymousDeviceRegistrationDto,
+  MarkPushReadDto,
   PushDeviceDto,
   PushDeviceQueryDto,
+  PushReadResultDto,
+  PushReadTagsDto,
   RegisterPushDeviceDto,
+  RenewPushDeviceDto,
   UnregisterPushDeviceDto,
 } from './types';
 import type { TrendInterval } from './metadata';
@@ -59,6 +63,7 @@ const DEVICES_BASE = '/notifications/devices';
  */
 export const PUSH_DEVICE_KEY_HEADER = 'X-Device-Key';
 const ADMIN_DEVICES_BASE = '/admin/notification-devices';
+const PUSH_BASE = '/notifications/push';
 
 /**
  * Admin Notification Management API
@@ -368,6 +373,10 @@ export function usePushDeviceApi(client: HttpClient) {
     register: (data: RegisterPushDeviceDto) =>
       client.post<PushDeviceDto>(`${DEVICES_BASE}`, data),
 
+    /** Extend this device's lease without re-sending its details. 404 when the token is not registered. */
+    renew: (data: RenewPushDeviceDto) =>
+      client.post<PushDeviceDto>(`${DEVICES_BASE}/renew`, data),
+
     /** List the current user's registered devices. Tokens come back masked. */
     getMine: () =>
       client.get<PushDeviceDto[]>(`${DEVICES_BASE}`),
@@ -438,6 +447,12 @@ export function usePushDeviceApi(client: HttpClient) {
         deviceKey ? { headers: { [PUSH_DEVICE_KEY_HEADER]: deviceKey } } : undefined,
       ),
 
+    /** Extend this anonymous device's lease. 404 when the key matches no row. */
+    renewAnonymous: (deviceKey: string) =>
+      client.post<AnonymousDeviceRegistrationDto>(`${DEVICES_BASE}/anonymous/renew`, undefined, {
+        headers: { [PUSH_DEVICE_KEY_HEADER]: deviceKey },
+      }),
+
     /**
      * Unregister this anonymous device.
      *
@@ -450,6 +465,25 @@ export function usePushDeviceApi(client: HttpClient) {
       client.post<void>(`${DEVICES_BASE}/anonymous/unregister`, undefined, {
         headers: { [PUSH_DEVICE_KEY_HEADER]: deviceKey },
       }),
+  };
+}
+
+/**
+ * Tagged push read state (`Tnzi.Notification.Push`).
+ *
+ * Mark notifications read when the user has seen them elsewhere; devices that
+ * allow silent pushes get a `dismiss` message, web push clients pick the tags up
+ * from the next push's data or from `getReadTags`.
+ */
+export function usePushReadApi(client: HttpClient) {
+  return {
+    /** Mark tags as read for the current user. */
+    markRead: (data: MarkPushReadDto) =>
+      client.post<PushReadResultDto>(`${PUSH_BASE}/read`, data),
+
+    /** Tags read but not yet cleared on one of the current user's devices. */
+    getReadTags: (deviceId: string) =>
+      client.get<PushReadTagsDto>(`${PUSH_BASE}/devices/${deviceId}/read-tags`),
   };
 }
 

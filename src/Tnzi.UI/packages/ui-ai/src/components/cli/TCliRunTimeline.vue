@@ -166,7 +166,7 @@ function outputText(row: CliTimelineToolRow): string {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text);
 }
 .t-cli-timeline--scroll {
@@ -188,7 +188,7 @@ function outputText(row: CliTimelineToolRow): string {
 .t-cli-timeline__thinking {
   margin: 0;
   line-height: 1.6;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-secondary);
   border-left: 2px solid var(--tnzi-ai-border);
   padding-left: 10px;
@@ -208,7 +208,7 @@ function outputText(row: CliTimelineToolRow): string {
   min-width: 0;
 }
 .t-cli-timeline__tool-name {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   padding: 2px 6px;
   border-radius: var(--tnzi-ai-radius-inner);
   background: var(--tnzi-ai-fill-secondary);
@@ -221,7 +221,7 @@ function outputText(row: CliTimelineToolRow): string {
   white-space: nowrap;
 }
 .t-cli-timeline__args {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-secondary);
   min-width: 0;
 }
@@ -234,7 +234,7 @@ function outputText(row: CliTimelineToolRow): string {
   border-radius: var(--tnzi-ai-radius-inner);
   background: var(--tnzi-ai-fill-code);
   border: none;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-code);
   line-height: var(--tnzi-ai-code-line-height, 1.5);
   overflow-x: auto;
   position: relative;
@@ -247,14 +247,14 @@ function outputText(row: CliTimelineToolRow): string {
   background: none;
   padding: 0;
   cursor: pointer;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-accent-text);
 }
 .t-cli-timeline__notice {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   min-width: 0;
   color: var(--tnzi-ai-text-secondary);
 }
@@ -265,12 +265,12 @@ function outputText(row: CliTimelineToolRow): string {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-cli-timeline__empty {
   margin: 0;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-secondary);
 }
 </style>

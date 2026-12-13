@@ -162,7 +162,7 @@ describe('TThreadComposer primary button', () => {
     expect(primary(el).dataset.action).toBe('send');
   });
 
-  it('Enter during a dictation sends, ends it, and late words do not refill the box', async () => {
+  it('Enter during a dictation ends it, waits for its last words and sends them; later words do not refill the box', async () => {
     vi.stubGlobal('SpeechRecognition', FakeRecognition);
     const send = vi.fn();
     const text = ref('');
@@ -181,9 +181,17 @@ describe('TThreadComposer primary button', () => {
 
     el.querySelector('textarea')!.dispatchEvent(enter());
     await settle();
-    expect(send).toHaveBeenCalledWith('hello');
     expect(recogniser!.stopped).toBe(true);
+    expect(send).not.toHaveBeenCalled();
+
+    // The recogniser's last result comes after stop, then its end.
     recogniser!.hear('hello there');
+    recogniser!.onend?.();
+    await settle();
+    expect(send).toHaveBeenCalledWith('hello there');
+    expect(text.value).toBe('');
+
+    recogniser!.hear('hello there again');
     await settle();
     expect(text.value).toBe('');
   });

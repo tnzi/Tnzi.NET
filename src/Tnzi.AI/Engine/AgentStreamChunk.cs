@@ -121,6 +121,11 @@ public class AgentStreamChunk
     public DateTime? UsageLimitResetsAt { get; set; }
 
     /// <summary>
+    /// 错误码为 <c>AI_TURN_INTERRUPTED</c> 时为什么被中断（<see cref="ThreadMessageInterruptionCauses"/>）；不知道时为 null。
+    /// </summary>
+    public string? InterruptionCause { get; set; }
+
+    /// <summary>
     /// 错误码为 <c>AI_USAGE_LIMIT_REACHED</c> 时，到上限的是哪个窗口。
     /// </summary>
     public UsageLimitWindow? UsageLimitWindow { get; set; }

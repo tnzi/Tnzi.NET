@@ -13,12 +13,14 @@
  *       { key: 'channels', label: 'Channels', icon: 'mdi:link-variant', group: 'Cowork', component: ChannelsSection },
  *     ],
  *     hideGroups: ['ai-tools'],
+ *     hideSettings: ['ai.Ai:TitleModel'],
  *   },
  * })
  * ```
  */
 import type { App, Component, InjectionKey } from 'vue'
 import { inject } from 'vue'
+import type { HiddenSettings } from '../components/settings/settings-visibility'
 
 export interface AdminSettingsSection {
   /** Unique section key (used as nav key `custom:<key>`). */
@@ -66,6 +68,15 @@ export interface AdminSettingsConfig {
   sections?: AdminSettingsSection[]
   /** Hide built-in schema-driven groups by group key (e.g. 'ai-tools'). */
   hideGroups?: string[]
+  /**
+   * Hide single settings, for a setting the app edits in a panel of its own
+   * while the rest of its group stays: field keys as the backend sends them
+   * (`'Ai:TitleModel'`), the same qualified by group key (`'ai.Ai:TitleModel'`),
+   * or a predicate returning `true` for a field to hide. A group left with no
+   * field drops out of the nav, and "Restore defaults" on a group with hidden
+   * fields resets only the fields on screen.
+   */
+  hideSettings?: HiddenSettings
   /**
    * Hide the built-in "Advanced / Parameters" section (the raw setting-value
    * table). Default `false` (shown when the caller holds `system.parameter.view`).

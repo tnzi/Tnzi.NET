@@ -372,7 +372,9 @@ const scopeAttrs = useConfigScopeAttrs()
       tabindex="-1"
       :aria-label="parentItem ? parentItem.label : label"
       :style="[menuStyle, scopeAttrs.style]"
-     :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
+      :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']"
+      :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']"
+    >
       <template v-if="parentItem">
         <button
           type="button"

@@ -433,7 +433,7 @@ function monthsAgo(n: number) {
   padding: 0;
   font: inherit;
   font-weight: 600;
-  color: var(--tnzi-primary, #18a058);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #18a058));
   cursor: pointer;
 }
 
@@ -443,5 +443,5 @@ function monthsAgo(n: number) {
 .fin-stmt__amountlabel { letter-spacing: 0.04em; }
 
 /* 逾期到期日着色：类由列 render 打在单元格内，需要 :deep 穿透。 */
-.fin-stmt__doc :deep(.fin-stmt__overdue) { color: var(--tnzi-error, #d03050); }
+.fin-stmt__doc :deep(.fin-stmt__overdue) { color: var(--tnzi-error-text, var(--tnzi-error, #d03050)); }
 </style>

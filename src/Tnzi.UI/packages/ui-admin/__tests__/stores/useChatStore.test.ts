@@ -31,6 +31,43 @@ describe('useChatStore', () => {
     expect(store.totalUnread).toBe(2)
   })
 
+  it('splits unread into muted and unmuted for the launcher', async () => {
+    const store = useChatStore(); store.init(mockBridge() as never)
+    await store.fetchConversations()
+    store.conversations.find(c => c.id === 'c2')!.unreadCount = 4
+    store.conversations.find(c => c.id === 'c2')!.isMuted = true
+    expect(store.totalUnread).toBe(6)
+    expect(store.unmutedUnread).toBe(2)
+    expect(store.mutedUnread).toBe(4)
+  })
+
+  it('opening a group loads member roles only when roles are shown', async () => {
+    const bridge = {
+      ...mockBridge(),
+      listConversations: vi.fn(async () => [
+        { id: 'g1', type: 'Group', title: 'Team', unreadCount: 0, isMuted: false, memberCount: 3, lastMessageAt: '2026-01-02T00:00:00Z' },
+      ]),
+      getConversation: vi.fn(async () => ({
+        id: 'g1', members: [
+          { userId: 'u1', name: 'Alice', role: 'Member', roles: ['Finance'] },
+          { userId: 'u2', name: 'Bob', role: 'Member', roles: null },
+        ],
+      })),
+    }
+    const store = useChatStore(); store.init(bridge as never)
+    await store.fetchConversations()
+
+    await store.openConversation('g1')
+    expect(bridge.getConversation).not.toHaveBeenCalled()
+
+    store.config = { ...store.config, showUserRoles: true }
+    await store.openConversation('g1')
+    await vi.waitFor(() => expect(store.memberRolesByConv.g1).toEqual({ u1: ['Finance'] }))
+
+    store.reset()
+    expect(store.memberRolesByConv).toEqual({})
+  })
+
   it('openConversation loads messages + marks read (clears that unread)', async () => {
     const store = useChatStore(); store.init(mockBridge() as never)
     await store.fetchConversations()

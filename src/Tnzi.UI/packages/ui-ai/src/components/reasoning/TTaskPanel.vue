@@ -20,8 +20,13 @@
  * A running task has a Stop button when the conversation can stop a single task (`useChatThreads().stopTask`, through
  * the view). A sub-agent another sub-agent dispatched shows no steps: the CLI does not stream them. The CLI does not
  * stream a background command's output either: the panel shows how it ended once it has.
+ *
+ * Shown from the view (no `toolCall`, not `embedded`), Escape steps out one level, as Back does: to the sub-agent this
+ * one was opened from, else the view closes. Not while focus is in a field, a menu or a dialog (they own Escape), nor
+ * while an input method composes; the Escape it takes reaches no other handler. Where the view says so (`backLayer`),
+ * a phone's back does the same. Leaving a level puts focus back on what opened it, without scrolling.
  */
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { formatAiMessage, useAiI18n } from '../../i18n/index'
 import type { ChatMessage, ToolCallInfo } from '../../headless/useChat'
@@ -44,7 +49,8 @@ import TShimmer from '../streaming/TShimmer.vue'
 import TStreamLoader from '../streaming/TStreamLoader.vue'
 import TSubAgentStep from './TSubAgentStep.vue'
 import TToolCall from './TToolCall.vue'
-import { provideMessageToolCalls, useSubAgentView } from './sub-agent-view'
+import { useBackLayer } from '../../headless/back-layers'
+import { isTaskViewEscape, leaveTaskView, provideMessageToolCalls, useSubAgentView } from './sub-agent-view'
 
 const props = withDefaults(
   defineProps<{
@@ -147,10 +153,52 @@ function stop(): void {
   if (taskId.value) void view?.stop(taskId.value)
 }
 
+const root = ref<HTMLElement | null>(null)
+
+/* The view's levels are this panel's to step through only when it shows what the view has open. */
+const stepsThroughView = computed(() => !props.embedded && !props.toolCall && !!view?.current.value && !!call.value)
+
+function leave(how: 'back' | 'close'): void {
+  if (!view) return
+  /* Looked up before leaving: the panel may be gone once the side panel has turned back. */
+  const near = root.value?.closest('aside') ?? root.value?.parentElement ?? null
+  void leaveTaskView(view, how, { near, fallback: () => (root.value?.isConnected ? root.value : null) })
+}
+
+function back(): void {
+  leave('back')
+}
+
 function close(): void {
-  view?.close()
+  leave('close')
   emit('close')
 }
+
+/* Escape anywhere outside what owns it (fields, menus, dialogs). Handled on the panel too, so a side panel around it
+   (which closes on Escape when it covers the screen) does not see the same press. */
+function onEscape(event: KeyboardEvent): void {
+  if (!stepsThroughView.value || !isTaskViewEscape(event)) return
+  event.preventDefault()
+  event.stopImmediatePropagation()
+  back()
+}
+function listenEscape(on: boolean): void {
+  if (typeof document === 'undefined') return
+  if (on) document.addEventListener('keydown', onEscape)
+  else document.removeEventListener('keydown', onEscape)
+}
+watch(stepsThroughView, listenEscape, { immediate: true })
+onBeforeUnmount(() => listenEscape(false))
+
+/* A phone's back steps out one level as Escape does; the entry stays while a level is still open. */
+useBackLayer(
+  () => stepsThroughView.value,
+  () => {
+    back()
+    return view?.current.value ? false : undefined
+  },
+  { enabled: () => !!view?.backLayer.value },
+)
 
 const statusIcon: Record<string, string> = {
   completed: 'lucide:check',
@@ -162,10 +210,13 @@ const statusIcon: Record<string, string> = {
 <template>
   <section
     v-if="call"
+    ref="root"
     class="t-task-panel"
     :class="[`is-${status}`, `is-${kind}`, { 'is-embedded': embedded }]"
     :aria-label="embedded ? undefined : title"
     data-task-panel
+    :tabindex="stepsThroughView ? -1 : undefined"
+    @keydown="onEscape"
   >
     <header v-if="!embedded" class="t-task-panel__header">
       <button
@@ -173,7 +224,7 @@ const statusIcon: Record<string, string> = {
         type="button"
         class="t-task-panel__icon-btn"
         :aria-label="t.tasks.back"
-        @click="view.back()"
+        @click="back"
       >
         <Icon icon="lucide:arrow-left" aria-hidden="true" />
       </button>
@@ -292,9 +343,11 @@ const statusIcon: Record<string, string> = {
   min-width: 0;
   padding: 12px 16px 24px;
   color: var(--tnzi-ai-text);
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 20px;
 }
+/* Focus lands on the panel itself only when what opened a level is gone: no ring for that. */
+.t-task-panel:focus { outline: none; }
 .t-task-panel.is-embedded {
   gap: 12px;
   padding: 4px 0 0;
@@ -312,7 +365,7 @@ const statusIcon: Record<string, string> = {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--tnzi-ai-font-size-prose);
+  font-size: var(--tnzi-ai-chat-font-size-body);
   font-weight: 600;
   line-height: 22px;
 }
@@ -346,7 +399,7 @@ const statusIcon: Record<string, string> = {
   border-radius: var(--tnzi-ai-radius-pill);
   background: var(--tnzi-ai-tool-call-bg);
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -369,7 +422,7 @@ const statusIcon: Record<string, string> = {
   background: var(--tnzi-ai-fill-secondary);
   color: var(--tnzi-ai-text);
   font: inherit;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -387,7 +440,7 @@ const statusIcon: Record<string, string> = {
   border-radius: var(--tnzi-ai-control-radius-lg);
   background: var(--tnzi-ai-tool-call-bg);
   color: var(--tnzi-ai-text);
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 500;
 }
 .t-task-panel__now-mark {
@@ -416,7 +469,7 @@ const statusIcon: Record<string, string> = {
   flex: 1 1 100%;
   min-width: 0;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 18px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -432,7 +485,7 @@ const statusIcon: Record<string, string> = {
 .t-task-panel__heading {
   margin: 0;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-weight: 600;
   line-height: 18px;
 }
@@ -443,7 +496,7 @@ const statusIcon: Record<string, string> = {
 .t-task-panel__note {
   margin: 0;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
 }
 .t-task-panel__command {
   position: relative;
@@ -454,7 +507,7 @@ const statusIcon: Record<string, string> = {
   background: var(--tnzi-ai-code-bg);
   color: var(--tnzi-ai-text);
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-code);
   line-height: 18px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -475,7 +528,7 @@ const statusIcon: Record<string, string> = {
   padding: 0 6px;
   border-radius: var(--tnzi-ai-control-radius-tiny);
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 18px;
   background: var(--tnzi-ai-tool-call-bg);
 }
@@ -506,7 +559,7 @@ const statusIcon: Record<string, string> = {
   border-radius: var(--tnzi-ai-radius-pill);
   background: var(--tnzi-ai-tool-call-bg);
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
@@ -522,7 +575,7 @@ const statusIcon: Record<string, string> = {
   padding-left: 10px;
   border-left: 2px solid var(--tnzi-ai-border);
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 19px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -545,7 +598,7 @@ const statusIcon: Record<string, string> = {
   border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-tool-call-bg);
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 19px;
 }
 /* The fold is on the text itself, inside the padding: a clamped box with padding shows part of the next line. */
@@ -568,7 +621,7 @@ const statusIcon: Record<string, string> = {
   background: transparent;
   color: var(--tnzi-ai-accent-text);
   font: inherit;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   text-align: left;
   cursor: pointer;
 }

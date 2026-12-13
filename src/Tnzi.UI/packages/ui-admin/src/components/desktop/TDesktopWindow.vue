@@ -53,7 +53,7 @@ const t = (key: string, fallback: string): string => props.translate?.(key, fall
 
 const location = computed(() => props.win.stack[props.win.stackIndex])
 const routeName = computed(() => location.value?.name)
-const title = computed(() => resolveWindowTitle(props.win.title, props.translate))
+const title = computed(() => resolveWindowTitle(props.win.title, props.translate, props.win.titleIsText === true))
 const icon = computed(() => resolveWindowIcon(props.win.icon, routeName.value))
 /** The same module colour the desktop icon and the taskbar button carry, so a
  *  window is recognisable as "the green one" across all three surfaces. */

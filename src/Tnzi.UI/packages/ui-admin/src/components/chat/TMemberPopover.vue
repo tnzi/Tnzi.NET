@@ -31,6 +31,7 @@
             <div class="t-member-popover__name">
               {{ profile.name }}<span v-if="alias" class="t-member-popover__alias"> ({{ alias }})</span>
             </div>
+            <TRoleTags v-if="profile.roles?.length" :roles="profile.roles" :max="3" class="t-member-popover__roles" />
             <div v-if="presenceOn" class="t-member-popover__status-text" :class="`t-member-popover__status-text--${statusKind(profile.status)}`">
               {{ statusLabel(profile.status) }}
             </div>
@@ -92,6 +93,7 @@ import { ref, computed, watch } from 'vue'
 import { NPopover, NPopconfirm, NButton, NSpin } from 'naive-ui'
 import { Icon } from '@iconify/vue'
 import { UserPresenceStatus } from '@tnzi/core/services/chat'
+import TRoleTags from './TRoleTags.vue'
 import type { ChatContactProfileDto } from '@tnzi/core/services/chat'
 import { formatDateTime } from '@tnzi/core'
 import { useChatStore } from '../../stores/useChatStore'
@@ -206,6 +208,11 @@ function isOffline(status: UserPresenceStatus): boolean {
   display: flex;
   flex-direction: column;
   gap: 3px;
+}
+
+.t-member-popover__roles {
+  align-self: flex-start;
+  max-width: 100%;
 }
 
 .t-member-popover__name {

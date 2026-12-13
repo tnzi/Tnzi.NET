@@ -7,6 +7,7 @@
     :translate="t"
     :detail-width="720"
     :detail-title="detailTitle"
+    v-bind="$attrs"
   >
     <template #form="{ formData, mode }">
       <TFormSchemaRenderer
@@ -228,6 +229,11 @@ import {
   toPayRunPayload,
   type PayRunRow,
 } from './pay-run-config'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createPayrollBridge({ client: useAdminClient() })
 const t = makePageTranslator('payroll.payRuns')
@@ -546,7 +552,7 @@ const rowActions: RowAction<PayRunRow>[] = [
 
 .pr-run-detail__error,
 .pr-payslip__error {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
   font-size: 13px;
   margin: 8px 0;
 }

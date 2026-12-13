@@ -110,15 +110,15 @@ function t(key: string, fallback: string): string {
   flex-shrink: 0;
   border-radius: var(--tnzi-admin-radius-md, 8px);
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.12);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-widget-ai-usage__icon[data-tone='info'] {
   background: rgb(var(--tnzi-info-rgb, 32 128 240) / 0.12);
-  color: var(--tnzi-info);
+  color: var(--tnzi-info-text, var(--tnzi-info));
 }
 .t-widget-ai-usage__icon[data-tone='success'] {
   background: rgb(var(--tnzi-success-rgb, 24 160 88) / 0.12);
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-widget-ai-usage__text {
   display: flex;

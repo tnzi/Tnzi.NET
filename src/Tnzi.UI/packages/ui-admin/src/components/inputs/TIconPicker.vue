@@ -242,10 +242,10 @@ function clear(): void {
 }
 .t-icon-picker__cell:hover {
   background: var(--tnzi-primary-100);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-icon-picker__cell--active {
   border-color: var(--tnzi-primary);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 </style>

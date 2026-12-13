@@ -11,8 +11,13 @@
  * and the list offer a Stop button only where stopping works.
  *
  * Despite its name the view opens any task: a background command opens the same panel (`TTaskPanel`) as a sub-agent.
+ *
+ * Leaving a level (Escape, Back, a phone's back, Close) puts focus back on what opened it: the element given to `open`
+ * (else the one focused then), or, when that one is gone, an element marked `data-task-opener="<id>"` (a step's row,
+ * a list's row). Focus moves without scrolling, so the conversation stays where it was.
  */
-import { computed, inject, provide, ref, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue'
+import { computed, inject, nextTick, provide, ref, watch, type ComputedRef, type InjectionKey, type Ref } from 'vue'
+import { isImeComposing } from '@tnzi/core/utils'
 import type { ToolCallInfo } from '../../headless/useChat'
 import type { TaskEntry } from '../../headless/cli-tasks'
 
@@ -28,10 +33,17 @@ export interface SubAgentView {
   readonly panel: ComputedRef<boolean>
   /** Stops a task; null when the conversation cannot. */
   readonly stopTask: ComputedRef<StopTaskHandler | null>
+  /** Whether a phone's back steps out of the view, one level per press, as Escape does. */
+  readonly backLayer: ComputedRef<boolean>
   /** Task ids asked to stop, until the task says it stopped. */
   readonly stopping: Readonly<Ref<ReadonlySet<string>>>
-  /** Show a sub-agent. From another sub-agent's view (`from`), Back returns there. */
-  open(id: string, options?: { readonly from?: string | null }): void
+  /**
+   * Show a sub-agent. From another sub-agent's view (`from`), Back returns there. `opener` is the element it was opened
+   * from, where focus returns when the view leaves it; default: the element focused now.
+   */
+  open(id: string, options?: { readonly from?: string | null; readonly opener?: HTMLElement | null }): void
+  /** The element the view of `id` was opened from, while that view is open (`id` is current or on the trail). */
+  opener(id: string): HTMLElement | null
   /** Return to the sub-agent this one was opened from; closes when there is none. */
   back(): void
   close(): void
@@ -46,6 +58,18 @@ export interface SubAgentViewOptions {
   readonly panel?: () => boolean
   /** How to stop a task; none = no Stop buttons. */
   readonly stopTask?: () => StopTaskHandler | null | undefined
+  /**
+   * Whether a phone's back (button or edge swipe) steps out of the view, one level per press, as Escape does. Turn it
+   * on where the view is a screen of its own (`TChatApp`: its side panel on a narrow screen). Default: false.
+   */
+  readonly backLayer?: () => boolean
+}
+
+/** The element that has focus, unless that is nothing in particular (the body). */
+function focusedElement(): HTMLElement | null {
+  if (typeof document === 'undefined') return null
+  const active = document.activeElement
+  return active instanceof HTMLElement && active !== document.body ? active : null
 }
 
 /** A view's state. `TChatApp` makes one and provides it; a custom shell does the same with `provideSubAgentView`. */
@@ -55,6 +79,15 @@ export function createSubAgentView(options: SubAgentViewOptions = {}): SubAgentV
   const stopping = ref<ReadonlySet<string>>(new Set())
   const panel = computed(() => options.panel?.() ?? true)
   const stopTask = computed(() => options.stopTask?.() ?? null)
+  const backLayer = computed(() => options.backLayer?.() ?? false)
+  /* Not reactive: only read when a level is left. Replaced, never changed in place. */
+  let openers: ReadonlyMap<string, HTMLElement> = new Map()
+  const withOpener = (base: ReadonlyMap<string, HTMLElement>, id: string, el: HTMLElement | null) => {
+    const next = new Map(base)
+    if (el) next.set(id, el)
+    else next.delete(id)
+    return next
+  }
 
   const without = (id: string): ReadonlySet<string> => {
     const next = new Set(stopping.value)
@@ -67,18 +100,30 @@ export function createSubAgentView(options: SubAgentViewOptions = {}): SubAgentV
     trail,
     panel,
     stopTask,
+    backLayer,
     stopping,
     open(id, openOptions) {
-      if (openOptions?.from && openOptions.from !== id) trail.value = [...trail.value, openOptions.from]
-      else trail.value = []
+      const opener = openOptions?.opener === undefined ? focusedElement() : openOptions.opener
+      if (openOptions?.from && openOptions.from !== id) {
+        trail.value = [...trail.value, openOptions.from]
+        openers = withOpener(openers, id, opener)
+      } else {
+        trail.value = []
+        openers = withOpener(new Map(), id, opener)
+      }
       current.value = id
+    },
+    opener(id) {
+      return openers.get(id) ?? null
     },
     back() {
       const previous = trail.value[trail.value.length - 1]
+      if (current.value) openers = withOpener(openers, current.value, null)
       trail.value = trail.value.slice(0, -1)
       current.value = previous ?? null
     },
     close() {
+      openers = new Map()
       trail.value = []
       current.value = null
     },
@@ -124,6 +169,87 @@ export function provideMessageToolCalls(toolCalls: Readonly<Ref<readonly ToolCal
 /** The tool calls of the message being drawn; empty outside a message. */
 export function useMessageToolCalls(): Readonly<Ref<readonly ToolCallInfo[]>> {
   return inject(MESSAGE_TOOL_CALLS_KEY, ref([]))
+}
+
+/** Marks an element that opens a task's view (value: the task's call id), so focus can find it again. */
+export const TASK_OPENER_ATTRIBUTE = 'data-task-opener'
+
+/*
+ * Where Escape belongs to something else: a field (it edits, or cancels its own edit), a menu or a list box (it closes
+ * them), a dialog (it closes the dialog).
+ */
+const OWNS_ESCAPE = [
+  'input',
+  'textarea',
+  'select',
+  '[contenteditable]:not([contenteditable="false"])',
+  '[role="textbox"]',
+  '[role="combobox"]',
+  '[role="searchbox"]',
+  '[role="menu"]',
+  '[role="menubar"]',
+  '[role="listbox"]',
+  '[role="dialog"]',
+  '[role="alertdialog"]',
+].join(', ')
+
+/**
+ * Whether a key press is the Escape that steps out of a task's view: a plain Escape no one took yet
+ * (`defaultPrevented`), not committing an input method's text, with focus outside anything that owns Escape, and no
+ * modal dialog open.
+ */
+export function isTaskViewEscape(event: KeyboardEvent): boolean {
+  if (event.key !== 'Escape' || event.defaultPrevented || isImeComposing(event)) return false
+  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return false
+  const target = event.target
+  if (target instanceof Element && target.closest(OWNS_ESCAPE)) return false
+  const doc = target instanceof Node ? target.ownerDocument ?? (target as Document) : globalThis.document
+  return !doc?.querySelector?.('[aria-modal="true"]')
+}
+
+/**
+ * The element to put focus back on after leaving the view of `id`: the one it was opened from when it is still on the
+ * page, else the first element marked as opening it, looked for in `near` first (the region that showed the view: a
+ * row of the side panel's list beats the same task's step in the conversation), then in the whole document.
+ */
+export function findTaskOpener(id: string, remembered: HTMLElement | null, near?: ParentNode | null): HTMLElement | null {
+  if (remembered?.isConnected) return remembered
+  if (typeof document === 'undefined') return null
+  /* Compared as an attribute value, not put into a selector: an id may hold any character. */
+  const marked = (root: ParentNode): HTMLElement | null =>
+    [...root.querySelectorAll<HTMLElement>(`[${TASK_OPENER_ATTRIBUTE}]`)].find((el) => el.getAttribute(TASK_OPENER_ATTRIBUTE) === id) ?? null
+  const nearby = near && (!(near instanceof Node) || near.isConnected) ? marked(near) : null
+  return nearby ?? marked(document)
+}
+
+export interface LeaveTaskViewOptions {
+  /** The region that shows the view (the side panel), where the opener is looked for first. */
+  readonly near?: ParentNode | null
+  /** Where focus goes when the opener is gone and a level is still open (the panel). */
+  readonly fallback?: () => HTMLElement | null
+}
+
+/**
+ * Leaves the view one level (`back`: to the sub-agent this one was opened from, else closed) or all the way (`close`),
+ * then puts focus on what opened the level left (`findTaskOpener`), or, when that is gone and a level is still open,
+ * on `fallback()`. Focus moves without scrolling. Resolves once focus has moved.
+ */
+export async function leaveTaskView(
+  view: SubAgentView,
+  how: 'back' | 'close',
+  options: LeaveTaskViewOptions = {},
+): Promise<void> {
+  const leaving = how === 'back' ? view.current.value : view.trail.value[0] ?? view.current.value
+  if (!leaving) return
+  const remembered = view.opener(leaving)
+  if (how === 'back') view.back()
+  else view.close()
+  /* The host reacts to the change (the side panel turns back to its previous tab, or closes) before focus can land. */
+  await nextTick()
+  await nextTick()
+  if (typeof document === 'undefined') return
+  const target = findTaskOpener(leaving, remembered, options.near) ?? (view.current.value ? options.fallback?.() ?? null : null)
+  target?.focus({ preventScroll: true })
 }
 
 /** Stopping tasks from a list of them: the list's own handler (`stopTask`) wins over the view's. */

@@ -152,7 +152,7 @@ async function submitApply() {
   text-align: center;
 }
 .fin-apply__error {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 
 .fin-apply__row {
@@ -176,7 +176,7 @@ async function submitApply() {
 }
 
 .fin-apply__mismatch {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 
 .fin-apply__footer {

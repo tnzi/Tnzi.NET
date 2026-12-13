@@ -104,6 +104,15 @@ export default defineConfig({
     },
   },
 
+  rules: [
+    // The conversation's five type sizes (`--tnzi-ai-chat-font-size-*`, see
+    // docs/design/ui-ai-design-system.md 3.3). The chat, reasoning, approvals
+    // and cli components size text only with these.
+    ...(['body', 'label', 'caption', 'badge', 'code'] as const).map(
+      (step) => [`text-chat-${step}`, { 'font-size': `var(--tnzi-ai-chat-font-size-${step})` }] as [string, Record<string, string>],
+    ),
+  ],
+
   shortcuts: {
     // Layout helpers (mirrors @tnzi/ui shortcuts for consistency).
     'flex-center': 'flex items-center justify-center',

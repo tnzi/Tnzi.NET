@@ -38,7 +38,8 @@ public class ChatConfigService : ApplicationService, IChatConfigService
             MessageSound = o.MessageSound,
             NewMessageEffect = o.NewMessageEffect,
             FlashTitleOnMessage = o.FlashTitleOnMessage,
-            EnableFileMessages = o.EnableFileMessages
+            EnableFileMessages = o.EnableFileMessages,
+            ShowUserRoles = o.ShowUserRoles
         });
     }
 }

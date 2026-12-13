@@ -17,6 +17,7 @@ export {
   WorkflowExecutionStatus,
   EvaluationRunStatus,
   UsageGranularity,
+  UsageMeteringSource,
   UsageLimitWindow,
   UsageLimitMode,
   SkillScope,
@@ -51,8 +52,17 @@ export const AiChatErrorCodes = {
   ModelNotAllowed: 'AI_MODEL_NOT_ALLOWED',
   /** The turn's reasoning effort is not one its model offers to this user. */
   EffortNotAllowed: 'AI_EFFORT_NOT_ALLOWED',
-  /** The thread has a reply in progress: stop it before editing or regenerating. */
+  /** The thread has a reply in progress: stop it before editing, regenerating or continuing. */
   ThreadRunInProgress: 'AI_THREAD_RUN_IN_PROGRESS',
+  /**
+   * The turn was interrupted (the service restarted, or the CLI process exited mid-turn). On a stream's terminal event,
+   * with `interruptionCause` and `runId`: the reply keeps what was written and can be continued once (`continueRun`).
+   */
+  TurnInterrupted: 'AI_TURN_INTERRUPTED',
+  /** The turn cannot be continued: it was not interrupted, was already continued, or the conversation moved on since. */
+  TurnNotContinuable: 'AI_TURN_NOT_CONTINUABLE',
+  /** The thread's queue holds messages: send or remove them before continuing an interrupted turn. */
+  ThreadQueueNotEmpty: 'AI_THREAD_QUEUE_NOT_EMPTY',
   /** The message to edit or regenerate from is not a user message of the thread. */
   MessageNotEditable: 'AI_MESSAGE_NOT_EDITABLE',
   /** The agent is not available for chat to this user. */
@@ -85,4 +95,22 @@ export const AiChatErrorCodes = {
   QueuedMessageNotTaken: 'AI_QUEUED_MESSAGE_NOT_TAKEN',
   /** The turn a queued message waited for (or was handed to) was stopped, so it was not sent: held for the user to send or remove. */
   QueuedTurnStopped: 'AI_QUEUED_TURN_STOPPED',
+  /**
+   * The turn a queued message waited for (or was handed to) failed or was interrupted (the model's API, a usage limit, a
+   * timeout, its host lost), so it was not sent: held for the user to send, resume or remove.
+   */
+  QueuedTurnFailed: 'AI_QUEUED_TURN_FAILED',
+  /**
+   * The thread already has a user message with this `clientMessageId` (an earlier request got through): no second turn
+   * was started. `errorDetails` is a `ClientMessageDto`.
+   */
+  DuplicateClientMessage: 'AI_DUPLICATE_CLIENT_MESSAGE',
+  /** No conversation of the caller's has a message (sent or queued) with this client id: the request did not get through. */
+  ClientMessageNotFound: 'AI_CLIENT_MESSAGE_NOT_FOUND',
+  /** The thread cannot be rewound now: a turn runs, a request waits for an answer, or messages are queued. */
+  ThreadBusy: 'AI_THREAD_BUSY',
+  /** The message to rewind to is not one of the caller's own user messages in the thread. */
+  MessageNotRewindable: 'AI_MESSAGE_NOT_REWINDABLE',
+  /** The message to fork from is not an answer that ended a completed turn. */
+  MessageNotForkable: 'AI_MESSAGE_NOT_FORKABLE',
 } as const;

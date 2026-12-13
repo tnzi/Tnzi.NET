@@ -29,6 +29,15 @@ public class UsageLog : CreationAuditedEntity<Guid>, IMultiTenant
     public Guid? ThreadId { get; set; }
 
     /// <summary>
+    /// 产生这一行的运行（可选）：外部 CLI 运行是 <c>CliRun</c> 的 id，内建引擎是开了运行追踪时 <c>AgentRun</c> 的 id。
+    /// </summary>
+    /// <remarks>
+    /// 不建外键：两类运行在不同的表里，运行记录清理后用量行仍要留着。不唯一：一次外部 CLI 运行按模型各写一行，
+    /// 内建运行审批后续跑也会再写一行。消费方要按运行去重时，自己的唯一键至少带上 <see cref="Model"/>。
+    /// </remarks>
+    public Guid? RunId { get; set; }
+
+    /// <summary>
     /// 提供商名称
     /// </summary>
     public string Provider { get; set; } = string.Empty;
@@ -62,6 +71,12 @@ public class UsageLog : CreationAuditedEntity<Guid>, IMultiTenant
     /// 请求耗时（毫秒）
     /// </summary>
     public long DurationMs { get; set; }
+
+    /// <summary>
+    /// 这一行由谁计量、由谁付费。只有 <see cref="UsageMeteringSource.Platform"/> 的行带成本、进预算；
+    /// 别的来源只记 token（成本恒为 null）。
+    /// </summary>
+    public UsageMeteringSource MeteringSource { get; set; }
 
     /// <summary>
     /// 预估成本（美元），根据模型成本率和 Token 用量在写入时计算

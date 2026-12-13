@@ -139,15 +139,23 @@ public class CsvBuilderTests
         Assert.ThrowsAny<ArgumentException>(() => new CsvBuilder(" "));
     }
 
+    // decimal literals rather than [InlineData] doubles: how a double attribute argument becomes a
+    // decimal parameter is up to the test runner and differs between environments (1.005 arrived as
+    // 1.00499999999999989...), so the expected values must not pass through double at all.
+    public static TheoryData<decimal, string> FixedScaleCases => new()
+    {
+        { 1.5m, "1.50" },          // 补零：自然标度会写成 "1.5",金额列必须对齐
+        { 1234.5m, "1234.50" },
+        { 0m, "0.00" },
+        { -1234.5m, "-1234.50" },  // 负号保留,不得被公式注入防护加引号
+        { 2.345m, "2.35" },        // 中值远离零
+        { -2.345m, "-2.35" },
+        { 2.344m, "2.34" },
+        { 1.005m, "1.01" },
+    };
+
     [Theory]
-    [InlineData(1.5, "1.50")]          // 补零：自然标度会写成 "1.5",金额列必须对齐
-    [InlineData(1234.5, "1234.50")]
-    [InlineData(0, "0.00")]
-    [InlineData(-1234.5, "-1234.50")]  // 负号保留,不得被公式注入防护加引号
-    [InlineData(2.345, "2.35")]        // 中值远离零
-    [InlineData(-2.345, "-2.35")]
-    [InlineData(2.344, "2.34")]
-    [InlineData(1.005, "1.01")]
+    [MemberData(nameof(FixedScaleCases))]
     public void Money_NormalisesToFixedScale(decimal input, string expected)
     {
         Assert.Equal(expected, CsvBuilder.Money(input)!.Value.ToString(CultureInfo.InvariantCulture));
@@ -163,10 +171,15 @@ public class CsvBuilderTests
         Assert.Equal("x,,-12.50", csv.ToString().TrimEnd('\r', '\n'));
     }
 
+    public static TheoryData<int, decimal, string> RequestedDecimalsCases => new()
+    {
+        { 0, 1234.5m, "1235" },
+        { 1, 1234.55m, "1234.6" },
+        { 4, 1.5m, "1.5000" },
+    };
+
     [Theory]
-    [InlineData(0, 1234.5, "1235")]
-    [InlineData(1, 1234.55, "1234.6")]
-    [InlineData(4, 1.5, "1.5000")]
+    [MemberData(nameof(RequestedDecimalsCases))]
     public void Money_HonoursRequestedDecimals(int decimals, decimal input, string expected)
     {
         Assert.Equal(expected, CsvBuilder.Money(input, decimals)!.Value.ToString(CultureInfo.InvariantCulture));

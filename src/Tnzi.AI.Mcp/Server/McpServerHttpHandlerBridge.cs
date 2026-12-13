@@ -33,7 +33,11 @@ public sealed class McpServerHttpHandlerBridge
         var host = GetHost();
         var args = request.Params?.Arguments ?? new Dictionary<string, JsonElement>();
         return new ValueTask<CallToolResult>(
-            host.CallToolAsync(request.Params?.Name ?? string.Empty, args, cancellationToken));
+            host.CallToolAsync(
+                request.Params?.Name ?? string.Empty,
+                args,
+                McpToolCallIds.FromMeta(request.Params?.Meta),
+                cancellationToken));
     }
 
     private IMcpServerHost GetHost()

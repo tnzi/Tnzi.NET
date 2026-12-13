@@ -91,3 +91,140 @@
 .tnzi-mobile-sheet__body.page-content .searchbar:not(.searchbar-inline) input[type='text'] {
   border-radius: var(--f7-searchbar-input-border-radius);
 }
+
+/* TMobileButton variants: the colours come from --tnzi-mobile-button-*,
+   falling back to the accent colour and the system red. */
+.tnzi-mobile-button--primary {
+  --f7-button-fill-bg-color: var(--tnzi-mobile-button-primary-bg, var(--f7-theme-color));
+  --f7-button-fill-text-color: var(--tnzi-mobile-button-primary-text, var(--tnzi-mobile-on-color, #fff));
+  --f7-button-fill-pressed-bg-color: var(--tnzi-mobile-button-primary-pressed-bg, var(--f7-theme-color-shade));
+}
+.tnzi-mobile-button--secondary {
+  --f7-button-tonal-bg-color: var(--tnzi-mobile-button-secondary-bg, rgba(var(--f7-theme-color-rgb), 0.15));
+  --f7-button-tonal-pressed-bg-color: var(--tnzi-mobile-button-secondary-pressed-bg, rgba(var(--f7-theme-color-rgb), 0.25));
+  --f7-button-tonal-text-color: var(--tnzi-mobile-button-secondary-text, var(--f7-theme-color));
+  --f7-button-text-color: var(--tnzi-mobile-button-secondary-text, var(--f7-theme-color));
+}
+.tnzi-mobile-button--danger {
+  --f7-button-fill-bg-color: var(--tnzi-mobile-button-danger-bg, var(--tnzi-mobile-color-red));
+  --f7-button-fill-text-color: var(--tnzi-mobile-button-danger-text, var(--tnzi-mobile-on-color, #fff));
+  --f7-button-fill-pressed-bg-color: var(--tnzi-mobile-button-danger-pressed-bg, var(--tnzi-mobile-button-danger-bg, var(--tnzi-mobile-color-red)));
+}
+.tnzi-mobile-button--small {
+  --f7-button-height: var(--tnzi-mobile-button-small-height, 32px);
+  --f7-button-font-size: var(--tnzi-mobile-font-subheadline, 15px);
+  --f7-button-padding-horizontal: 12px;
+}
+.tnzi-mobile-button--medium {
+  --f7-button-height: var(--tnzi-mobile-button-height, 44px);
+  --f7-button-font-size: var(--tnzi-mobile-font-body, 17px);
+  --f7-button-padding-horizontal: 16px;
+  --f7-button-font-weight: 600;
+}
+.tnzi-mobile-button--large {
+  --f7-button-height: var(--tnzi-mobile-button-large-height, 50px);
+  --f7-button-font-size: var(--tnzi-mobile-font-body, 17px);
+  --f7-button-padding-horizontal: 20px;
+  --f7-button-font-weight: 600;
+}
+
+/* TMobileNavbar: the back link's text (the title of the page underneath)
+   gives way to the title: long ones end in an ellipsis. */
+.tnzi-mobile-navbar > .navbar-inner > .left .back > span:not(.icon) {
+  max-width: var(--tnzi-mobile-back-text-max-width, 30vw);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* TMobileListItem `badgeTone`: the engine's badge reads --f7-badge-*-color,
+   so the row sets them for its badge. */
+.tnzi-mobile-list-item--badge-accent {
+  --f7-badge-bg-color: var(--tnzi-mobile-badge-accent-bg, var(--f7-theme-color));
+  --f7-badge-text-color: var(--tnzi-mobile-badge-accent-text, var(--tnzi-mobile-on-color, #fff));
+}
+.tnzi-mobile-list-item--badge-danger {
+  --f7-badge-bg-color: var(--tnzi-mobile-badge-danger-bg, var(--tnzi-mobile-color-red));
+  --f7-badge-text-color: var(--tnzi-mobile-badge-danger-text, var(--tnzi-mobile-on-color, #fff));
+}
+.tnzi-mobile-list-item--badge-neutral {
+  --f7-badge-bg-color: var(--tnzi-mobile-badge-neutral-bg, var(--tnzi-mobile-fill));
+  --f7-badge-text-color: var(--tnzi-mobile-badge-neutral-text, var(--f7-text-color));
+}
+
+/* TMobileSheet: while a row of a sortable list in the body is dragged, the
+   body carries the engine's page class (see sortable-frame.ts). It must not
+   take the page's layout: no absolute full-size box, no page background. */
+.tnzi-mobile-sheet .tnzi-mobile-sheet__body.page {
+  position: static;
+  left: auto;
+  top: auto;
+  width: auto;
+  height: auto;
+  background-color: transparent;
+  z-index: auto;
+}
+
+/* TMobileList sortable: a row whose swipe actions are being dragged out or
+   are open hides its drag handle, which otherwise sits over the actions on
+   the right. */
+.tnzi-mobile-list .sortable-enabled li:not(.no-sorting):is(.swipeout-active, .swipeout-opened) > .sortable-handler {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* TMobileNavbar, Material theme: the engine gives the title its 16px start
+   margin only as the row's first child. An empty left side stays in the row
+   (see above), so the title follows it and lost the margin. */
+.md .tnzi-mobile-navbar--no-left > .navbar-inner:not(.navbar-inner-centered-title) > .left + .title {
+  margin-left: 16px;
+}
+
+/* TMobileSwipeAction with a package colour (gray, mint, ...): the engine's
+   swipe button reads --f7-swipeout-button-*-color. */
+.tnzi-mobile-swipe-action--tinted {
+  --f7-swipeout-button-bg-color: var(--tnzi-mobile-swipe-action-bg, var(--tnzi-mobile-swipe-action-default-bg));
+  --f7-swipeout-button-text-color: var(--tnzi-mobile-swipe-action-text, var(--tnzi-mobile-swipe-action-default-text));
+}
+
+/* The scrim behind modals (design variable --tnzi-mobile-scrim). The engine
+   paints these backdrops with a fixed colour, not a variable. */
+.tnzi-mobile-app :is(.custom-modal-backdrop, .actions-backdrop, .dialog-backdrop, .popover-backdrop, .popup-backdrop, .sheet-backdrop) {
+  background: var(--tnzi-mobile-scrim, rgba(0, 0, 0, 0.4));
+}
+
+/* The switch's border follows its track when on (--tnzi-mobile-toggle-on-bg);
+   the engine's default for both is the theme colour. */
+.tnzi-mobile-app,
+.tnzi-mobile-theme {
+  --f7-toggle-active-border-color: var(--tnzi-mobile-toggle-on-bg, var(--f7-theme-color));
+}
+
+/* TMobileInput / TMobileSelect, iOS theme: the engine leaves a field's label
+   without a colour of its own (`inherit`), so it took whatever text colour
+   the page had and could end up dark on the dark list. It reads
+   --tnzi-mobile-input-label instead, focused and invalid alike. The Material
+   theme keeps the engine's own label colours, which follow dark mode. */
+.ios .tnzi-mobile-app,
+.ios .tnzi-mobile-theme {
+  --f7-label-text-color: var(--tnzi-mobile-input-label);
+  --f7-label-focused-text-color: var(--tnzi-mobile-input-label);
+  --f7-label-invalid-text-color: var(--tnzi-mobile-input-label);
+}
+
+/* TMobileListItem `tip`: the ⓘ follows the title; a long title ends in an
+   ellipsis before it rather than pushing it out of the row. */
+.tnzi-mobile-list-item--tip .item-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.tnzi-mobile-list-item__title-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tnzi-mobile-list-item__tip {
+  flex: none;
+}

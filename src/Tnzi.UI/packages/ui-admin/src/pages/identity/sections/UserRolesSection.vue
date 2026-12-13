@@ -169,6 +169,6 @@ async function save(): Promise<void> {
 .ur-dirty {
   margin-right: auto;
   font-size: 12.5px;
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
 }
 </style>

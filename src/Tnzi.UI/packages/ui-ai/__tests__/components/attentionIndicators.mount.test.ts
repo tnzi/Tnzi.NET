@@ -118,7 +118,7 @@ describe('thread rows', () => {
     expect(words(rows[1]!)).toBe('From Schedule Digest ready Unread')
   })
 
-  it('the Recents page shows it in the cell it shares with the "..."', async () => {
+  it('the Recents page shows running beside the time, unread as the row\'s dot, and the origin icon first', async () => {
     const controller: RecentThreadsController = {
       preferences: ref(DEFAULT_RECENTS_PREFERENCES),
       setPreferences: vi.fn(async () => {}),
@@ -141,9 +141,10 @@ describe('thread rows', () => {
     }
     const root = mount(() => h(TRecentsPage, { controller, threadIcon }))
     await settle()
-    const ends = Array.from(root.querySelectorAll('.t-recents-page__end'))
-    expect(ends.map(statusOf)).toEqual(['running', 'unread', null])
-    expect(ends[2]!.querySelector('.t-thread-icon')).not.toBeNull()
+    const rows = Array.from(root.querySelectorAll('[data-thread-id]'))
+    expect(rows.map((row) => statusOf(row.querySelector('.t-list-item__meta')))).toEqual(['running', null, null])
+    expect(rows.map((row) => !!row.querySelector('[data-list-unread]'))).toEqual([true, true, false])
+    expect(rows.map((row) => !!row.querySelector('.t-list-item__prefix .t-thread-icon'))).toEqual([true, true, true])
   })
 
   it('the running ring stands still under reduced motion', () => {

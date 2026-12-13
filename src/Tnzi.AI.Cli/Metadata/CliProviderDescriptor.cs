@@ -287,4 +287,25 @@ public sealed record CliProviderDescriptor
     /// 远程目标（用户的工作区容器）里的进程能读到自己的环境变量，把服务器的凭据送过去等于交给了在那里跑的人。
     /// </summary>
     public bool AllowFallbackAuthTokenOnRemoteTargets { get; init; }
+
+    /// <summary>消费方的常驻说明经什么交给 CLI。缺省 <see cref="CliInstructionsChannel.None"/>：写成文件、请 agent 读。</summary>
+    public CliInstructionsChannel InstructionsChannel { get; init; }
+
+    /// <summary><see cref="CliInstructionsChannel.EnvironmentVariable"/> 时承载说明全文的环境变量名。</summary>
+    public string? InstructionsEnvironmentVariable { get; init; }
+
+    /// <summary>
+    /// <see cref="CliInstructionsChannel.AgentProfileFile"/> 时档案文件相对配置目录的路径（Kimi Code：<c>agents/tnzi-standing-instructions.md</c>）。
+    /// </summary>
+    public string? InstructionsConfigFile { get; init; }
+
+    /// <summary>续接会话时 CLI 用这一次交出的说明，还是会话开始时的那一份。</summary>
+    /// <remarks>
+    /// 两种都会在说明变了之后的下一轮写一段变更说明：会话里的历史是按旧说明做的，只换系统提示模型常常照着历史的样子接着做；
+    /// <see cref="CliInstructionsRefresh.KeptFromSessionStart"/> 时这段说明还是新增内容到达模型的唯一途径，所以带全文。
+    /// </remarks>
+    public CliInstructionsRefresh InstructionsRefresh { get; init; }
+
+    /// <summary>CLI 怎样读到消费方的技能目录。缺省 <see cref="CliSkillsMount.None"/>：在这一轮的上下文里列出目录。</summary>
+    public CliSkillsMount SkillsMount { get; init; }
 }

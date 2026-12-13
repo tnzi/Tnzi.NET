@@ -94,6 +94,32 @@ public class UsageLoggingMiddlewareTests
     }
 
     [Fact]
+    public async Task InvokeAsync_WithATrackedRun_CarriesTheRunId()
+    {
+        // 消费方按运行去重：内建运行开了追踪时，这一行带上运行记录的 id
+        var usageLogService = new Mock<IUsageLogService>();
+        var middleware = CreateMiddleware(usageLogService);
+        var context = CreateContext();
+        var run = new AgentRun { Id = Guid.NewGuid() };
+        context.Run = run;
+
+        await middleware.InvokeAsync(context, (ctx, ct) => Task.FromResult(new AgentRunResult { Response = "ok" }));
+
+        usageLogService.Verify(x => x.LogUsageAsync(It.Is<UsageLogEntry>(e => e.RunId == run.Id), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task InvokeAsync_WithoutRunTracking_LeavesTheRunIdEmpty()
+    {
+        var usageLogService = new Mock<IUsageLogService>();
+        var middleware = CreateMiddleware(usageLogService);
+
+        await middleware.InvokeAsync(CreateContext(), (ctx, ct) => Task.FromResult(new AgentRunResult { Response = "ok" }));
+
+        usageLogService.Verify(x => x.LogUsageAsync(It.Is<UsageLogEntry>(e => e.RunId == null), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task InvokeAsync_NextThrows_LogsUsageWithFailureAndRethrows()
     {
         // Arrange

@@ -71,13 +71,36 @@ public class ChatQueueService : ApplicationService, IChatQueueService
 
         // 已经交出去的在前（它们已经在 agent 手里），其余按发出的先后：要立即发送的那条在最前，然后按写下的顺序
         var rows = await _queue.AsQueryable()
-            .Where(m => m.ThreadId == threadId)
+            .Where(m => m.ThreadId == threadId && m.State != QueuedMessageState.Sent)
             .OrderByDescending(m => m.State == QueuedMessageState.Delivered || m.State == QueuedMessageState.HandedOver)
             .ThenByDescending(m => m.SendNow)
             .ThenBy(m => m.CreationTime)
             .ThenBy(m => m.Id)
             .ToListAsync(ct);
         return Ok(await ToDtosAsync(rows, ct));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<QueuedMessageDto>> GetAsync(Guid threadId, Guid messageId, Guid userId, CancellationToken ct = default)
+    {
+        if (!await _threadService.IsOwnerAsync(threadId, userId))
+        {
+            return ThreadNotFound<QueuedMessageDto>();
+        }
+
+        var row = await FindAsync(threadId, messageId, ct);
+        return row is null ? MessageNotFound<QueuedMessageDto>() : Ok((await ToDtosAsync([row], ct))[0]);
+    }
+
+    /// <inheritdoc />
+    public async Task<QueuedMessageDto?> FindByClientIdAsync(Guid clientMessageId, Guid userId, CancellationToken ct = default)
+    {
+        var owned = _threads.AsQueryable().Where(t => t.CreatorId == userId).Select(t => t.Id);
+        var row = await _queue.AsQueryable().AsNoTracking()
+            .Where(m => m.ClientMessageId == clientMessageId && m.UserId == userId && owned.Contains(m.ThreadId))
+            .OrderByDescending(m => m.CreationTime)
+            .FirstOrDefaultAsync(ct);
+        return row is null ? null : (await ToDtosAsync([row], ct))[0];
     }
 
     /// <inheritdoc />
@@ -92,6 +115,17 @@ public class ChatQueueService : ApplicationService, IChatQueueService
         if (await RefusedByPolicyAsync(ChatQueueOperation.Queue, threadId, userId, null, ct) is { } refusal)
         {
             return Fail<QueuedMessageDto>(refusal.Message!, refusal.Code ?? 403, refusal.ErrorCode);
+        }
+
+        // 同一个客户端 id 已经排过（请求断在半路，客户端又发了一次）：答已有的那条，不再排
+        if (input.ClientMessageId is { } clientMessageId && await FindInThreadByClientIdAsync(threadId, clientMessageId, ct) is { } already)
+        {
+            return Ok((await ToDtosAsync([already], ct))[0]);
+        }
+
+        if (input.Delivery is { } asked && !Enum.IsDefined(asked))
+        {
+            return Fail<QueuedMessageDto>($"'{asked}' is not a way a queued message can go.", 400, ErrorCodes.InvalidContent);
         }
 
         var options = _chatOptions.CurrentValue;
@@ -126,7 +160,7 @@ public class ChatQueueService : ApplicationService, IChatQueueService
             return Fail<QueuedMessageDto>("The reasoning effort is too long.", 400, ErrorCodes.InvalidContent);
         }
 
-        var count = await _queue.AsQueryable().CountAsync(m => m.ThreadId == threadId, ct);
+        var count = await _queue.AsQueryable().CountAsync(m => m.ThreadId == threadId && m.State != QueuedMessageState.Sent, ct);
         if (count >= options.Queue.MaxMessagesPerThread)
         {
             return Fail<QueuedMessageDto>(
@@ -153,11 +187,30 @@ public class ChatQueueService : ApplicationService, IChatQueueService
             Model = model,
             Effort = effort,
             State = QueuedMessageState.Queued,
+            Delivery = input.Delivery ?? QueuedMessageDelivery.IntoTurn,
+            ClientMessageId = input.ClientMessageId,
             AfterRunId = afterRunId == Guid.Empty ? null : afterRunId,
             AttachmentIds = ChatQueueHandover.SerializeIds(attachmentIds)
         };
         await _queue.InsertAsync(row, ct);
-        await _queue.SaveChangesAsync(ct);
+        try
+        {
+            await _queue.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (input.ClientMessageId is { } racedId)
+        {
+            // 同一个客户端 id 的另一次请求同一时刻排下了（唯一索引挡住了这一行）：丢掉这一行与它的附件，答那一条
+            _queue.Discard(row);
+            await DeleteAttachmentsAsync(attachmentIds, ct);
+            if (await FindInThreadByClientIdAsync(threadId, racedId, ct) is { } raced)
+            {
+                return Ok((await ToDtosAsync([raced], ct))[0]);
+            }
+
+            Logger.LogWarning(ex, "Could not queue a message in thread {ThreadId}", threadId);
+            throw;
+        }
+
         // 主人此刻发了一条消息，只是它要等着才进线程：列表现在就把这一行挪到该在的位置，送达时按同一个时间写，不再挪
         if (_threadWriter is not null)
         {
@@ -243,19 +296,43 @@ public class ChatQueueService : ApplicationService, IChatQueueService
         if (removed > 0)
         {
             // 附件随它走：它们还没挂到任何消息上，留着就是没人读得到的字节
-            var attachmentIds = ChatQueueHandover.ParseIds(existing?.AttachmentIds);
-            if (attachmentIds.Count > 0)
-            {
-                await _attachments.AsQueryable()
-                    .Where(a => attachmentIds.Contains(a.Id) && a.MessageId == null)
-                    .ExecuteDeleteAsync(ct);
-            }
-
+            await DeleteAttachmentsAsync(ChatQueueHandover.ParseIds(existing?.AttachmentIds), ct);
             return Ok();
         }
 
         var refused = await NotChangeableAsync<object>(threadId, messageId, ct);
         return Fail(refused.Message!, refused.Code ?? 404, refused.ErrorCode);
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<QueuedMessageDto>> SetDeliveryAsync(
+        Guid threadId, Guid messageId, Guid userId, QueuedMessageDelivery delivery, CancellationToken ct = default)
+    {
+        if (!await _threadService.IsOwnerAsync(threadId, userId))
+        {
+            return ThreadNotFound<QueuedMessageDto>();
+        }
+
+        if (!Enum.IsDefined(delivery))
+        {
+            return Fail<QueuedMessageDto>($"'{delivery}' is not a way a queued message can go.", 400, ErrorCodes.InvalidContent);
+        }
+
+        if (await RefusedByPolicyAsync(ChatQueueOperation.SetDelivery, threadId, userId, messageId, ct) is { } refusal)
+        {
+            return Fail<QueuedMessageDto>(refusal.Message!, refusal.Code ?? 403, refusal.ErrorCode);
+        }
+
+        // 只改还没交出的：已经写进进程、被收下或发出的，方式已经定了。改成并进这一轮后由执行它的副本下一次轮询时交出
+        var changed = await Changeable(_queue.AsQueryable().Where(m => m.Id == messageId && m.ThreadId == threadId))
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.Delivery, delivery), ct);
+        if (changed == 0)
+        {
+            return await NotChangeableAsync<QueuedMessageDto>(threadId, messageId, ct);
+        }
+
+        var row = await FindAsync(threadId, messageId, ct);
+        return row is null ? MessageNotFound<QueuedMessageDto>() : Ok((await ToDtosAsync([row], ct))[0]);
     }
 
     /// <inheritdoc />
@@ -292,6 +369,7 @@ public class ChatQueueService : ApplicationService, IChatQueueService
         var marked = await Changeable(_queue.AsQueryable().Where(m => m.Id == messageId))
             .ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.SendNow, true)
+                .SetProperty(m => m.Delivery, QueuedMessageDelivery.IntoTurn)
                 .SetProperty(m => m.State, QueuedMessageState.Queued)
                 .SetProperty(m => m.AfterRunId, target)
                 .SetProperty(m => m.Failure, (string?)null)
@@ -321,6 +399,41 @@ public class ChatQueueService : ApplicationService, IChatQueueService
 
         await CatchUpAsync(threadId, target, ct);
         return Ok(await CurrentDtoAsync(row, ct));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<List<QueuedMessageDto>>> ResumeAsync(Guid threadId, Guid userId, CancellationToken ct = default)
+    {
+        if (!await _threadService.IsOwnerAsync(threadId, userId))
+        {
+            return ThreadNotFound<List<QueuedMessageDto>>();
+        }
+
+        if (await RefusedByPolicyAsync(ChatQueueOperation.Resume, threadId, userId, null, ct) is { } refusal)
+        {
+            return Fail<List<QueuedMessageDto>>(refusal.Message!, refusal.Code ?? 403, refusal.ErrorCode);
+        }
+
+        var afterRunId = (await _dispatcher.GetActiveThreadRunIdsAsSystemAsync(threadId, ct))?.LastOrDefault();
+        Guid? target = afterRunId is { } id && id != Guid.Empty ? id : null;
+
+        // 以「还扣着」为条件放回：别的页面刚发出或删掉的不动
+        var resumed = await _queue.AsQueryable()
+            .Where(m => m.ThreadId == threadId && m.State == QueuedMessageState.Held)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(m => m.State, QueuedMessageState.Queued)
+                .SetProperty(m => m.SendNow, false)
+                .SetProperty(m => m.AfterRunId, target)
+                .SetProperty(m => m.Failure, (string?)null)
+                .SetProperty(m => m.FailureCode, (string?)null), ct);
+        if (resumed > 0)
+        {
+            Logger.LogInformation(
+                "Resumed {Count} held queued messages of thread {ThreadId} (after run {RunId})", resumed, threadId, target);
+            await CatchUpAsync(threadId, target, ct);
+        }
+
+        return await GetListAsync(threadId, userId, ct);
     }
 
     /// <summary>
@@ -406,6 +519,24 @@ public class ChatQueueService : ApplicationService, IChatQueueService
         return rows.Select(r => r.Id).ToList();
     }
 
+    /// <summary>删掉还没挂到任何消息上的排队附件。</summary>
+    private async Task DeleteAttachmentsAsync(IReadOnlyCollection<Guid> attachmentIds, CancellationToken ct)
+    {
+        if (attachmentIds.Count == 0)
+        {
+            return;
+        }
+
+        await _attachments.AsQueryable()
+            .Where(a => attachmentIds.Contains(a.Id) && a.MessageId == null)
+            .ExecuteDeleteAsync(ct);
+    }
+
+    /// <summary>线程里客户端 id 为 <paramref name="clientMessageId"/> 的排队消息（包括已经发出、还留着的）；没有时为 null。</summary>
+    private Task<QueuedThreadMessage?> FindInThreadByClientIdAsync(Guid threadId, Guid clientMessageId, CancellationToken ct)
+        => _queue.AsQueryable().AsNoTracking()
+            .FirstOrDefaultAsync(m => m.ThreadId == threadId && m.ClientMessageId == clientMessageId, ct);
+
     /// <summary>
     /// 消息等的那一轮已经不在跑（或者没有在跑的一轮）：现在就往前走，而不是等一个也许已经发过了的结束事件。
     /// </summary>
@@ -413,7 +544,7 @@ public class ChatQueueService : ApplicationService, IChatQueueService
     {
         if (afterRunId is not { } runId)
         {
-            await _delivery.AdvanceAsync(threadId, null, stopped: false, ct);
+            await _delivery.AdvanceAsync(threadId, null, ChatTurnEnding.Completed, ct);
             return;
         }
 
@@ -423,19 +554,19 @@ public class ChatQueueService : ApplicationService, IChatQueueService
             return;
         }
 
-        if (!statuses.TryGetValue(runId, out var status))
+        if (!statuses.TryGetValue(runId, out var state))
         {
-            await _delivery.AdvanceAsync(threadId, runId, stopped: false, ct);
+            await _delivery.AdvanceAsync(threadId, runId, ChatTurnEnding.Completed, ct);
             return;
         }
 
-        if (status is not (CliRunStatus.Queued or CliRunStatus.Dispatched or CliRunStatus.Running))
+        if (state.IsTerminal)
         {
-            await _delivery.AdvanceAsync(threadId, runId, stopped: status == CliRunStatus.Cancelled, ct);
+            await _delivery.AdvanceAsync(threadId, runId, state.Ending, ct);
         }
     }
 
-    /// <summary>这一行此刻的样子；已经作为一轮发出（行没了）时，是它发出那一刻的样子。</summary>
+    /// <summary>这一行此刻的样子；行已经不在（线程删了）时，是它发出那一刻的样子。</summary>
     private async Task<QueuedMessageDto> CurrentDtoAsync(QueuedThreadMessage row, CancellationToken ct)
     {
         var current = await FindAsync(row.ThreadId, row.Id, ct);
@@ -561,6 +692,7 @@ public class ChatQueueService : ApplicationService, IChatQueueService
             ThreadId = row.ThreadId,
             Text = row.Text,
             State = row.State,
+            Delivery = row.Delivery,
             SendNow = row.SendNow,
             Failure = row.Failure,
             FailureCode = row.FailureCode,
@@ -571,7 +703,8 @@ public class ChatQueueService : ApplicationService, IChatQueueService
             QueuedTime = row.CreationTime,
             Attachments = attachments,
             HandedToRunId = row.HandedToRunId,
-            ThreadMessageId = row.ThreadMessageId
+            ThreadMessageId = row.ThreadMessageId,
+            ClientMessageId = row.ClientMessageId
         };
     }
 }

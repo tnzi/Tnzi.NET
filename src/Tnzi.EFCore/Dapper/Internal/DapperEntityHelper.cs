@@ -1,4 +1,6 @@
 
+using System.Runtime.CompilerServices;
+
 namespace Tnzi.EFCore.Dapper.Internal;
 
 /// <summary>
@@ -14,19 +16,20 @@ public record struct ColumnMapping(string ColumnName, string PropertyName);
 /// </summary>
 public static class DapperEntityHelper
 {
-    // 缓存表名：Key = (EntityType.FullName, DbContextType.FullName) -> TableName
-    private static readonly ConcurrentDictionary<(string EntityType, string DbContextType), string> _tableNameCache = new();
+    // 缓存挂在模型实例上：一个上下文类型可以有多份模型（多租户开关、主次、所在容器装配的实体与表名前缀各不同，
+    // 见 MultiTenancyModelCacheKeyFactory），按上下文类型名缓存会把先建的那份模型的表名与列拿去给另一份拼 SQL。
+    // 模型由 EF 缓存、生命周期与进程相同；弱表让测试里一次性的模型随它一起回收。
+    private static readonly ConditionalWeakTable<IModel, ModelCaches> _caches = new();
 
-    // 缓存 Schema：Key = (EntityType.FullName, DbContextType.FullName) -> Schema (nullable)
-    private static readonly ConcurrentDictionary<(string EntityType, string DbContextType), string?> _schemaCache = new();
+    private sealed class ModelCaches
+    {
+        public readonly ConcurrentDictionary<Type, string> TableNames = new();
+        public readonly ConcurrentDictionary<Type, string?> Schemas = new();
+        public readonly ConcurrentDictionary<Type, ColumnMapping> KeyColumns = new();
+        public readonly ConcurrentDictionary<(Type EntityType, bool ExcludeKey), List<ColumnMapping>> ColumnMappings = new();
+    }
 
-    // 缓存主键信息：Key = (EntityType.FullName, DbContextType.FullName) -> (ColumnName, PropertyName)
-    private static readonly ConcurrentDictionary<(string EntityType, string DbContextType), ColumnMapping> _keyColumnCache = new();
-
-    // 缓存列映射列表：Key = (EntityType.FullName, DbContextType.FullName, MultiTenancyEnabled, ExcludeKey) -> ColumnMappings
-    // ★ 多租户开关进键：同一个上下文类型按开关建出两份模型（关闭时 IMultiTenant.TenantId 被 Ignore），
-    //   与 EF 自己的 MultiTenancyModelCacheKeyFactory 同口径；只按类型缓存会把另一份模型的列表拿去拼 SQL。
-    private static readonly ConcurrentDictionary<(string EntityType, string DbContextType, bool MultiTenancyEnabled, bool ExcludeKey), List<ColumnMapping>> _columnMappingsCache = new();
+    private static ModelCaches CachesFor(DbContext dbContext) => _caches.GetValue(dbContext.Model, _ => new ModelCaches());
 
     /// <summary>
     /// 从 DbContext 获取实体的表名
@@ -41,9 +44,7 @@ public static class DapperEntityHelper
     /// </summary>
     public static string GetTableName(Type entityType, DbContext dbContext)
     {
-        var cacheKey = (entityType.FullName ?? entityType.Name, dbContext.GetType().FullName ?? dbContext.GetType().Name);
-
-        return _tableNameCache.GetOrAdd(cacheKey, _ =>
+        return CachesFor(dbContext).TableNames.GetOrAdd(entityType, _ =>
         {
             var entityTypeMetadata = dbContext.Model.FindEntityType(entityType);
             if (entityTypeMetadata == null)
@@ -67,9 +68,7 @@ public static class DapperEntityHelper
     /// </summary>
     public static string? GetSchema(Type entityType, DbContext dbContext)
     {
-        var cacheKey = (entityType.FullName ?? entityType.Name, dbContext.GetType().FullName ?? dbContext.GetType().Name);
-
-        return _schemaCache.GetOrAdd(cacheKey, _ =>
+        return CachesFor(dbContext).Schemas.GetOrAdd(entityType, _ =>
         {
             var entityTypeMetadata = dbContext.Model.FindEntityType(entityType);
             return entityTypeMetadata?.GetSchema();
@@ -105,9 +104,7 @@ public static class DapperEntityHelper
     /// </summary>
     public static ColumnMapping GetKeyMapping(Type entityType, DbContext dbContext)
     {
-        var cacheKey = (entityType.FullName ?? entityType.Name, dbContext.GetType().FullName ?? dbContext.GetType().Name);
-
-        return _keyColumnCache.GetOrAdd(cacheKey, _ =>
+        return CachesFor(dbContext).KeyColumns.GetOrAdd(entityType, _ =>
         {
             var entityTypeMetadata = dbContext.Model.FindEntityType(entityType);
             if (entityTypeMetadata == null)
@@ -143,10 +140,7 @@ public static class DapperEntityHelper
     /// </summary>
     public static List<ColumnMapping> GetColumnMappings(Type entityType, DbContext dbContext, bool excludeKey = true)
     {
-        var multiTenancyEnabled = dbContext is IMultiTenancySwitchProvider provider && provider.IsMultiTenancyEnabled;
-        var cacheKey = (entityType.FullName ?? entityType.Name, dbContext.GetType().FullName ?? dbContext.GetType().Name, multiTenancyEnabled, excludeKey);
-
-        return _columnMappingsCache.GetOrAdd(cacheKey, _ =>
+        return CachesFor(dbContext).ColumnMappings.GetOrAdd((entityType, excludeKey), _ =>
         {
             var entityTypeMetadata = dbContext.Model.FindEntityType(entityType);
             if (entityTypeMetadata == null)

@@ -658,7 +658,7 @@ onMounted(() => {
 }
 .t-audit-timeline__details summary {
   cursor: pointer;
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   font-size: 13px;
   margin-bottom: 4px;
 }

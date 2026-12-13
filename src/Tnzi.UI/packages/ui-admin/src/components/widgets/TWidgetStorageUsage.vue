@@ -93,11 +93,11 @@ function fmtBytes(bytes: number): string {
   flex-shrink: 0;
   border-radius: var(--tnzi-admin-radius-md, 8px);
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.12);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-widget-storage__icon[data-tone='info'] {
   background: rgb(var(--tnzi-info-rgb, 32 128 240) / 0.12);
-  color: var(--tnzi-info);
+  color: var(--tnzi-info-text, var(--tnzi-info));
 }
 .t-widget-storage__text {
   display: flex;

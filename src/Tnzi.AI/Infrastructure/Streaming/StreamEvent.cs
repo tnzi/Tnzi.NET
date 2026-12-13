@@ -86,6 +86,12 @@ public class StreamEvent
     public DateTime? UsageLimitResetsAt { get; set; }
 
     /// <summary>
+    /// 错误码为 <c>AI_TURN_INTERRUPTED</c> 时为什么被中断：<c>service_restart</c> 或 <c>process_exited</c>（不知道时为 null）。
+    /// 这一轮可以继续一次：<c>POST chat/runs/{runId}/continue</c>。
+    /// </summary>
+    public string? InterruptionCause { get; set; }
+
+    /// <summary>
     /// 错误码为 <c>AI_USAGE_LIMIT_REACHED</c> 时，到上限的是哪个窗口（<c>Session</c> = 5 小时，<c>Weekly</c> = 每周）。
     /// </summary>
     public UsageLimitWindow? UsageLimitWindow { get; set; }

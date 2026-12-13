@@ -43,9 +43,9 @@ const inline = ref(false)
 const opensPanel = computed(() => !!view?.panel.value && !!props.toolCall.id)
 const isCurrent = computed(() => opensPanel.value && view?.current.value === props.toolCall.id)
 
-function open(): void {
+function open(event: MouseEvent): void {
   if (opensPanel.value && view && props.toolCall.id) {
-    view.open(props.toolCall.id)
+    view.open(props.toolCall.id, { opener: event.currentTarget as HTMLElement })
     return
   }
   inline.value = !inline.value
@@ -66,6 +66,7 @@ const statusIcon: Record<string, string> = {
       :aria-expanded="opensPanel ? undefined : inline"
       :aria-pressed="opensPanel ? isCurrent : undefined"
       :aria-label="formatAiMessage(t.tasks.open, { title })"
+      :data-task-opener="toolCall.id || undefined"
       @click="open"
     >
       <span class="t-background-command__mark" role="img" :aria-label="t.tasks[status]">
@@ -103,7 +104,7 @@ const statusIcon: Record<string, string> = {
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 20px;
   text-align: left;
   cursor: pointer;
@@ -116,7 +117,7 @@ const statusIcon: Record<string, string> = {
   align-items: center;
   justify-content: center;
   width: 16px;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-background-command.is-completed .t-background-command__mark { color: var(--tnzi-ai-success); }
@@ -138,13 +139,13 @@ const statusIcon: Record<string, string> = {
   white-space: nowrap;
   color: var(--tnzi-ai-text-tertiary);
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
 .t-background-command__duration {
   flex-shrink: 0;
   margin-left: auto;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-variant-numeric: tabular-nums;
 }
 .t-background-command__chevron {

@@ -64,7 +64,7 @@ function toggleSection(label: string): void {
         >
           <Icon v-if="section.icon" :icon="section.icon" class="size-3.5 shrink-0" />
           <span class="flex-1 text-left">{{ section.label }}</span>
-          <span class="text-[10px] tabular-nums">{{ section.items.length }}</span>
+          <span class="text-chat-badge tabular-nums">{{ section.items.length }}</span>
           <Icon
             icon="lucide:chevron-down"
             class="size-3 shrink-0 t-agent-queue__chevron"
@@ -88,7 +88,7 @@ function toggleSection(label: string): void {
               >{{ item.title }}</span>
               <span
                 v-if="item.description"
-                class="block text-xs t-agent-queue__muted mt-0.5 truncate"
+                class="block text-chat-caption t-agent-queue__muted mt-0.5 truncate"
                 :class="{ 't-agent-queue__title--done': item.completed }"
               >{{ item.description }}</span>
               <div v-if="(item.images?.length ?? 0) > 0 || (item.files?.length ?? 0) > 0" class="flex flex-wrap gap-1 mt-1.5">
@@ -125,7 +125,7 @@ function toggleSection(label: string): void {
   gap: 8px;
   width: 100%;
   padding: 8px 12px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-weight: 500;
   color: var(--tnzi-ai-text-secondary);
   background: none;
@@ -146,7 +146,7 @@ function toggleSection(label: string): void {
   align-items: flex-start;
   gap: 8px;
   padding: 8px 12px;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   cursor: pointer;
   transition: background-color 0.15s;
   border-top: 1px solid color-mix(in srgb, var(--tnzi-ai-border) 50%, transparent);
@@ -182,7 +182,7 @@ function toggleSection(label: string): void {
   background: var(--tnzi-ai-fill-secondary);
   border: none;
   padding: 1px 6px;
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   color: var(--tnzi-ai-text-secondary);
 }
 </style>

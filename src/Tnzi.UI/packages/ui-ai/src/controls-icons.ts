@@ -57,6 +57,7 @@ export const CONTROLS_ICON_NAMES: readonly string[] = [
   'lucide:trending-down',
   'lucide:trending-up',
   'lucide:triangle-alert',
+  'lucide:user',
   'lucide:x',
   'lucide:zoom-in',
   'lucide:zoom-out',

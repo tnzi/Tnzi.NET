@@ -99,6 +99,8 @@ const props = withDefaults(
     title?: string
     /** One short line under the title. Use sparingly: most dialogs say enough in the title. */
     description?: string
+    /** An icon before the title (what the dialog is about: a file's type, an app); `#icon` for a picture. */
+    icon?: string
     /** Accessible name when there is no `title` (a custom `#header` without a heading). */
     ariaLabel?: string
     /** `alertdialog` for a confirmation that interrupts the user. */
@@ -141,6 +143,7 @@ const props = withDefaults(
   }>(),
   {
     title: undefined,
+    icon: undefined,
     description: undefined,
     ariaLabel: undefined,
     role: 'dialog',
@@ -179,6 +182,8 @@ const emit = defineEmits<{
 defineSlots<{
   default?: (props: { close: () => Promise<boolean> }) => unknown
   header?: (props: { close: () => Promise<boolean>; titleId: string }) => unknown
+  /** Before the title, in place of `icon`: an app's own picture, a file's thumbnail. */
+  icon?: () => unknown
   footer?: (props: { close: () => Promise<boolean> }) => unknown
   /** The footer's left side: a secondary or destructive action ("Delete"), apart from the right-aligned answers. */
   'footer-start'?: (props: { close: () => Promise<boolean> }) => unknown
@@ -391,7 +396,9 @@ const scopeAttrs = useConfigScopeAttrs()
         :style="[hostStyle, scopeAttrs.style]"
         @mousedown="onBackdropDown"
         @click="onBackdropClick"
-       :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
+        :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']"
+        :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']"
+      >
         <div
           ref="panel"
           v-bind="$attrs"
@@ -415,6 +422,9 @@ const scopeAttrs = useConfigScopeAttrs()
             :class="{ 't-dialog__header--plain': !closable, 'is-divided': scrolledFromTop }"
           >
             <slot name="header" :close="close" :title-id="titleId">
+              <span v-if="icon || $slots.icon" class="t-dialog__icon" aria-hidden="true" data-dialog-icon>
+                <slot name="icon"><Icon :icon="icon!" /></slot>
+              </span>
               <div class="t-dialog__heading">
                 <h2 v-if="title" :id="titleId" class="t-dialog__title">{{ title }}</h2>
                 <p v-if="description" :id="descriptionId" class="t-dialog__description">{{ description }}</p>

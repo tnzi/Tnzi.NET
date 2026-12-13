@@ -480,13 +480,13 @@ defineExpose({ selectRun, runs, traceEvents, selectedRunId })
 }
 .t-run-monitor__error,
 .t-run-monitor__banner {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   padding: 8px 0;
 }
 .t-run-monitor__status[data-state='ok'] {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-run-monitor__status[data-state='err'] {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>

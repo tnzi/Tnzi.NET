@@ -512,4 +512,137 @@ public class AcpAdapterTests
         env.GetProperty("name").GetString().ShouldBe("RELAY_TOKEN");
         env.GetProperty("value").GetString().ShouldBe("run-token");
     }
+
+    [Fact]
+    public async Task Run_APlanUpdate_IsATodoWriteCall_WithTheWholeList()
+    {
+        // ACP 每次发整份计划：投影成一次与 claude 同名同形的任务清单工具调用，界面只认一种清单
+        var transport = new FakeCliAgentTransport([], onWrite: Server(
+        [
+            """{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"plan","entries":[{"content":"Read the code","priority":"high","status":"completed"},{"content":"Fix the bug","priority":"high","status":"in_progress"},{"content":"","status":"pending"}]}}}""",
+            """{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Done."}}}}"""
+        ]));
+
+        var adapter = Adapter();
+        var events = await DrainAsync(adapter, transport, Context());
+
+        var use = events.Single(e => e.Type == CliAgentEventType.ToolUse);
+        use.Tool.ShouldBe("TodoWrite");
+        var todos = JsonSerializer.SerializeToElement(use.Input!["todos"]);
+        todos.GetArrayLength().ShouldBe(2);
+        todos[1].GetProperty("content").GetString().ShouldBe("Fix the bug");
+        todos[1].GetProperty("status").GetString().ShouldBe("in_progress");
+        events.ShouldContain(e => e.Type == CliAgentEventType.ToolResult && e.CallId == use.CallId && e.Status == "completed");
+
+        // 计划更新不算收尾的工具调用：最后的回答照旧是交付物
+        adapter.GetResult(new CliSessionOutcome { ExitCode = 0 }).Output.ShouldBe("Done.");
+    }
+
+    [Fact]
+    public async Task Run_ADiffBlock_BecomesTheResultsFileChange()
+    {
+        var transport = new FakeCliAgentTransport([], onWrite: Server(
+        [
+            """{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call","toolCallId":"t1","title":"Edit","rawInput":{"path":"/w/a.ts"}}}}""",
+            """{"jsonrpc":"2.0","method":"session/update","params":{"update":{"sessionUpdate":"tool_call_update","toolCallId":"t1","status":"completed","content":[{"type":"diff","path":"/w/a.ts","oldText":"a\n","newText":"b\n"},{"type":"diff","path":"/w/new.ts","newText":"x\n"}]}}}"""
+        ]));
+
+        var events = await DrainAsync(Adapter(), transport, Context());
+
+        var changes = events.Single(e => e.Type == CliAgentEventType.ToolResult).FileChanges.ShouldNotBeNull();
+        changes.Count.ShouldBe(2);
+        (changes[0].Path, changes[0].Kind, changes[0].OldText, changes[0].NewText).ShouldBe(("/w/a.ts", "update", "a\n", "b\n"));
+        (changes[1].Path, changes[1].Kind, changes[1].OldText).ShouldBe(("/w/new.ts", "create", ""));
+    }
+
+    // ---------------------------------------------------------------- standing instructions
+
+    private static Func<string, IEnumerable<string>> AcknowledgingServer(bool acknowledges)
+    {
+        var server = Server();
+        return line =>
+        {
+            if (line.Contains("\"session/new\"", StringComparison.Ordinal) || line.Contains("\"session/resume\"", StringComparison.Ordinal))
+            {
+                var id = JsonDocument.Parse(line).RootElement.GetProperty("id").GetRawText();
+                return [Ok(id, acknowledges
+                    ? """{"sessionId":"acp-1","instructions":{"mode":"append"}}"""
+                    : """{"sessionId":"acp-1"}""")];
+            }
+
+            return server(line);
+        };
+    }
+
+    private static JsonElement Request(FakeCliAgentTransport transport, string method)
+        => transport.Written
+            .Select(w => JsonDocument.Parse(w).RootElement)
+            .Single(e => e.TryGetProperty("method", out var m) && m.GetString() == method)
+            .GetProperty("params");
+
+    private static string PromptText(FakeCliAgentTransport transport)
+        => string.Concat(Request(transport, "session/prompt").GetProperty("prompt").EnumerateArray()
+            .Where(b => b.GetProperty("type").GetString() == "text")
+            .Select(b => b.GetProperty("text").GetString()));
+
+    [Fact]
+    public async Task Run_SessionInstructions_GoIntoTheSessionAsAnAppendedSystemPrompt_WithTheSkillFolders()
+    {
+        var transport = new FakeCliAgentTransport([], onWrite: AcknowledgingServer(acknowledges: true));
+
+        await DrainAsync(Adapter(), transport, Context() with
+        {
+            SessionInstructions = "Always run the tests before you commit.",
+            InstructionsFallback = "READ-THE-FILE",
+            AdditionalDirectories = ["/w/.tnzi/standing/skills-0"]
+        });
+
+        var sessionNew = Request(transport, "session/new");
+        var systemPrompt = sessionNew.GetProperty("systemPrompt");
+        systemPrompt.GetProperty("mode").GetString().ShouldBe("append");
+        systemPrompt.GetProperty("content").EnumerateArray().ShouldHaveSingleItem()
+            .GetProperty("text").GetString().ShouldBe("Always run the tests before you commit.");
+        sessionNew.GetProperty("additionalDirectories").EnumerateArray().Select(d => d.GetString())
+            .ShouldBe(["/w/.tnzi/standing/skills-0"]);
+
+        // the runtime said it took them: the prompt does not also ask the agent to read a file
+        PromptText(transport).ShouldNotContain("READ-THE-FILE");
+    }
+
+    [Fact]
+    public async Task Run_SessionInstructions_AreSentAgainOnResume()
+    {
+        var transport = new FakeCliAgentTransport([], onWrite: AcknowledgingServer(acknowledges: true));
+
+        await DrainAsync(Adapter(), transport, Context(resume: "acp-1") with { SessionInstructions = "Rule v2" });
+
+        Request(transport, "session/resume").GetProperty("systemPrompt").GetProperty("content")
+            .EnumerateArray().Single().GetProperty("text").GetString().ShouldBe("Rule v2");
+    }
+
+    [Fact]
+    public async Task Run_ARuntimeThatDoesNotAcknowledgeTheInstructions_GetsTheReadTheFileLineInThePrompt()
+    {
+        var transport = new FakeCliAgentTransport([], onWrite: AcknowledgingServer(acknowledges: false));
+
+        await DrainAsync(Adapter(), transport, Context() with
+        {
+            SessionInstructions = "Always run the tests before you commit.",
+            InstructionsFallback = "READ-THE-FILE"
+        });
+
+        PromptText(transport).ShouldContain("READ-THE-FILE");
+    }
+
+    [Fact]
+    public async Task Run_WithoutStandingContext_TheSessionRequestIsUnchanged()
+    {
+        var transport = new FakeCliAgentTransport([], onWrite: Server());
+
+        await DrainAsync(Adapter(), transport, Context());
+
+        var sessionNew = Request(transport, "session/new");
+        sessionNew.TryGetProperty("systemPrompt", out _).ShouldBeFalse();
+        sessionNew.TryGetProperty("additionalDirectories", out _).ShouldBeFalse();
+    }
 }

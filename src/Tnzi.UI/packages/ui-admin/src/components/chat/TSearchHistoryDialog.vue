@@ -27,7 +27,7 @@
     <!-- Fixed height on desktop; on a phone (isSm) it flexes to a dvh-capped
          height so the keyboard doesn't push the results off-screen. Inline
          height: NScrollbar's root does not inherit the scoped attr. -->
-    <NScrollbar class="t-search-history__list" :style="{ height: isSm ? 'auto' : '320px', maxHeight: isSm ? '55dvh' : undefined }">
+    <NScrollbar class="t-search-history__list" :style="{ height: isSm ? 'auto' : '320px', maxHeight: isSm ? vh(55) : undefined }">
       <div
         v-for="m in results"
         :key="m.id"
@@ -59,6 +59,7 @@ import { formatDateTime } from '@tnzi/core'
 import { useChatStore } from '../../stores/useChatStore'
 import { translatePageKey } from '../../i18n/translate'
 import { useBreakpoint } from '../../headless/useBreakpoint'
+import { vh } from '../../headless/viewport-height'
 import TChatDialog from './TChatDialog.vue'
 
 const props = defineProps<{

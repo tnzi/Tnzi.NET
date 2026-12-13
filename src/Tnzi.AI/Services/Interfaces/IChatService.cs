@@ -57,4 +57,29 @@ public interface IChatService
     /// </summary>
     Task<Result> AnswerRunPermissionAsync(Guid runId, Guid requestId, CliPermissionAnswerDto answer, CancellationToken ct = default)
         => Task.FromResult(Result.Failure("Run not found.", 404, ErrorCodes.ChatRunNotFound));
+
+    /// <summary>
+    /// <paramref name="userId"/> 的对话里客户端 id 为 <paramref name="clientMessageId"/> 的消息到了哪里：线程里的用户消息（还在回答它的
+    /// 那一轮的运行），或者排队消息（它此刻的状态，发出之后还留一段时间）。都没有时 404 <c>AI_CLIENT_MESSAGE_NOT_FOUND</c>：
+    /// 带着它的请求没有到，可以放心再发。
+    /// </summary>
+    /// <remarks>请求断在半路（断流、超时）时客户端问这里，而不是直接重发：重发也许会让同一句话在对话里出现两次。</remarks>
+    Task<Result<ClientMessageDto>> GetClientMessageAsync(Guid clientMessageId, Guid userId, CancellationToken ct = default)
+        => Task.FromResult(Result<ClientMessageDto>.Failure(
+            "Looking messages up by client id is not supported by this chat service.", 501, ErrorCodes.InternalError));
+
+    /// <summary>
+    /// 继续一轮被中断的回答（服务重启、CLI 进程中途退出）：在同一线程里开新的一轮，提示是平台写的（先查上一步是否已经做完、
+    /// 做完的不再做，再接着做），存成状态为 <c>continuation</c> 的用户消息；用户自己的消息不重发。
+    /// </summary>
+    /// <remarks>
+    /// 一次中断只能继续一次。拒绝：运行不是 <paramref name="userId"/> 的、或它没有写下被中断的回复 404 <c>AI_CHAT_RUN_NOT_FOUND</c>；
+    /// 已经继续过、或对话在那之后又有了消息 409 <c>AI_TURN_NOT_CONTINUABLE</c>；线程上有一轮在跑 409 <c>AI_THREAD_RUN_IN_PROGRESS</c>；
+    /// 线程的消息队列里有消息 409 <c>AI_THREAD_QUEUE_NOT_EMPTY</c>（先发出或删掉它们）。新一轮的准备照常经过聊天规则（Agent 策略、
+    /// 用量上限、模型与强度）。默认实现答 501。
+    /// </remarks>
+    Task<Result<ContinuedRunDto>> ContinueRunAsync(
+        Guid runId, Guid userId, ContinueRunRequestDto? request = null, CancellationToken ct = default)
+        => Task.FromResult(Result<ContinuedRunDto>.Failure(
+            "Continuing an interrupted turn is not supported by this chat service.", 501, ErrorCodes.InternalError));
 }

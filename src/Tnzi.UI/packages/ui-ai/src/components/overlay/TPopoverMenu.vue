@@ -272,7 +272,9 @@ const scopeAttrs = useConfigScopeAttrs()
         :label="label"
         :keyboard="false"
         @click.stop
-       :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']" :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']">
+        :data-tnzi-ai-theme="scopeAttrs['data-tnzi-ai-theme']"
+        :data-tnzi-ai-unthemed="scopeAttrs['data-tnzi-ai-unthemed']"
+      >
         <slot />
       </TMenuPanel>
     </Teleport>

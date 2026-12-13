@@ -715,6 +715,15 @@ export const defaultAdminRoutes: RouteRecordRaw[] = [
               permission: 'chat.session.view',
             },
           },
+          {
+            path: 'access',
+            name: 'chat.access',
+            component: () => import('../pages/chat/Access.vue'),
+            meta: {
+              title: 'tnzi.admin.modules.chat.access.title',
+              permission: 'chat.access.view',
+            },
+          },
         ],
       },
 

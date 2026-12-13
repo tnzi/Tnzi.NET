@@ -52,6 +52,23 @@ describe('toChatMessage', () => {
     });
   });
 
+  it('keeps a stored handoff and the notices with text, so a reload shows the same lines', () => {
+    const message = toChatMessage({
+      ...dto,
+      handoff: {
+        fromProvider: 'claude', fromProviderName: 'Claude Code', toProvider: 'codex', toProviderName: 'Codex',
+        turns: 4, resumed: false, level: 'compact', text: 'Switched to Codex',
+      },
+      notices: [{ text: 'Switched from account A to account B and continued', kind: 'sign_in_switched', at: '2026-08-02T10:00:01Z' }, { text: ' ' }],
+    });
+    expect(message.handoff).toEqual({ text: 'Switched to Codex', fromProviderName: 'Claude Code', toProviderName: 'Codex', turns: 4, resumed: false });
+    expect(message.notices).toEqual([
+      { text: 'Switched from account A to account B and continued', kind: 'sign_in_switched', at: '2026-08-02T10:00:01Z' },
+    ]);
+    expect(toChatMessage(dto)).not.toHaveProperty('notices');
+    expect(toChatMessage({ ...dto, notices: [{ text: '' }] })).not.toHaveProperty('notices');
+  });
+
   it('normalises a missing rating to null rather than undefined', () => {
     // `undefined` would read as "not part of this object" to a consumer doing
     // `'feedbackRating' in message`; null says "no rating yet".

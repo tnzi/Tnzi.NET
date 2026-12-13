@@ -35,6 +35,7 @@ export type { ReportColumn } from './TReportTable.vue'
 export { default as TEntityCard } from './TEntityCard.vue'
 export { default as TItemCard } from './TItemCard.vue'
 export type { ItemCardTag, ItemCardMeta, ItemCardTone } from './TItemCard.vue'
+export type { EntityCardFact } from './TEntityCard.vue'
 
 // KPI primitives - unified KPI card + responsive KPI strip (one per page,
 // rendered between the page header and the list/content per the content-page

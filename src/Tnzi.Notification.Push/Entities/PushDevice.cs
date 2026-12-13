@@ -121,4 +121,20 @@ public class PushDevice : AuditedEntity<Guid>, IMultiTenant
     /// 用途是清理：FCM 只在投递时才告诉你令牌死了，而一台再没打开过的设备可能永远等不到那次投递。
     /// </remarks>
     public DateTime LastSeenAt { get; set; }
+
+    /// <summary>注册租约的到期时间：过了它不再向这台设备投递，再过一段保留期整行删除。</summary>
+    /// <remarks>
+    /// <para>
+    /// 每次注册与续期都把它推到「现在 + <c>Notification:Push:LeaseDuration</c>」。租约存在的理由是
+    /// 推送网关只在投递时才说令牌死了：一台再没打开过 App 的设备，令牌可能在网关那边还算有效，
+    /// 于是推送一直「发送成功」到一台没人用的设备上，而真正该收的那几台并不因此多收到什么。
+    /// </para>
+    /// <para>
+    /// ★ <b>可空，<see langword="null"/> 表示这一行是租约出现之前注册的</b>，按
+    /// <see cref="LastSeenAt"/> + 租约时长算它的到期时间（见 <c>PushDeviceLease</c>）。不做成必填列，
+    /// 是因为加一个必填日期列的迁移会给已有的行填上默认值 <c>0001-01-01</c>：升级当天全部设备立刻过期、
+    /// 七天后被清理删光，而客户端没有任何理由在那之前重新注册。可空列让已有的行在下一次注册时自然接上。
+    /// </para>
+    /// </remarks>
+    public DateTime? ExpiresAt { get; set; }
 }

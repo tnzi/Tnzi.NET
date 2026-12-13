@@ -26,7 +26,11 @@ const props = withDefaults(defineProps<{
   large?: boolean;
   /** Bar background only appears once the content scrolls under it. */
   transparent?: boolean;
-  /** Show a back link; a string is its text (default: the localised "Back"). */
+  /**
+   * Show a back link: `true` an arrow alone (its accessible name the
+   * localised "Back"), a string the arrow with that text (the title of the
+   * page underneath, as `TMobilePage` passes it).
+   */
   backLink?: boolean | string;
   /** Hairline under the bar. */
   outline?: boolean;
@@ -98,6 +102,7 @@ onUpdated(relayout);
     :large-transparent="props.large && props.transparent"
     :transparent="props.transparent"
     :back-link="backLinkProp"
+    :back-link-show-text="typeof props.backLink === 'string'"
     :outline="props.outline"
     @back:click="emit('back')"
   >

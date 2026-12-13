@@ -7,6 +7,7 @@
     :translate="t"
     :detail-width="720"
     :detail-title="detailTitle"
+    v-bind="$attrs"
   >
     <template #primary>
       <NButton v-if="can(`${permissionBase}.create`)" type="primary" tertiary size="small" @click="openCreate">
@@ -136,6 +137,11 @@ import {
   type EstimateDto,
   type PurchaseOrderDto,
 } from '../../../services/bridges/finance-bridge'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const props = defineProps<{ kind: 'estimate' | 'purchaseOrder' }>()
 

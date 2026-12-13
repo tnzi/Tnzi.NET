@@ -42,6 +42,13 @@ public class NotificationPushModule : TnziApplicationModule
     public override int LoadOrder => 41;
 
     /// <inheritdoc />
+    public override Task PreConfigureServicesAsync(ServiceConfigurationContext context)
+    {
+        context.Services.AddTnziOptions<NotificationPushOptions, NotificationPushOptionsValidator>(context.Configuration, NotificationPushOptions.SectionName);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
     public override Task ConfigureServicesAsync(ServiceConfigurationContext context)
     {
         // 普通 Configure 阶段注册即可胜出：父模块的回退在 PostConfigure 阶段用 TryAdd 补位，
@@ -73,6 +80,14 @@ public class NotificationPushModule : TnziApplicationModule
         }
 
         context.Services.AddScoped<IPushDeviceService, PushDeviceService>();
+        context.Services.AddScoped<IPushDeliveryService, PushDeliveryService>();
+
+        // 默认闸门总是「现在发」。TryAdd：消费方在自己模块里注册的闸门无论先后都胜出
+        // （先注册的 TryAdd 不覆盖它，后注册的 Add 是最后一条、解析时取它）。
+        context.Services.TryAddSingleton<IPushPresenceGate, AlwaysSendPushPresenceGate>();
+
+        // 推迟推送与过期清理。关掉它见 Notification:Push:EnableBackgroundProcessing。
+        context.Services.AddHostedService<PushMaintenanceBackgroundService>();
 
         // 权限码随模块走：不加载本模块的宿主永远不会 seed 这两个码。
         context.Services.AddTransient<IPermissionDefinitionProvider, NotificationPushPermissions>();

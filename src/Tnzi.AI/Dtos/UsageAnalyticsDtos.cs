@@ -40,6 +40,8 @@ public class UsageSummaryQueryDto
     public string? Model { get; set; }
     /// <summary>Agent ID filter</summary>
     public Guid? AgentId { get; set; }
+    /// <summary>Metering source filter: only rows metered this way (null = all). Only <c>Platform</c> rows carry a cost.</summary>
+    public UsageMeteringSource? MeteringSource { get; set; }
 }
 
 /// <summary>
@@ -55,6 +57,8 @@ public class UsageLogDto
     public Guid? AgentId { get; set; }
     /// <summary>Thread ID</summary>
     public Guid? ThreadId { get; set; }
+    /// <summary>Run that produced the row: a CLI run id or an agent run id (null when unknown)</summary>
+    public Guid? RunId { get; set; }
     /// <summary>Provider name</summary>
     public string Provider { get; set; } = string.Empty;
     /// <summary>Model name</summary>
@@ -75,6 +79,8 @@ public class UsageLogDto
     public string? ErrorMessage { get; set; }
     /// <summary>Creation time</summary>
     public DateTime CreationTime { get; set; }
+    /// <summary>Who metered and paid for this row; only <c>Platform</c> rows carry a cost</summary>
+    public UsageMeteringSource MeteringSource { get; set; }
     /// <summary>Estimated cost (USD)</summary>
     public decimal? EstimatedCostUsd { get; set; }
     /// <summary>Cached input tokens</summary>
@@ -104,6 +110,10 @@ public class UsageLogQueryDto : PagedQueryDto
     public Guid? AgentId { get; set; }
     /// <summary>User filter: rows metered to this user</summary>
     public Guid? UserId { get; set; }
+    /// <summary>Run filter: rows written for this run</summary>
+    public Guid? RunId { get; set; }
+    /// <summary>Metering source filter: only rows metered this way (null = all). Only <c>Platform</c> rows carry a cost.</summary>
+    public UsageMeteringSource? MeteringSource { get; set; }
 }
 
 /// <summary>
@@ -205,6 +215,9 @@ public class UsageTrendQueryDto
 
     /// <summary>Agent ID filter (optional)</summary>
     public Guid? AgentId { get; set; }
+
+    /// <summary>Metering source filter (optional; null = all). Only <c>Platform</c> rows carry a cost.</summary>
+    public UsageMeteringSource? MeteringSource { get; set; }
 }
 
 /// <summary>

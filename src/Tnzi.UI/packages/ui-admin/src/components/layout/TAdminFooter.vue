@@ -102,7 +102,7 @@ withDefaults(defineProps<Props>(), { fixed: false, surface: undefined })
   transition: color var(--tnzi-admin-motion-duration-fast, 0.15s) ease;
 }
 .t-admin-footer__links a:hover {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-admin-footer__extra {
   display: flex;

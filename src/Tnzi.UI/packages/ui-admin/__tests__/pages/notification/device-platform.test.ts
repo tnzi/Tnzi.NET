@@ -39,3 +39,20 @@ describe('push device platform', () => {
     expect(getList).toHaveBeenLastCalledWith(expect.objectContaining({ platform: undefined }))
   })
 })
+
+describe('push device lease column', () => {
+  const column = notificationDeviceColumns.find((c) => c.key === 'expiresAt')!
+
+  it('shows the expired badge instead of the date once the lease has lapsed', () => {
+    const cell = column.render!({ expiresAt: '2026-01-01T00:00:00Z', isExpired: true } as never) as VNode
+    expect(isVNode(cell)).toBe(true)
+    const mapping = (cell.props as { mapping: Record<string, { labelKey: string }> }).mapping
+    expect(mapping.true.labelKey).toBe('tnzi.admin.modules.notification.devices.expired')
+  })
+
+  it('shows the end date while the lease runs', () => {
+    const cell = column.render!({ expiresAt: '2026-01-01T00:00:00Z', isExpired: false } as never)
+    expect(typeof cell).toBe('string')
+    expect(cell).toContain('2026')
+  })
+})

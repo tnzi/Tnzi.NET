@@ -666,7 +666,7 @@ async function onFileSelected(event: Event): Promise<void> {
 }
 .ai-skills-card__icon {
   display: inline-flex;
-  color: var(--tnzi-primary, #6d5ce7);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
 }
 .ai-skills-card__name {
   font-weight: 500;

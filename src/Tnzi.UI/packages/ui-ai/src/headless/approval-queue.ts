@@ -12,6 +12,7 @@
  * which card shows each kind (`TPendingApprovals`).
  */
 import { computed, readonly, ref, shallowRef, type ComputedRef, type DeepReadonly, type Ref } from 'vue';
+import type { ApprovalCardSource } from './approval-card';
 
 /** One thing the conversation waits on its user for. */
 export interface PendingInteraction<TData = unknown> {
@@ -28,6 +29,12 @@ export interface PendingInteraction<TData = unknown> {
   createdAt?: string | null;
   /** What the card is built from. */
   data: TData;
+  /**
+   * Where it comes from when that is not the conversation on screen (another session's question
+   * surfaced here): the card says so under its title (`ApprovalCardModel.source`). `TPendingApprovals`
+   * puts it on the framework's cards and on a `describe` model that names no source of its own.
+   */
+  origin?: ApprovalCardSource | null;
 }
 
 /** An answer to a card. */
@@ -46,7 +53,56 @@ export interface ApprovalAnswer {
  * `answered`: the answer went through. `closed`: the item no longer waited (answered elsewhere,
  * timed out, its run over); the card leaves all the same.
  */
-export type ApprovalAnswerOutcome = 'answered' | 'closed';
+export type ApprovalAnswerStatus = 'answered' | 'closed';
+
+/**
+ * How an item that no longer waited ended, when its source could say: approved or declined
+ * (answered on another device or page), expired (no answer in time) or cancelled (its run over).
+ */
+export interface ApprovalResolution {
+  status: 'approved' | 'declined' | 'expired' | 'cancelled';
+  /** The option chosen, and its name on the card, when it was answered. */
+  optionId?: string | null;
+  optionLabel?: string | null;
+  /** Who answered (a user id), and where (`phone`, `desktop`, a client's own word). */
+  answeredBy?: string | null;
+  resolvedOn?: string | null;
+  /** ISO time of the outcome. */
+  resolvedAt?: string | null;
+}
+
+/**
+ * What became of an answer: `status`, and with `closed` how the item had already ended (`resolution`,
+ * null when the source could not say). A card answered elsewhere can then read "Already approved"
+ * rather than an error.
+ */
+export interface ApprovalAnswerOutcome {
+  status: ApprovalAnswerStatus;
+  resolution: ApprovalResolution | null;
+}
+
+/** What a source's `answer` may resolve to: a bare status, a full outcome, or nothing (= answered). */
+export type ApprovalSourceAnswer = ApprovalAnswerStatus | ApprovalAnswerOutcome | void | undefined;
+
+/** A source's answer as an {@link ApprovalAnswerOutcome}. */
+export function toApprovalOutcome(value: ApprovalSourceAnswer): ApprovalAnswerOutcome {
+  if (value === undefined || value === null) return { status: 'answered', resolution: null };
+  if (typeof value === 'string') return { status: value, resolution: null };
+  return { status: value.status, resolution: value.status === 'closed' ? (value.resolution ?? null) : null };
+}
+
+/**
+ * Answers an item straight through its source, outside any queue (a list of cards gathered from
+ * several conversations, such as an overview's "needs you" list). Same contract as
+ * `ApprovalQueue.answer`: resolves the outcome, rejects on any other failure with a showable `Error`.
+ */
+export async function answerThroughSource(
+  source: ApprovalSource,
+  item: PendingInteraction,
+  answer: ApprovalAnswer,
+): Promise<ApprovalAnswerOutcome> {
+  return toApprovalOutcome(await source.answer(item, answer));
+}
 
 /** Where pending items come from, and where their answers go. */
 export interface ApprovalSource {
@@ -58,10 +114,11 @@ export interface ApprovalSource {
    */
   load: (threadId: string) => Promise<readonly PendingInteraction[]>;
   /**
-   * Sends an answer. Resolves `closed` when the item no longer waits; rejects on any other
-   * failure, with an `Error` whose message can be shown (the card stays).
+   * Sends an answer. Resolves `closed` (or `{ status: 'closed', resolution }`, saying how the item
+   * had already ended) when the item no longer waits; rejects on any other failure, with an `Error`
+   * whose message can be shown (the card stays).
    */
-  answer: (item: PendingInteraction, answer: ApprovalAnswer) => Promise<ApprovalAnswerOutcome | void>;
+  answer: (item: PendingInteraction, answer: ApprovalAnswer) => Promise<ApprovalSourceAnswer>;
 }
 
 /** An item on screen, with the source it came from. */
@@ -76,9 +133,21 @@ export interface ApprovalQueueOptions {
   now?: () => number;
   /** A source that failed to load; the next ask tries again. */
   onError?: (error: unknown, source: string) => void;
+  /**
+   * An answer sent through `answer` came back (answered, or the item no longer waited): the item,
+   * the answer and its outcome. Not called for an answer that failed. What it throws does not
+   * change the answer's outcome; it is rethrown on its own.
+   */
+  onAnswered?: (item: QueuedInteraction, answer: ApprovalAnswer, outcome: ApprovalAnswerOutcome) => void;
 }
 
 export const APPROVAL_POLL_MS = 2000;
+
+/** How `ApprovalQueue.refresh` treats an ask that is already out. */
+export interface ApprovalRefreshOptions {
+  /** Do not join an ask already out: wait for it, then ask again (default false: join it). */
+  afterChanges?: boolean;
+}
 
 export interface ApprovalQueue {
   /** The cards, oldest first. */
@@ -90,8 +159,13 @@ export interface ApprovalQueue {
    * at once, a running one again every interval, and one whose turn just ended once more.
    */
   follow: (threadId: string | null | undefined, running: boolean) => void;
-  /** Asks every source now. */
-  refresh: () => Promise<void>;
+  /**
+   * Asks every source now. By default an ask already out for this conversation is joined; that ask
+   * may have read the sources before a change the caller just made. With `{ afterChanges: true }`
+   * the queue waits for the ask that is out and then asks again, so what it shows afterwards
+   * reflects every change made before the call. Calls made while that wait lasts share the one new ask.
+   */
+  refresh: (options?: ApprovalRefreshOptions) => Promise<void>;
   /** An item the stream announced: shown at once, unless it was already answered or has expired. */
   push: (source: string, item: PendingInteraction) => void;
   /** Takes a card off at once: answered, resolved elsewhere, or its time ran out. */
@@ -158,7 +232,13 @@ export function createApprovalQueue(options: ApprovalQueueOptions): ApprovalQueu
     items.value = [...loaded.filter(live), ...kept.filter(live)].sort(byAge);
   }
 
-  function refresh(): Promise<void> {
+  function refresh(refreshOptions?: ApprovalRefreshOptions): Promise<void> {
+    if (refreshOptions?.afterChanges) return refreshAfterOut();
+    return join();
+  }
+
+  /** Asks every source, or joins the ask already out for this conversation. */
+  function join(): Promise<void> {
     // An ask out for another conversation is dropped when it lands: this one needs its own
     if (inFlight && inFlight.threadId === threadId) return inFlight.promise;
     const entry = { threadId, promise: Promise.resolve() };
@@ -172,7 +252,7 @@ export function createApprovalQueue(options: ApprovalQueueOptions): ApprovalQueu
   /** Asks after whatever ask is out now, which may have been answered before the change to see. */
   function refreshAfterOut(): Promise<void> {
     const out = inFlight && inFlight.threadId === threadId ? inFlight.promise : null;
-    return out ? out.then(refresh) : refresh();
+    return out ? out.then(join, join) : join();
   }
 
   function schedule(): void {
@@ -180,7 +260,7 @@ export function createApprovalQueue(options: ApprovalQueueOptions): ApprovalQueu
     timer = setTimeout(() => {
       timer = null;
       if (!running || !threadId) return;
-      void refresh().finally(schedule);
+      void join().finally(schedule);
     }, intervalMs);
   }
 
@@ -229,15 +309,27 @@ export function createApprovalQueue(options: ApprovalQueueOptions): ApprovalQueu
   async function answer(key: string, reply: ApprovalAnswer): Promise<ApprovalAnswerOutcome> {
     const item = items.value.find((i) => i.key === key);
     const source = item ? sources.get(item.source) : undefined;
-    if (!item || !source) return 'closed';
-    if (answering.value.has(key)) return 'answered';
+    if (!item || !source) return { status: 'closed', resolution: null };
+    if (answering.value.has(key)) return { status: 'answered', resolution: null };
     answering.value = new Set([...answering.value, key]);
     try {
-      const outcome = (await source.answer(item, reply)) ?? 'answered';
+      const outcome = await answerThroughSource(source, item, reply);
       remove(key);
+      tellAnswered(item, reply, outcome);
       return outcome;
     } finally {
       answering.value = new Set([...answering.value].filter((k) => k !== key));
+    }
+  }
+
+  function tellAnswered(item: QueuedInteraction, reply: ApprovalAnswer, outcome: ApprovalAnswerOutcome): void {
+    try {
+      options.onAnswered?.(item, reply, outcome);
+    } catch (error) {
+      // The answer went through all the same: the listener's failure surfaces on its own
+      queueMicrotask(() => {
+        throw error;
+      });
     }
   }
 

@@ -49,6 +49,7 @@ public partial class AIModule : TnziApplicationModule
         BindAndValidate<UsageLimitOptions, UsageLimitOptionsValidator>(context, "AI:UsageLimits");
         BindAndValidate<SuggestionOptions, SuggestionOptionsValidator>(context, "AI:Suggestions");
         BindAndValidate<WidgetOptions, WidgetOptionsValidator>(context, "AI:Widgets");
+        BindAndValidate<ThreadSearchOptions, ThreadSearchOptionsValidator>(context, "AI:Search");
 
         // 从环境变量补充 API Key，并回填 Provider Name（用于 Polly pipeline 路由）
         context.Services.PostConfigure<AIOptions>(options =>

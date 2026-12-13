@@ -27,6 +27,8 @@ export * from './overlay/index';
 // Form controls and status pieces (buttons, fields, dropdowns, switches, tags)
 export * from './controls/index';
 
+// A person's or a thing's picture, initials on a colour of their own, or an icon:
+
 // -- Business domains ------------------------------------------------------
 
 // Streaming primitives

@@ -13,8 +13,9 @@
  */
 import { ref } from 'vue'
 import { Icon } from '@iconify/vue'
+import { useFileDropZone } from '../../headless/file-drop-owner'
 
-defineProps<{
+const props = defineProps<{
   /** Whether there is a picture to remove. */
   has: boolean
   busy?: boolean
@@ -27,7 +28,7 @@ defineProps<{
 const emit = defineEmits<{ pick: [file: File]; remove: [] }>()
 
 const input = ref<HTMLInputElement | null>(null)
-const over = ref(false)
+const image = ref<HTMLButtonElement | null>(null)
 
 function onPicked(event: Event): void {
   const element = event.target as HTMLInputElement
@@ -37,16 +38,19 @@ function onPicked(event: Event): void {
   if (file) emit('pick', file)
 }
 
-function onDrop(event: DragEvent): void {
-  over.value = false
-  const file = event.dataTransfer?.files?.[0]
-  if (file) emit('pick', file)
-}
+/* A drop zone, so a drop area around the picker does not take the file too. */
+const { isOver: over } = useFileDropZone(image, {
+  onFiles: ([file]) => {
+    if (file) emit('pick', file)
+  },
+  enabled: () => !props.busy,
+})
 </script>
 
 <template>
   <span class="t-image-picker" :class="{ 'is-round': round }">
     <button
+      ref="image"
       type="button"
       class="t-image-picker__image"
       :class="{ 'is-over': over }"
@@ -56,9 +60,6 @@ function onDrop(event: DragEvent): void {
       :title="changeHint"
       data-image-pick
       @click="input?.click()"
-      @dragover.prevent="over = true"
-      @dragleave="over = false"
-      @drop.prevent="onDrop"
     >
       <slot />
       <span class="t-image-picker__veil" aria-hidden="true">

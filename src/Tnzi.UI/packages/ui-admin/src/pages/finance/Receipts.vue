@@ -8,6 +8,7 @@
     :translate="t"
     :detail-width="620"
     :detail-title="detailTitle"
+    v-bind="$attrs"
   >
     <template #primary>
       <NButton v-if="canCreate" size="small" type="primary" :loading="uploading" @click="triggerUpload">
@@ -131,6 +132,11 @@ import { createFinanceOptionSources } from './options'
 import { tsToIsoDate } from './money'
 import { useViewedRecord } from './viewed-record'
 import { buildReceiptSearchFields, buildReceiptColumns, receiptExtractionFormSchema, RECEIPT_STATUS_META, type ReceiptRow } from './receipt-config'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const client = useAdminClient()
 const bridge = createFinanceBridge({ client })
@@ -362,7 +368,7 @@ const rowActions: RowAction<ReceiptRow>[] = [
   align-items: center;
   gap: 4px;
   font-size: 13px;
-  color: var(--tnzi-primary, #18a058);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #18a058));
   text-decoration: none;
 }
 

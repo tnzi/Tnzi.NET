@@ -722,7 +722,7 @@ public class PushDeviceIntegrationTests : IntegratedTestBase<PushTestDbContext>
     }
 }
 
-/// <summary>本模块集成测试用的 DbContext：只装 <see cref="PushDevice"/>。</summary>
+/// <summary>本模块集成测试用的 DbContext：本模块的三张表。</summary>
 public class PushTestDbContext : TnziDbContext<PushTestDbContext>
 {
     public PushTestDbContext(DbContextOptions<PushTestDbContext> options, Security.Claims.ICurrentUser currentUser)
@@ -735,6 +735,8 @@ public class PushTestDbContext : TnziDbContext<PushTestDbContext>
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.ApplyConfiguration(new Entities.Configs.PushDeviceConfiguration());
+        modelBuilder.ApplyConfiguration(new Entities.Configs.PushDeliveryConfiguration());
+        modelBuilder.ApplyConfiguration(new Entities.Configs.PushDeferralConfiguration());
         base.OnModelCreating(modelBuilder);
         TestHelper.ApplySqliteUtcDateTimeConverter(modelBuilder, Database.ProviderName);
     }

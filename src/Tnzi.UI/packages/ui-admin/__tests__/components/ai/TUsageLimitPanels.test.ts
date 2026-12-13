@@ -301,4 +301,25 @@ describe('TUserUsageLimitsPanel', () => {
 
     expect(w.text()).toContain('Own settings')
   })
+
+  it('a failed read is an error with a retry, as in a detail section, and retrying loads again', async () => {
+    const bridge = makeBridge()
+    bridge.getUser.mockRejectedValueOnce(new Error('Gateway timeout'))
+    const w = mount(TUserUsageLimitsPanel, { props: { userId: 'u1', bridge: bridge as never } })
+    await flushPromises()
+
+    const state = w.findComponent({ name: 'TLoadState' })
+    expect(state.exists()).toBe(true)
+    expect(w.find('[role="alert"]').text()).toContain('Gateway timeout')
+    expect(w.findComponent({ name: 'TEmpty' }).exists()).toBe(false)
+
+    const retry = buttonByText(w, 'Retry')
+    expect(retry).toBeDefined()
+    await retry!.trigger('click')
+    await flushPromises()
+
+    expect(bridge.getUser).toHaveBeenCalledTimes(2)
+    expect(w.findComponent({ name: 'TLoadState' }).exists()).toBe(false)
+    expect(formOf(w).exists()).toBe(true)
+  })
 })

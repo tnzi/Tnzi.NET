@@ -1,5 +1,6 @@
 import { h } from 'vue'
 import type { ColumnDef } from '../../headless/useColumnSettings'
+import { formatDateTime } from '@tnzi/core'
 import { DevicePlatform } from '@tnzi/core/services/notification'
 import TStatusBadge from '../../components/display/TStatusBadge.vue'
 
@@ -17,6 +18,10 @@ const PLATFORM_LABELS: Record<string, { type: 'info' | 'success' | 'warning'; la
   [DevicePlatform.Android]: { type: 'success', labelKey: 'tnzi.admin.modules.notification.devices.platform.android' },
   [DevicePlatform.Ios]: { type: 'info', labelKey: 'tnzi.admin.modules.notification.devices.platform.ios' },
   [DevicePlatform.Web]: { type: 'warning', labelKey: 'tnzi.admin.modules.notification.devices.platform.web' },
+}
+
+const EXPIRED_BADGE = {
+  true: { type: 'warning' as const, labelKey: 'tnzi.admin.modules.notification.devices.expired' },
 }
 
 const ANONYMOUS_BADGE = {
@@ -61,5 +66,16 @@ export const notificationDeviceColumns: ColumnDef[] = [
   // "who has this app installed on which devices".
   { key: 'tokenMask', title: 'columns.tokenMask', width: 160 },
   { key: 'lastSeenAt', title: 'columns.lastSeenAt', width: 180 },
+  // A lapsed lease keeps the row (it is deleted some days later) but nothing is
+  // delivered to it, so the badge replaces the date rather than sitting beside it.
+  {
+    key: 'expiresAt',
+    title: 'columns.expiresAt',
+    width: 180,
+    render: (row) =>
+      row.isExpired
+        ? h(TStatusBadge, { value: true, mapping: EXPIRED_BADGE })
+        : formatDateTime(row.expiresAt as string | undefined),
+  },
   { key: 'creationTime', title: 'columns.creationTime', width: 180, visible: false },
 ]

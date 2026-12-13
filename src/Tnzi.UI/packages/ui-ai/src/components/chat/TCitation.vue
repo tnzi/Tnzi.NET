@@ -85,12 +85,12 @@ a.t-citation:hover {
   min-width: 0;
 }
 .t-citation__title {
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
 }
 .t-citation__snippet {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 </style>

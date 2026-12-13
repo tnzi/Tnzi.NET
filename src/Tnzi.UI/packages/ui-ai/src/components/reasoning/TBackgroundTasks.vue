@@ -9,6 +9,10 @@
  * (`TTaskPanel`, through the provided `SubAgentView`), a background command as well as a sub-agent; every click also
  * emits `select`.
  *
+ * Outside tasks the product passes in (`externalTasks`: messages delegated to another conversation) are listed first,
+ * as `TTaskIndicator` lists them (`TExternalTaskRow`, those that need the user at the top and gone 4 hours after their
+ * last change, `open-external` / `stop-external` / `dismiss-external` / `dismiss-all-external` to the product).
+ *
  * It reads the messages the conversation shows (`useChatThreads().messages`), so it follows the stream. How to stop
  * a task comes from the view (`TChatApp` wires `useChatThreads().stopTask`), or from `stopTask`.
  */
@@ -19,6 +23,13 @@ import type { ChatMessage } from '../../headless/useChat'
 import { collectTasks, type TaskEntry } from '../../headless/cli-tasks'
 import { useNow } from '../../headless/useNow'
 import TTaskRow from './TTaskRow.vue'
+import TExternalTaskRow from './TExternalTaskRow.vue'
+import {
+  EXTERNAL_ATTENTION_TTL_MS,
+  isExternalDismissible,
+  useVisibleExternalTasks,
+  type ExternalTask,
+} from '../../headless/external-tasks'
 import { useSubAgentView, useTaskStopping, type StopTaskHandler } from './sub-agent-view'
 
 const props = withDefaults(
@@ -31,13 +42,25 @@ const props = withDefaults(
     stopTask?: StopTaskHandler | null
     /** Show the finished ones opened at first. */
     finishedOpen?: boolean
+    /** Outside tasks the product reports (delegated messages). */
+    externalTasks?: readonly ExternalTask[] | null
+    /** How long an outside task that needs the user stays after its last change, in ms. Default 4 hours. */
+    attentionTtlMs?: number
   }>(),
-  { title: undefined, stopTask: null, finishedOpen: false },
+  { title: undefined, stopTask: null, finishedOpen: false, externalTasks: null, attentionTtlMs: EXTERNAL_ATTENTION_TTL_MS },
 )
 
 const emit = defineEmits<{
   /** A row was clicked (after the task's view was opened). */
   select: [entry: TaskEntry]
+  /** An outside task's row was clicked: open the other side. */
+  'open-external': [task: ExternalTask]
+  /** Stop was clicked on a stoppable outside task. */
+  'stop-external': [task: ExternalTask]
+  /** Clear was clicked on an outside task. */
+  'dismiss-external': [task: ExternalTask]
+  /** Clear all: every shown outside task that may be cleared. */
+  'dismiss-all-external': [tasks: ExternalTask[]]
 }>()
 
 const t = useAiI18n()
@@ -46,6 +69,8 @@ const view = useSubAgentView()
 const entries = computed(() => collectTasks(props.messages))
 const running = computed(() => entries.value.filter((e) => e.status === 'running'))
 const finished = computed(() => entries.value.filter((e) => e.status !== 'running'))
+const external = useVisibleExternalTasks(() => props.externalTasks, () => props.attentionTtlMs)
+const dismissible = computed(() => external.value.filter(isExternalDismissible))
 const heading = computed(() => props.title ?? t.value.tasks.listTitle)
 
 /* A nested sub-agent is set in under the one that dispatched it only when that one is in the same group. */
@@ -65,7 +90,32 @@ function select(entry: TaskEntry): void {
 <template>
   <section class="t-background-tasks" :aria-label="heading || t.tasks.listTitle">
     <h3 v-if="heading" class="t-background-tasks__title">{{ heading }}</h3>
-    <p v-if="!entries.length" class="t-background-tasks__empty">{{ t.tasks.listEmpty }}</p>
+    <p v-if="!entries.length && !external.length" class="t-background-tasks__empty">{{ t.tasks.listEmpty }}</p>
+
+    <template v-if="external.length">
+      <div class="t-background-tasks__group">
+        <span>{{ t.tasks.externalTitle }}</span>
+        <button
+          v-if="dismissible.length"
+          type="button"
+          class="t-background-tasks__clear"
+          data-external-dismiss-all
+          @click="emit('dismiss-all-external', dismissible)"
+        >
+          {{ t.tasks.dismissAll }}
+        </button>
+      </div>
+      <ul class="t-background-tasks__rows">
+        <li v-for="task in external" :key="task.id">
+          <TExternalTaskRow
+            :task="task"
+            @open="emit('open-external', $event)"
+            @stop="emit('stop-external', $event)"
+            @dismiss="emit('dismiss-external', $event)"
+          />
+        </li>
+      </ul>
+    </template>
 
     <ul v-if="running.length" class="t-background-tasks__rows">
       <li v-for="entry in running" :key="entry.id">
@@ -114,14 +164,14 @@ function select(entry: TaskEntry): void {
   gap: 4px;
   min-width: 0;
   color: var(--tnzi-ai-text);
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 20px;
 }
 .t-background-tasks__title {
   margin: 0;
   padding: 0 8px 4px;
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 600;
   line-height: 20px;
 }
@@ -129,7 +179,7 @@ function select(entry: TaskEntry): void {
   margin: 0;
   padding: 0 8px;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
 }
 .t-background-tasks__rows {
   display: flex;
@@ -139,6 +189,28 @@ function select(entry: TaskEntry): void {
   padding: 0;
   list-style: none;
 }
+.t-background-tasks__group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0 8px;
+  color: var(--tnzi-ai-text-tertiary);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
+}
+.t-background-tasks__clear {
+  margin: 0;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--tnzi-ai-control-radius-tiny);
+  background: transparent;
+  color: var(--tnzi-ai-accent-text);
+  font: inherit;
+  cursor: pointer;
+}
+.t-background-tasks__clear:hover { background: var(--tnzi-ai-hover); }
+.t-background-tasks__clear:focus-visible { outline: var(--tnzi-ai-focus-outline); outline-offset: -2px; }
 .t-background-tasks__toggle {
   display: flex;
   align-items: center;
@@ -151,7 +223,7 @@ function select(entry: TaskEntry): void {
   background: transparent;
   color: var(--tnzi-ai-text-secondary);
   font: inherit;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   text-align: left;
   cursor: pointer;
 }

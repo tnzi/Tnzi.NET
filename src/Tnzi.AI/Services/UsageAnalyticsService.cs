@@ -26,7 +26,7 @@ public class UsageAnalyticsService : ApplicationService, IUsageAnalyticsService
 
     public async Task<Result<UsageSummaryDto>> GetSummaryAsync(UsageSummaryQueryDto query)
     {
-        var q = BuildBaseQuery(query.StartTime, query.EndTime, query.Provider, query.Model, query.AgentId);
+        var q = BuildBaseQuery(query.StartTime, query.EndTime, query.Provider, query.Model, query.AgentId, query.MeteringSource);
 
         var stats = await q.GroupBy(_ => 1).Select(g => new
         {
@@ -75,6 +75,10 @@ public class UsageAnalyticsService : ApplicationService, IUsageAnalyticsService
             q = q.Where(l => l.AgentId == query.AgentId.Value);
         if (query.UserId.HasValue)
             q = q.Where(l => l.UserId == query.UserId.Value);
+        if (query.RunId.HasValue)
+            q = q.Where(l => l.RunId == query.RunId.Value);
+        if (query.MeteringSource.HasValue)
+            q = q.Where(l => l.MeteringSource == query.MeteringSource.Value);
         var pagedList = await q
             .OrderByDescending(l => l.CreationTime)
             .ProjectTo<UsageLog, UsageLogDto>()
@@ -131,7 +135,7 @@ public class UsageAnalyticsService : ApplicationService, IUsageAnalyticsService
         Check.NotNull(query);
 
         var granularity = query.Granularity;
-        var q = BuildBaseQuery(query.StartTime, query.EndTime, query.Provider, query.Model, query.AgentId);
+        var q = BuildBaseQuery(query.StartTime, query.EndTime, query.Provider, query.Model, query.AgentId, query.MeteringSource);
 
         // 按时间粒度分组聚合
         // 策略：先在 SQL 中聚合数值，再在内存中构建 Period/PeriodStart（避免 new DateTime() 无法翻译到 SQL）
@@ -436,10 +440,15 @@ public class UsageAnalyticsService : ApplicationService, IUsageAnalyticsService
         });
     }
 
-    private IQueryable<UsageLog> BuildBaseQuery(DateTime startTime, DateTime endTime, string? provider = null, string? model = null, Guid? agentId = null)
+    private IQueryable<UsageLog> BuildBaseQuery(
+        DateTime startTime, DateTime endTime, string? provider = null, string? model = null, Guid? agentId = null,
+        UsageMeteringSource? meteringSource = null)
     {
         var q = _repository
             .Where(l => l.CreationTime >= startTime && l.CreationTime <= endTime);
+
+        if (meteringSource.HasValue)
+            q = q.Where(l => l.MeteringSource == meteringSource.Value);
 
         if (!string.IsNullOrWhiteSpace(provider))
             q = q.Where(l => l.Provider == provider);

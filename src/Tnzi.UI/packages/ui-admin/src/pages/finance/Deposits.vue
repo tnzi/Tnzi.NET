@@ -635,7 +635,7 @@ const rowActions: RowAction<DepositRow>[] = [
 .fin-dep__warn {
   margin: 0;
   font-size: 13px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 
 .fin-dep__funds {

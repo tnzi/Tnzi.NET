@@ -40,11 +40,17 @@ public sealed record CliLaunchEnvironment
     public bool UsesFallbackToken { get; init; }
 
     /// <summary>
-    /// 这次运行的用量由使用方在别处计量（例如它的模型网关换上真实凭据、按上游的应答记账）：执行器照常记下 CLI 报的用量供展示，
-    /// 但不把它计入用户的用量窗口、不写用量日志，免得同一笔花费记两次。记在运行上（<c>CliRun.UsageMeteredElsewhere</c>），
-    /// 服务端重启后接回来的进程同样按它办。
+    /// 这次运行的用量由谁计量、由谁付费。缺省 <see cref="UsageMeteringSource.Platform"/>：平台的花费，计成本、进用户的用量窗口。
     /// </summary>
-    public bool UsageMeteredElsewhere { get; init; }
+    /// <remarks>
+    /// 别的来源（用户自己的订阅登录、自己的 key，或使用方的模型网关换上真实凭据后按上游应答自己记账）：执行器照常记下 CLI 报的用量，
+    /// 写一行带这个来源、不带成本的用量日志（token 供用户看自己的用量分布），但不计入用户的用量窗口，免得同一笔花费记两次。
+    /// 记在运行上（<c>CliRun.MeteringSource</c>），服务端重启后接回来的进程同样按它办。
+    /// </remarks>
+    public UsageMeteringSource MeteringSource { get; init; }
+
+    /// <summary>用量不由平台计量（<see cref="MeteringSource"/> 不是 <see cref="UsageMeteringSource.Platform"/>）。</summary>
+    public bool UsageMeteredElsewhere => MeteringSource != UsageMeteringSource.Platform;
 }
 
 /// <summary>

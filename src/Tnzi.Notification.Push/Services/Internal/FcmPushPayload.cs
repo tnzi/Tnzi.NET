@@ -15,6 +15,11 @@ namespace Tnzi.Notification.Push.Services.Internal;
 /// 而它会与消费方自己的键相撞；原生客户端要路由，消费方把它要的东西放进 <see cref="PushContent.Data"/> 即可。
 /// </para>
 /// <para>
+/// ★ <b>标签（<see cref="PushContent.Tag"/>）写进三个平台各自的字段</b>：web 推送的 <c>webpush.notification.tag</c>、
+/// Android 的 <c>android.notification.tag</c>、APNs 的 <c>apns-collapse-id</c> 头。顶层的 <c>notification</c> 没有标签字段，
+/// 只设一处的话另外两类设备上同一条通知的更新会叠成好几条，也撤不回。
+/// </para>
+/// <para>
 /// ★ <b>只带标题与正文的内容，产出的消息与三参数发法逐字相同</b>（不设 <c>Webpush</c>、不设 <c>Data</c>），
 /// 既有调用的线缆形状不因这条路径的存在而变化。
 /// </para>
@@ -56,6 +61,12 @@ internal static class FcmPushPayload
     internal static bool TryValidate(PushContent content, out string? failureReason)
     {
         Check.NotNull(content);
+
+        if (!string.IsNullOrWhiteSpace(content.Tag) && !PushTag.TryValidate(content.Tag, out var tagFailure))
+        {
+            failureReason = tagFailure;
+            return false;
+        }
 
         if (!string.IsNullOrWhiteSpace(content.Link) && !IsAbsoluteHttpsUrl(content.Link))
         {
@@ -113,6 +124,59 @@ internal static class FcmPushPayload
             Notification = NotificationOf(content),
             Data = DataOf(content),
             Webpush = WebpushOf(content),
+            Android = AndroidOf(content),
+            Apns = ApnsOf(content),
+        };
+    }
+
+    /// <summary>
+    /// 一条静默撤回消息：只有数据，没有通知，客户端收到后关掉 <paramref name="tag"/> 那条通知。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 没有 <c>notification</c> 字段，所以 Android 上交给 App 的 <c>onMessageReceived</c> 而不是系统托盘；
+    /// iOS 上是一条后台推送（<c>content-available</c> + <c>apns-push-type: background</c> + 优先级 5），
+    /// APNs 要求后台推送用 5，用 10 会被拒。两个平台都不显示任何东西。
+    /// </para>
+    /// <para>
+    /// 刻意不设 <c>webpush</c>：浏览器不允许不显示的推送，这条消息不该发给 Web 设备，由调用方按平台挑。
+    /// </para>
+    /// </remarks>
+    internal static FcmMessage ForDismiss(string deviceToken, string tag)
+    {
+        return new FcmMessage
+        {
+#pragma warning disable CS0618 // Token vs Fid: see ForDevice.
+            Token = deviceToken,
+#pragma warning restore CS0618
+            Data = new Dictionary<string, string>
+            {
+                [PushDataKeys.Type] = PushDataKeys.DismissType,
+                [PushDataKeys.Tag] = tag,
+            },
+            Android = new AndroidConfig { Priority = Priority.Normal },
+            Apns = new ApnsConfig
+            {
+                Headers = new Dictionary<string, string>
+                {
+                    ["apns-push-type"] = "background",
+                    ["apns-priority"] = "5",
+                },
+                Aps = new Aps { ContentAvailable = true },
+            },
+        };
+    }
+
+    /// <summary>
+    /// 验证令牌用的消息：只有地址。配合 <c>dryRun: true</c> 发出，FCM 只校验不投递。
+    /// </summary>
+    internal static FcmMessage ForValidation(string deviceToken)
+    {
+        return new FcmMessage
+        {
+#pragma warning disable CS0618 // Token vs Fid: see ForDevice.
+            Token = deviceToken,
+#pragma warning restore CS0618
         };
     }
 
@@ -130,6 +194,8 @@ internal static class FcmPushPayload
             Notification = NotificationOf(content),
             Data = DataOf(content),
             Webpush = WebpushOf(content),
+            Android = AndroidOf(content),
+            Apns = ApnsOf(content),
         };
     }
 
@@ -153,7 +219,27 @@ internal static class FcmPushPayload
         => content.Data is { Count: > 0 } data ? data : null;
 
     private static WebpushConfig? WebpushOf(PushContent content)
-        => string.IsNullOrWhiteSpace(content.Link)
+    {
+        var hasLink = !string.IsNullOrWhiteSpace(content.Link);
+        var hasTag = !string.IsNullOrWhiteSpace(content.Tag);
+        if (!hasLink && !hasTag)
+            return null;
+
+        return new WebpushConfig
+        {
+            FcmOptions = hasLink ? new WebpushFcmOptions { Link = content.Link } : null,
+            // 标题与正文在这里再写一遍：webpush.notification 一旦出现，浏览器端拿到的通知选项以它为准。
+            Notification = hasTag ? new WebpushNotification { Title = content.Title, Body = content.Body, Tag = content.Tag } : null,
+        };
+    }
+
+    private static AndroidConfig? AndroidOf(PushContent content)
+        => string.IsNullOrWhiteSpace(content.Tag)
             ? null
-            : new WebpushConfig { FcmOptions = new WebpushFcmOptions { Link = content.Link } };
+            : new AndroidConfig { Notification = new AndroidNotification { Tag = content.Tag } };
+
+    private static ApnsConfig? ApnsOf(PushContent content)
+        => string.IsNullOrWhiteSpace(content.Tag)
+            ? null
+            : new ApnsConfig { Headers = new Dictionary<string, string> { ["apns-collapse-id"] = content.Tag } };
 }

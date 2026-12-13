@@ -130,6 +130,19 @@ describe('buildCssVars: readable companions of the primary', () => {
     }
   })
 
+  it.each(['info', 'success', 'warning', 'error'] as const)('gives the %s role a fill ink and a text colour that read', (role) => {
+    const vars = buildCssVars(defaultThemeSettings.colors, 'dark')
+    const fill = defaultThemeSettings.colors[role]
+    expect(contrastRatio(vars[`--tnzi-on-${role}`], fill)).toBeGreaterThanOrEqual(3)
+    expect(contrastRatio(vars[`--tnzi-${role}-text-on-light`], READABLE_TEXT_BACKGROUND.light)).toBeGreaterThanOrEqual(4.5)
+    expect(contrastRatio(vars[`--tnzi-${role}-text-on-dark`], READABLE_TEXT_BACKGROUND.dark)).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('a role brightened for dark text keeps an ink that reads on its fill', () => {
+    const vars = buildCssVars({ ...defaultThemeSettings.colors, success: '#63e6a0' }, 'dark')
+    expect(vars['--tnzi-on-success']).toBe(CONTRAST_TEXT_DARK)
+  })
+
   it('leaves the mode alias to the stylesheet', () => {
     expect(withPrimary('#FFD217')['--tnzi-primary-text']).toBeUndefined()
   })
@@ -155,6 +168,18 @@ describe('buildCssVars: readable companions of the primary', () => {
     it('repoint the mode alias in the dark block', () => {
       expect(declared(block(':root'), '--tnzi-primary-text')).toBe('var(--tnzi-primary-text-on-light)')
       expect(declared(block('.dark'), '--tnzi-primary-text')).toBe('var(--tnzi-primary-text-on-dark)')
+    })
+
+    it('declare the same companions for every other role, matching the builder', () => {
+      const vars = buildCssVars(defaultThemeSettings.colors, 'light')
+      const root = block(':root')
+      for (const role of ['info', 'success', 'warning', 'error']) {
+        for (const key of [`--tnzi-on-${role}`, `--tnzi-${role}-text-on-light`, `--tnzi-${role}-text-on-dark`]) {
+          expect(declared(root, key), key).toBe(vars[key])
+        }
+        expect(declared(root, `--tnzi-${role}-text`)).toBe(`var(--tnzi-${role}-text-on-light)`)
+        expect(declared(block('.dark'), `--tnzi-${role}-text`)).toBe(`var(--tnzi-${role}-text-on-dark)`)
+      }
     })
   })
 })

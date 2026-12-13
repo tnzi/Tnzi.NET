@@ -114,6 +114,29 @@ public class LaunchProfileExecutionTests : IntegratedTestBase<CliBudgetDbContext
         target.Host.ProfileRequests.ShouldHaveSingleItem().WorkDirectory.ShouldBe(request.WorkDirectory);
     }
 
+    [Fact]
+    public async Task AContributorsPlatformTools_AreRecordedOnTheRun_ForTheCredentialToNarrowTo()
+    {
+        var target = await CreateTargetAsync("claude");
+        var contributor = new RecordingContributor(profile => profile with { PlatformTools = ["read_ticket", " read_ticket ", "list_files"] });
+        var run = await SeedClaimedRunAsync();
+
+        await ExecuteAsync(target, CliBuiltInProviders.All["claude"], run, contributor);
+
+        (await ReloadAsync(run.Id)).WriteBackToolNames.ShouldBe("[\"read_ticket\",\"list_files\"]");
+    }
+
+    [Fact]
+    public async Task WithoutPlatformTools_TheRunKeepsTheDeploymentsList()
+    {
+        var target = await CreateTargetAsync("claude");
+        var run = await SeedClaimedRunAsync();
+
+        await ExecuteAsync(target, CliBuiltInProviders.All["claude"], run);
+
+        (await ReloadAsync(run.Id)).WriteBackToolNames.ShouldBeNull();
+    }
+
     /// <summary>
     /// 档案要了 provider 做不到的收紧（ACP CLI 没有限定内置工具的参数）：这一轮以 LaunchFailed 结束、写明原因，不放宽着跑。
     /// </summary>

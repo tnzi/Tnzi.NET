@@ -1,8 +1,10 @@
 /**
  * The tool views this package ships for tools it knows: the Claude Code CLI's
  * `WebSearch` and `WebFetch`, each with its view and its words for a run's summary, the
- * words (no view of their own) for its file and shell tools (`Read`, `Edit`, `MultiEdit`,
- * `Write`, `Bash`, `Grep`, `Glob`: "Read 2 files, ran a command"), and for the steps where
+ * words for its file and shell tools (`Read`, `Edit`, `MultiEdit`, `Write`, `Bash`, `Grep`,
+ * `Glob`: "Read 2 files, ran a command"), the file edits (`Edit`, `MultiEdit`, `Write`, Codex's
+ * `apply_patch`) opening on their diff (`TFileEditCall`), the task list (`TodoWrite`, an ACP
+ * plan, Codex's `update_plan`) drawn as its checklist and kept in view (`TTaskListCall`), and for the steps where
  * the agent turns to the person: `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`. A plan sent back or a question
  * left unanswered comes back from the CLI as a failed call; those two read as what
  * happened (`declined`), not as an error.
@@ -22,6 +24,8 @@ import {
 } from '../chat/chat-render-context';
 import TWebSearchCall from './TWebSearchCall.vue';
 import TWebFetchCall from './TWebFetchCall.vue';
+import TFileEditCall from './TFileEditCall.vue';
+import TTaskListCall from './TTaskListCall.vue';
 import type { ToolStepDescriber } from './tool-steps';
 import { toolResultText } from './tool-views';
 import { inputString, parseWebSearchResult, webFetchTarget, WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from './web-tools';
@@ -151,6 +155,18 @@ export const describeCodeSearch: ToolStepDescriber = (toolCall, t) => ({
   subject: inputString(toolCall.input, 'pattern'),
 });
 
+/** "Updated the tasks": the list itself stays in view where it was written. */
+export const describeTaskList: ToolStepDescriber = (_toolCall, t) => ({
+  kind: 'task-list',
+  running: t.turn.taskListUpdated,
+  done: t.turn.taskListUpdated,
+  failed: t.turn.taskListUpdated,
+  subject: null,
+});
+
+/** A task-list call: drawn as its list (`TTaskListCall`), kept in view under its run's line. */
+const TASK_LIST_ENTRY = { component: TTaskListCall, describe: describeTaskList, alwaysVisible: true } as const;
+
 export const BUILT_IN_TOOL_RENDERERS: ToolRendererMap = Object.freeze({
   [WEB_SEARCH_TOOL]: { component: TWebSearchCall, describe: describeWebSearch },
   [WEB_FETCH_TOOL]: { component: TWebFetchCall, describe: describeWebFetch },
@@ -158,9 +174,12 @@ export const BUILT_IN_TOOL_RENDERERS: ToolRendererMap = Object.freeze({
   [ENTER_PLAN_MODE_TOOL]: { describe: describeEnterPlanMode },
   [EXIT_PLAN_MODE_TOOL]: { describe: describeExitPlanMode },
   Read: { describe: describeReadFile },
-  Edit: { describe: describeEditFile },
-  MultiEdit: { describe: describeEditFile },
-  Write: { describe: describeWriteFile },
+  Edit: { component: TFileEditCall, describe: describeEditFile },
+  MultiEdit: { component: TFileEditCall, describe: describeEditFile },
+  Write: { component: TFileEditCall, describe: describeWriteFile },
+  apply_patch: { component: TFileEditCall, describe: describeEditFile },
+  TodoWrite: TASK_LIST_ENTRY,
+  update_plan: TASK_LIST_ENTRY,
   Bash: { describe: describeCommand },
   Grep: { describe: describeCodeSearch },
   Glob: { describe: describeCodeSearch },

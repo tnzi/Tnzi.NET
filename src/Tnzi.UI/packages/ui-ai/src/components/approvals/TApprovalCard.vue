@@ -12,8 +12,12 @@
  * long part a card of its own kind adds, which says so itself) that gives way down to a few lines
  * and scrolls inside. So the title, the answers and the time left stay in view however long the
  * text is; only past even that does the card itself scroll.
+ *
+ * A card asked elsewhere (`card.source`, "From session Billing fixes") says so on a line under its title: a link with
+ * `source.href`, and a plain click calls `source.open` when the model gives it (a modified click on a link is left to
+ * the browser).
  */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import TButton from '../controls/TButton.vue'
 import { codeDigits, formatApprovalCountdown, secondsLeft, type ApprovalCardModel, type ApprovalTone } from '../../headless/approval-card'
@@ -28,8 +32,11 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  /** With the typed code when the card asks for one and the answer allows. */
-  choose: [choiceId: string, code?: string]
+  /**
+   * With the typed code when the card asks for one and the answer allows; with the words written
+   * when the refusal went through the card's feedback box (`card.feedback`).
+   */
+  choose: [choiceId: string, code?: string, message?: string]
   expired: []
 }>()
 
@@ -41,8 +48,48 @@ function waitsForCode(tone: ApprovalTone): boolean {
   return !!props.card.code && tone === 'allow' && code.value === null
 }
 
+function openSource(event: MouseEvent): void {
+  const source = props.card.source
+  if (!source?.open) return
+  if (source.href && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) return
+  event.preventDefault()
+  source.open()
+}
+
 function choose(choiceId: string, tone: ApprovalTone): void {
   emit('choose', choiceId, props.card.code && tone === 'allow' ? (code.value ?? undefined) : undefined)
+}
+
+/* The refusal with words: the box is open while the user writes them. */
+const writing = ref(false)
+const words = ref('')
+const wordsBox = ref<HTMLTextAreaElement | null>(null)
+watch(
+  () => props.card.key,
+  () => {
+    writing.value = false
+    words.value = ''
+  },
+)
+
+async function openWords(): Promise<void> {
+  writing.value = true
+  await nextTick()
+  wordsBox.value?.focus()
+}
+
+function sendWords(): void {
+  const feedback = props.card.feedback
+  if (!feedback) return
+  const text = words.value.trim()
+  emit('choose', feedback.choiceId, undefined, text || undefined)
+}
+
+function onWordsKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.stopPropagation()
+    writing.value = false
+  }
 }
 
 const now = ref(Date.now())
@@ -73,6 +120,19 @@ onBeforeUnmount(() => {
       <Icon v-if="card.icon" :icon="card.icon" class="t-approval-card__icon" aria-hidden="true" />
       <div class="t-approval-card__titles">
         <h3 class="t-approval-card__title">{{ card.title }}</h3>
+        <component
+          :is="card.source.href ? 'a' : card.source.open ? 'button' : 'span'"
+          v-if="card.source?.label"
+          :type="!card.source.href && card.source.open ? 'button' : undefined"
+          :href="card.source.href || undefined"
+          class="t-approval-card__source"
+          :class="{ 'is-link': !!(card.source.href || card.source.open) }"
+          data-approval-source
+          @click="openSource"
+        >
+          <Icon icon="lucide:forward" class="t-approval-card__source-icon" aria-hidden="true" />
+          <span class="t-approval-card__source-label">{{ card.source.label }}</span>
+        </component>
         <p v-if="card.summary" class="t-approval-card__summary">{{ card.summary }}</p>
       </div>
     </header>
@@ -114,7 +174,28 @@ onBeforeUnmount(() => {
       />
       <span v-if="card.code.hint" class="t-approval-card__code-hint">{{ card.code.hint }}</span>
     </label>
-    <div class="t-approval-card__choices" :class="{ 'is-many': card.choices.length > 2 }">
+    <div v-if="writing && card.feedback" class="t-approval-card__words" data-approval-words>
+      <textarea
+        ref="wordsBox"
+        v-model="words"
+        class="t-input t-approval-card__words-box"
+        rows="2"
+        maxlength="2000"
+        :placeholder="card.feedback.placeholder"
+        :aria-label="card.feedback.label"
+        :disabled="busy || left === 0"
+        @keydown="onWordsKeydown"
+      />
+      <div class="t-approval-card__choices">
+        <TButton class="t-approval-card__choice is-deny" variant="primary" :disabled="busy || left === 0" data-approval-words-send @click="sendWords">
+          {{ card.feedback.send }}
+        </TButton>
+        <TButton class="t-approval-card__choice" variant="secondary" :disabled="busy" @click="writing = false">
+          {{ card.feedback.cancel }}
+        </TButton>
+      </div>
+    </div>
+    <div v-else class="t-approval-card__choices" :class="{ 'is-many': card.choices.length + (card.feedback ? 1 : 0) > 2 }">
       <TButton
         v-for="choice in card.choices"
         :key="choice.id"
@@ -127,12 +208,31 @@ onBeforeUnmount(() => {
       >
         {{ choice.label }}
       </TButton>
+      <TButton
+        v-if="card.feedback"
+        class="t-approval-card__choice is-deny"
+        variant="secondary"
+        :disabled="busy || left === 0"
+        data-approval-deny-words
+        @click="openWords"
+      >
+        {{ card.feedback.label }}
+      </TButton>
     </div>
     <p class="t-approval-card__expires" aria-live="off">{{ expiresText(formatApprovalCountdown(left)) }}</p>
   </section>
 </template>
 
 <style scoped>
+.t-approval-card__words {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 10px;
+}
+.t-approval-card__words-box {
+  resize: vertical;
+}
 .t-approval-card {
   position: relative;
   display: flex;
@@ -150,7 +250,7 @@ onBeforeUnmount(() => {
   background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
   text-align: left;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 1.5;
 }
 .t-approval-card > * {
@@ -172,8 +272,34 @@ onBeforeUnmount(() => {
 }
 .t-approval-card__title {
   margin: 0;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 600;
+}
+.t-approval-card__source {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--tnzi-ai-text-tertiary);
+  font: inherit;
+  font-size: var(--tnzi-ai-chat-font-size-caption);
+  line-height: 18px;
+  text-align: left;
+  text-decoration: none;
+}
+.t-approval-card__source.is-link { color: var(--tnzi-ai-accent-text); cursor: pointer; }
+.t-approval-card__source.is-link:hover .t-approval-card__source-label { text-decoration: underline; }
+.t-approval-card__source:focus-visible { outline: var(--tnzi-ai-focus-outline); outline-offset: 2px; border-radius: var(--tnzi-ai-control-radius-tiny); }
+.t-approval-card__source-icon { flex: none; font-size: var(--tnzi-ai-control-icon-size-tiny); }
+.t-approval-card__source-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .t-approval-card__summary {
   margin: 2px 0 0;
@@ -220,14 +346,14 @@ onBeforeUnmount(() => {
 .t-approval-card__more summary {
   width: fit-content;
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   cursor: pointer;
 }
 .t-approval-card__more ul {
   margin: 4px 0 0;
   padding-left: 18px;
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
 .t-approval-card__detail {
   position: relative;
@@ -253,7 +379,7 @@ onBeforeUnmount(() => {
 .t-approval-card__field dd.is-mono,
 .t-approval-card__detail.is-mono {
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-code);
 }
 .t-approval-card__code {
   display: grid;
@@ -267,7 +393,7 @@ onBeforeUnmount(() => {
   max-width: 220px;
 }
 .t-approval-card__code-hint {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
 }
 .t-approval-card__choices {
@@ -278,7 +404,7 @@ onBeforeUnmount(() => {
 }
 .t-approval-card__expires {
   margin: 8px 0 0;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
 }
 @media (max-width: 480px) {

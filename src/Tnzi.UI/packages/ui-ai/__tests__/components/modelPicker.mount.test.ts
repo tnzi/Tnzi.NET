@@ -110,7 +110,7 @@ describe('TModelPicker triggers', () => {
     await mount({ model: 'opus', effort: 'high' })
     expect(root().classList.contains('t-model-picker--borderless')).toBe(true)
     expect(trigger().classList.contains('t-select')).toBe(false)
-    expect(trigger().querySelector('.t-model-picker__chevron')).not.toBeNull()
+    expect(trigger().querySelector('.t-picker-trigger__chevron')).not.toBeNull()
     expect(trigger().textContent?.trim()).toBe('Opus 5.5 · High')
     expect(trigger().getAttribute('aria-label')).toBe('Model: Opus 5.5 · High')
     expect(trigger().getAttribute('aria-haspopup')).toBe('menu')
@@ -123,7 +123,7 @@ describe('TModelPicker triggers', () => {
     expect(trigger().dataset.size).toBe('md')
     expect(root().style.width).toBe('var(--tnzi-ai-width-sm)')
     expect(root().hasAttribute('data-width')).toBe(true)
-    expect(trigger().querySelector('.t-model-picker__chevron')).toBeNull()
+    expect(trigger().querySelector('.t-picker-trigger__chevron')).toBeNull()
     app!.unmount()
     host!.remove()
 

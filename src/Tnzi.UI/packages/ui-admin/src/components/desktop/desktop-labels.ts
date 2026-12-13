@@ -18,7 +18,10 @@ export const FALLBACK_ROUTE_ICON = 'mdi:file-document-outline'
 export function resolveWindowTitle(
   raw: string,
   translate?: (key: string, fallback?: string) => string,
+  isText = false,
 ): string {
+  // A record name reported through `useTabTitle` is text, never a key.
+  if (isText) return raw
   if (translate) {
     const translated = translate(raw)
     if (translated && translated !== raw) return translated

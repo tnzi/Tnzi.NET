@@ -1113,7 +1113,7 @@ watch(
 }
 .t-role-func-page__role-item.is-active {
   background: rgb(var(--tnzi-primary-rgb) / 0.12);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-role-func-page__role-line {
   display: flex;
@@ -1132,12 +1132,12 @@ watch(
   white-space: nowrap;
 }
 .t-role-func-page__role-count.is-super {
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
   font-weight: 600;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 .t-role-func-page__role-item.is-active .t-role-func-page__role-count {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   font-weight: 600;
 }
 .t-role-func-page__role-code {
@@ -1146,7 +1146,7 @@ watch(
   color: var(--tnzi-base-text-muted);
 }
 .t-role-func-page__role-item.is-active .t-role-func-page__role-code {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   opacity: 0.7;
 }
 .t-role-func-page__rail-stats {
@@ -1233,7 +1233,7 @@ watch(
   background: color-mix(in srgb, var(--tnzi-warning) 8%, transparent);
 }
 .t-role-func-page__super-banner-icon {
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
   flex-shrink: 0;
 }
 .t-role-func-page__super-banner-text {
@@ -1266,7 +1266,7 @@ watch(
   gap: 6px;
   margin-left: auto;
   font-size: 12.5px;
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
 }
 /* Clone-source list picker (modal). */
 .t-role-func-page__clone-label {
@@ -1286,7 +1286,7 @@ watch(
   align-items: center;
 }
 .t-role-func-page__clone-check {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   flex-shrink: 0;
 }
 .t-role-func-page__toolbar {
@@ -1364,7 +1364,7 @@ watch(
 .t-role-func-page__swatch.is-tech {
   background: rgb(var(--tnzi-warning-rgb, 240 160 32) / 0.16);
   border-color: rgb(var(--tnzi-warning-rgb, 240 160 32) / 0.5);
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
 }
 .t-role-func-page__swatch-dot {
   font-size: 15px;
@@ -1383,7 +1383,7 @@ watch(
   line-height: 1.5;
 }
 .t-role-func-page__legend-term {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   font-weight: 600;
 }
 .t-role-func-page__savebar {

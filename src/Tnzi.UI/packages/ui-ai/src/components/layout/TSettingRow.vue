@@ -46,17 +46,23 @@ const props = withDefaults(
     /** Supplementary information behind a `TInfoTip` after the name (also
      *  after a `label` slot's content). */
     tip?: string
+    /** Width of the tip's panel: `sm` / `md` / `lg` (the popover widths), px, or a CSS length; by default it fits the text, up to `sm`. */
+    tipWidth?: 'sm' | 'md' | 'lg' | number | string
     /** Secondary line under the label. Ignored when the `description` slot is used. */
     description?: string
     /** Stack the control under the text instead of pinning it right. Use for
      *  wide controls (a full-width input, a row of theme tiles). */
     stacked?: boolean
+    /** Its anchor for a settings search (`SettingsIndexEntry.anchor`): `TSettingsDialog.reveal` scrolls to it and marks it. */
+    anchor?: string
   }>(),
   {
     label: '',
     tip: '',
+    tipWidth: undefined,
     description: '',
     stacked: false,
+    anchor: undefined,
   },
 )
 
@@ -75,14 +81,14 @@ const compact = computed(() => variant.value === 'dialog')
    skipped and keep stale content. */
 const slots = useSlots()
 function labelContent(): VNode[] {
-  return arrangeSettingRowLabel(slots.label ? slots.label() : [props.label], props.tip ? h(TInfoTip, { text: props.tip }) : null)
+  return arrangeSettingRowLabel(slots.label ? slots.label() : [props.label], props.tip ? h(TInfoTip, { text: props.tip, width: props.tipWidth }) : null)
 }
 const LabelNodes: FunctionalComponent<{ nodes: VNode[] }> = (p) => p.nodes
 LabelNodes.props = ['nodes']
 </script>
 
 <template>
-  <div class="t-setting-row" :class="{ 't-setting-row--stacked': stacked, 't-setting-row--compact': compact && !props.stacked }">
+  <div class="t-setting-row" :data-setting-anchor="anchor" :class="{ 't-setting-row--stacked': stacked, 't-setting-row--compact': compact && !props.stacked }">
     <div class="t-setting-row__text">
       <div v-if="label || $slots.label" class="t-setting-row__label">
         <LabelNodes v-if="$slots.label || tip" :nodes="labelContent()" />

@@ -1,3 +1,5 @@
+using Tnzi.EventBus;
+
 namespace Tnzi.AI.Cli.Tests;
 
 /// <summary>
@@ -22,6 +24,7 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
 
     private readonly string _configuredLocalRoot = TestScratch.NewPath("placement-cfg");
     private readonly Mock<ICliTargetActivator> _activator = new();
+    private readonly List<CliRunTargetBusyChangedEvent> _busyEvents = [];
     private TestCliHost _host = TestCliHost.Starting(() => throw new InvalidOperationException("No process was expected."));
 
     public WorkspaceRuntimeTests()
@@ -40,12 +43,41 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
         // 队列处理器每轮从作用域里取执行宿主：测试切换 _host 就是换了一个服务端副本
         services.AddTransient<ICliHost>(_ => _host);
         services.AddScoped(_ => _activator.Object);
+
+        var bus = new Mock<IEventBus>();
+        bus.Setup(b => b.PublishAsync(It.IsAny<CliRunTargetBusyChangedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CliRunTargetBusyChangedEvent, CancellationToken>((e, _) => { lock (_busyEvents) { _busyEvents.Add(e); } })
+            .Returns(Task.CompletedTask);
+        services.AddSingleton(bus.Object);
+    }
+
+    private readonly string _databaseDirectory = TestScratch.CreateDirectory("workspace-db");
+    private readonly List<IServiceScope> _executorScopes = [];
+
+    /// <summary>
+    /// A file database with a connection per DbContext: the executor runs in the background while the test polls the
+    /// database, and neither one DbContext nor the base's one shared in-memory connection may be used by both at once.
+    /// </summary>
+    protected override bool ConfigureDatabase(DbContextOptionsBuilder options)
+    {
+        options.UseSqlite($"Data Source={Path.Combine(_databaseDirectory, "runs.sqlite")};Pooling=False");
+        return true;
+    }
+
+    /// <summary>The services of a new scope, for one executor (as a run has on a host), disposed with the test.</summary>
+    private IServiceProvider ExecutorServices()
+    {
+        var scope = ServiceProvider.CreateScope();
+        _executorScopes.Add(scope);
+        return scope.ServiceProvider;
     }
 
     public override void Dispose()
     {
         TestScratch.Delete(_configuredLocalRoot);
+        _executorScopes.ForEach(scope => scope.Dispose());
         base.Dispose();
+        TestScratch.Delete(_databaseDirectory);
     }
 
     // ── 认领：只认领执行得了的 ─────────────────────────────────────────────────
@@ -245,6 +277,167 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
         await CreateProcessor().ActivateWaitingTargetsAsync(CancellationToken.None);
 
         _activator.VerifyNoOtherCalls();
+    }
+
+    // ── 目标还活着、只是忙：期限延长到忙碌的上限 ─────────────────────────────
+
+    [Fact]
+    public async Task ABusyWorkspace_KeepsItsQueuedRunWaitingPastTheActivationTimeout_AndSaysSoOnce()
+    {
+        var runtimeId = await SeedRemoteRuntimeAsync(Alice, online: false, version: null);
+        var run = await SeedQueuedRunAsync(runtimeId);
+        _activator.Setup(a => a.ActivateAsync(It.IsAny<CliActivationRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CliActivationResult.Busy("The workspace is under memory pressure."));
+        var processor = CreateProcessor();
+
+        await processor.ActivateWaitingTargetsAsync(CancellationToken.None);
+
+        var busy = _busyEvents.ShouldHaveSingleItem();
+        busy.Busy.ShouldBeTrue();
+        busy.RunId.ShouldBe(run.Id);
+        busy.TargetId.ShouldBe(Alice);
+        busy.Reason.ShouldBe("The workspace is under memory pressure.");
+        var since = (await RuntimeAsync(runtimeId)).BusySince.ShouldNotBeNull();
+
+        // 十分钟过去，唤起的期限（2 分钟）早过了：使用方每次仍答 Busy，运行接着等，不再重复说忙
+        await AgeActivationAsync(runtimeId, startedAgo: TimeSpan.FromMinutes(10));
+        await processor.ActivateWaitingTargetsAsync(CancellationToken.None);
+
+        (await ReloadAsync(run.Id)).Status.ShouldBe(CliRunStatus.Queued);
+        _busyEvents.Count.ShouldBe(1);
+        var runtime = await RuntimeAsync(runtimeId);
+        runtime.BusySince.ShouldBe(since);
+        runtime.ActivationStartedAt.ShouldNotBeNull("the wait keeps its start, the absolute bound counts from it");
+        _activator.Verify(a => a.ActivateAsync(It.IsAny<CliActivationRequest>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task ABusyWorkspace_StillEndsItsQueuedRunsAtTheBusyTimeout()
+    {
+        var runtimeId = await SeedRemoteRuntimeAsync(Alice, online: false, version: null,
+            activationStartedAt: DateTime.UtcNow.AddMinutes(-61), activationRequestedAt: DateTime.UtcNow.AddSeconds(-1),
+            busyReason: "The workspace is under memory pressure.");
+        var run = await SeedQueuedRunAsync(runtimeId);
+
+        await CreateProcessor().ActivateWaitingTargetsAsync(CancellationToken.None);
+
+        var ended = await ReloadAsync(run.Id);
+        ended.Status.ShouldBe(CliRunStatus.Failed);
+        ended.FailureReason.ShouldBe(CliRunFailureReason.TargetUnavailable);
+        ended.Error.ShouldNotBeNull().ShouldContain("memory pressure");
+        var runtime = await RuntimeAsync(runtimeId);
+        runtime.BusySince.ShouldBeNull();
+        runtime.ActivationStartedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task AWorkspaceNoLongerReportedBusy_EndsItsQueuedRunsAtTheActivationTimeout()
+    {
+        // 第一次答忙，之后改答 Started（容器停了、在重新起）：回到唤起的期限
+        var runtimeId = await SeedRemoteRuntimeAsync(Alice, online: false, version: null);
+        var run = await SeedQueuedRunAsync(runtimeId);
+        _activator.SetupSequence(a => a.ActivateAsync(It.IsAny<CliActivationRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(CliActivationResult.Busy("The workspace is under memory pressure."))
+            .ReturnsAsync(CliActivationResult.Started);
+        var processor = CreateProcessor();
+
+        await processor.ActivateWaitingTargetsAsync(CancellationToken.None);
+        await AgeActivationAsync(runtimeId, startedAgo: TimeSpan.FromMinutes(1));
+        await processor.ActivateWaitingTargetsAsync(CancellationToken.None);
+
+        (await RuntimeAsync(runtimeId)).BusySince.ShouldBeNull();
+        _busyEvents.Select(e => e.Busy).ShouldBe([true, false]);
+        (await ReloadAsync(run.Id)).Status.ShouldBe(CliRunStatus.Queued);
+
+        await AgeActivationAsync(runtimeId, startedAgo: TimeSpan.FromMinutes(3), requestedAgo: TimeSpan.FromSeconds(1));
+        await processor.ActivateWaitingTargetsAsync(CancellationToken.None);
+
+        var ended = await ReloadAsync(run.Id);
+        ended.Status.ShouldBe(CliRunStatus.Failed);
+        ended.FailureReason.ShouldBe(CliRunFailureReason.TargetUnavailable);
+        ended.Error.ShouldNotBeNull().ShouldContain("2 minute(s)");
+    }
+
+    [Fact]
+    public async Task ABusyReportThatWasNotRenewed_NoLongerExtendsTheActivationTimeout()
+    {
+        // 使用方上一次说忙已经是十分钟前（唤起之后一直出错）：不再按忙对待
+        var runtimeId = await SeedRemoteRuntimeAsync(Alice, online: false, version: null,
+            activationStartedAt: DateTime.UtcNow.AddMinutes(-15), activationRequestedAt: DateTime.UtcNow.AddSeconds(-1),
+            busyReason: "The workspace is under memory pressure.", busyReportedAgo: TimeSpan.FromMinutes(10));
+        var run = await SeedQueuedRunAsync(runtimeId);
+
+        await CreateProcessor().ActivateWaitingTargetsAsync(CancellationToken.None);
+
+        (await ReloadAsync(run.Id)).FailureReason.ShouldBe(CliRunFailureReason.TargetUnavailable);
+    }
+
+    [Fact]
+    public async Task ADetachedRunOnABusyWorkspace_IsNotGivenUpAfterTheReattachTimeout_AndIsReattachedWhenItComesBack()
+    {
+        var runtimeId = await SeedRemoteRuntimeAsync(Alice, online: false,
+            activationStartedAt: DateTime.UtcNow.AddMinutes(-20), activationRequestedAt: DateTime.UtcNow.AddSeconds(-1),
+            busyReason: "The workspace is under memory pressure.");
+        var run = await SeedDetachedRunAsync(runtimeId, DateTime.UtcNow.AddMinutes(-20));
+        _host = RemoteHost(Bob);
+        var processor = CreateProcessor();
+
+        (await processor.TryClaimReattachAsync(CancellationToken.None)).ShouldBeNull(
+            "the reattach timeout (10 minutes) has passed, but the workspace is alive and busy");
+        await processor.ActivateWaitingTargetsAsync(CancellationToken.None);
+        (await ReloadAsync(run.Id)).Status.ShouldBe(CliRunStatus.Running);
+
+        // 工作区连回来：服务它的副本清掉忙碌状态、接回进程
+        _host = RemoteHost(Alice);
+        await processor.RefreshCoverageAsync(CancellationToken.None);
+        (await RuntimeAsync(runtimeId)).BusySince.ShouldBeNull();
+        var back = _busyEvents.ShouldHaveSingleItem();
+        back.Busy.ShouldBeFalse();
+        back.RunId.ShouldBe(run.Id);
+        (await processor.TryClaimReattachAsync(CancellationToken.None)).ShouldBe(run.Id);
+    }
+
+    [Fact]
+    public async Task ADetachedRunOnABusyWorkspace_IsInterruptedAtTheBusyTimeout()
+    {
+        var runtimeId = await SeedRemoteRuntimeAsync(Alice, online: false,
+            busyReason: "The workspace is under memory pressure.");
+        var run = await SeedDetachedRunAsync(runtimeId, DateTime.UtcNow.AddMinutes(-61));
+        _host = RemoteHost(Bob);
+        var processor = CreateProcessor();
+
+        (await processor.TryClaimReattachAsync(CancellationToken.None)).ShouldBe(run.Id);
+        await CreateExecutor().ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        var ended = await ReloadAsync(run.Id);
+        ended.Status.ShouldBe(CliRunStatus.Failed);
+        ended.FailureReason.ShouldBe(CliRunFailureReason.Interrupted);
+        ended.Error.ShouldNotBeNull().ShouldContain("memory pressure");
+        _host.Reattaches.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ADetachedRunClaimedToBeGivenUp_KeepsWaiting_WhenItsWorkspaceIsReportedBusyBeforeItIsEnded()
+    {
+        // 认领与使用方的回答赛跑：认领时还不忙，执行器判定之前已经说忙
+        var runtimeId = await SeedRemoteRuntimeAsync(Alice, online: false);
+        var run = await SeedDetachedRunAsync(runtimeId, DateTime.UtcNow.AddMinutes(-20));
+        _host = RemoteHost(Bob);
+        var processor = CreateProcessor();
+
+        (await processor.TryClaimReattachAsync(CancellationToken.None)).ShouldBe(run.Id);
+        await DbContext.Set<CliRuntime>().Where(r => r.Id == runtimeId).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.BusySince, DateTime.UtcNow)
+            .SetProperty(r => r.BusyReportedAt, DateTime.UtcNow)
+            .SetProperty(r => r.BusyReason, "The workspace is under memory pressure."));
+        await CreateExecutor().ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        var waiting = await ReloadAsync(run.Id);
+        waiting.Status.ShouldBe(CliRunStatus.Running);
+        waiting.ReattachHandle.ShouldBe("proc-x");
+        waiting.ClaimedByHostId.ShouldBeNull();
+        waiting.LeaseExpiresAt.ShouldNotBeNull().ShouldBeLessThanOrEqualTo(DateTime.UtcNow);
+        _host.Reattaches.ShouldBeEmpty();
     }
 
     // ── 按运行的工作目录 ──────────────────────────────────────────────────────
@@ -590,8 +783,10 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
     }
 
     private async Task<Guid> SeedRemoteRuntimeAsync(
-        string targetId, bool online, string? version = "2.1.310", DateTime? activationStartedAt = null, DateTime? activationRequestedAt = null)
+        string targetId, bool online, string? version = "2.1.310", DateTime? activationStartedAt = null, DateTime? activationRequestedAt = null,
+        string? busyReason = null, TimeSpan? busyReportedAgo = null)
     {
+        var busyReportedAt = DateTime.UtcNow - (busyReportedAgo ?? TimeSpan.FromSeconds(5));
         var runtime = new CliRuntime
         {
             HostId = targetId,
@@ -603,7 +798,10 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
             Status = online ? CliRuntimeStatus.Online : CliRuntimeStatus.Offline,
             LastSeenAt = online ? DateTime.UtcNow : null,
             ActivationStartedAt = activationStartedAt,
-            ActivationRequestedAt = activationRequestedAt
+            ActivationRequestedAt = activationRequestedAt,
+            BusySince = busyReason is null ? null : busyReportedAt.AddMinutes(-1),
+            BusyReportedAt = busyReason is null ? null : busyReportedAt,
+            BusyReason = busyReason
         };
         DbContext.Set<CliRuntime>().Add(runtime);
         await DbContext.SaveChangesAsync();
@@ -673,6 +871,18 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
         return run;
     }
 
+    private async Task<CliRuntime> RuntimeAsync(Guid runtimeId)
+        => await DbContext.Set<CliRuntime>().AsNoTracking().SingleAsync(r => r.Id == runtimeId);
+
+    /// <summary>把这一轮等待挪到过去：开始于 <paramref name="startedAgo"/> 之前；上一次唤起请求默认已过了重试间隔（这一轮会再问使用方）。</summary>
+    private async Task AgeActivationAsync(Guid runtimeId, TimeSpan startedAgo, TimeSpan? requestedAgo = null)
+    {
+        var now = DateTime.UtcNow;
+        await DbContext.Set<CliRuntime>().Where(r => r.Id == runtimeId).ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.ActivationStartedAt, now - startedAgo)
+            .SetProperty(r => r.ActivationRequestedAt, now - (requestedAgo ?? TimeSpan.FromMinutes(1))));
+    }
+
     private async Task<CliRun> ReloadAsync(Guid runId)
         => await DbContext.Set<CliRun>().AsNoTracking().IgnoreQueryFilters().FirstAsync(r => r.Id == runId);
 
@@ -729,7 +939,8 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
 
     private CliRunExecutor CreateExecutor(CliProviderDescriptor? provider = null, string? fallbackToken = null)
     {
-        var runs = ServiceProvider.GetRequiredService<IRepository<CliRun, Guid>>();
+        var services = ExecutorServices();
+        var runs = services.GetRequiredService<IRepository<CliRun, Guid>>();
 
         var registry = new Mock<ICliProviderRegistry>();
         registry.Setup(r => r.Find("claude")).Returns(provider ?? CliBuiltInProviders.All["claude"]);
@@ -741,9 +952,9 @@ public class WorkspaceRuntimeTests : IntegratedTestBase<CliBudgetDbContext>
         var options = Options(fallbackToken);
         return new CliRunExecutor(
             runs,
-            ServiceProvider.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
-            ServiceProvider.GetRequiredService<IRepository<CliRuntime, Guid>>(),
+            services.GetRequiredService<IRepository<CliRunMessage, Guid>>(),
+            services.GetRequiredService<IRepository<CliAgentBinding, Guid>>(),
+            services.GetRequiredService<IRepository<CliRuntime, Guid>>(),
             agents.Object,
             registry.Object,
             new CliProtocolAdapterFactory(ServiceProvider),

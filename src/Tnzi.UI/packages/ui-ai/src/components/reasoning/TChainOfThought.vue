@@ -63,14 +63,14 @@ defineProps<{
         />
         <div
           v-else
-          class="size-2 rounded-full bg-current opacity-40"
+          class="t-cot__pip size-2 rounded-full"
         />
       </div>
 
       <!-- Content -->
       <div class="flex-1 min-w-0 pt-0.5">
         <p
-          class="text-sm font-medium leading-tight"
+          class="text-chat-label font-medium leading-tight"
           :class="{ 't-cot__label--pending': step.status === 'pending' }"
         >
           <TShimmer v-if="step.status === 'active'">{{ step.label }}</TShimmer>
@@ -78,7 +78,7 @@ defineProps<{
         </p>
         <p
           v-if="step.description"
-          class="mt-0.5 text-xs t-cot__desc"
+          class="mt-0.5 text-chat-caption t-cot__desc"
         >
           {{ step.description }}
         </p>
@@ -121,5 +121,6 @@ defineProps<{
   color: var(--tnzi-ai-text-secondary);
 }
 .t-cot__label--pending { color: var(--tnzi-ai-text-secondary); }
+.t-cot__pip { background: var(--tnzi-ai-text-tertiary); }
 .t-cot__desc { color: var(--tnzi-ai-text-secondary); }
 </style>

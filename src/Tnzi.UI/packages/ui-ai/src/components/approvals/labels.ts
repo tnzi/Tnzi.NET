@@ -4,6 +4,29 @@
  */
 import type { AiLocaleMessages } from '../../i18n/index';
 import type { RunRequestCardLabels } from '../../headless/run-requests';
+import type { ReceiptLabels } from '../../headless/resolution-receipt';
+
+/** The receipt words from the dictionary. */
+export function receiptLabels(words: AiLocaleMessages['approvals']): ReceiptLabels {
+  return {
+    allowed: words.receiptAllowed,
+    denied: words.receiptDenied,
+    withDetail: words.receiptWithDetail,
+    said: words.receiptSaid,
+    timedOut: words.receiptTimedOut,
+    cancelled: words.receiptCancelled,
+    answered: words.receiptAnswered,
+    declined: words.receiptDeclined,
+    planApproved: words.receiptPlanApproved,
+    planReturned: words.receiptPlanReturned,
+    plan: words.receiptPlan,
+    onPhone: words.receiptOnPhone,
+    onTablet: words.receiptOnTablet,
+    onDesktop: words.receiptOnDesktop,
+    onDevice: words.receiptOnDevice,
+    footer: words.receiptFooter,
+  };
+}
 
 /** The framework's card words from the dictionary. */
 export function runRequestCardLabels(words: AiLocaleMessages['approvals']): RunRequestCardLabels {
@@ -13,6 +36,10 @@ export function runRequestCardLabels(words: AiLocaleMessages['approvals']): RunR
       allowOnce: words.allowOnce,
       allowAlways: words.allowAlways,
       reject: words.reject,
+      denyWithWords: words.denyWithWords,
+      denyWordsPlaceholder: words.denyWordsPlaceholder,
+      denyWordsSend: words.denyWordsSend,
+      cancel: words.cancel,
       reason: words.reason,
       path: words.path,
       file: words.file,

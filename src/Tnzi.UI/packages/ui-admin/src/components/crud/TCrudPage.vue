@@ -6,6 +6,7 @@
       :mode="mode"
       :show-header="showHeader"
       :show-create="showCreate"
+      :create-text="createText"
       :show-search="true"
       :show-default-search="showDefaultSearch"
       :search-fields="searchFields"
@@ -64,7 +65,7 @@
             @click="props.state.openCreate"
           >
             <template #icon><TSvgIcon icon="mdi:plus" :size="16" /></template>
-            {{ t('admin.crud.create') }}
+            {{ createText || t('admin.crud.create') }}
           </NButton>
         </slot>
       </template>
@@ -117,6 +118,7 @@ import { computed, ref } from 'vue'
 import { NButton, NTooltip } from 'naive-ui'
 import { TSvgIcon } from '@tnzi/ui'
 import TListShell from './TListShell.vue'
+import type { DrawerWidth, OverlayWidth } from '../overlay/overlay-width'
 import TTableRenderer from './renderers/TTableRenderer.vue'
 import TCrudColumnSetting from './TCrudColumnSetting.vue'
 import type { UseCrudPageReturn } from '../../headless/useCrudPage'
@@ -150,6 +152,8 @@ export interface TCrudPageProps<T, TId extends string | number = string | number
       where the shell's TPageHeader would duplicate the title bar. */
   showHeader?: boolean
   showCreate?: boolean
+  /** The create button's label, naming what it creates ("New application"); also the empty list's create button. Default the generic "New". */
+  createText?: string
   showBatchDelete?: boolean
   showExport?: boolean
   showImport?: boolean
@@ -162,10 +166,10 @@ export interface TCrudPageProps<T, TId extends string | number = string | number
   searchPlaceholder?: string
   defaultAdvancedMode?: boolean
   hideSimpleMode?: boolean
-  formModalWidth?: number
+  formModalWidth?: OverlayWidth
   /** Width of the read-only view drawer (the `#detail` slot). Default 640.
       Accepts a string (e.g. `'100vw'`) for responsive full-screen on phones. */
-  detailWidth?: number | string
+  detailWidth?: DrawerWidth
   /** Title for the view drawer, derived from the viewed record. */
   detailTitle?: (data: T) => string
   /** Explicit operation-column width. When set it always wins - including
@@ -208,6 +212,7 @@ const props = withDefaults(defineProps<TCrudPageProps<T, TId>>(), {
   mode: 'page',
   showHeader: true,
   showCreate: true,
+  createText: undefined,
   showBatchDelete: true,
   showExport: false,
   showImport: false,

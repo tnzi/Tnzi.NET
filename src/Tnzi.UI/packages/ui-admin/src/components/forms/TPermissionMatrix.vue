@@ -914,7 +914,7 @@ function toggleFunctions(fns: ModuleFunctionDto[], checked: boolean): void {
 }
 .t-perm-matrix__section-row.is-app .t-perm-matrix__section-label,
 .t-perm-matrix__msection.is-app .t-perm-matrix__section-label {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-perm-matrix__section-count {
   margin-left: 8px;
@@ -1030,7 +1030,7 @@ function toggleFunctions(fns: ModuleFunctionDto[], checked: boolean): void {
   background: var(--tnzi-layout-bg);
 }
 .t-perm-matrix__module-num.is-on {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.1);
   font-weight: 600;
 }
@@ -1130,7 +1130,7 @@ function toggleFunctions(fns: ModuleFunctionDto[], checked: boolean): void {
 }
 .t-perm-matrix__special-check.is-execute :deep(.n-checkbox__label),
 .t-perm-matrix__special-check.is-assign :deep(.n-checkbox__label) {
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
 }
 .t-perm-matrix__code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

@@ -72,6 +72,13 @@ function close() { emit('update:show', false) }
   box-shadow: var(--tnzi-shadow-drawer, 0 12px 48px rgba(0, 0, 0, 0.22));
   overflow: hidden;
 }
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-chat-dialog {
+    max-height: 90vh;
+  }
+}
 
 .t-chat-dialog__head {
   display: flex;

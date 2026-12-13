@@ -178,7 +178,7 @@ public class CliRunHandoffTests : CliChatTurnTestBase
 
     // ---------------------------------------------------------------- helpers
 
-    private CliRunExecutor Executor(TestCliHost host, TimeSpan? wait = null, bool writeBack = false)
+    private CliRunExecutor Executor(TestCliHost host, TimeSpan? wait = null, bool writeBack = false, IHostApplicationLifetime? lifetime = null)
         => CreateExecutor(
             () => new StreamJsonAdapter(NullLogger<StreamJsonAdapter>.Instance),
             host,
@@ -188,7 +188,8 @@ public class CliRunHandoffTests : CliChatTurnTestBase
                 BackgroundTaskWait = wait ?? TimeSpan.FromMinutes(30),
                 WriteBack = new CliWriteBackOptions { Enabled = writeBack }
             },
-            handoffs: _handoffs);
+            handoffs: _handoffs,
+            applicationLifetime: lifetime);
 
     private CliRunQueueProcessor Processor() => new(
         ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
@@ -911,5 +912,106 @@ public class CliRunHandoffTests : CliChatTurnTestBase
         await Executor(host, wait: TimeSpan.FromMilliseconds(300)).ExecuteAsync(second, CancellationToken.None).WaitAsync(TestTimeout);
         await firstExecution.WaitAsync(TestTimeout);
         (await ReloadRunAsync(third)).Status.ShouldBe(CliRunStatus.Queued);
+    }
+
+    // ---------------------------------------------------------------- the stream of a taken-over process breaks
+
+    /// <summary>The application lifetime: a test makes it start stopping.</summary>
+    private sealed class StoppingLifetime : IHostApplicationLifetime, IDisposable
+    {
+        private readonly CancellationTokenSource _stopping = new();
+
+        public CancellationToken ApplicationStarted => CancellationToken.None;
+
+        public CancellationToken ApplicationStopping => _stopping.Token;
+
+        public CancellationToken ApplicationStopped => CancellationToken.None;
+
+        public void StopApplication() => _stopping.Cancel();
+
+        public void Dispose() => _stopping.Dispose();
+    }
+
+    /// <summary>
+    /// The first run starts the dev server and waits; the second takes its process over and its prompt reaches it.
+    /// Returns the second run, its execution and the process.
+    /// </summary>
+    private async Task<(Guid Run, Task Execution, DevServerProcess Process)> TakeOverWithAPromptInFlightAsync(
+        Guid threadId, Guid firstMessage, IHostApplicationLifetime? lifetime)
+    {
+        var first = await SeedClaimedRunAsync(threadId, firstMessage, "start the dev server");
+        var process = new DevServerProcess(_ => null);
+        var host = TestCliHost.Starting(() => process);
+
+        var firstExecution = Executor(host, lifetime: lifetime).ExecuteAsync(first.Id, CancellationToken.None);
+        await WaitingAsync(first.Id);
+        var second = await EnqueueAsync(threadId, "what port is it on?");
+        (await Processor().TryClaimContinuationAsync(CancellationToken.None)).ShouldBe(second);
+
+        var secondExecution = Executor(host, lifetime: lifetime).ExecuteAsync(second, CancellationToken.None);
+        await firstExecution.WaitAsync(TestTimeout);
+        await WaitUntilAsync(() => Task.FromResult(process.Prompts.Count == 2), "the second run's prompt reached the process");
+        (await ReloadRunAsync(second)).Status.ShouldBe(CliRunStatus.Running);
+        return (second, secondExecution, process);
+    }
+
+    /// <summary>
+    /// The application starts stopping for a release: the consumer closes its channel to the execution host at once, the
+    /// stream of the taken-over process breaks and a cancellation surfaces, before the queue processor's own stopping token
+    /// fires. That is the shutdown, not a failure of the run: it goes back to the queue (not Failed / Unknown), marked as
+    /// stopped by the service, and after the restart the existing rules continue it (here it had written nothing yet, so it
+    /// runs again on a new process and answers).
+    /// </summary>
+    [Fact]
+    public async Task ATakenOverProcessWhoseStreamBreaks_WhileTheApplicationStops_PutsTheRunBackForTheRestart()
+    {
+        var (threadId, firstMessage) = await SeedThreadWithQuestionAsync("start the dev server");
+        using var lifetime = new StoppingLifetime();
+        var (second, execution, process) = await TakeOverWithAPromptInFlightAsync(threadId, firstMessage, lifetime);
+
+        lifetime.StopApplication();
+        process.Output.Break(new OperationCanceledException("The workspace channel was closed."));
+        await execution.WaitAsync(TestTimeout);
+
+        var released = await ReloadRunAsync(second);
+        released.Status.ShouldBe(CliRunStatus.Queued, released.Error);
+        released.FailureReason.ShouldBeNull();
+        released.Error.ShouldBe(CliRunExecutor.ServiceStoppedReason);
+        process.Terminated.ShouldBeTrue();
+        Finished.Select(f => f.RunId).ShouldNotContain(second);
+
+        // After the restart: claimed again and run on a process of its own
+        await DbContext.Set<CliRun>().Where(r => r.Id == second)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, CliRunStatus.Dispatched));
+        var restarted = new DevServerProcess(_ => null, firstAnswer: [Init(), Text("msg_r", "It listens on 20240."), Result("It listens on 20240.")]);
+        await Executor(TestCliHost.Starting(() => restarted)).ExecuteAsync(second, CancellationToken.None).WaitAsync(TestTimeout);
+
+        var continued = await ReloadRunAsync(second);
+        continued.Status.ShouldBe(CliRunStatus.Completed, continued.Error);
+        (await RepliesAsync(threadId)).Last().ShouldBe("assistant: It listens on 20240.");
+    }
+
+    /// <summary>
+    /// The stream of a taken-over process breaks while the server is not stopping (the channel to the execution host
+    /// dropped): the process is ended and the run ends Interrupted, with a reason that says the connection broke, instead
+    /// of Failed / Unknown with "The operation was canceled.".
+    /// </summary>
+    [Fact]
+    public async Task ATakenOverProcessWhoseStreamBreaks_WhileTheServerRuns_EndsTheRunInterrupted()
+    {
+        var (threadId, firstMessage) = await SeedThreadWithQuestionAsync("start the dev server");
+        using var lifetime = new StoppingLifetime();
+        var (second, execution, process) = await TakeOverWithAPromptInFlightAsync(threadId, firstMessage, lifetime);
+
+        process.Output.Break(new OperationCanceledException("The workspace channel was closed."));
+        await execution.WaitAsync(TestTimeout);
+
+        var run = await ReloadRunAsync(second);
+        run.Status.ShouldBe(CliRunStatus.Failed);
+        run.FailureReason.ShouldBe(CliRunFailureReason.Interrupted, run.Error);
+        run.InterruptionCause.ShouldBe(CliRunInterruptionCause.ProcessExited);
+        run.Error.ShouldBe(CliRunExecutor.ProcessStreamLostReason);
+        process.Terminated.ShouldBeTrue();
+        Finished.Last().RunId.ShouldBe(second);
     }
 }

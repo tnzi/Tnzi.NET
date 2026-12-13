@@ -85,12 +85,16 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
         return chunks;
     }
 
-    protected AgentDispatchFacade CreateFacade(ICliAgentTurnHandler handler)
+    /// <summary>
+    /// The dispatch facade over a CLI dispatcher on the repositories of <paramref name="repositories"/> (a scope of its own),
+    /// or of the root provider.
+    /// </summary>
+    protected AgentDispatchFacade CreateFacade(ICliAgentTurnHandler handler, IServiceProvider? repositories = null)
     {
         var services = new ServiceCollection();
-        services.AddScoped(_ => CreateDispatcher());
+        services.AddScoped(_ => CreateDispatcher(repositories));
         services.AddScoped<ICliAgentDispatcher>(sp => sp.GetRequiredService<CliAgentDispatcher>());
-        services.AddScoped(_ => ServiceProvider.GetRequiredService<IAgentThreadInternalService>());
+        services.AddScoped(_ => (repositories ?? ServiceProvider).GetRequiredService<IAgentThreadInternalService>());
         services.AddScoped(_ => handler);
         services.AddScoped<ICliFileAttachmentPolicy>(_ => FilePolicy);
 
@@ -101,7 +105,7 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
         return new AgentDispatchFacade(
             Mock.Of<IAgentRuntime>(MockBehavior.Strict),
             binding.Object,
-            CreateDispatcher(),
+            CreateDispatcher(repositories),
             services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
             NullLogger<AgentDispatchFacade>.Instance);
     }
@@ -123,10 +127,10 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
             new CliRunSignalHub(),
             new CliRunCancellationRegistry(),
             Options(new CliAgentOptions { Enabled = true, PollInterval = TimeSpan.FromMilliseconds(50) }),
-            ServiceProvider,
+            repositories,
             providerRegistry: registry.Object,
-            attachmentService: ServiceProvider.GetRequiredService<IAgentAttachmentService>(),
-            threadMessageRepository: ServiceProvider.GetRequiredService<IRepository<AgentThreadMessage, Guid>>());
+            attachmentService: repositories.GetRequiredService<IAgentAttachmentService>(),
+            threadMessageRepository: repositories.GetRequiredService<IRepository<AgentThreadMessage, Guid>>());
     }
 
     protected CliRunExecutor CreateExecutor(ScriptedAdapter adapter, CliToolResultOptions? toolResults = null, bool supportsResumeAt = true)
@@ -143,11 +147,14 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
     private protected CliRunExecutor CreateExecutor(
         Func<ICliProtocolAdapter> adapter, TestCliHost host, CliAgentOptions options, bool supportsResumeAt = true, CliRunHandoffs? handoffs = null,
         ICliLaunchEnvironmentComposer? launchEnvironment = null, ICliWorkspacePreparer? workspacePreparer = null,
-        ICliMcpConfigComposer? mcpConfigComposer = null)
+        ICliMcpConfigComposer? mcpConfigComposer = null, ICliUsageLimitHandler? usageLimitHandler = null,
+        IHostApplicationLifetime? applicationLifetime = null)
     {
         var descriptor = CliBuiltInProviders.All["claude"] with { SupportsResumeAtEntry = supportsResumeAt };
         var registry = new Mock<ICliProviderRegistry>();
         registry.Setup(r => r.Find("claude")).Returns(descriptor);
+        // a second CLI on the same protocol, for conversations that move from one CLI to another
+        registry.Setup(r => r.Find("codex")).Returns(descriptor with { Key = "codex", DisplayName = "Codex" });
 
         var adapters = new Mock<ICliProtocolAdapterFactory>();
         adapters.Setup(f => f.IsImplemented(CliAgentProtocol.StreamJson)).Returns(true);
@@ -202,7 +209,9 @@ public abstract class CliChatTurnTestBase : IntegratedTestBase<CliChatDbContext>
             threadRepository: services.GetRequiredService<IRepository<AgentThread, Guid>>(),
             eventBus: eventBus.Object,
             profileContributors: ProfileContributors,
-            handoffs: handoffs);
+            handoffs: handoffs,
+            usageLimitHandler: usageLimitHandler,
+            applicationLifetime: applicationLifetime);
     }
 
     /// <summary>A file-attachment policy whose answer a test sets, recording what it was asked.</summary>

@@ -192,7 +192,10 @@ public class PermissionCataloguePactTests
         // 只在 Payment:BillingAccount:Scope = Installation / Tenant 下由服务层检查：几位管理者共同管一个客户账户。
         // 2026-10-28：OpenID Connect 提供方 6 码（identity.oidcClient 四件套 + identity.oidcGrant view/delete，
         // 复用 identity 组）。授权没有 create / update：授权由用户在登录或同意时产生，管理员没有代人同意的场景。
-        codes.Count.ShouldBe(319);
+        // 2026-12-13：聊天使用权管理 2 码（chat.access.view / chat.access.update，复用 chat 组）。
+        // 「哪些角色能用聊天」从聊天管理页直接开关 chat.use；写入同样过授权模块的委托护栏，
+        // 与能看会话、能撤回消息（chat.session.*）是不同的岗位。
+        codes.Count.ShouldBe(321);
         context.Groups.Count.ShouldBe(13);
     }
 

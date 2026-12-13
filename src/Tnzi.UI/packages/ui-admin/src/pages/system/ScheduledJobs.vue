@@ -206,7 +206,7 @@ function jobTags(row: ScheduledJobDto): ItemCardTag[] {
   margin: 4px 0 0;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   /* One line in the list; the full stack trace lives in the detail drawer. */
   overflow: hidden;
   text-overflow: ellipsis;

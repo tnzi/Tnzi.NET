@@ -86,6 +86,23 @@ export interface ChatRenderContext {
    * site-relative address, otherwise no link.
    */
   fileHref?: (file: ChatFileRef) => string | null | undefined;
+  /**
+   * Opens a file a turn changed in the product's own changes view. Given, every changed file (the turn's changed
+   * files card, an edit step) offers "Open in changes"; absent, nothing does.
+   */
+  openFileChange?: (target: FileChangeTarget) => void;
+}
+
+/** A file a turn changed, as "Open in changes" hands it to the product. */
+export interface FileChangeTarget {
+  /** The file's path now, as the agent named it. */
+  readonly path: string;
+  /** The path it had before, when the turn moved it. */
+  readonly oldPath?: string | null;
+  /** The reply that changed it (the changed files card). */
+  readonly messageId?: string | null;
+  /** The call that changed it (an edit step). */
+  readonly toolCallId?: string | null;
 }
 
 const RENDER_CONTEXT_KEY: InjectionKey<ComputedRef<ChatRenderContext>> = Symbol('tnzi-ui-ai:chat-render-context');

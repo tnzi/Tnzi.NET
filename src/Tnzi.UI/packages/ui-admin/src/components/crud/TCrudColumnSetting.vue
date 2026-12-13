@@ -217,7 +217,7 @@ function onReset(): void {
   background: none;
   border: none;
   cursor: pointer;
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
   padding: 0;
   font: inherit;
   font-size: 13px;

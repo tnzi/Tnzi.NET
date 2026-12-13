@@ -57,6 +57,7 @@ const shell = computed<ApprovalCardModel>(() => ({
   key: props.card.key,
   icon: props.card.icon,
   title: props.card.title,
+  source: props.card.source,
   fields: [],
   choices: revising.value
     ? [
@@ -124,6 +125,13 @@ async function choose(id: string): Promise<void> {
   flex-shrink: 1;
   min-height: 72px;
 }
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-plan-card__plan {
+    max-height: min(420px, 45vh);
+  }
+}
 /* More below: the last lines fade out, so a cut-off code block reads as "scroll for more". */
 .t-plan-card__plan[data-more-below] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent);
@@ -131,7 +139,7 @@ async function choose(id: string): Promise<void> {
 .t-plan-card__note {
   margin: 8px 0 0;
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
 }
 .t-plan-card__note + .t-plan-card__plan {
   margin-top: 4px;
@@ -147,12 +155,19 @@ async function choose(id: string): Promise<void> {
   margin-top: 10px;
 }
 .t-plan-card__feedback-label {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-tertiary);
 }
 @media (max-width: 480px) {
   .t-plan-card__plan {
     max-height: 40dvh;
+  }
+  /* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+     the `dvh` one would not do: CSS minifiers drop it as overridden. */
+  @supports not (height: 1dvh) {
+    .t-plan-card__plan {
+      max-height: 40vh;
+    }
   }
 }
 </style>

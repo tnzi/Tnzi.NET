@@ -282,6 +282,6 @@ function sourceIcon(source?: TemplateSource): string {
   gap: 4px;
 }
 .st-card__warn {
-  color: var(--tnzi-warning, #f0a020);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020));
 }
 </style>

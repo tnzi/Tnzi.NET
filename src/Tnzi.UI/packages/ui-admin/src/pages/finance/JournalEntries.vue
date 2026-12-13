@@ -8,6 +8,7 @@
     :search-fields="searchFields"
     :detail-width="720"
     :detail-title="detailTitle"
+    v-bind="$attrs"
   >
     <template #primary>
       <NButton v-if="can('finance.journal.create')" type="primary" tertiary size="small" @click="openCreate">
@@ -90,6 +91,11 @@ import { amountCell, fmtAmount, fmtDate } from './money'
 import { useViewedRecord } from './viewed-record'
 import { financeSourceTypeLabel, isReversibleFromLedger } from './source-type'
 import JournalEntryEditor from './components/JournalEntryEditor.vue'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const t = makePageTranslator('finance.journals')

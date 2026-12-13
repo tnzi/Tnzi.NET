@@ -14,6 +14,7 @@ import { createMobileRuntimeAdapter, type MobileRuntimeAdapterOptions } from './
 import './engine/styles';
 
 import { setMobileLocale, type TnziMobileLocale } from './i18n';
+import { MOBILE_BACK_TEXT_KEY, type MobileBackText } from './headless/mobile-shell';
 
 export type { TnziMobileLocale } from './i18n';
 
@@ -48,6 +49,12 @@ export interface TnziMobileOptions {
    * turns it off. See `@tnzi/core/app-update`.
    */
   appUpdate?: false | Omit<AppUpdateOptions, 'router'>;
+  /**
+   * What back links say (default `previous`): the title of the page under
+   * the current one, as iOS does, or `none` for an arrow alone. A page can
+   * choose for itself (`TMobilePage`'s `backText`).
+   */
+  backText?: MobileBackText;
 }
 
 /** The `router` option is typed loosely; only a real vue-router can drive navigation recovery. */
@@ -75,6 +82,7 @@ export function createTnziMobile(options: TnziMobileOptions = {}): Plugin {
     router,
     registerAdapters = true,
     appUpdate,
+    backText = 'previous',
   } = options;
 
   return {
@@ -82,6 +90,7 @@ export function createTnziMobile(options: TnziMobileOptions = {}): Plugin {
       installEngine();
       if (registerComponents) registerAllComponents(app);
       if (components) provideMobileComponentsToApp(app, components);
+      app.provide(MOBILE_BACK_TEXT_KEY, backText);
 
       if (registerAdapters) {
         setActiveUiAdapter(createMobileUiAdapter());

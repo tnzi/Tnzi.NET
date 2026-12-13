@@ -130,6 +130,30 @@ public class McpServerCustomToolTests
     }
 
     [Fact]
+    public async Task ListTools_SendsTheDeclaredMeta_AndNoneForAToolWithout()
+    {
+        var host = CreateHost();
+        var meta = new JsonObject { ["anthropic/alwaysLoad"] = true };
+        host.ExposeTool(new McpToolDefinition
+        {
+            Name = "relay",
+            Description = "Runs a command on a device",
+            InputSchema = Json(RelaySchema),
+            Meta = meta,
+            Handler = (_, _) => Task.FromResult(Text("ok"))
+        });
+        host.ExposeTool(Define("plain", (_, _) => Task.FromResult(Text("ok"))));
+
+        // Changing the object after registering does not change the registered tool
+        meta["anthropic/alwaysLoad"] = false;
+
+        var tools = await host.ListToolsAsync();
+        var relay = tools.Single(t => t.Name == "relay");
+        JsonNode.DeepEquals(relay.Meta, new JsonObject { ["anthropic/alwaysLoad"] = true }).ShouldBeTrue(relay.Meta?.ToJsonString());
+        tools.Single(t => t.Name == "plain").Meta.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task CallTool_HandsTheArgumentsObjectToTheHandlerUnchanged()
     {
         var host = CreateHost();

@@ -100,6 +100,11 @@ export interface ThreadItem {
    */
   readonly unread?: boolean
   /**
+   * The conversation was forked from another one (`AgentThreadDto.forkedFrom`): the source
+   * thread's id. The row marks it before its title, which is the source's.
+   */
+  readonly forkedFrom?: string
+  /**
    * An optimistic row for a conversation the backend has not committed yet
    * (`useChatThreads` adds one on the first turn). It IS the conversation on
    * screen, so it renders as the active row, and it has nothing server-side
@@ -359,7 +364,9 @@ const isNarrowed = computed(() => {
 })
 
 /* Each row's icon, resolved once per change of the list or the resolver. */
-const icons = computed(() => new Map(props.threads.map((thread) => [thread.id, resolveThreadIcon(props.threadIcon, thread)])))
+const icons = computed(() =>
+  new Map(props.threads.map((thread) => [thread.id, resolveThreadIcon(props.threadIcon, thread, t.value.chat.forkedConversation)])),
+)
 const iconOf = (thread: ThreadItem): ThreadIcon | null => icons.value.get(thread.id) ?? null
 
 function rowItems(thread: ThreadItem): ActionMenuItem[] {
@@ -795,7 +802,7 @@ function cancelDelete(): void {
   cursor: pointer;
 }
 .t-thread-list__more:hover:not(:disabled) { background: var(--tnzi-ai-sidebar-hover); }
-.t-thread-list__more:disabled { cursor: default; opacity: 0.7; }
+.t-thread-list__more:disabled { cursor: default; opacity: var(--tnzi-ai-disabled-opacity); }
 .t-thread-list__more .is-spinning,
 .t-thread-list__spinner.is-spinning { animation: t-thread-list-spin 1s linear infinite; }
 @keyframes t-thread-list-spin { to { transform: rotate(360deg); } }

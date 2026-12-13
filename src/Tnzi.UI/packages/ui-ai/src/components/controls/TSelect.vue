@@ -151,7 +151,8 @@ function typeAhead(char: string): void {
   }
 }
 
-const isTyping = (event: KeyboardEvent): boolean => event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
+/* `key` is missing on the keydown Chrome sends for an autofill pick. */
+const isTyping = (event: KeyboardEvent): boolean => event.key?.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey
 
 function onClosedKey(event: KeyboardEvent): void {
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter' || event.key === ' ') {

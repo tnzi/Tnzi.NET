@@ -86,6 +86,18 @@ describe('OidcClients page', () => {
     vi.clearAllMocks()
   })
 
+  it('★ embedded with show-header false, it draws no header of its own', async () => {
+    const { default: Page } = await import('../../../src/pages/identity/OidcClients.vue')
+    const own = mount(Page, { global: { stubs } })
+    await flushPromises()
+    expect(own.find('.t-page-header').exists()).toBe(true)
+
+    const embedded = mount(Page, { props: { showHeader: false } as never, global: { stubs } })
+    await flushPromises()
+    expect(embedded.find('.t-page-header').exists()).toBe(false)
+    expect(embedded.find('.t-entity-card').exists()).toBe(true)
+  })
+
   it('lists the registered clients as tiles: name, client id, type, consent and scopes', async () => {
     const { wrapper } = await mountPage()
     expect(clientsFetch).toHaveBeenCalled()

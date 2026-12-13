@@ -577,7 +577,7 @@ defineExpose({ openManage, onReindex, reindexBusyId, manageVisible, managed })
 }
 .ai-knowledge-card__icon {
   display: inline-flex;
-  color: var(--tnzi-primary, #6d5ce7);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
 }
 .ai-knowledge-card__name {
   font-weight: 500;
@@ -626,11 +626,11 @@ defineExpose({ openManage, onReindex, reindexBusyId, manageVisible, managed })
   margin-bottom: 12px;
 }
 .ai-knowledge-upload__status[data-kind='error'] {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
   font-size: 12px;
 }
 .ai-knowledge-upload__status[data-kind='success'] {
-  color: var(--tnzi-success, #18a058);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
   font-size: 12px;
 }
 .ai-knowledge-search {
@@ -668,7 +668,7 @@ defineExpose({ openManage, onReindex, reindexBusyId, manageVisible, managed })
 .ai-knowledge-search__hit-score {
   font-size: 12px;
   font-weight: 600;
-  color: var(--tnzi-primary, #6d5ce7);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7));
   flex-shrink: 0;
 }
 .ai-knowledge-search__hit-content {

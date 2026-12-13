@@ -28,6 +28,8 @@ export interface MobileStack {
   history(): string[];
   navigate(url: string, options?: Record<string, unknown>): void;
   back(): void;
+  /** Change the address of the page on top in place (no navigation). */
+  updateUrl?(url: string): void;
 }
 
 /** What draws the sheets. */
@@ -71,6 +73,13 @@ export interface MobileStacks {
   sheetClosed(): void;
   /** Opening the app on `url` of a sheet group: build its stack inside the sheet. */
   openDeep(url: string): void;
+  /**
+   * The page on top, at `from`, changes its address to `to` in place (its
+   * query) without being entered again; the change is announced, so the
+   * address sync follows. False when `from` is not the page on top (another
+   * page is over it) or its stack cannot do it.
+   */
+  updateCurrentUrl(from: string, to: string): boolean;
 }
 
 export interface MobileStacksOptions {
@@ -229,6 +238,14 @@ export function createMobileStacks({ routes, main, presenter }: MobileStacksOpti
       const wasShown = shown() !== null;
       sheet = null;
       if (wasShown) announce(main.currentUrl());
+    },
+    updateCurrentUrl(from, to) {
+      const s = shown();
+      const stack = s ? s.stack : main;
+      if (!stack?.updateUrl || !sameMobileUrl(stack.currentUrl(), from)) return false;
+      stack.updateUrl(to);
+      announce(to);
+      return true;
     },
     openDeep(url) {
       const group = groupOf(url);

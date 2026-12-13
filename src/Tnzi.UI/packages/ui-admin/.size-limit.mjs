@@ -197,7 +197,16 @@ export default [
     // components, their headless hooks, the naive adapters and converters moved here
     // from `@tnzi/ui`, a peer this file never counted. A consumer downloads nothing
     // new: the same code used to arrive through `@tnzi/ui`.
-    limit: '265 kB',
+    // 265 kB -> 269.5 kB (2026-12-05), measured 268.06 kB with the round's sources against
+    // 264.80 kB at HEAD: the content-page pieces of that round (load states on detail
+    // sections and TLoadState, cursor paging in the list pager, overlay width presets,
+    // TSwitchRow, KPI hint, entity-card facts and tags, item-card meta links, the
+    // time-axis line chart and its theme palette, the settings i18n check).
+    // 269.5 kB -> 270.5 kB (2026-12-13), measured 269.86 kB against 268.90 kB at 5141627d4
+    // (+0.96 kB): the chat round: the unread badge that replaced naive's NBadge in the launcher and the
+    // conversation list (static, so older Safari stops flickering on count changes), the
+    // muted / unmuted unread split, role tags beside chat users and the group roles they read.
+    limit: '270.5 kB',
     gzip: true,
   },
   {
@@ -255,7 +264,9 @@ export default [
     name: 'locale pack - en (fetched only when the active locale is en)',
     path: 'dist/locales/en.js',
     ignore: [...CHART_RUNTIME, ...LAZY_CROPPER],
-    limit: '76 kB',
+    // 76 -> 76.5 kB (2026-12-13), measured 76.11 kB against 75.83 kB at 5141627d4 (+0.28 kB):
+    // the chat Access page's strings and the two chat role settings.
+    limit: '76.5 kB',
     gzip: true,
   },
   {
@@ -287,7 +298,11 @@ export default [
     name: 'locale pack - zh-cn (fetched only when the active locale is zh-cn)',
     path: 'dist/locales/zh-cn.js',
     ignore: [...CHART_RUNTIME, ...LAZY_CROPPER],
-    limit: '90 kB',
+    // 90 -> 90.5 kB (2026-12-05), measured 90.02 kB: four pager strings
+    // (previous / next / page N / N per page) for cursor paging.
+    // 90.5 -> 91 kB (2026-12-13), measured 90.50 kB (5 B under the line) against 90.16 kB at
+    // 5141627d4 (+0.34 kB): the chat Access page's strings and the two chat role settings.
+    limit: '91 kB',
     gzip: true,
   },
   {
@@ -327,7 +342,10 @@ export default [
     // components, their headless hooks, the naive adapters and converters moved here
     // from `@tnzi/ui`, a peer this file never counted. A consumer downloads nothing
     // new: the same code used to arrive through `@tnzi/ui`.
-    limit: '93 kB',
+    // 93 -> 94 kB (2026-12-13), measured 93.55 kB against 92.57 kB at 5141627d4 (+0.98 kB):
+    // the shell growth above, which the route table reaches through the shell, plus the
+    // chat Access route record.
+    limit: '94 kB',
     gzip: true,
   },
   {
@@ -359,7 +377,13 @@ export default [
     // components, their headless hooks, the naive adapters and converters moved here
     // from `@tnzi/ui`, a peer this file never counted. A consumer downloads nothing
     // new: the same code used to arrive through `@tnzi/ui`.
-    limit: '144 kB',
+    // Already 144.60 kB at HEAD before the 2026-12-05 round (over by 0.6 kB).
+    // 144 kB -> 149 kB (2026-12-05), measured 147.55 kB with the round's sources against
+    // 144.60 kB at HEAD: the content-page pieces of that round (load states on detail
+    // sections and TLoadState, cursor paging in the list pager, overlay width presets,
+    // TSwitchRow, KPI hint, entity-card facts and tags, item-card meta links, the
+    // time-axis line chart and its theme palette, the settings i18n check).
+    limit: '149 kB',
     gzip: true,
   },
   {
@@ -383,7 +407,12 @@ export default [
     // components, their headless hooks, the naive adapters and converters moved here
     // from `@tnzi/ui`, a peer this file never counted. A consumer downloads nothing
     // new: the same code used to arrive through `@tnzi/ui`.
-    limit: '41.5 kB',
+    // 41.5 kB -> 42.5 kB (2026-12-05), measured 41.70 kB with the round's sources against
+    // 41.45 kB at HEAD: the content-page pieces of that round (load states on detail
+    // sections and TLoadState, cursor paging in the list pager, overlay width presets,
+    // TSwitchRow, KPI hint, entity-card facts and tags, item-card meta links, the
+    // time-axis line chart and its theme palette, the settings i18n check).
+    limit: '42.5 kB',
     gzip: true,
   },
   {
@@ -431,7 +460,12 @@ export default [
     // components, their headless hooks, the naive adapters and converters moved here
     // from `@tnzi/ui`, a peer this file never counted. A consumer downloads nothing
     // new: the same code used to arrive through `@tnzi/ui`.
-    limit: '79 kB',
+    // 79 kB -> 81.5 kB (2026-12-05), measured 80.12 kB with the round's sources against
+    // 78.53 kB at HEAD: the content-page pieces of that round (load states on detail
+    // sections and TLoadState, cursor paging in the list pager, overlay width presets,
+    // TSwitchRow, KPI hint, entity-card facts and tags, item-card meta links, the
+    // time-axis line chart and its theme palette, the settings i18n check).
+    limit: '81.5 kB',
     gzip: true,
   },
   {
@@ -650,7 +684,20 @@ export default [
     // components, their headless hooks, the naive adapters and converters moved here
     // from `@tnzi/ui`, a peer this file never counted. A consumer downloads nothing
     // new: the same code used to arrive through `@tnzi/ui`.
-    limit: '786 kB',
+    // 786 kB -> 787 kB (2026-12-05). Baseline 785.91 kB at bc5b3c1b8, measured
+    // 786.82 kB (+0.91 kB): the 30 multi-root pages bind `$attrs` on their page
+    // component (a `mergeProps` per page) so a host can embed them with
+    // `show-header="false"`, and the record-name title flag on tabs, desktop
+    // windows and `TPageHeader`. Pages are lazy chunks; the shell stayed under
+    // its budget at 268.23 kB.
+    // 787 kB -> 788 kB (2026-12-05). Baseline 786.82 kB at e4168cdae, measured
+    // 787.46 kB (+0.64 kB): the settings center's module-name entries in both
+    // bundled languages, its per-field hiding (`hideSettings`) and module-name
+    // lookup, and `RowAction.loading`. The shell stays under its budget.
+    // 788 kB -> 792 kB (2026-12-13). Baseline 787.87 kB at 5141627d4, measured 791.26 kB
+    // (+3.39 kB): the chat Access page (a lazy chunk), its strings in both languages, and the
+    // shell's unread badge and role tags. The shell stays under its budget.
+    limit: '792 kB',
     gzip: true,
   },
   {

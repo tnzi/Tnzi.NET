@@ -43,15 +43,22 @@
  * A detail page (`backLabel`) starts its toolbar with a back button named after
  * the list it returns to; `back` is emitted (see `useListDetail`).
  *
+ * Inside a narrow `TSectionPage` a main page starts its toolbar with the
+ * section menu (`TSectionSwitcher`), before `#start`; a detail page shows its
+ * back button there instead.
+ *
  * `loading` / `empty` swap the body for the `#loading` / `#empty` slot, centred
  * in the height that is left. `#selection` is a bar pinned to the bottom of the
  * scroller while something is selected (`TSelectionBar`).
  *
  * It holds no data and fetches nothing.
  */
+import { provideContentNarrow } from '../../headless/content-narrow'
 import { Comment, Fragment, Text, computed, onActivated, onBeforeUnmount, onDeactivated, ref, useSlots, watch, type VNode } from 'vue'
 import TButton from '../controls/TButton.vue'
 import TIconButton from '../controls/TIconButton.vue'
+import TSectionSwitcher from './TSectionSwitcher.vue'
+import { useSectionPage } from '../../headless/section-page'
 import { useViewportBelow } from '../../headless/useViewportBelow'
 import {
   contentPageMaxWidth,
@@ -116,6 +123,7 @@ provideContentPageVariant(() => props.variant)
 
 const viewportNarrow = useViewportBelow(() => props.narrowBreakpoint)
 const isNarrow = computed(() => props.narrow ?? viewportNarrow.value)
+provideContentNarrow(isNarrow)
 
 /* Whether a slot renders anything, asked on every render: the slots object is
    not reactive, so a slot that appears later (a toolbar shown once accounts
@@ -133,7 +141,10 @@ function filled(name: 'title' | 'start' | 'end' | 'toolbar' | 'selection'): bool
   return Boolean(slot && rendersSomething(slot({ narrow: isNarrow.value })))
 }
 const hasTitle = () => Boolean(props.title) || filled('title')
-const hasToolbar = () => Boolean(props.backLabel) || filled('toolbar') || filled('start') || filled('end')
+/* In a narrow section page the section menu leads a main page's toolbar (a detail's back button takes its place). */
+const sectionPage = useSectionPage()
+const showsSectionMenu = computed(() => Boolean(sectionPage?.narrow.value) && props.variant === 'main' && !props.backLabel)
+const hasToolbar = () => showsSectionMenu.value || Boolean(props.backLabel) || filled('toolbar') || filled('start') || filled('end')
 
 const columnStyle = computed(() => {
   const style: Record<string, string> = {}
@@ -240,6 +251,10 @@ if (shell) {
           <slot name="title">{{ title }}</slot>
         </h1>
         <div v-if="hasToolbar()" ref="toolbar" class="t-content-page__toolbar">
+          <!-- Outside the toolbar slot, so a page's own toolbar (TPageToolbar) keeps it too. -->
+          <div v-if="showsSectionMenu" class="t-content-page__lead t-content-page__section-menu">
+            <TSectionSwitcher />
+          </div>
           <slot name="toolbar" :narrow="isNarrow">
             <div v-if="backLabel" class="t-content-page__lead">
               <TIconButton v-if="isNarrow" icon="lucide:arrow-left" :label="backLabel" data-content-page-back @click="emit('back')" />
@@ -418,6 +433,12 @@ if (shell) {
   display: flex;
   flex: none;
   align-items: center;
+}
+/* The section menu may give way to a long name, never below a short one. */
+.t-content-page__section-menu {
+  flex: 0 1 auto;
+  min-width: 96px;
+  max-width: 60%;
 }
 /* The left side may scroll sideways (many segments on a phone). Its basis is 0,
    so its content never pushes the right side onto another row: it takes the

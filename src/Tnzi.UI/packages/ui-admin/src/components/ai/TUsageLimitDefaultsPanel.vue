@@ -196,6 +196,6 @@ defineExpose({ reload: load })
 .t-uld__problem {
   margin-right: auto;
   font-size: 12px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>

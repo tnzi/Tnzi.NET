@@ -119,7 +119,7 @@ function toggle(): void {
   <div class="t-tool-run" :class="{ 'is-open': open, 'is-active': active }">
     <template v-if="hasLine">
       <div class="t-tool-run__head">
-      <button type="button" class="t-tool-run__line" :aria-expanded="open" @click="toggle">
+      <button type="button" class="t-tool-run__line" :aria-expanded="open" data-find-expand @click="toggle">
         <span v-if="active" class="t-tool-run__mark">
           <slot name="mark"><TStreamLoader :size="14" /></slot>
         </span>
@@ -180,7 +180,7 @@ function toggle(): void {
   align-items: flex-start;
   min-width: 0;
   max-width: 100%;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 20px;
 }
 /* The line: muted text, no box, the chevron right after the words. */
@@ -222,7 +222,7 @@ function toggle(): void {
   display: inline-flex;
   gap: 4px;
   font-family: var(--tnzi-ai-font-mono);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-variant-numeric: tabular-nums;
 }
 .t-tool-run__added { color: var(--tnzi-ai-success); }
@@ -238,7 +238,7 @@ function toggle(): void {
   justify-content: center;
   min-width: 16px;
   height: 20px;
-  font-size: var(--tnzi-ai-font-size-lg);
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   line-height: 1;
   color: var(--tnzi-ai-text-tertiary);
 }

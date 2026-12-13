@@ -116,7 +116,7 @@ onBeforeUnmount(() => {
         <TStreamMarkdown
           :content="content"
           :streaming="isStreaming"
-          class="text-sm t-reasoning__body"
+          class="text-chat-label t-reasoning__body"
         />
       </div>
     </div>
@@ -136,7 +136,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-secondary);
   background: none;
   border: none;

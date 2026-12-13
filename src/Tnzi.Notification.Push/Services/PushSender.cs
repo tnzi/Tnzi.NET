@@ -5,9 +5,9 @@ using Google.Apis.Auth.OAuth2;
 namespace Tnzi.Notification.Push.Services;
 
 /// <summary>
-/// 推送通知服务实现
+/// 推送通知服务实现（FCM），连同静默撤回与令牌验证（<see cref="IPushControlSender"/>）。
 /// </summary>
-public class PushSender : IPushSender
+public class PushSender : IPushSender, IPushControlSender
 {
     private readonly PushSenderOptions _options;
     private readonly string? _providerKey;
@@ -309,6 +309,148 @@ public class PushSender : IPushSender
             return SendResult.CreateFailure(ex.Message);
         }
     }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 失败原因与按令牌发送的同一套：令牌被判死时照样退役，撤回消息因此也是一次「这台设备还在不在」的探测。
+    /// </remarks>
+    public async Task<SendResult> SendDismissAsync(string deviceToken, string tag, CancellationToken cancellationToken = default)
+    {
+        if (!PushTag.TryValidate(tag, out var tagFailure))
+            return SendResult.CreateFailure(tagFailure!);
+
+        if (!IsFcm)
+            return SendResult.CreateFailure($"Silent push dismissal requires the fcm provider; the configured provider is '{_options.Provider}'.");
+
+        if (string.IsNullOrWhiteSpace(_options.FirebaseProjectId))
+            return SendResult.CreateFailure("Firebase Project ID is not configured.");
+
+        try
+        {
+            var app = EnsureFirebaseInitialized(_options.FirebaseProjectId);
+            var response = await FirebaseMessaging.GetMessaging(app).SendAsync(FcmPushPayload.ForDismiss(deviceToken, tag), cancellationToken);
+
+            _logger.LogInformation("Push dismissal for tag {Tag} sent via FCM to {DeviceToken}, Message ID: {MessageId}",
+                tag, PushTokenMask.Of(deviceToken), response);
+            return string.IsNullOrWhiteSpace(response)
+                ? SendResult.CreateFailure("FCM returned empty message ID")
+                : SendResult.CreateSuccess(response);
+        }
+        catch (FirebaseMessagingException ex) when (IsTokenPermanentlyDead(ex.MessagingErrorCode, _senderIdMismatchIsConclusive))
+        {
+            _logger.LogWarning(ex,
+                "FCM rejected the token as permanently invalid ({ErrorCode}) while dismissing; retiring the device. Token: {DeviceToken}",
+                ex.MessagingErrorCode, PushTokenMask.Of(deviceToken));
+            await RetireDeadTokenAsync(deviceToken);
+            return SendResult.CreateFailure(ex.Message);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _logger.LogError(ex, "Failed to send push dismissal via FCM to {DeviceToken}", PushTokenMask.Of(deviceToken));
+            return SendResult.CreateFailure(ex.Message);
+        }
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 用 FCM 的 dry run（<c>validate_only</c>）发一条只带地址的消息：FCM 校验令牌与凭据，不投递任何东西。
+    /// 归类见 <see cref="ClassifyValidationFailure"/>。
+    /// </remarks>
+    public async Task<PushTokenCheck> ValidateTokenAsync(string deviceToken, CancellationToken cancellationToken = default)
+    {
+        if (!IsFcm)
+            return PushTokenCheck.Unverified($"The '{_options.Provider}' push provider cannot validate tokens.");
+
+        if (string.IsNullOrWhiteSpace(_options.FirebaseProjectId))
+            return PushTokenCheck.Unverified("Firebase Project ID is not configured.");
+
+        try
+        {
+            var app = EnsureFirebaseInitialized(_options.FirebaseProjectId);
+            await FirebaseMessaging.GetMessaging(app).SendAsync(FcmPushPayload.ForValidation(deviceToken), dryRun: true, cancellationToken);
+            return PushTokenCheck.Valid;
+        }
+        catch (FirebaseMessagingException ex)
+        {
+            var outcome = ClassifyValidationFailure(ex.MessagingErrorCode, ex.ErrorCode, _senderIdMismatchIsConclusive);
+            _logger.LogInformation("FCM token validation for {DeviceToken} answered {MessagingErrorCode}/{ErrorCode}; classified as {Outcome}.",
+                PushTokenMask.Of(deviceToken), ex.MessagingErrorCode, ex.ErrorCode, outcome);
+            return new PushTokenCheck(outcome, ex.Message, outcome == PushTokenCheckOutcome.Throttled ? RetryAfterOf(ex.HttpResponse) : null);
+        }
+        catch (FirebaseException ex)
+        {
+            var outcome = ClassifyValidationFailure(null, ex.ErrorCode, _senderIdMismatchIsConclusive);
+            _logger.LogWarning(ex, "FCM token validation for {DeviceToken} failed ({ErrorCode}); classified as {Outcome}.",
+                PushTokenMask.Of(deviceToken), ex.ErrorCode, outcome);
+            return new PushTokenCheck(outcome, ex.Message, outcome == PushTokenCheckOutcome.Throttled ? RetryAfterOf(ex.HttpResponse) : null);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TimeoutException
+                                   || (ex is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+        {
+            // 连不上、超时：网关这一次答不上来，与令牌本身无关。
+            _logger.LogWarning(ex, "FCM token validation for {DeviceToken} could not reach the gateway.", PushTokenMask.Of(deviceToken));
+            return new PushTokenCheck(PushTokenCheckOutcome.Unreachable, ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// 把 dry run 的失败归成注册结果能用的几类。
+    /// </summary>
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item><c>Unregistered</c>、<c>InvalidArgument</c> → 被拒。验证消息只有一个地址，所以这里的 <c>InvalidArgument</c>
+    ///   只能是令牌本身不对（与投递时不同：那时它也可能是消息字段越界，所以投递路径不按它退役）。</item>
+    /// <item><c>SenderIdMismatch</c> → 只有一个 Firebase 项目时算被拒；多个项目并存时它只说明令牌属于另一个项目，答「未验证」。</item>
+    /// <item><c>QuotaExceeded</c> / <c>ResourceExhausted</c> → 节流。</item>
+    /// <item><c>Unavailable</c>、<c>Internal</c>、<c>DeadlineExceeded</c>、<c>Unknown</c> → 不可达。</item>
+    /// <item><c>ThirdPartyAuthError</c>、<c>Unauthenticated</c>、<c>PermissionDenied</c> 等 → 未验证：那是部署自己的凭据
+    ///   （服务账号、APNs 证书）有问题，不是这个令牌的问题，拒掉它等于让一处配置错误挡住所有设备的注册。</item>
+    /// </list>
+    /// </remarks>
+    internal static PushTokenCheckOutcome ClassifyValidationFailure(MessagingErrorCode? messagingErrorCode, ErrorCode errorCode, bool senderIdMismatchIsConclusive)
+    {
+        switch (messagingErrorCode)
+        {
+            case MessagingErrorCode.Unregistered:
+            case MessagingErrorCode.InvalidArgument:
+                return PushTokenCheckOutcome.Rejected;
+            case MessagingErrorCode.SenderIdMismatch:
+                return senderIdMismatchIsConclusive ? PushTokenCheckOutcome.Rejected : PushTokenCheckOutcome.Unverified;
+            case MessagingErrorCode.QuotaExceeded:
+                return PushTokenCheckOutcome.Throttled;
+            case MessagingErrorCode.Unavailable:
+            case MessagingErrorCode.Internal:
+                return PushTokenCheckOutcome.Unreachable;
+            case MessagingErrorCode.ThirdPartyAuthError:
+                return PushTokenCheckOutcome.Unverified;
+        }
+
+        return errorCode switch
+        {
+            ErrorCode.InvalidArgument => PushTokenCheckOutcome.Rejected,
+            ErrorCode.ResourceExhausted => PushTokenCheckOutcome.Throttled,
+            ErrorCode.Unavailable or ErrorCode.Internal or ErrorCode.DeadlineExceeded or ErrorCode.Unknown => PushTokenCheckOutcome.Unreachable,
+            _ => PushTokenCheckOutcome.Unverified,
+        };
+    }
+
+    /// <summary>网关响应里的 <c>Retry-After</c>，没有则为 <see langword="null"/>。</summary>
+    private static TimeSpan? RetryAfterOf(HttpResponseMessage? response)
+    {
+        var retryAfter = response?.Headers.RetryAfter;
+        if (retryAfter?.Delta is { } delta)
+            return delta;
+        if (retryAfter?.Date is { } date)
+        {
+            var wait = date - DateTimeOffset.UtcNow;
+            return wait > TimeSpan.Zero ? wait : TimeSpan.Zero;
+        }
+
+        return null;
+    }
+
+    private bool IsFcm
+        => _options.Provider.Equals("fcm", StringComparison.OrdinalIgnoreCase) || _options.Provider.Equals("firebase", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// 取这一个发送器要用的 <see cref="FirebaseApp"/>，进程内每个服务商键只引导一次。

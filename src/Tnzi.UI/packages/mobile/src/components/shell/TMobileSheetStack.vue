@@ -9,13 +9,15 @@
  * sheet group (`MobileRoute.sheet`) and decides what goes in it
  * (`createMobileStacks`).
  */
-import { onMounted, provide, ref, watch } from 'vue';
+import { inject, onMounted, provide, ref, watch } from 'vue';
 import { EnginePopup, EngineView } from '../../engine/components';
 import { toEngineRoutes } from '../../engine/routes';
 import type { EngineObject } from '../../engine/framework7';
 import { decodeMobilePath } from '../../headless/router-sync';
 import type { MobileRoute } from '../../headless/mobile-routes';
 import { MOBILE_VIEW_KEY } from '../../headless/mobile-shell';
+import { routeTitleOf } from '../../headless/mobile-routes';
+import { createViewTitles } from '../../headless/view-titles';
 
 defineOptions({ name: 'TMobileSheetStack' });
 
@@ -47,11 +49,33 @@ const emit = defineEmits<{
 const engineRoutes = toEngineRoutes(props.routes);
 const rootPath = decodeMobilePath((props.under[0] ?? props.url).split(/[?#]/)[0] ?? '/');
 
+const titles = createViewTitles(url => routeTitleOf(props.routes, url));
+// The main view owns the stacks; a page in the sheet changes its query through it.
+const mainView = inject(MOBILE_VIEW_KEY, null);
 provide(MOBILE_VIEW_KEY, {
+  replaceUrl: (from, to) => {
+    if (!mainView?.replaceUrl?.(from, to)) return false;
+    titles.rename(from, to);
+    return true;
+  },
   isRoot: path => decodeMobilePath(path.split(/[?#]/)[0] ?? path) === rootPath,
   presentation: 'sheet',
   close: () => emit('close'),
+  setTitle: titles.set,
+  backTitleFor: titles.backTitleFor,
 });
+
+/** The sheet's history, for the back links' titles. */
+function onViewInit(view: EngineObject): void {
+  const follow = () => titles.setHistory([...(view?.router?.history ?? [])]);
+  follow();
+  view?.router?.on?.('routeChange', follow);
+  view?.router?.on?.('pageBeforeIn', follow);
+  view?.router?.on?.('pageAfterIn', follow);
+  view?.router?.on?.('routeUrlUpdate', follow);
+  emit('view-init', props.stackId, view);
+  follow();
+}
 
 // Mounted closed and opened right after, so it slides in.
 const opened = ref(false);
@@ -85,7 +109,7 @@ function onClose(): void {
       :ios-swipe-back="props.swipeBack"
       :md-swipe-back="props.swipeBack"
       :browser-history="false"
-      @view:init="(view: EngineObject) => emit('view-init', props.stackId, view)"
+      @view:init="onViewInit"
     />
   </EnginePopup>
 </template>

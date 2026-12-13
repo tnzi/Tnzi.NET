@@ -77,6 +77,21 @@ public class ChatRequestDto
     public bool Regenerate { get; set; }
 
     /// <summary>
+    /// The client's own id for this message (a fresh one for every message the user writes). The thread keeps one user
+    /// message per id: a request with an id the thread already has starts no second turn and is answered with
+    /// 409 <c>AI_DUPLICATE_CLIENT_MESSAGE</c>, whose details (<c>ClientMessageDto</c>) name that message and the run
+    /// answering it. When a request breaks off before the client learns whether it got through, ask
+    /// <c>GET chat/messages/by-client-id/{id}</c> instead of sending again; sending again with the same id is safe too.
+    /// Null for none (no deduplication).
+    /// </summary>
+    /// <remarks>
+    /// On an agent bound to an external CLI runtime the user message is written before the run is queued, so two requests
+    /// with the same id at the same moment start one run. A built-in agent writes the user message when its answer is done:
+    /// a request repeated while the first is still being answered is not refused up front (only one of them is stored).
+    /// </remarks>
+    public Guid? ClientMessageId { get; set; }
+
+    /// <summary>
     /// 这一轮的每轮元数据：消费方自己定义的一小组值（键是字符串，值是任意 JSON），例如用户这条消息点名的几台设备的 id。
     /// </summary>
     /// <remarks>
@@ -107,6 +122,40 @@ public class ChatRunDto
 
     /// <summary>When the run was queued.</summary>
     public DateTime CreationTime { get; set; }
+}
+
+/// <summary>
+/// The body of <c>POST chat/runs/{runId}/continue</c> (optional): the model and reasoning effort of the turn that continues,
+/// chosen and checked like those of any turn (<see cref="ChatRequestDto.Model"/>, <see cref="ChatRequestDto.Effort"/>).
+/// </summary>
+public class ContinueRunRequestDto
+{
+    /// <summary>The model for the continuing turn; null = the user's default.</summary>
+    [StringLength(200)]
+    public string? Model { get; set; }
+
+    /// <summary>The reasoning effort for the continuing turn; null = the agent's own setting.</summary>
+    [StringLength(64)]
+    public string? Effort { get; set; }
+}
+
+/// <summary>
+/// The turn that continues an interrupted one (<c>POST chat/runs/{runId}/continue</c>): follow it at
+/// <c>GET chat/runs/{runId}/stream</c> like any run.
+/// </summary>
+public class ContinuedRunDto
+{
+    /// <summary>The run of the continuing turn.</summary>
+    public Guid RunId { get; set; }
+
+    /// <summary>The thread both turns are in.</summary>
+    public Guid ThreadId { get; set; }
+
+    /// <summary>
+    /// The user message the continuing turn answers: the platform's prompt, stored with status <c>continuation</c>
+    /// (the user's own message was not sent again).
+    /// </summary>
+    public Guid? UserMessageId { get; set; }
 }
 
 /// <summary>
@@ -161,6 +210,12 @@ public class ChatPermissionRequestDto
     /// <summary>The answers it takes.</summary>
     public IReadOnlyList<CliPermissionOption> Options { get; set; } = [];
 
+    /// <summary>
+    /// Whether a refusal's words reach the agent with the refusal. When false the agent gets the refusal only, and a client
+    /// sends the words as the next message instead. Null (requests recorded before this was known) counts as true.
+    /// </summary>
+    public bool? AcceptsMessage { get; set; }
+
     /// <summary>After this moment (UTC) an unanswered request is denied.</summary>
     public DateTime? ExpiresAt { get; set; }
 
@@ -208,4 +263,31 @@ public class CitationDto
     public string Text { get; set; } = string.Empty;
     /// <summary>Relevance score</summary>
     public double? Score { get; set; }
+}
+
+/// <summary>
+/// Where a message the client sent with its own id (<c>ChatRequestDto.ClientMessageId</c> or
+/// <c>QueueMessageRequestDto.ClientMessageId</c>) got to (<c>GET chat/messages/by-client-id/{clientMessageId}</c>, and
+/// the details of 409 <c>AI_DUPLICATE_CLIENT_MESSAGE</c>).
+/// </summary>
+public class ClientMessageDto
+{
+    /// <summary>The client's id for the message.</summary>
+    public Guid ClientMessageId { get; set; }
+
+    /// <summary>The conversation it went to.</summary>
+    public Guid ThreadId { get; set; }
+
+    /// <summary>
+    /// The conversation's user message it is: the message itself, or, for a queued message that went out with others as one
+    /// turn, that turn's user message. Null while it waits in the queue, and in a 409 raised by a request that lost a
+    /// race to the same id (ask this endpoint for the rest).
+    /// </summary>
+    public Guid? MessageId { get; set; }
+
+    /// <summary>The run answering it right now (an external CLI agent's turn): reattach at <c>GET chat/runs/{runId}/stream</c>. Null when none runs.</summary>
+    public Guid? RunId { get; set; }
+
+    /// <summary>The queued message it is, when it was queued (its state says whether it waits, is held or went out); null otherwise.</summary>
+    public QueuedMessageDto? Queued { get; set; }
 }

@@ -41,6 +41,8 @@ import { useViewportBelow } from '../../headless/useViewportBelow'
 import { formatAiMessage, useAiI18n } from '../../i18n/index'
 import {
   DEFAULT_PRIMARY_ICON,
+  actionBadgeText,
+  hasActionBadge,
   foldActions,
   parseFoldedId,
   shouldFoldActions,
@@ -123,6 +125,8 @@ const searchTakesRow = computed(() => props.search && isNarrow.value && searchOp
 const folded = computed(() => shouldFoldActions(isNarrow.value, props.actions.length))
 const foldedItems = computed(() => (folded.value ? foldActions(props.actions, t.value.toolbar.active) : []))
 const anyActive = computed(() => props.actions.some((action) => action.active))
+const anyBadge = computed(() => props.actions.some(hasActionBadge))
+const actionName = (action: PageToolbarAction) => (hasActionBadge(action) && action.badgeLabel ? `${action.label}, ${action.badgeLabel}` : action.label)
 
 function onFoldedSelect(id: string): void {
   const { actionId, itemId } = parseFoldedId(id)
@@ -184,13 +188,20 @@ const primaryMenuLabel = computed(() =>
                   type="button"
                   class="t-page-toolbar-icon"
                   :class="{ 'is-active': action.active }"
-                  :aria-label="action.label"
+                  :aria-label="actionName(action)"
                   :title="action.label"
                   :disabled="action.disabled"
                   :data-toolbar-action="action.id"
                   @click="toggle"
                 >
                   <Icon :icon="action.icon" aria-hidden="true" />
+              <span
+                v-if="hasActionBadge(action)"
+                class="t-page-toolbar-icon__badge"
+                :class="{ 'is-dot': action.badge === true }"
+                aria-hidden="true"
+                data-toolbar-badge
+              >{{ action.badge === true ? '' : actionBadgeText(action.badge as number) }}</span>
                 </button>
               </template>
             </TActionMenu>
@@ -200,13 +211,20 @@ const primaryMenuLabel = computed(() =>
               type="button"
               class="t-page-toolbar-icon"
               :class="{ 'is-active': action.active }"
-              :aria-label="action.label"
+              :aria-label="actionName(action)"
               :title="action.label"
               :disabled="action.disabled"
               :data-toolbar-action="action.id"
               @click="emit('action', action.id)"
             >
               <Icon :icon="action.icon" aria-hidden="true" />
+              <span
+                v-if="hasActionBadge(action)"
+                class="t-page-toolbar-icon__badge"
+                :class="{ 'is-dot': action.badge === true }"
+                aria-hidden="true"
+                data-toolbar-badge
+              >{{ action.badge === true ? '' : actionBadgeText(action.badge as number) }}</span>
             </button>
           </template>
         </template>
@@ -224,6 +242,7 @@ const primaryMenuLabel = computed(() =>
               @click="toggle"
             >
               <Icon icon="lucide:ellipsis" aria-hidden="true" />
+              <span v-if="anyBadge" class="t-page-toolbar-icon__badge is-dot" aria-hidden="true" data-toolbar-badge />
             </button>
           </template>
         </TActionMenu>

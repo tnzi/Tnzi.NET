@@ -171,7 +171,7 @@ const tags = computed<ItemCardTag[]>(() => {
   flex-shrink: 0;
 }
 .fdc-meta__item--late {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   font-weight: 500;
 }
 /* `display: block` so the ellipsis works: inside a flex row the text becomes an

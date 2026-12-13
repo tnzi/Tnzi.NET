@@ -124,12 +124,15 @@ public sealed record CliRunPlacement
     public bool CreateWorkDirectory { get; init; }
 
     /// <summary>
-    /// 使用方在落点时就知道这一轮的用量在别处计量（用户自己的订阅或 key，见 <see cref="CliLaunchEnvironment.UsageMeteredElsewhere"/>）：
-    /// 入队时不查用户的用量上限，开跑时也不开用量窗口，免得一个用完了平台额度的人连自己付费的一轮也被拦下。
+    /// 使用方在落点时就知道这一轮的用量由谁计量（用户自己的订阅或 key，见 <see cref="CliLaunchEnvironment.MeteringSource"/>）。
+    /// 不是平台时，入队时不查用户的用量上限，开跑时也不开用量窗口，免得一个用完了平台额度的人连自己付费的一轮也被拦下。
     /// </summary>
     /// <remarks>
-    /// 记在运行上（<c>CliRun.UsageMeteredElsewhere</c>）。起进程时仍以启动环境为准：它改说要计量时（落点之后档案变了），
+    /// 记在运行上（<c>CliRun.MeteringSource</c>）。起进程时仍以启动环境为准：它改说由平台计量时（落点之后档案变了），
     /// 运行记录跟着改，但这一轮已经没开窗口，花费不进窗口 —— 只差这一轮，下一轮照常查。
     /// </remarks>
-    public bool UsageMeteredElsewhere { get; init; }
+    public UsageMeteringSource MeteringSource { get; init; }
+
+    /// <summary>用量不由平台计量（<see cref="MeteringSource"/> 不是 <see cref="UsageMeteringSource.Platform"/>）。</summary>
+    public bool UsageMeteredElsewhere => MeteringSource != UsageMeteringSource.Platform;
 }

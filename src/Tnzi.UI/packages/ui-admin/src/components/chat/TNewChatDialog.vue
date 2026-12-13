@@ -32,7 +32,7 @@
          instead. The height is inline because NScrollbar's root does not inherit
          the scoped style attribute, so a scoped height rule would silently not
          apply. -->
-    <NScrollbar class="t-new-chat__list" :style="{ height: isSm ? 'auto' : '300px', maxHeight: isSm ? '55dvh' : undefined }">
+    <NScrollbar class="t-new-chat__list" :style="{ height: isSm ? 'auto' : '300px', maxHeight: isSm ? vh(55) : undefined }">
       <div
         v-for="c in contacts"
         :key="c.userId"
@@ -41,7 +41,10 @@
         @click="toggleContact(c)"
       >
         <TChatAvatar :name="c.name" :file-id="c.avatarFileId" :seed="c.userId" :size="34" />
-        <span class="t-new-chat__name">{{ c.name }}</span>
+        <span class="t-new-chat__label">
+          <span class="t-new-chat__name">{{ c.name }}</span>
+          <TRoleTags :roles="c.roles" />
+        </span>
         <NCheckbox
           class="t-new-chat__check"
           :checked="selectedIds.has(c.userId)"
@@ -87,8 +90,10 @@ import type { ChatContactDto } from '@tnzi/core/services/chat'
 import { useChatStore } from '../../stores/useChatStore'
 import { translatePageKey } from '../../i18n/translate'
 import { useBreakpoint } from '../../headless/useBreakpoint'
+import { vh } from '../../headless/viewport-height'
 import TChatDialog from './TChatDialog.vue'
 import TChatAvatar from './TChatAvatar.vue'
+import TRoleTags from './TRoleTags.vue'
 
 const props = defineProps<{ show: boolean }>()
 const emit = defineEmits<{
@@ -303,8 +308,16 @@ defineExpose({ reset, contacts, selected, selectedIds, groupName, keyword, toggl
   background: var(--chat-active, rgb(13 148 136 / 0.12));
 }
 
-.t-new-chat__name {
+.t-new-chat__label {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.t-new-chat__name {
+  flex: 0 1 auto;
   min-width: 0;
   font-size: 13.5px;
   color: var(--chat-text, #1a1a1a);

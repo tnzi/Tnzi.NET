@@ -34,12 +34,12 @@ const t = useAiI18n();
       </div>
 
       <div class="space-y-2">
-        <h3 class="text-lg font-semibold text-tnzi-base">
+        <h3 class="text-chat-body font-semibold text-tnzi-base">
           {{ title ?? t.chat.emptyState }}
         </h3>
         <p
           v-if="description ?? t.chat.placeholder"
-          class="max-w-sm text-sm text-tnzi-muted"
+          class="max-w-sm text-chat-label text-tnzi-muted"
         >
           {{ description ?? t.chat.placeholder }}
         </p>

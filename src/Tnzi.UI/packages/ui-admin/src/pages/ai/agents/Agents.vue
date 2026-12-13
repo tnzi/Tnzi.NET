@@ -51,7 +51,7 @@
       <TEntityCard clickable @click="openDetail(item)">
         <div class="flex items-center gap-8px mb-6px">
           <span class="ai-agent-card__icon">
-            <TSvgIcon icon="mdi:robot-happy-outline" :size="18" color="var(--tnzi-primary, #6d5ce7)" />
+            <TSvgIcon icon="mdi:robot-happy-outline" :size="18" color="var(--tnzi-primary-text, var(--tnzi-primary, #6d5ce7))" />
           </span>
           <span class="ai-agent-card__name flex-1">{{ item.name }}</span>
           <NTag size="small" :type="item.isEnabled ? 'success' : 'warning'" :bordered="false">

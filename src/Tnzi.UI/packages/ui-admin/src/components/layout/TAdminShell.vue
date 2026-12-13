@@ -906,13 +906,19 @@ function onMixMouseleave(): void {
 .t-admin-shell {
   display: flex;
   width: 100%;
-  height: 100vh;
   /* dvh: on mobile the URL bar / bottom toolbar collapse-expand would otherwise
      make a `100vh` shell taller than the visible viewport, pushing the sticky
      footer under the browser chrome and jittering the layout on scroll. */
   height: 100dvh;
   min-height: 0;
   background-color: var(--tnzi-layout-bg, #f5f7fa);
+}
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-admin-shell {
+    height: 100vh;
+  }
 }
 
 .t-admin-shell__sider {
@@ -1014,7 +1020,7 @@ function onMixMouseleave(): void {
   margin: 0;
   font-size: 16px;
   font-weight: 700;
-  color: var(--tnzi-primary, #6366f1);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #6366f1));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1083,9 +1089,15 @@ function onMixMouseleave(): void {
    Mirrors soybean's `theme.layout.scrollMode` switch. */
 .t-admin-shell[data-scroll-mode='wrapper'] {
   height: auto;
-  min-height: 100vh;
   min-height: 100dvh;
   overflow-y: auto;
+}
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-admin-shell[data-scroll-mode='wrapper'] {
+    min-height: 100vh;
+  }
 }
 .t-admin-shell[data-scroll-mode='wrapper'] .t-admin-shell__main,
 .t-admin-shell[data-scroll-mode='wrapper'] .t-admin-shell__main-body,

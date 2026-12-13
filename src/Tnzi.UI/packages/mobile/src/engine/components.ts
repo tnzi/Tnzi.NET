@@ -20,6 +20,7 @@ export {
   f7Button as EngineButton,
   f7Sheet as EngineSheet,
   f7Popup as EnginePopup,
+  f7Popover as EnginePopover,
   f7Searchbar as EngineSearchbar,
   f7Actions as EngineActions,
   f7ActionsGroup as EngineActionsGroup,

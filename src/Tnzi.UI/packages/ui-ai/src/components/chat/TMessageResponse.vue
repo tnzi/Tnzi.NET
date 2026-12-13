@@ -11,6 +11,8 @@ import TStreamMarkdown from '../streaming/TStreamMarkdown.vue';
 defineProps<{
   content: string;
   streaming?: boolean;
+  /** Annotate block elements with their source lines; see TStreamMarkdown. */
+  sourceLines?: boolean;
 }>();
 </script>
 
@@ -18,5 +20,6 @@ defineProps<{
   <TStreamMarkdown
     :content="content"
     :streaming="streaming ?? false"
+    :source-lines="sourceLines ?? false"
   />
 </template>

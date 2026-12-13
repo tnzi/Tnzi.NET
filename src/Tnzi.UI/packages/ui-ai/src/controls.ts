@@ -32,6 +32,8 @@ export { default as TPopover } from './components/overlay/TPopover.vue';
 export { vTooltip, createTooltip, TOOLTIP_DELAY_MS, TOOLTIP_SIDE_ATTRIBUTE, TOOLTIP_LONG_PRESS_MS, TOOLTIP_TOUCH_SHOW_MS } from './headless/tooltip';
 export { useElementSize } from './headless/useElementSize';
 export type { ElementSize, UseElementSizeOptions } from './headless/useElementSize';
+export { useDeferredBusy, BUSY_SPINNER_DELAY_MS, BUSY_SPINNER_MIN_DURATION_MS } from './headless/useDeferredBusy';
+export type { DeferredBusy, DeferredBusyOptions } from './headless/useDeferredBusy';
 export type { TooltipOptions, TooltipValue, TooltipController } from './headless/tooltip';
 export { default as TSettingGroup } from './components/layout/TSettingGroup.vue';
 export { default as TSettingRow } from './components/layout/TSettingRow.vue';
@@ -41,6 +43,7 @@ export { default as TList } from './components/layout/TList.vue';
 export { default as TListItem } from './components/layout/TListItem.vue';
 export type { ListSize } from './components/layout/list-context';
 export { default as TTable } from './components/layout/TTable.vue';
+export { default as TResizeHandle } from './components/layout/TResizeHandle.vue';
 export type { TableColumn, TableSort } from './components/layout/TTable.vue';
 export { applyControlsTheme, controlsAccentVars, CONTROLS_ACCENT_VARS } from './theme/controls-theme';
 export type { ControlsThemeMode, ControlsThemeOptions } from './theme/controls-theme';
@@ -55,3 +58,8 @@ export type { ControlSize, ControlScope, ConfigScopeAttrs, AiConfigOptions } fro
 export { defineAiTheme, compileAiTheme, aiThemeCss, AI_COMPONENT_TOKENS } from './theme/compile';
 export type { AiTheme, AiThemeLayer, AiCommonTokens, CompiledAiTheme } from './theme/compile';
 export { applyAiTheme, resetAiTheme, registerAiTheme, createScopedAiTheme } from './theme/apply';
+
+/* The controls' words in the page's language, without the package catalogue (`@tnzi/ui-ai/locales/controls-*`). */
+export { createControlsI18nPlugin } from './i18n/controls-plugin';
+export type { ControlsI18nPlugin, ControlsI18nPluginOptions } from './i18n/controls-plugin';
+export type { AiControlsMessages } from './locales/controls-en';

@@ -13,6 +13,7 @@ public class CliRuntimeConfiguration : EntityTypeConfigurationBase<CliRuntime, G
         builder.Property(e => e.Name).IsRequired().HasMaxLength(200);
         builder.Property(e => e.ExecutablePath).IsRequired().HasMaxLength(1000);
         builder.Property(e => e.CliVersion).HasMaxLength(200);
+        builder.Property(e => e.BusyReason).HasMaxLength(500);
 
         // 同一宿主上同一个 provider 只注册一次：重复探测应当更新既有行而不是叠加。
         // 运行时是宿主级资源（见实体注释），多租户开关不改变这条约束的形状。

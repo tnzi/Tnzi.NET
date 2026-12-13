@@ -15,6 +15,10 @@
  * </TField>
  * ```
  *
+ * The package's own controls (`TInput`, `TTextarea`) read the same three
+ * through `useFieldContext`, so they need no slot props:
+ * `<TField label="Name" :error="nameError"><TInput v-model="name" /></TField>`.
+ *
  * `tip` puts an "i" (`TInfoTip`) right after the label text, for what most
  * people skip (why it is asked, what happens with it); the `#label-end` slot
  * puts anything else there (a `TTag` "Optional", a link). Both sit beside the
@@ -24,6 +28,7 @@
 import { computed, useId } from 'vue'
 import { fieldWidthStyle, type FieldWidth } from './field-width'
 import TInfoTip from './TInfoTip.vue'
+import { provideFieldContext } from './field-context'
 
 const props = withDefaults(
   defineProps<{
@@ -42,6 +47,7 @@ const props = withDefaults(
 
 const id = useId()
 const describedBy = computed(() => (props.error || props.hint ? `${id}-desc` : undefined))
+provideFieldContext({ id, describedBy, invalid: computed(() => !!props.error) })
 </script>
 
 <template>

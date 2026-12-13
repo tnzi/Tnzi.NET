@@ -20,6 +20,7 @@
     :detail-width="760"
     :detail-title="detailTitle"
     :row-actions="rowActions"
+    v-bind="$attrs"
   >
     <template #detail="{ data }">
       <TFormSchemaRenderer
@@ -45,6 +46,11 @@ import TFormSchemaRenderer from '../_shared/form-schema'
 import { accessLogColumns, accessLogFormSchema, accessLogFormSections } from './access-log-config'
 import { makePageTranslator } from '../_shared/translate'
 import type { AccessLogInfoDto } from '@tnzi/core/services/system'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const title = 'title'
 const bridge = createSystemBridge({ client: useAdminClient() })

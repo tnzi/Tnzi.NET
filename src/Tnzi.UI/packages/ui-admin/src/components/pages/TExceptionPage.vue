@@ -88,7 +88,7 @@ const resolved = computed(() => {
         class="t-exception-page__icon"
         :icon="resolved.icon"
         :size="140"
-        color="var(--tnzi-primary)"
+        color="var(--tnzi-primary-text, var(--tnzi-primary))"
       />
       <h1 class="t-exception-page__title">{{ resolved.title }}</h1>
       <p class="t-exception-page__subtitle">{{ resolved.subtitle }}</p>
@@ -116,11 +116,17 @@ const resolved = computed(() => {
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 100vh;
   min-height: 100dvh;
   padding: 32px;
   overflow: hidden;
   background-color: var(--tnzi-layout-bg);
+}
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-exception-page {
+    min-height: 100vh;
+  }
 }
 
 .t-exception-page__blob {

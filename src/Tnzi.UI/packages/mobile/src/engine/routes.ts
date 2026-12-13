@@ -11,7 +11,7 @@
  * before mounting the page (see `routeLoader` for why `defineAsyncComponent`
  * cannot be used).
  */
-import { defineComponent, h, markRaw, type Component } from 'vue';
+import { defineComponent, h, markRaw, shallowReactive, type Component } from 'vue';
 import { providePageLifecycle } from '../headless/page-lifecycle';
 import { providePageScroll } from '../headless/page-scroll';
 import { provideMobileRoute, resolveRouteProps, routeLoader, type MobileRoute, type MobileRouteInfo, type MobileRouteProps } from '../headless/mobile-routes';
@@ -34,7 +34,8 @@ export function wrapPageComponent(page: Component, routeProps: MobileRouteProps 
       inheritAttrs: false,
       props: { f7route: { type: Object, default: undefined }, f7router: { type: Object, default: undefined } },
       setup(props) {
-        const info = toRouteInfo(props.f7route);
+        // Reactive: `useMobilePageQuery` changes the page's address in place.
+        const info = shallowReactive(toRouteInfo(props.f7route));
         provideMobileRoute(info);
         // Provided here, above the consumer's page component, so composables
         // called in that component's own setup (onPageReenter,
@@ -70,13 +71,25 @@ function counted<T>(load: () => Promise<T>): Promise<T> {
   });
 }
 
+/**
+ * A lazy page for the engine. The engine's router calls it with no arguments
+ * and waits for the promise. The engine's view also renders the first page of
+ * a view before that promise is in, using this same function as a component:
+ * Vue calls a function component with (props, context) and printed the promise
+ * it returned as a text node ("[object Promise]") until the page arrived. Called
+ * that way it now renders nothing.
+ */
+export function asyncPage(load: () => Promise<Component>): (...args: unknown[]) => Promise<Component> | null {
+  return (...args: unknown[]) => (args.length >= 2 ? null : load());
+}
+
 export function toEngineRoutes(routes: readonly MobileRoute[]): EngineObject[] {
   return routes.map((route) => {
     const base: Record<string, unknown> = { path: route.path };
     if (route.name) base.name = route.name;
     const loader = routeLoader(route);
     if (loader) {
-      base.asyncComponent = () => counted(loader).then(mod => wrapPageComponent(unwrapModule(mod), route.props));
+      base.asyncComponent = asyncPage(() => counted(loader).then(mod => wrapPageComponent(unwrapModule(mod), route.props)));
     } else if (route.component) {
       base.component = wrapPageComponent(route.component, route.props);
     } else {

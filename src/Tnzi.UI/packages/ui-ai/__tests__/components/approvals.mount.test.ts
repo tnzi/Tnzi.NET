@@ -14,7 +14,7 @@ import TPlanCard from '../../src/components/approvals/TPlanCard.vue';
 import TPendingApprovals from '../../src/components/approvals/TPendingApprovals.vue';
 import TToastHost from '../../src/components/controls/TToastHost.vue';
 import { toaster } from '../../src/components/controls/toast';
-import { createApprovalQueue, type ApprovalSource, type PendingInteraction } from '../../src/headless/approval-queue';
+import { createApprovalQueue, type ApprovalSource, type ApprovalSourceAnswer, type PendingInteraction } from '../../src/headless/approval-queue';
 import { provideChatThreads } from '../../src/headless/chat-approvals-key';
 import type { ApprovalCardModel } from '../../src/headless/approval-card';
 import type { ChatMessage } from '../../src/headless/useChat';
@@ -93,6 +93,52 @@ describe('TApprovalCard', () => {
 
     button(el, 'no').click();
     expect(choose).toHaveBeenCalledWith('no', undefined);
+  });
+
+  it('says where a card asked elsewhere comes from, under its title, and opens it the page’s way', async () => {
+    const plain = mount(TApprovalCard, () => ({ card: card(), expiresText: (t: string) => t }));
+    await settle();
+    expect(plain.querySelector('[data-approval-source]')).toBeNull();
+    app?.unmount();
+    host?.remove();
+
+    const open = vi.fn();
+    const el = mount(TApprovalCard, () => ({
+      card: card({ source: { label: 'From session Billing fixes', href: '/code/s7', open } }),
+      expiresText: (t: string) => t,
+    }));
+    await settle();
+    const source = el.querySelector<HTMLAnchorElement>('a[data-approval-source]')!;
+    expect(source.textContent?.trim()).toBe('From session Billing fixes');
+    expect(source.getAttribute('href')).toBe('/code/s7');
+    /* It sits with the title, and the summary keeps its own words. */
+    expect(source.parentElement?.classList.contains('t-approval-card__titles')).toBe(true);
+    expect(el.querySelector('.t-approval-card__summary')?.textContent).toBe('Clean the build');
+
+    const modified = new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true });
+    source.dispatchEvent(modified);
+    expect(modified.defaultPrevented).toBe(false);
+    expect(open).not.toHaveBeenCalled();
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    source.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
+  it('a source without a link or a way to open it is plain text; with `open` alone it is a button', async () => {
+    const el = mount(TApprovalCard, () => ({ card: card({ source: { label: 'From session A' } }), expiresText: (t: string) => t }));
+    await settle();
+    expect(el.querySelector('[data-approval-source]')?.tagName).toBe('SPAN');
+    app?.unmount();
+    host?.remove();
+
+    const open = vi.fn();
+    const withOpen = mount(TApprovalCard, () => ({ card: card({ source: { label: 'From session A', open } }), expiresText: (t: string) => t }));
+    await settle();
+    const button = withOpen.querySelector<HTMLButtonElement>('button[data-approval-source]')!;
+    expect(button.type).toBe('button');
+    button.click();
+    expect(open).toHaveBeenCalledTimes(1);
   });
 
   it('the allowing answer waits for the code and goes with its digits; the refusal does not', async () => {
@@ -181,6 +227,16 @@ describe('TQuestionCard', () => {
     expect(submit).toHaveBeenCalledWith({ 'Which DB?': ['SQLite'], 'Which parts?': ['UI', 'Docs'] });
   });
 
+  it('says where it comes from, like an approval card', async () => {
+    const open = vi.fn();
+    const el = mount(TQuestionCard, () => ({ card: { ...model, source: { label: 'From session Billing', open } }, labels: QUESTION_LABELS, expiresText: (t: string) => t }));
+    await settle();
+    const source = el.querySelector<HTMLButtonElement>('button[data-approval-source]')!;
+    expect(source.textContent?.trim()).toBe('From session Billing');
+    source.click();
+    expect(open).toHaveBeenCalledTimes(1);
+  });
+
   it('declines without answers', async () => {
     const decline = vi.fn();
     const el = mount(TQuestionCard, () => ({ card: model, labels: QUESTION_LABELS, expiresText: (t: string) => t, onDecline: decline }));
@@ -204,6 +260,14 @@ describe('TPlanCard', () => {
     ],
     expiresAt: expires(),
   };
+
+  it('says where it comes from, like an approval card', async () => {
+    const el = mount(TPlanCard, () => ({ card: { ...model, source: { label: 'From session Billing', href: '/s/7' } }, labels: PLAN_LABELS, expiresText: (t: string) => t }));
+    await settle();
+    const source = el.querySelector<HTMLAnchorElement>('a[data-approval-source]')!;
+    expect(source.textContent?.trim()).toBe('From session Billing');
+    expect(source.getAttribute('href')).toBe('/s/7');
+  });
 
   it('shows the plan as Markdown under its note, and approves at once', async () => {
     const choose = vi.fn();
@@ -295,9 +359,34 @@ describe('TPendingApprovals', () => {
     ]);
   });
 
+  it('an item\'s origin shows as the source line of the framework\'s cards and of a describe model without one', async () => {
+    const origin = { label: 'From session Billing', href: '/s/7' };
+    const { queue } = queueOf([
+      { ...runRequest('a'), origin },
+      { ...runRequest('b', { kind: 'question', questions: [{ question: 'Q?', options: [{ label: 'x' }], multiSelect: false }] }), origin },
+      { ...runRequest('c', { kind: 'plan', plan: 'Do it', options: [{ id: 'approve', name: 'a', kind: 'allow_once' }] }), origin },
+      runRequest('d'),
+      { key: 'mine:1', kind: 'confirmation', expiresAt: expires(), data: {}, origin },
+      { key: 'mine:2', kind: 'confirmation', expiresAt: expires(), data: {}, origin },
+    ]);
+    const describe = (item: PendingInteraction) =>
+      item.kind === 'confirmation'
+        ? card({ key: item.key, title: item.key, ...(item.key === 'mine:2' ? { source: { label: 'Own words' } } : {}) })
+        : null;
+    const el = mount(TPendingApprovals, () => ({ queue, describe }));
+    await settle();
+    expect([...el.querySelectorAll('[data-approval-source]')].map((s) => s.textContent?.trim())).toEqual([
+      'From session Billing',
+      'From session Billing',
+      'From session Billing',
+      'From session Billing',
+      'Own words',
+    ]);
+  });
+
   it('answers through the queue and the card leaves; a closed one leaves with a note', async () => {
     const answers: string[] = [];
-    let outcome: 'answered' | 'closed' = 'answered';
+    let outcome: ApprovalSourceAnswer = 'answered';
     const { queue, source } = queueOf([runRequest('a'), runRequest('b')], async (_item, reply) => {
       answers.push(reply.optionId);
       return outcome;
@@ -315,6 +404,16 @@ describe('TPendingApprovals', () => {
     expect(el.querySelector('[data-pending-approvals]')).toBeNull();
     expect(document.body.textContent).toContain('This card is no longer waiting for an answer');
     expect(source.answer).toHaveBeenCalledTimes(2);
+  });
+
+  it('a card answered elsewhere says it was already approved', async () => {
+    const { queue } = queueOf([runRequest('a')], async () => ({ status: 'closed' as const, resolution: { status: 'approved' as const } }));
+    const el = mount(TPendingApprovals, () => ({ queue }));
+    await settle();
+    el.querySelector<HTMLButtonElement>('[data-approval="run:a"] [data-choice="allow_once"]')!.click();
+    await settle();
+    expect(el.querySelector('[data-pending-approvals]')).toBeNull();
+    expect(document.body.textContent).toContain('Already approved');
   });
 
   it('a refused answer keeps the card and says why', async () => {

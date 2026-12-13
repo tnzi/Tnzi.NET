@@ -8,9 +8,17 @@ import { getLocaleMessages, type AdminLocale } from './messages'
  * `useAdminRouteStore.resolveI18nKey`, `TAdminAutoBreadcrumb`, and
  * `TAdminTabs.renderTitle` so every surface shows the same humanised
  * label when a key is missing.
+ *
+ * Only a string shaped like a key (`admin.crud.list`, `loginLogs`) is
+ * humanised. Anything else (a record name such as `tan@tnzi.test`, a sentence
+ * such as `Smith v. Jones`) is display text and comes back unchanged: taking
+ * its last dotted segment would show `Test` for an email address.
  */
+const KEY_SHAPE = /^[a-zA-Z][a-zA-Z0-9_-]*(\.[a-zA-Z0-9_-]+)*$/
+
 export function humanise(key: string): string {
   if (!key) return ''
+  if (!KEY_SHAPE.test(key)) return key
   const parts = key.split('.')
   let last = parts[parts.length - 1] ?? key
   if (last === 'title' && parts.length > 1) {

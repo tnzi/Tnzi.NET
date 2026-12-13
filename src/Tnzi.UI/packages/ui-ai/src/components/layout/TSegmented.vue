@@ -25,6 +25,10 @@
  * - `iconOnly`: each option shows its icon alone, square-ish (32px wide); the
  *   label is the option's accessible name and its tooltip. An option without
  *   an icon still shows its label.
+ * - `iconOnly="unselected"`: the chosen option shows its icon and label, the
+ *   others their icon alone (a panel's view switch: "Files" spelled out, the
+ *   rest as icons). Counts stay visible on every option, after the icon of an
+ *   unchosen one; the label is still its accessible name and tooltip.
  * - `block`: the group fills its container and the options share the width
  *   evenly; a label too long for its share is cut with an ellipsis.
  * - `grow`: the group fills its container and each option grows from its own
@@ -57,6 +61,16 @@
  * words join the label in the button's accessible name. An option's `attrs` go on its button, before the
  * component's own, so `role` and `aria-checked` cannot be overridden.
  *
+ * `overflow` says what happens when the options do not fit the room their
+ * container leaves them (the container's width less its other children):
+ * - `scroll`: the row scrolls sideways inside itself, with a fade and an arrow
+ *   at each side that has more (a click scrolls most of a row's width);
+ * - `menu`: the options that do not fit fold, from the end, into a "More"
+ *   menu at the row's end (with a dot when one of them carries a badge or a
+ *   dot). The chosen option always stays in the row, so picking a folded one
+ *   brings it out; the arrow keys still go through every option.
+ * Unset, the group is as wide as its options (the default, unchanged).
+ *
  * The chosen option's fill is a thumb of its own under the options, which
  * slides (place and width) from the old choice to the new one whenever the
  * choice changes. It stands where it belongs at once on the first render, when
@@ -70,7 +84,10 @@ import { Icon } from '@iconify/vue'
 import { useControlsText } from '../controls/controls-text'
 import { vTooltip } from '../../headless/tooltip'
 import { scrollLeftToReveal, type SegmentedOption } from './page-toolbar'
+import { foldedOptions } from './segmented-overflow'
 import { useControlSize, type ControlSize } from '../../headless/control-config'
+import TDropdownMenu from '../overlay/TDropdownMenu.vue'
+import TMenuItem from '../overlay/TMenuItem.vue'
 
 const props = defineProps<{
   modelValue: T
@@ -78,14 +95,19 @@ const props = defineProps<{
   /** Names the group for screen readers. */
   label: string
   disabled?: boolean
-  /** Icons alone; each label becomes its option's accessible name and tooltip. */
-  iconOnly?: boolean
+  /**
+   * Icons alone; each label becomes its option's accessible name and tooltip.
+   * `'unselected'`: only the options not chosen are icons alone.
+   */
+  iconOnly?: boolean | 'unselected'
   /** Fill the container's width, the options sharing it evenly. */
   block?: boolean
   /** Fill the container's width, each option growing from its own width. */
   grow?: boolean
   /** The group's height tier (its scope's when unset); options are 4px shorter inside it. */
   size?: ControlSize
+  /** What happens when the options do not fit: scroll sideways with arrows, or fold the rest into "More". */
+  overflow?: 'scroll' | 'menu'
 }>()
 
 const resolvedSize = useControlSize(() => props.size)
@@ -103,6 +125,16 @@ const runningWords = (option: SegmentedOption<T>) => option.runningLabel || text
 
 /* An icon alone is named by its label; what the option carries joins it there,
    since the words inside a button named by `aria-label` are not read. */
+/* Whether the option shows its icon without its label. */
+function iconAlone(option: SegmentedOption<T>): boolean {
+  if (!option.icon || !props.iconOnly) return false
+  return props.iconOnly === true || option.value !== props.modelValue
+}
+/* The count is drawn beside the label, and in the "unselected" mode beside an icon too. */
+function countShown(option: SegmentedOption<T>): boolean {
+  return hasCount(option) && (!iconAlone(option) || props.iconOnly === 'unselected')
+}
+
 function iconName(option: SegmentedOption<T>): string {
   return [
     option.label,
@@ -187,14 +219,29 @@ onMounted(() => {
   placeThumb(false)
   observeOptions()
   void nextTick(() => revealChosen(false))
+  watchRoom()
+  if (props.overflow === 'menu') refold()
+  readScroll()
 })
 onBeforeUnmount(() => {
   resizes?.disconnect()
   resizes = null
+  room?.disconnect()
+  room = null
 })
+watch(
+  () => props.overflow,
+  () => {
+    watchRoom()
+    if (props.overflow === 'menu') refold()
+    else folded.value = new Set()
+    void nextTick(readScroll)
+  },
+)
 watch(
   () => props.modelValue,
   () => {
+    if (props.overflow === 'menu') fold()
     placeThumb(true)
     void nextTick(() => revealChosen(true))
   },
@@ -205,9 +252,99 @@ watch(
   () => {
     observeOptions()
     placeThumb(false)
+    if (props.overflow === 'menu') refold()
   },
   { flush: 'post' },
 )
+
+/* overflow="scroll": which sides have more to scroll to. */
+const moreStart = ref(false)
+const moreEnd = ref(false)
+function readScroll(): void {
+  const group = root.value
+  if (!group || props.overflow !== 'scroll') return
+  moreStart.value = group.scrollLeft > 1
+  moreEnd.value = group.scrollLeft + group.clientWidth < group.scrollWidth - 1
+}
+function scrollBy(step: 1 | -1): void {
+  const group = root.value
+  if (!group) return
+  const left = group.scrollLeft + step * Math.max(group.clientWidth * 0.7, 48)
+  if (typeof group.scrollTo === 'function') group.scrollTo({ left, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+  else group.scrollLeft = left
+}
+
+/* overflow="menu": the options folded into "More", measured with every option
+   in the row (their widths kept until the options change). */
+const folded = ref<ReadonlySet<T>>(new Set())
+const foldedList = computed(() => props.options.filter((o) => folded.value.has(o.value)))
+const foldedCalls = computed(() => foldedList.value.some((o) => hasBadge(o) || (!!o.dot && o.dot !== 'muted')))
+let widths: number[] | null = null
+const MORE_WIDTH = 32
+
+function roomOf(group: HTMLElement): number {
+  const parent = group.parentElement
+  if (!parent) return group.clientWidth
+  const style = getComputedStyle(parent)
+  const gap = Number.parseFloat(style.columnGap) || 0
+  let room = parent.clientWidth - (Number.parseFloat(style.paddingLeft) || 0) - (Number.parseFloat(style.paddingRight) || 0)
+  for (const child of Array.from(parent.children)) {
+    if (child === group || !(child instanceof HTMLElement) || getComputedStyle(child).position === 'absolute') continue
+    room -= child.offsetWidth + gap
+  }
+  return room
+}
+
+function fold(): void {
+  const group = root.value
+  if (!group || props.overflow !== 'menu') return
+  if (!widths) {
+    const options = Array.from(group.querySelectorAll<HTMLElement>('.t-segmented__option[role="radio"]'))
+    if (options.length !== props.options.length) return
+    widths = options.map((el) => el.getBoundingClientRect().width)
+  }
+  const style = getComputedStyle(group)
+  const indexes = foldedOptions({
+    widths,
+    available: roomOf(group),
+    chosen: props.options.findIndex((o) => o.value === props.modelValue),
+    moreWidth: MORE_WIDTH,
+    gap: Number.parseFloat(style.columnGap) || 2,
+    padding: Number.parseFloat(style.paddingLeft) || 2,
+  })
+  const next = new Set(indexes.map((i) => props.options[i]!.value))
+  const same = next.size === folded.value.size && [...next].every((v) => folded.value.has(v))
+  if (!same) folded.value = next
+}
+
+/* Every option back in the row, measured afresh, then folded again. */
+function refold(): void {
+  widths = null
+  folded.value = new Set()
+  void nextTick(() => {
+    fold()
+    void nextTick(() => placeThumb(false))
+  })
+}
+
+let room: ResizeObserver | null = null
+function watchRoom(): void {
+  room?.disconnect()
+  room = null
+  const group = root.value
+  if (!group || !props.overflow || typeof ResizeObserver !== 'function') return
+  room = new ResizeObserver(() => {
+    if (props.overflow === 'menu') fold()
+    readScroll()
+  })
+  room.observe(group.parentElement ?? group)
+  room.observe(group)
+}
+
+function pickFolded(value: T, close: () => void): void {
+  close()
+  emit('update:modelValue', value)
+}
 
 /* The group's one tab stop: the chosen option, or the first that can be chosen
    when the value is none of the options or its option is disabled. */
@@ -246,13 +383,33 @@ function onKeydown(event: KeyboardEvent): void {
 <template>
   <div
     ref="root"
-    class="t-segmented t-sized"
+    class="t-segmented t-sized t-ai-scroll"
     :data-size="resolvedSize"
-    :class="{ 't-segmented--icon-only': iconOnly, 't-segmented--block': block, 't-segmented--grow': grow }"
+    :class="{
+      't-segmented--icon-only': iconOnly === true,
+      't-segmented--compact': iconOnly === 'unselected',
+      't-segmented--block': block,
+      't-segmented--grow': grow,
+      't-segmented--scroll': overflow === 'scroll',
+      't-segmented--menu': overflow === 'menu',
+    }"
     role="radiogroup"
     :aria-label="label"
     @keydown="onKeydown"
+    @scroll.passive="readScroll"
   >
+    <!-- overflow="scroll": the way back, over the row's start; the arrow keys
+         reach every option, so it is for the pointer only. -->
+    <span
+      v-if="overflow === 'scroll' && moreStart"
+      class="t-segmented__scroll t-segmented__scroll--start"
+      aria-hidden="true"
+      :title="text.scrollBack"
+      data-segment-scroll="start"
+      @click="scrollBy(-1)"
+    >
+      <Icon icon="lucide:chevron-left" />
+    </span>
     <!-- The chosen option's fill, under the options; placed by placeThumb. -->
     <span
       ref="thumb"
@@ -265,21 +422,21 @@ function onKeydown(event: KeyboardEvent): void {
       v-for="option in options"
       :key="option.value"
       v-bind="option.attrs"
-      v-tooltip="iconOnly && option.icon ? option.label : { text: option.label, whenTruncated: '.t-segmented__label' }"
+      v-tooltip="iconAlone(option) ? option.label : { text: option.label, whenTruncated: '.t-segmented__label' }"
       type="button"
       role="radio"
       class="t-segmented__option"
-      :class="{ 'is-selected': option.value === modelValue, 'is-icon': iconOnly && !!option.icon }"
+      :class="{ 'is-selected': option.value === modelValue, 'is-icon': iconAlone(option) && !countShown(option), 'is-icon-count': iconAlone(option) && countShown(option), 'is-folded': folded.has(option.value) }"
       :aria-checked="option.value === modelValue"
-      :aria-label="iconOnly && option.icon ? iconName(option) : undefined"
+      :aria-label="iconAlone(option) ? iconName(option) : undefined"
       :tabindex="option.value === tabStop ? 0 : -1"
       :disabled="disabled || option.disabled"
       :data-value="option.value"
       @click="emit('update:modelValue', option.value)"
     >
       <Icon v-if="option.icon" :icon="option.icon" aria-hidden="true" />
-      <span v-if="!iconOnly || !option.icon" class="t-segmented__label">{{ option.label }}</span>
-      <span v-if="hasCount(option) && (!iconOnly || !option.icon)" class="t-segmented__count" data-segment-count>
+      <span v-if="!iconAlone(option)" class="t-segmented__label">{{ option.label }}</span>
+      <span v-if="countShown(option)" class="t-segmented__count" data-segment-count>
         <span :aria-hidden="option.countLabel ? 'true' : undefined">{{ option.count }}</span>
         <span v-if="option.countLabel" class="sr-only">{{ option.countLabel }}</span>
       </span>
@@ -310,6 +467,51 @@ function onKeydown(event: KeyboardEvent): void {
         <span class="sr-only">{{ runningWords(option) }}</span>
       </span>
     </button>
+    <TDropdownMenu v-if="overflow === 'menu' && foldedList.length" align="right" width="sm" class="t-segmented__more-menu" data-segment-more>
+      <template #trigger="{ toggle, attrs }">
+        <button
+          v-bind="attrs"
+          v-tooltip="text.moreOptions"
+          type="button"
+          class="t-segmented__option t-segmented__more"
+          :aria-label="text.moreOptions"
+          :disabled="disabled"
+          tabindex="-1"
+          @click="toggle"
+        >
+          <Icon icon="lucide:ellipsis" aria-hidden="true" />
+          <span v-if="foldedCalls" class="t-segmented__dot t-segmented__more-dot" aria-hidden="true" />
+        </button>
+      </template>
+      <template #default="{ close }">
+        <TMenuItem
+          v-for="option in foldedList"
+          :key="option.value"
+          :icon="option.icon"
+          :disabled="option.disabled"
+          :data-folded-value="option.value"
+          @click="pickFolded(option.value, close)"
+        >
+          {{ option.label }}
+          <template v-if="hasBadge(option) || hasCount(option)" #trailing>
+            <span class="t-segmented__menu-count">
+              <span aria-hidden="true">{{ hasBadge(option) ? option.badge : option.count }}</span>
+              <span v-if="hasBadge(option) ? option.badgeLabel : option.countLabel" class="sr-only">{{ hasBadge(option) ? option.badgeLabel : option.countLabel }}</span>
+            </span>
+          </template>
+        </TMenuItem>
+      </template>
+    </TDropdownMenu>
+    <span
+      v-if="overflow === 'scroll' && moreEnd"
+      class="t-segmented__scroll t-segmented__scroll--end"
+      aria-hidden="true"
+      :title="text.scrollForward"
+      data-segment-scroll="end"
+      @click="scrollBy(1)"
+    >
+      <Icon icon="lucide:chevron-right" />
+    </span>
   </div>
 </template>
 
@@ -562,5 +764,86 @@ function onKeydown(event: KeyboardEvent): void {
   .t-segmented__thumb[data-sliding] {
     transition: none;
   }
+}
+/* overflow="scroll": the row scrolls inside itself (no bar), an arrow over
+   each side that has more, on a fade of the group's own fill. That fill is a
+   translucent grey, so the fade lays it over the surface the group sits on
+   (`--tnzi-ai-segmented-surface`, the page's background by default) to hide
+   the options passing under it. */
+.t-segmented--scroll {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.t-segmented--scroll::-webkit-scrollbar {
+  display: none;
+}
+.t-segmented__scroll {
+  position: sticky;
+  z-index: 2;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  width: 28px;
+  margin-block: calc(-1 * var(--t-segmented-pad));
+  color: var(--tnzi-ai-text-secondary);
+  cursor: pointer;
+}
+.t-segmented__scroll .iconify {
+  font-size: var(--tnzi-ai-font-size-md);
+}
+.t-segmented__scroll:hover {
+  color: var(--tnzi-ai-text);
+}
+.t-segmented__scroll--start {
+  left: calc(-1 * var(--t-segmented-pad));
+  justify-content: flex-start;
+  margin-left: calc(-1 * var(--t-segmented-pad));
+  margin-right: -30px;
+  padding-left: 4px;
+  background:
+    linear-gradient(to right, var(--tnzi-ai-fill-secondary) 60%, transparent),
+    linear-gradient(to right, var(--tnzi-ai-segmented-surface, var(--tnzi-ai-bg)) 60%, transparent);
+}
+.t-segmented__scroll--end {
+  right: calc(-1 * var(--t-segmented-pad));
+  justify-content: flex-end;
+  margin-left: -30px;
+  margin-right: calc(-1 * var(--t-segmented-pad));
+  padding-right: 4px;
+  background:
+    linear-gradient(to left, var(--tnzi-ai-fill-secondary) 60%, transparent),
+    linear-gradient(to left, var(--tnzi-ai-segmented-surface, var(--tnzi-ai-bg)) 60%, transparent);
+}
+
+/* overflow="menu": the folded options leave the row; "More" closes it. */
+.t-segmented--menu {
+  max-width: 100%;
+}
+.t-segmented__option.is-folded {
+  display: none;
+}
+.t-segmented__more-menu {
+  display: inline-flex;
+  flex: none;
+}
+.t-segmented__more {
+  position: relative;
+  padding-inline: 6px;
+}
+.t-segmented__more-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  margin: 0;
+}
+.t-segmented__menu-count {
+  color: var(--tnzi-ai-text-tertiary);
+  font-variant-numeric: tabular-nums;
 }
 </style>

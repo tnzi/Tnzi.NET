@@ -110,11 +110,11 @@ const label = computed(() => formatAiMessage(t.value.chat.openFile, { name: disp
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 500;
 }
 .t-file-card__meta {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-file-card__open {

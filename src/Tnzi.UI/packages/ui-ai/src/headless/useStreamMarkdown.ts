@@ -18,6 +18,7 @@ import { ref, readonly, toValue, watch, type Ref, type DeepReadonly, type MaybeR
 import MarkdownIt, { type MarkdownIt as MarkdownItInstance } from 'markdown-it';
 import type { Highlighter } from 'shiki';
 import { scheduleFrame } from '../utils/scheduleFrame';
+import { markdownSourceLines, SOURCE_LINES_ATTR, SOURCE_LINES_ENV_KEY } from './markdownSourceLines';
 
 // ---------------------------------------------------------------------------
 // Shiki syntax highlighter - lazily loaded once, shared across all instances.
@@ -181,6 +182,15 @@ export interface UseStreamMarkdownOptions {
    * true if you sanitize the input yourself.
    */
   allowHtml?: boolean;
+  /**
+   * Annotate block elements with the source lines they came from:
+   * `data-source-lines="START-END"`, 1-based and inclusive (a one-line block
+   * is `"12-12"`), counted in the text given to `append`. Default false; off,
+   * nothing is added and nothing is computed. A ref or getter is followed.
+   * Read a selection back with `sourceLinesOf`. A custom `markdownIt` needs
+   * `md.use(markdownSourceLines)` for this to have an effect.
+   */
+  sourceLines?: MaybeRefOrGetter<boolean>;
 }
 
 export interface UseStreamMarkdownReturn {
@@ -326,6 +336,9 @@ function createMarkdownIt(allowHtml = false): MarkdownItInstance {
   // the message instead of being squeezed into the column (or clipped). The
   // wrapper also carries the outer border and radius, the same frame as a code
   // block.
+  // Source line annotation, when a render asks for it. See markdownSourceLines.
+  md.use(markdownSourceLines);
+
   md.renderer.rules.table_open = (tokens, idx, options, _env, self) =>
     `<div class="t-md-table">${self.renderToken(tokens, idx, options)}`;
   md.renderer.rules.table_close = (tokens, idx, options, _env, self) =>
@@ -368,8 +381,15 @@ function createMarkdownIt(allowHtml = false): MarkdownItInstance {
     // copy button an icon in the top-right corner (sticky, so it stays in reach
     // down a long block). Its name is the accessible label and the tooltip.
     const copyName = md.utils.escapeHtml(labels.copyCode);
+    // The wrapper replaces markdown-it's <pre>, so it carries the source lines
+    // the plugin put on the token (absent unless the render asked for them).
+    // Kept out of the highlighted body, which is cached and shared.
+    const sourceLines = token?.attrGet(SOURCE_LINES_ATTR);
+    const sourceLinesAttr = sourceLines == null
+      ? ''
+      : ` ${SOURCE_LINES_ATTR}="${md.utils.escapeHtml(String(sourceLines))}"`;
     return (
-      `<div class="t-md-code" data-code="${dataCode}">` +
+      `<div class="t-md-code"${sourceLinesAttr} data-code="${dataCode}">` +
       `<div class="t-md-code__bar">` +
       `<button type="button" class="t-md-code__copy" aria-label="${copyName}" title="${copyName}">` +
       `${COPY_ICON}${COPIED_ICON}</button></div>` +
@@ -422,7 +442,7 @@ const now = (): number => (typeof performance !== 'undefined' ? performance.now(
 // ---------------------------------------------------------------------------
 
 export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseStreamMarkdownReturn {
-  const { markdownIt, allowHtml = false, labels } = options;
+  const { markdownIt, allowHtml = false, labels, sourceLines = false } = options;
 
   const md = markdownIt ?? (allowHtml ? createMarkdownIt(true) : getSharedMarkdownIt());
 
@@ -444,6 +464,7 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
   let renderedSource: string | null = null;
   let renderedWithHighlighter = false;
   let renderedLabels: StreamMarkdownLabels | null = null;
+  let renderedSourceLines = false;
   /** How long the last render took, in ms; sets the pause before the next frame's. */
   let lastRenderMs = 0;
 
@@ -451,13 +472,20 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
   const sameLabels = (a: StreamMarkdownLabels | null, b: StreamMarkdownLabels): boolean =>
     a !== null && a.copy === b.copy && a.copyCode === b.copyCode;
 
+  const currentSourceLines = (): boolean => toValue(sourceLines) === true;
+
   function render(): void {
     const words = currentLabels();
+    const annotate = currentSourceLines();
     renderedSource = rawText.value;
     renderedWithHighlighter = highlighter != null;
     renderedLabels = words;
+    renderedSourceLines = annotate;
+    const env = annotate
+      ? { [LABELS_ENV_KEY]: words, [SOURCE_LINES_ENV_KEY]: true }
+      : { [LABELS_ENV_KEY]: words };
     const started = now();
-    html.value = md.render(rawText.value, { [LABELS_ENV_KEY]: words });
+    html.value = md.render(rawText.value, env);
     lastRenderMs = now() - started;
   }
 
@@ -466,6 +494,7 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
       rawText.value === renderedSource
       && renderedWithHighlighter === (highlighter != null)
       && sameLabels(renderedLabels, currentLabels())
+      && renderedSourceLines === currentSourceLines()
     ) {
       return;
     }
@@ -475,6 +504,13 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
   // The interface language changed: what is on screen is re-rendered in it.
   if (labels !== undefined) {
     watch(currentLabels, () => {
+      if (rawText.value && !renderPending) renderIfStale();
+    });
+  }
+
+  // Source lines switched on or off: what is on screen is rendered again.
+  if (typeof sourceLines !== 'boolean') {
+    watch(currentSourceLines, () => {
       if (rawText.value && !renderPending) renderIfStale();
     });
   }
@@ -529,6 +565,7 @@ export function useStreamMarkdown(options: UseStreamMarkdownOptions = {}): UseSt
     renderedSource = null;
     renderedWithHighlighter = false;
     renderedLabels = null;
+    renderedSourceLines = false;
     lastRenderMs = 0;
   }
 

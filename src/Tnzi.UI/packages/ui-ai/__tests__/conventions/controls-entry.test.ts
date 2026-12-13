@@ -76,6 +76,18 @@ describe('@tnzi/ui-ai/controls', () => {
     }
   })
 
+  /* A page of controls is translated with the controls' catalogue (`createControlsI18nPlugin`):
+     reaching the package catalogue would put every package's words back in its bundle. */
+  it('reaches neither package catalogue, and the controls catalogues stand alone', () => {
+    const names = [...graph.files].map((f) => relative(pkgRoot, f).replace(/\\/g, '/'))
+    expect(names).toContain('src/i18n/controls-plugin.ts')
+    expect(names.filter((n) => n === 'src/locales/en.ts' || n === 'src/locales/zh-cn.ts')).toEqual([])
+    for (const catalogue of ['src/locales/controls-en.ts', 'src/locales/controls-zh-cn.ts']) {
+      const reached = [...walk(catalogue).files].map((f) => relative(pkgRoot, f).replace(/\\/g, '/'))
+      expect(reached).toEqual([catalogue])
+    }
+  })
+
   it('reaches no package but vue and @iconify/vue', () => {
     const outside = graph.packages.filter((line) => {
       const specifier = line.split(' -> ').at(-1)!

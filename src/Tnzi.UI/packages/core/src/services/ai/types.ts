@@ -7,7 +7,7 @@
  */
 
 import type { PagedQueryDto } from '../../types/pagination';
-import type { CliPermissionOption, CliQuestion } from './cli';
+import type { CliHandoff, CliPermissionOption, CliQuestion } from './cli';
 
 // ============================================
 // Enums
@@ -87,6 +87,16 @@ export enum UsageGranularity {
   Daily = 'Daily',
   Weekly = 'Weekly',
   Monthly = 'Monthly',
+}
+
+/**
+ * Who metered and paid for a usage row. Only `Platform` rows carry a cost and count toward the
+ * platform's usage windows and budgets; `Subscription` and `OwnKey` rows record tokens only.
+ */
+export enum UsageMeteringSource {
+  Platform = 'Platform',
+  Subscription = 'Subscription',
+  OwnKey = 'OwnKey',
 }
 
 /**
@@ -478,6 +488,13 @@ export interface ChatRequestDto {
    * else with 400 `AI_THREAD_ORIGIN_NOT_ALLOWED`. Ignored when the message continues a thread.
    */
   origin?: string | null;
+  /**
+   * The client's own id for this message (a fresh `crypto.randomUUID()` for every message the user writes). The thread
+   * keeps one user message per id: a request with an id it already has starts no second turn and is refused with
+   * 409 `AI_DUPLICATE_CLIENT_MESSAGE`, whose `errorDetails` is a `ClientMessageDto`. When a request breaks off before
+   * the client learns whether it got through, ask `getClientMessage(id)` instead of sending again.
+   */
+  clientMessageId?: string | null;
 }
 
 /** Chat response */
@@ -534,6 +551,71 @@ export interface ToolCallDetailDto {
    * background. Its kind, description, state and usage, and for a sub-agent its steps and report.
    */
   task?: ToolTaskDetailDto | null;
+  /**
+   * The files the call changed, as the CLI reported them (external CLI agents): claude's `structuredPatch` as hunks
+   * with real line numbers, an ACP `diff` block as old and new text. Absent when the CLI reported none; work the
+   * change out from `input` then (an `apply_patch` text, `Edit` / `MultiEdit` / `Write` arguments).
+   */
+  fileChanges?: ToolFileChangeDto[] | null;
+  /**
+   * Set when the call waited on the user (external CLI agents): the permission it asked for, the questions it asked or
+   * the plan it handed in, and how that was resolved. Stays on the stored reply, so a client shows it as a receipt.
+   */
+  interaction?: ToolInteractionDetailDto | null;
+}
+
+/**
+ * What a tool call waited on the user for and how it was resolved (backend `ToolInteractionDetail`). The outcome fields
+ * are absent while it waits (`status: 'Pending'`).
+ */
+export interface ToolInteractionDetailDto {
+  requestId?: string | null;
+  /** `permission`, `question` or `plan`. */
+  kind: string;
+  /** `Pending`, `Allowed`, `Denied`, `TimedOut` or `Cancelled`. */
+  status: string;
+  title?: string | null;
+  /** A question request's questions, in the order asked. */
+  questions?: { question: string; header?: string | null; multiSelect?: boolean }[] | null;
+  /** A plan request's plan (markdown). */
+  plan?: string | null;
+  optionId?: string | null;
+  /** The chosen option as the request named it. */
+  optionLabel?: string | null;
+  /** Question text to the answers given. */
+  answers?: Record<string, string[]> | null;
+  /** What the user told the agent with a refusal. */
+  feedback?: string | null;
+  /** The device or client the answer came from, as the answer named it (`CliPermissionAnswerDto.resolvedOn`). */
+  resolvedOn?: string | null;
+  /** When it was resolved (UTC ISO). */
+  resolvedAt?: string | null;
+}
+
+/**
+ * One file a tool call changed (backend `ToolFileChange`): either `hunks` (unified-diff ranges whose lines start with
+ * `' '`, `'+'` or `'-'`) or `oldText` / `newText` (before and after, to diff on the client). The server keeps at most
+ * 2000 lines and 96000 characters per call; `truncated` says something was left out.
+ */
+export interface ToolFileChangeDto {
+  path: string;
+  /** The path it had before, when the call moved it. */
+  oldPath?: string | null;
+  /** `create`, `update` or `delete`, when the CLI said. */
+  kind?: 'create' | 'update' | 'delete' | string | null;
+  hunks?: ToolFileHunkDto[] | null;
+  oldText?: string | null;
+  newText?: string | null;
+  truncated?: boolean;
+}
+
+/** A changed range of a file, unified-diff style (backend `ToolFileHunk`). */
+export interface ToolFileHunkDto {
+  oldStart: number;
+  oldLines: number;
+  newStart: number;
+  newLines: number;
+  lines: string[];
 }
 
 /**
@@ -668,7 +750,33 @@ export type ChatStreamEventType =
    * message); when declined `reason` (it is held in the queue). Close the current answer at a taken one, show the user's
    * message, and let the text after it start a new answer: the conversation then reads as it will after a reload.
    */
-  | 'user_message';
+  | 'user_message'
+  /**
+   * The conversation moved to another CLI at this turn. `eventData`: `fromProvider` / `fromProviderName`,
+   * `toProvider` / `toProviderName`, `turns`, `resumed`, `level` (`compact` / `full`), `transcriptPath` and `text`
+   * (a line to show as is). See `ChatHandoffEventData`.
+   */
+  | 'handoff'
+  /**
+   * A quiet line the application leaves at this point of the turn ("Switched from account A to account B and
+   * continued"). `eventData`: `text` (`ChatNoticeEventData`). Stored with the turn's answer (`ThreadMessageDto.notices`).
+   */
+  | 'notice';
+
+/** `eventData` of a `handoff` stream event. */
+export interface ChatHandoffEventData {
+  fromProvider: string;
+  fromProviderName: string;
+  toProvider: string;
+  toProviderName: string;
+  /** Turns handed over; with `resumed`, the turns the CLI missed (0: none). */
+  turns: number;
+  /** The CLI continued its own earlier session of this conversation. */
+  resumed: boolean;
+  level: 'compact' | 'full' | string;
+  transcriptPath?: string;
+  text?: string;
+}
 
 /** `eventData` of a `user_message` stream event. */
 export interface ChatUserMessageEventData {
@@ -799,6 +907,8 @@ export interface ChatStreamEvent {
   usageLimitResetsAt?: string | null;
   /** With `errorCode` `AI_USAGE_LIMIT_REACHED`: which window is at its limit. */
   usageLimitWindow?: UsageLimitWindow | null;
+  /** With `errorCode` `AI_TURN_INTERRUPTED`: why the turn was cut off, if known. */
+  interruptionCause?: InterruptionCause | null;
 }
 
 /** Content part (polymorphic: text | image | document | file) */
@@ -885,6 +995,59 @@ export interface AgentThreadDto {
   unread?: boolean;
   /** Whether the thread shows in its owner's lists (see `ThreadListing`); omitted = `Listed`. */
   listing?: ThreadListing;
+  /** Where the thread was forked from (`chatApi.forkThread`); null when it was not. A list marks forks from it. */
+  forkedFrom?: ThreadForkOriginDto | null;
+}
+
+/** Where a thread was forked from. */
+export interface ThreadForkOriginDto {
+  /** The source thread. */
+  threadId: string;
+  /** The answer in the source thread the fork was taken at. */
+  messageId: string;
+  /** The source thread's title; only in a thread's detail, and null when the source is gone. */
+  threadTitle?: string | null;
+}
+
+/** `POST chat/threads/{id}/rewind`: go back to before one of the user's own messages, without sending. */
+export interface RewindThreadRequestDto {
+  messageId: string;
+}
+
+/** An attachment of a message taken out by a rewind, its content inline (the stored copy went with the message). */
+export interface RewoundAttachmentDto {
+  fileName?: string | null;
+  mediaType: string;
+  /** Base64. */
+  data: string;
+}
+
+/** What a rewind took out: the message (for the composer) and the external runs the cut dropped. */
+export interface RewindThreadResultDto {
+  threadId: string;
+  /** The message gone back to (no longer in the thread). */
+  messageId: string;
+  text: string;
+  attachments: RewoundAttachmentDto[];
+  /** Its stored per-turn metadata; null when it had none. */
+  metadata?: Record<string, unknown> | null;
+  /** The external CLI runs the cut dropped, in turn order: the first is the one the message started. */
+  droppedRunIds: string[];
+}
+
+/** `POST chat/threads/{id}/fork`: branch a new conversation from an answer that ended a completed turn. */
+export interface ForkThreadRequestDto {
+  throughMessageId: string;
+}
+
+/** A fork's outcome. */
+export interface ForkThreadResultDto {
+  /** The new thread. */
+  threadId: string;
+  sourceThreadId: string;
+  sourceMessageId: string;
+  /** The external CLI run that wrote the answer forked from; null when that turn was not an external run. */
+  sourceRunId?: string | null;
 }
 
 /** Create thread request */
@@ -934,6 +1097,105 @@ export interface ThreadAttentionDto {
   unreadThreadIds: string[];
 }
 
+/**
+ * Where `threadApi.search` looks: the conversation text (the user's messages, the replies, and identifiers
+ * split into words), or that plus tool calls and their output.
+ */
+export enum ThreadSearchScope {
+  Text = 'Text',
+  All = 'All',
+}
+
+/** Full-text search over the current user's conversations (`threadApi.search`). */
+export interface ThreadSearchQueryDto {
+  /**
+   * The search (1 to 200 characters). Plain words match any of them, best first; quotes, identifiers
+   * (`parseConfig`, `parse_config.py`), paths, error words and `#123` make it literal (every part must match).
+   * Two or more Chinese, Japanese or Korean characters match where they appear in the text.
+   */
+  query: string;
+  /** Omitted = `Text`. */
+  scope?: ThreadSearchScope;
+  /** Page size, 1 to 50; omitted = 20. */
+  limit?: number;
+  /** `nextCursor` of the previous page; omitted for the first page. */
+  cursor?: string | null;
+  /** Only threads of these agents; omitted or empty = no filter. */
+  agentIds?: string[] | null;
+  /** Archive filter; omitted = `All`. */
+  status?: ThreadListStatus;
+  /** Search exactly as typed: no spelling correction (the "search for the original instead" link). */
+  exact?: boolean;
+}
+
+/** A character range of `ThreadSearchHitDto.snippet` to highlight. */
+export interface ThreadSearchHighlightDto {
+  start: number;
+  length: number;
+}
+
+/** One conversation found by `threadApi.search`, with its best matching message. */
+export interface ThreadSearchHitDto {
+  threadId: string;
+  title?: string | null;
+  agentId?: string | null;
+  origin?: string | null;
+  lastActivityTime: string;
+  lastUserMessageTime?: string | null;
+  archivedTime?: string | null;
+  /** The best matching message; null when only the title matched. */
+  messageId?: string | null;
+  /** That message's `order`, to page the transcript back to it. */
+  messageOrder?: number | null;
+  /** `user`, `assistant` or `tool`; null when only the title matched. */
+  role?: string | null;
+  /** Text around the best match (the title when only it matched). */
+  snippet: string;
+  highlights: ThreadSearchHighlightDto[];
+  /** Messages of the conversation that match (of those ranked). */
+  matchCount: number;
+  titleMatched: boolean;
+  score: number;
+}
+
+/** The spelling a search was run with instead of the one typed ("Showing results for X"). */
+export interface ThreadSearchCorrectionDto {
+  original: string;
+  corrected: string;
+  terms: { from: string; to: string }[];
+}
+
+/** A page of `threadApi.search`: best first, then most recent. */
+export interface ThreadSearchResultDto {
+  items: ThreadSearchHitDto[];
+  /** Pass as `cursor` for the next page; null on the last page. */
+  nextCursor?: string | null;
+  /** Set when nothing matched as typed and a corrected spelling did; the items are for the correction. */
+  correction?: ThreadSearchCorrectionDto | null;
+  /** The query was read literally (every part must match). */
+  literal: boolean;
+  /** The query had more terms than are searched; the extra ones were dropped. */
+  truncated: boolean;
+}
+
+/** A message of one conversation that contains the text searched for (`chatApi.findInThread`). */
+export interface ThreadFindHitDto {
+  messageId: string;
+  /** The message's `order` in the thread. */
+  order: number;
+  /** Occurrences in the message (case-insensitive). */
+  count: number;
+}
+
+/** Where a text occurs in one conversation's stored messages, oldest message first. */
+export interface ThreadFindResultDto {
+  /** Occurrences over all hits. */
+  total: number;
+  /** False when the thread has more matching messages than the server searches; the hits are the oldest ones. */
+  complete: boolean;
+  hits: ThreadFindHitDto[];
+}
+
 /** Update thread title request */
 export interface UpdateThreadTitleDto {
   title: string;
@@ -963,6 +1225,8 @@ export interface AgentThreadDetailDto {
   lastUserMessageTime?: string | null;
   /** See `AgentThreadDto.unread`. */
   unread?: boolean;
+  /** See `AgentThreadDto.forkedFrom`; here with the source thread's title. */
+  forkedFrom?: ThreadForkOriginDto | null;
   /** See `AgentThreadDto.listing`. */
   listing?: ThreadListing;
   messages: ThreadMessageDto[];
@@ -983,16 +1247,56 @@ export interface ThreadMessageDto {
   feedbackComment?: string | null;
   feedbackTime?: string | null;
   /**
-   * How the reply ended when it did not simply complete: `stopped`, `failed`, `usage_limit`, or `compacted` (the turn
-   * only compacted the conversation, `/compact`; the reply has no text).
+   * How the reply ended when it did not simply complete: `stopped`, `failed`, `usage_limit`, `compacted` (the turn
+   * only compacted the conversation, `/compact`; the reply has no text), or `interrupted` (cut off by a service restart
+   * or the CLI process exiting; see `interruptionCause`, continued with `continueRun`). On a user message only
+   * `continuation`: the platform's prompt of a turn that continues an interrupted one, not something the user wrote.
    */
   status?: string | null;
   /** With status `usage_limit`: when the external CLI's account limit resets (ISO, UTC), if known. */
   usageLimitResetsAt?: string | null;
+  /** On a reply of an external run: the run that wrote it. */
+  runId?: string | null;
+  /** With status `interrupted`: why the turn was cut off, if recorded. */
+  interruptionCause?: InterruptionCause | null;
+  /** With status `interrupted`: what is known about it (the host's reason, an exit code; English). */
+  interruptionDetail?: string | null;
+  /** With status `interrupted`: when it was continued (ISO, UTC); absent while it has not been. Continued once at most. */
+  continuedAt?: string | null;
+  /**
+   * On a reply: when the turn (the part of it this message holds) started working (ISO, UTC), as the writer of the
+   * reply saw it. Absent when not known (built-in engine replies, older replies): show no duration then.
+   */
+  turnStartTime?: string | null;
+  /** On a reply: when that part of the turn ended (ISO, UTC); written with `turnStartTime`. */
+  turnEndTime?: string | null;
   /** On a user message: the per-turn metadata the client sent with it. */
   metadata?: Record<string, unknown> | null;
   /** Files shown on the message (uploads on a user message, tool images on a reply). No bytes. */
   attachments?: AttachmentDto[] | null;
+  /** On a reply: the conversation moved to another external CLI at this turn (the `handoff` stream event, stored). */
+  handoff?: CliHandoff | null;
+  /**
+   * Quiet lines shown before the message, left by the application (the `notice` stream event, stored with the answer,
+   * or added on the server to an existing message). Not part of what the model sees.
+   */
+  notices?: ThreadMessageNotice[] | null;
+}
+
+/** A quiet line shown before a thread message (`ThreadMessageDto.notices`). */
+export interface ThreadMessageNotice {
+  /** The line, shown as is. */
+  text: string;
+  /** The application's own kind (`sign_in_switched` for the framework's account switch); not interpreted. */
+  kind?: string | null;
+  /** When it happened (ISO, UTC). */
+  at?: string | null;
+}
+
+/** `eventData` of a `notice` stream event. */
+export interface ChatNoticeEventData {
+  /** The line, shown as is. */
+  text: string;
 }
 
 /** Where a stored attachment came from. */
@@ -1027,6 +1331,26 @@ export interface ThreadMessagePageQuery {
 }
 
 /** A run of an external CLI agent on a thread, as the chat endpoints report it. */
+/**
+ * Why a turn was interrupted: the service stopped or restarted while it ran (a deploy), or the CLI process exited in the
+ * middle of it.
+ */
+export type InterruptionCause = 'service_restart' | 'process_exited';
+
+/** The body of `POST chat/runs/{runId}/continue`: the continuing turn's model and effort (as for any turn). */
+export interface ContinueRunRequestDto {
+  model?: string | null;
+  effort?: string | null;
+}
+
+/** The turn that continues an interrupted one: follow `runId` like any run. */
+export interface ContinuedRunDto {
+  runId: string;
+  threadId: string;
+  /** The platform's prompt, stored as a user message with status `continuation`. */
+  userMessageId?: string | null;
+}
+
 export interface ChatRunDto {
   runId: string;
   threadId?: string | null;
@@ -1061,6 +1385,11 @@ export interface ChatPermissionRequestDto {
   plan?: string | null;
   planSource?: string | null;
   options: CliPermissionOption[];
+  /**
+   * Whether a refusal's words reach the agent with the refusal. When false, send them as the next message instead.
+   * Absent (older requests) counts as true.
+   */
+  acceptsMessage?: boolean | null;
   expiresAt?: string | null;
   createdAt?: string | null;
 }
@@ -1070,10 +1399,18 @@ export interface ChatPermissionRequestDto {
  * for the thread's turn to end; it goes at once when none runs); `Delivering` is going out as the next turn right now;
  * `Held` goes only when the user sends it now (the turn it waited for was stopped, its turn was refused, its sending
  * was interrupted, or the agent did not take it); `HandedOver` was written to the running agent, which takes it in
- * between two of its steps; `Delivered` was taken in: it is a user message of the thread (`threadMessageId`) until the
- * turn that took it ends.
+ * between two of its steps; `Delivered` was taken in: it is a user message of the thread (`threadMessageId`); `Sent`
+ * went out (as a turn, or taken in by a turn that has ended). `Sent` is never listed: only `getQueuedMessage` answers
+ * it, for a while after (`AI:Chat:Queue:SentRetention`).
  */
-export type QueuedMessageState = 'Queued' | 'Delivering' | 'Held' | 'HandedOver' | 'Delivered';
+export type QueuedMessageState = 'Queued' | 'Delivering' | 'Held' | 'HandedOver' | 'Delivered' | 'Sent';
+
+/**
+ * How a queued message goes while a turn runs (backend `QueuedMessageDelivery`): `IntoTurn` is handed to the running
+ * agent when that turn can take it (the default); `AfterTurn` waits for the turn to end and goes with the others as
+ * the next turn. With no turn running both go at once.
+ */
+export type QueuedMessageDelivery = 'IntoTurn' | 'AfterTurn';
 
 /**
  * A message queued in a thread while its turn runs (`GET chat/threads/{threadId}/queue`). It waits on the server: an
@@ -1086,11 +1423,14 @@ export interface QueuedMessageDto {
   threadId: string;
   text: string;
   state: QueuedMessageState;
+  /** How it goes while a turn runs; changeable while `Queued` or `Held` (`setQueuedMessageDelivery`). */
+  delivery: QueuedMessageDelivery;
   /** It goes next, by itself, ahead of the others. */
   sendNow: boolean;
   /**
-   * Why it is held: its turn was refused, its sending was interrupted, the agent did not take it in, or the
-   * turn it waited for was stopped (`failureCode` `AI_QUEUED_TURN_STOPPED`). Null when it is not held.
+   * Why it is held: its turn was refused, its sending was interrupted, the agent did not take it in, the turn it
+   * waited for (or was handed to) was stopped (`failureCode` `AI_QUEUED_TURN_STOPPED`), or that turn failed or was
+   * interrupted (`AI_QUEUED_TURN_FAILED`). Null when it is not held.
    */
   failure?: string | null;
   /** The error code of `failure` (one of `AiChatErrorCodes`), for a localized message. */
@@ -1108,8 +1448,13 @@ export interface QueuedMessageDto {
   attachments?: AttachmentDto[];
   /** The run it was handed to (`HandedOver`, `Delivered`). */
   handedToRunId?: string | null;
-  /** The thread's user message it became once the agent took it in (`Delivered`). */
+  /**
+   * The thread's user message it became: once the agent took it in (`Delivered`), or the user message of the turn it
+   * went out as (`Sent`; with others, that turn's one message; null when the server could not tell).
+   */
   threadMessageId?: string | null;
+  /** The client's own id for it (`QueueMessageRequestDto.clientMessageId`). */
+  clientMessageId?: string | null;
   /**
    * Sending it now stops the turn that is running: that turn cannot take a message while it works, or this message
    * carries files the agent opens with its tools. False when nothing runs, or when it goes to the running agent
@@ -1136,6 +1481,28 @@ export interface QueueMessageRequestDto {
   effort?: string | null;
   /** Same limits as `ChatRequestDto.metadata`. */
   metadata?: Record<string, unknown> | null;
+  /** How it goes while a turn runs; null / absent for `IntoTurn`. */
+  delivery?: QueuedMessageDelivery | null;
+  /**
+   * The client's own id for it. A thread queues one message per id: queueing again with an id it already has answers
+   * the message queued the first time (as it is now, perhaps already `Sent`), so a request that broke off can be sent again.
+   */
+  clientMessageId?: string | null;
+}
+
+/**
+ * Where a message sent or queued with a client id got to (`GET chat/messages/by-client-id/{id}`, and the
+ * `errorDetails` of 409 `AI_DUPLICATE_CLIENT_MESSAGE`).
+ */
+export interface ClientMessageDto {
+  clientMessageId: string;
+  threadId: string;
+  /** The conversation's user message it is; null while it waits in the queue (and in a 409 from a lost race). */
+  messageId?: string | null;
+  /** The run answering it right now (an external agent's turn): reattach to it. */
+  runId?: string | null;
+  /** The queued message it is, when it was queued. */
+  queued?: QueuedMessageDto | null;
 }
 
 /** `eventData` of a `permission_request` stream event: a pending request as it appears (no `runId` / `createdAt`). */
@@ -1150,6 +1517,14 @@ export interface ChatPermissionResolvedEventData {
   optionId?: string | null;
   answeredBy?: string | null;
   answers?: Record<string, string[]> | null;
+  /** The chosen option as the request named it. */
+  optionLabel?: string | null;
+  /** What the user told the agent with a refusal. */
+  feedback?: string | null;
+  /** The device or client the answer came from. */
+  resolvedOn?: string | null;
+  /** When it was resolved (UTC ISO). */
+  resolvedAt?: string | null;
 }
 
 /** Thread export data */
@@ -1518,6 +1893,8 @@ export interface UsageSummaryQueryDto {
   provider?: string | null;
   model?: string | null;
   agentId?: string | null;
+  /** Only rows metered this way (null = all) */
+  meteringSource?: UsageMeteringSource | null;
 }
 
 /** Usage log record */
@@ -1527,6 +1904,8 @@ export interface UsageLogDto {
   userId?: string | null;
   agentId?: string | null;
   threadId?: string | null;
+  /** Run that produced the row: a CLI run id or an agent run id */
+  runId?: string | null;
   provider: string;
   model: string;
   operationType: string;
@@ -1537,6 +1916,8 @@ export interface UsageLogDto {
   isSuccess: boolean;
   errorMessage?: string | null;
   creationTime: string;
+  /** Who metered and paid for this row; only `Platform` rows carry a cost */
+  meteringSource: UsageMeteringSource;
   estimatedCostUsd?: number | null;
   cachedInputTokens: number;
   cacheCreationTokens: number;
@@ -1553,6 +1934,10 @@ export interface UsageLogQueryDto extends PagedQueryDto {
   agentId?: string | null;
   /** Rows metered to this user */
   userId?: string | null;
+  /** Rows written for this run */
+  runId?: string | null;
+  /** Only rows metered this way (null = all) */
+  meteringSource?: UsageMeteringSource | null;
 }
 
 /** Usage by provider */
@@ -1599,6 +1984,8 @@ export interface UsageTrendQueryDto {
   provider?: string | null;
   model?: string | null;
   agentId?: string | null;
+  /** Only rows metered this way (null = all) */
+  meteringSource?: UsageMeteringSource | null;
 }
 
 /**

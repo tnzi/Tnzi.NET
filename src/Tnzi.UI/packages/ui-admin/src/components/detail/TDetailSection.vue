@@ -24,10 +24,13 @@
 
     <div class="t-detail-section__body" :class="{ 't-detail-section__body--fill': bodyFill }">
       <div class="t-detail-section__inner" :class="{ 't-detail-section__inner--fill': bodyFill }" :style="innerStyle">
-        <slot />
-        <div v-if="$slots.savebar" class="t-detail-section__savebar">
-          <slot name="savebar" />
-        </div>
+        <TLoadState v-if="sectionLoading || sectionFailed" :loading="sectionLoading" :error="props.error" :error-title="props.errorTitle" v-bind="retryBinding" />
+        <template v-else>
+          <slot />
+          <div v-if="$slots.savebar" class="t-detail-section__savebar">
+            <slot name="savebar" />
+          </div>
+        </template>
       </div>
     </div>
   </section>
@@ -53,12 +56,18 @@
  * heading) and can move `hint` into a hover popover via `hintMode="popover"`
  * when the copy runs longer than one line.
  *
+ * Data states: `loading` shows a spinner in place of the body and `error`
+ * (an `Error`, a message or `true`) an error alert with a Retry button that
+ * emits `retry` (shown only when `@retry` is listened to); the header and its
+ * `#actions` stay. The save bar hides meanwhile. See `TLoadState`.
+ *
  * (Doc comment in the script, not above the root element: a leading comment
  * node in `<template>` makes the component multi-root and breaks fallthrough.)
  */
-import { computed, inject, type CSSProperties } from 'vue'
+import { computed, getCurrentInstance, inject, type CSSProperties } from 'vue'
 import { TSvgIcon } from '@tnzi/ui'
 import THint from '../display/THint.vue'
+import TLoadState from '../display/TLoadState.vue'
 import { DETAIL_ACTIVE_SECTION_ICON } from './active-section-icon'
 
 /**
@@ -88,6 +97,12 @@ interface Props {
   maxWidth?: number | 'none'
   /** Body clips and a flex-height child (e.g. a data table) owns the scroll. */
   bodyFill?: boolean
+  /** The section's data is loading: a spinner replaces the body. */
+  loading?: boolean
+  /** The section's data failed to load (`Error`, message or `true`): an error alert replaces the body. */
+  error?: unknown
+  /** Title of the error alert (default "Failed to load data"). */
+  errorTitle?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -96,7 +111,21 @@ const props = withDefaults(defineProps<Props>(), {
   hintMode: 'inline',
   maxWidth: 920,
   bodyFill: false,
+  loading: false,
+  error: undefined,
+  errorTitle: undefined,
 })
+
+const emit = defineEmits<{
+  /** The error alert's Retry button. */
+  (e: 'retry'): void
+}>()
+
+const instance = getCurrentInstance()
+const sectionLoading = computed(() => props.loading)
+const sectionFailed = computed(() => props.error !== undefined && props.error !== null && props.error !== false && props.error !== '')
+// The Retry button only when the page listens for it.
+const retryBinding = computed(() => (instance?.vnode.props?.onRetry ? { onRetry: () => emit('retry') } : {}))
 
 defineSlots<{
   default?: () => unknown

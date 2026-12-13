@@ -229,7 +229,7 @@ function signerWhen(signer: SignerDto): string {
   gap: 4px;
   margin: 0;
   font-size: 12px;
-  color: var(--tnzi-warning, #f0a020);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020));
 }
 .sd__files {
   display: flex;

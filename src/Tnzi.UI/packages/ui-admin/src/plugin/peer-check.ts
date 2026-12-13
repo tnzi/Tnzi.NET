@@ -40,6 +40,7 @@
  * fails if the two disagree.
  */
 import { version as naiveUiVersion } from 'naive-ui';
+import { isDevelopmentBuild } from '../utils/development-build';
 
 /** Must equal the lower bound of `peerDependencies.naive-ui`; a test enforces that. */
 export const MIN_NAIVE_UI = '2.45.0';
@@ -85,16 +86,7 @@ export function checkNaiveUiVersion(
   return false;
 }
 
-/** True in a dev build. Kept isolated because this package's tsconfig does not
- *  pull in `vite/client`, so `import.meta.env` needs a cast to be read at all. */
-function isDev(): boolean {
-  const env = (import.meta as unknown as { env?: Record<string, unknown> }).env;
-  // Absent env (a plain node/test context) is treated as dev: a missing build
-  // flag should not silently disable a diagnostic.
-  return env === undefined || env.DEV === true || env.MODE === 'development';
-}
-
 /** Called once from `install()`. No-op outside dev builds. */
 export function runPeerChecks(): void {
-  if (isDev()) checkNaiveUiVersion();
+  if (isDevelopmentBuild()) checkNaiveUiVersion();
 }

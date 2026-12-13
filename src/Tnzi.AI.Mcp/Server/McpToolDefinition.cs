@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+
 namespace Tnzi.AI.Mcp.Server;
 
 /// <summary>
@@ -32,6 +34,13 @@ public sealed class McpToolDefinition
     public required JsonElement InputSchema { get; init; }
 
     /// <summary>
+    /// 工具在 <c>tools/list</c> 里的 <c>_meta</c>（协议留给实现方的元数据），原样发给每一个客户端；null（缺省）时不发。
+    /// 例如 <c>{"anthropic/alwaysLoad": true}</c> 让 Claude Code 始终加载这个工具，而不是把它放到工具搜索后面。
+    /// </summary>
+    /// <remarks>注册时复制一份：注册之后再改这个对象不影响已经注册的工具。</remarks>
+    public JsonObject? Meta { get; init; }
+
+    /// <summary>
     /// 执行工具。令牌在 MCP 请求被取消（客户端发来 <c>notifications/cancelled</c>）或客户端断开连接时触发，
     /// 长时间运行的工具应当把它一路传下去。
     /// </summary>
@@ -64,4 +73,11 @@ public sealed class McpToolCallContext
     /// 运行范围凭据（外部 CLI 运行回写）：运行、Agent、租户与派发这次运行的用户。
     /// </summary>
     public required McpCallerScope Caller { get; init; }
+
+    /// <summary>
+    /// 客户端给这次调用的 id（模型那一侧的 tool_use id），取自 <c>tools/call</c> 的 <c>_meta</c>（见 <see cref="McpToolCallIds"/>）；
+    /// 客户端没有带时为 null。同一次调用被重放（客户端重试、进程重启后续跑）时 id 不变，
+    /// handler 可以拿它做幂等：同一个 id 再来一次，答上一次的结果而不是再做一遍。
+    /// </summary>
+    public string? ToolCallId { get; init; }
 }

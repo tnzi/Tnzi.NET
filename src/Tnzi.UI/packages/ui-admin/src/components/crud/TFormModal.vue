@@ -40,6 +40,7 @@ import { computed, ref } from 'vue'
 import { NButton, NSwitch } from 'naive-ui'
 import THint from '../display/THint.vue'
 import TModalShell from '../overlay/TModalShell.vue'
+import type { OverlayWidth } from '../overlay/overlay-width'
 import { provideFormHost } from '../../headless/form-host'
 import { useFormModal, useRetainedFormState, type FormFooterSwitch } from '../../headless/useFormModal'
 
@@ -48,7 +49,7 @@ type FormState = ReturnType<typeof useFormModal<unknown>>
 interface Props {
   state: FormState
   title: string
-  width?: number
+  width?: OverlayWidth
   /**
    * Max viewport height (vh) the inner scroll area is allowed to occupy.
    * Forwarded to {@link TModalShell}. Default 65.

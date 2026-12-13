@@ -1,5 +1,5 @@
 <template>
-  <TCrudPage :state="crud" :all-columns="columns" :title="title" :row-actions="rowActions" :translate="t">
+  <TCrudPage :state="crud" :all-columns="columns" :title="title" :row-actions="rowActions" :translate="t" v-bind="$attrs">
     <template #form="{ formData, mode }">
       <TFormSchemaRenderer
         :schema="bankAccountFormSchema"
@@ -51,6 +51,11 @@ import { makePageTranslator } from '../_shared/translate'
 import { useSafeMessage } from '../../headless/useSafeMessage'
 import { createFinanceOptionSources } from './options'
 import { buildBankAccountColumns, bankAccountFormSchema, type BankAccountRow } from './bank-account-config'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const t = makePageTranslator('finance.bankAccounts')

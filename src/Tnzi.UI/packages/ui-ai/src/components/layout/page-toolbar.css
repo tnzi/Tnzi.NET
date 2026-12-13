@@ -129,3 +129,34 @@
     transition: none;
   }
 }
+
+/* An icon action's badge: a count (or a dot) on the icon's top-right corner. */
+.t-page-toolbar-icon {
+  position: relative;
+}
+.t-page-toolbar-icon__badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  border-radius: var(--tnzi-ai-radius-pill);
+  background: var(--tnzi-ai-accent);
+  color: var(--tnzi-ai-on-accent);
+  font-size: var(--tnzi-ai-font-size-2xs);
+  font-weight: 600;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.t-page-toolbar-icon__badge.is-dot {
+  top: 4px;
+  right: 4px;
+  min-width: 0;
+  width: 7px;
+  height: 7px;
+  padding: 0;
+}

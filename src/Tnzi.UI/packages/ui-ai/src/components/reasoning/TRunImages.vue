@@ -197,7 +197,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
   color: var(--tnzi-ai-text-secondary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 16px;
 }
 .t-run-images__source { color: var(--tnzi-ai-text); font-weight: 600; }

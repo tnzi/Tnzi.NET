@@ -297,7 +297,7 @@ async function removeAttachment(item: AttachmentItem) {
 }
 
 .t-attach__link:hover .t-attach__name {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   text-decoration: underline;
 }
 

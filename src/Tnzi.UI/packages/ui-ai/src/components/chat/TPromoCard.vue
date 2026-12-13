@@ -67,12 +67,12 @@ defineEmits<{
   min-width: 0;
 }
 .t-promo-card__title {
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 500;
   color: var(--tnzi-ai-text, #1a1a1a);
 }
 .t-promo-card__sub {
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
   margin-top: 2px;
 }

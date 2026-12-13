@@ -32,6 +32,7 @@ export const zhCn: AdminMessages = {
       fetchError: '数据加载失败',
       retry: '重试',
       empty: '暂无数据',
+      prevPage: '上一页', nextPage: '下一页', page: '第 {n} 页', perPage: '{n} 条/页',
     },
     tabs: {
       closeCurrent: '关闭当前',
@@ -1981,6 +1982,12 @@ export const zhCn: AdminMessages = {
         settings: {
           title: '系统设置',
           advancedGroup: '高级',
+          // 设置中心左栏的模块名，键是后端模块名（非字母数字改成 `_`）。消费方在这里补自己的模块。
+          moduleNames: {
+            App: '应用', AI: 'AI', Audit: '审计', Chat: '聊天', Feature: '功能开关', Finance: '财务',
+            Tnzi_Finance: '财务', Identity: '身份', Notification: '通知', Payment: '支付',
+            Presence: '在线状态', Storage: '存储', System: '系统', Web: '网站',
+          },
           advancedParameters: '参数表',
           search: '搜索设置',
           durationFormat: 'd.hh:mm:ss / hh:mm:ss',
@@ -2113,6 +2120,8 @@ export const zhCn: AdminMessages = {
             chatEnableFileMessages: '文件消息',
             chatExposeContactDetails: '档案显示邮箱与电话',
             chatContactSearchLimit: '联系人搜索上限',
+            chatShowUserRoles: '显示用户角色',
+            chatDisplayRoles: '显示的角色',
             defaultCurrency: '默认币种',
             enableRefundApproval: '启用退款审批',
             refundApprovalThreshold: '退款审批阈值',
@@ -3162,9 +3171,10 @@ export const zhCn: AdminMessages = {
         devices: {
           title: '推送设备',
           titleHelp: '按设备令牌投递推送时用到的设备注册表。设备由客户端自己上报，所以这里只能查看与删除。没有用户的那一行是匿名设备 —— 没有账号体系的应用改用设备密钥注册。只使用主题广播的部署一个设备标识符都不存，这张表会一直是空的。',
-          columns: { userId: '用户', platform: '平台', deviceName: '设备名', externalDeviceId: '上报标识', tokenMask: '令牌（掩码）', lastSeenAt: '最近上报', creationTime: '首次注册' },
+          columns: { userId: '用户', platform: '平台', deviceName: '设备名', externalDeviceId: '上报标识', tokenMask: '令牌（掩码）', lastSeenAt: '最近上报', expiresAt: '租约到期', creationTime: '首次注册' },
           platform: { android: 'Android', ios: 'iOS', web: '浏览器' },
           anonymous: '匿名设备',
+          expired: '已过期',
           actions: { delete: '删除设备' },
         },
       },
@@ -3207,6 +3217,25 @@ export const zhCn: AdminMessages = {
               recipients: '接收数',
               content: '内容',
             },
+          },
+        },
+        access: {
+          title: '聊天权限',
+          help: '角色获准使用前，聊天对其成员关闭。超级管理员角色始终可用。',
+          refresh: '刷新',
+          noGate: '未加载权限系统，所有人都能使用聊天。',
+          showUserRoles: '在聊天中显示角色',
+          showUserRolesHelp: '在联系人、成员、资料卡和群消息里，名字旁边显示此人的角色（例如所属部门）。在下方选择显示哪些角色。',
+          superAdmin: '超级管理员',
+          superAdminAlways: '超级管理员始终可用',
+          superAdminHidden: '超级管理员角色从不显示',
+          empty: '没有角色',
+          loading: '加载中…',
+          columns: {
+            role: '角色',
+            members: '成员',
+            canUse: '可使用聊天',
+            shownInChat: '在聊天中显示',
           },
         },
         overview: {

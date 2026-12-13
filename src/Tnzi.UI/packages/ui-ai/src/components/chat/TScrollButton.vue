@@ -53,7 +53,7 @@ const t = useAiI18n();
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--tnzi-ai-font-size-xl);
+  font-size: var(--tnzi-ai-control-icon-size-lg);
   cursor: pointer;
   transition:
     background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing),

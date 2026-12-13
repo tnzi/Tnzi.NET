@@ -39,17 +39,19 @@
   font-size: var(--tnzi-ai-font-size-xs);
 }
 
-/* A one-line field on a side-by-side row is 320px: a fixed width, because the
-   row's control column is sized by its content and a percentage there has
-   nothing to resolve against. When the row wraps (a narrow sheet) the field
-   moves under its label and never overflows it. Stacked rows (the
-   personalization text box) do not use it.
+/* A one-line field on a side-by-side row takes the settings column's width
+   (`--tnzi-ai-setting-control-width`, 240px), the width `TSettingRow` gives a
+   field placed straight in it, so a field wrapped in a box of its own (a
+   password box with its show / hide toggle) lines up with a bare one (the
+   display name). A fixed width, because the row's control column is sized by
+   its content and a percentage there has nothing to resolve against. When the
+   row wraps (a narrow sheet) the field moves under its label and never
+   overflows it. Stacked rows (the personalization text box) do not use it.
    Doubled for `.t-input.t-settings-field__control`: this file is loaded before
    `controls.css`, whose `.t-input { width: 100% }` would otherwise win on
-   source order and leave a field that carries the class (the display name)
-   narrower than one wrapped in it (the password boxes). */
+   source order. */
 .t-settings-field__control,
 .t-input.t-settings-field__control {
-  width: 320px;
+  width: var(--tnzi-ai-setting-control-width, 240px);
   max-width: 100%;
 }

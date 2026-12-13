@@ -12,6 +12,13 @@ export { default as TWorkspaceTopbar } from './TWorkspaceTopbar.vue';
    and the lists it holds: cards in a grid, rows, a table, a virtual list, the
    line that loads more, the batch-action bar. */
 export { default as TContentPage } from './TContentPage.vue';
+/* A page of many sections: a list of them beside the open one, folded into its toolbar when narrow. */
+export { default as TSectionPage } from './TSectionPage.vue';
+export { default as TSectionSwitcher } from './TSectionSwitcher.vue';
+/* The strip between two panes that resizes one of them. */
+export { default as TResizeHandle } from './TResizeHandle.vue';
+export { sizeFromDrag, sizeFromKey, clampSize, RESIZE_KEY_STEP, RESIZE_KEY_STEP_LARGE } from './resize-handle';
+export type { ResizeDirection, ResizeRange } from './resize-handle';
 export { default as TCard } from './TCard.vue';
 export { default as TCardGrid } from './TCardGrid.vue';
 export { default as TList } from './TList.vue';
@@ -32,6 +39,10 @@ export { default as TAppearanceAdmin } from './TAppearanceAdmin.vue';
    ended up split, TSettingRow/TSettingGroup here and TSettingsDialog there. */
 export { default as TCollapsibleSidebar } from './TCollapsibleSidebar.vue';
 export { default as TSidebarNav } from './TSidebarNav.vue';
+export { default as TTabStrip } from './TTabStrip.vue';
+export type { TabStripTab } from './TTabStrip.vue';
+export { default as TGuestPage } from './TGuestPage.vue';
+export { default as TCollapsible } from './TCollapsible.vue';
 export type { NavItem, NavGroup, NavGroupAction, NavItemAction, NavBadgeTone } from './TSidebarNav.vue';
 export { default as TChatRail } from './TChatRail.vue';
 /* The rail's own controls: an icon button with its tooltip, and a button
@@ -51,5 +62,6 @@ export { default as TSegmented } from './TSegmented.vue';
 export { default as TCarousel } from './TCarousel.vue';
 export { clampSlide, swipeTarget, followFinger, carouselKeyTarget, CAROUSEL_SWIPE_SHARE, CAROUSEL_FLICK_SPEED } from './carousel';
 export type { ElementAttrs, PageToolbarAction, PageToolbarPrimary, SegmentedOption } from './page-toolbar';
+export { hasActionBadge, actionBadgeText } from './page-toolbar';
 /* The folded menu's id scheme (`<actionId>::<itemId>`), for a page's own selectors. */
 export { FOLDED_ID_SEPARATOR, foldedItemId } from './page-toolbar';

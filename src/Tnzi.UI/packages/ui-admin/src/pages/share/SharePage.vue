@@ -201,7 +201,7 @@ async function download(): Promise<void> {
 .t-share__error {
   margin: 6px 0 0;
   font-size: 12px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   text-align: left;
 }
 </style>

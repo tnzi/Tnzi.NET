@@ -36,7 +36,7 @@ const t = useAiI18n();
   display: flex;
   align-items: center;
   gap: 2px;
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-message-branch__position {

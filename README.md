@@ -9,10 +9,10 @@
 
 ## What this is
 
-Everything a back-office system needs but nobody wants to write twice — authentication,
+Everything a back-office system needs but nobody wants to write twice (authentication,
 authorization, file storage, templating, notifications, auditing, chat, payments,
-double-entry accounting, e-signature, an AI agent runtime — packaged as modules you opt into,
-plus a matching Vue 3 admin component library.
+double-entry accounting, e-signature, AI agents) packaged as modules you opt into,
+plus matching Vue 3 packages for the admin console, AI chat and phone apps.
 
 An application declares which modules it wants. The framework handles load order, dependency
 resolution, database mapping, API surface and the frontend contract.
@@ -32,7 +32,7 @@ await TnziApp.RunAsync<StartupModule>(args);
 ```
 
 That gives you a Web API with authentication, a permission matrix, file upload, in-app
-notifications and operation auditing — with Swagger grouping, table prefixes and the
+notifications and operation auditing, with Swagger grouping, table prefixes and the
 permission catalogue wired up automatically.
 
 ## Getting started
@@ -42,7 +42,7 @@ resolve the modules you name:
 
 ```xml
 <PropertyGroup>
-  <TnziVersion>0.1.28</TnziVersion>
+  <TnziVersion>0.1.30</TnziVersion>
   <TnziModules>Identity;Authorization;Storage;Finance.Payroll</TnziModules>
 </PropertyGroup>
 
@@ -65,19 +65,19 @@ pnpm test
 
 ## Modules
 
-57 .NET projects. Modules declare hard dependencies with `[DependsOn]`
-and soft ones with `[OptionalDependsOn]` — the latter are used when present and silently
+58 .NET projects. Modules declare hard dependencies with `[DependsOn]`
+and soft ones with `[OptionalDependsOn]`: the latter are used when present and silently
 skipped when not.
 
 | Layer | Modules |
 |---|---|
-| **Core** | `Tnzi` — base types, utilities, caching, event bus, result types, exception hierarchy |
+| **Core** | `Tnzi`: base types, utilities, caching, event bus, result types, exception hierarchy |
 | **Framework** | `AspNetCore` · `EFCore` · `Mapster` · `Localization` · `Swagger` · `SignalR` |
 | **Infrastructure** | `Redis` · `RabbitMQ` · `Kafka` · `Hangfire` · `Logging` · `OpenTelemetry` · `Performance` · `HealthChecks` · `Imaging` |
-| **Business** | `Identity` (+`Presence`, `Organization`) · `Authorization` (+`DataAuth`) · `Storage` (+`Workspace`, `Cloud`) · `Template` · `Notification` (+`Push`) · `System` · `Audit` · `Chat` · `Payment` (+`Billing`, `Subscriptions`, `Promotions`, `Stripe`, `PayPal`) · `Feature` · `Signing` · `Documents` |
+| **Business** | `Identity` (+`Presence`, `Organization`, `OpenIdConnect`) · `Authorization` (+`DataAuth`) · `Storage` (+`Workspace`, `Cloud`) · `Template` · `Notification` (+`Push`) · `System` · `Audit` · `Chat` · `Payment` (+`Billing`, `Subscriptions`, `Promotions`, `Stripe`, `PayPal`) · `Feature` · `Signing` · `Documents` |
 | **Finance** | `Finance` plus seven sub-modules: `Payroll` · `Banking` (statements, cheques, EFT) · `Offers` (quotes, purchase orders) · `Recurring` · `Ai` (receipt extraction) · `Documents` (cheque rendering) · `Tax.Ca` |
-| **AI** | `AI` (agent runtime, tool pipeline, guardrails) plus seven sub-modules: `Skills` · `Workflow` · `Rag` · `Sandbox` · `Mcp` · `Channels` · `Cli` |
-| **Host** | `Hosting` — adaptive host that configures itself from whichever modules are loaded |
+| **AI** | `AI` (core: providers, threads, message queue, grants) plus eight sub-modules: `Engine` (built-in agent runtime, tool pipeline, guardrails) · `Cli` (external coding-agent CLIs) · `Skills` · `Workflow` · `Rag` · `Sandbox` · `Mcp` · `Channels` |
+| **Host** | `Hosting`: adaptive host that configures itself from whichever modules are loaded |
 
 Tables are prefixed per module (`Identity_User`, `Finance_JournalEntry`). SQL Server,
 PostgreSQL, MySQL and SQLite are supported; entity IDs use sequential GUIDs or snowflake
@@ -92,12 +92,12 @@ longs, whichever suits the provider.
 | `@tnzi/core` | API client, auth and state matching the backend contract. No UI dependency |
 | `@tnzi/ui` | Common layer: theme context and tokens, login stack, library-neutral components |
 | `@tnzi/ui-admin` | Admin console on Naive UI: layout, menu permissions, CRUD page scaffolding, settings centre |
-| `@tnzi/ui-ai` | AI chat surface: streaming, tool-call display, workflow editor |
+| `@tnzi/ui-ai` | AI chat app shell and its controls: streaming, tool calls and approvals, message queue, command palette, design tokens, workflow editor |
 | `@tnzi/mobile` | Phone app shell: native page stack and back swipe, drawer, sheets, composer (engine: Framework7, wrapped) |
 
 ## Documentation
 
-Reference documentation lives at **[tnzi.cc](https://tnzi.cc)** — architecture overview,
+Reference documentation lives at **[tnzi.cc](https://tnzi.cc)**: architecture overview,
 coding standards, per-module guides and frontend docs.
 
 Public API is annotated with `[StableApi]` and `[ExperimentalApi]`. Types marked
@@ -105,7 +105,7 @@ Public API is annotated with `[StableApi]` and `[ExperimentalApi]`. Types marked
 
 ## Contributing
 
-**Pull requests opened here cannot be merged** — development happens elsewhere and this
+**Pull requests opened here cannot be merged**: development happens elsewhere and this
 repository is published as periodic snapshots, so a merge here would be overwritten. Please
 open an issue instead; that is the channel that reaches the maintainers.
 

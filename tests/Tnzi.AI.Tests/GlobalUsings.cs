@@ -23,6 +23,7 @@ global using ErrorCodes = Tnzi.AI.Metadata.ErrorCodes;
 global using Tnzi.AI.Entities;
 global using Tnzi.AI.Engine.Entities;
 global using Tnzi.AI.Entities.Configs;
+global using Tnzi.AI.Search;
 global using Tnzi.AI.Engine.Entities.Configs;
 global using Tnzi.AI.Dtos;
 global using Tnzi.AI.Engine.Dtos;

@@ -53,6 +53,6 @@ const tooltip = computed(() =>
 
 <style scoped>
 .t-pin-toggler--active {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 </style>

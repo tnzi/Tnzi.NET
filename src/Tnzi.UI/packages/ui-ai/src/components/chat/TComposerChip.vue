@@ -107,7 +107,7 @@ function onRemove(event: MouseEvent): void {
   border: none;
   border-radius: var(--tnzi-ai-radius-control);
   background: var(--tnzi-ai-fill-secondary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text, #34322d);
 }
 .t-composer-chip__img {
@@ -120,7 +120,7 @@ function onRemove(event: MouseEvent): void {
 .t-composer-chip__icon {
   flex: none;
   font-size: var(--tnzi-ai-control-icon-size-sm);
-  color: var(--tnzi-ai-text-secondary, rgba(0, 0, 0, 0.55));
+  color: var(--tnzi-ai-text-secondary);
 }
 .t-composer-chip__name {
   min-width: 0;
@@ -131,8 +131,8 @@ function onRemove(event: MouseEvent): void {
 }
 .t-composer-chip__detail {
   flex: none;
-  color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
-  font-size: var(--tnzi-ai-font-size-2xs);
+  color: var(--tnzi-ai-text-tertiary);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   white-space: nowrap;
 }
 .t-composer-chip__remove {
@@ -145,7 +145,7 @@ function onRemove(event: MouseEvent): void {
   padding: 0;
   border: none;
   background: transparent;
-  color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
+  color: var(--tnzi-ai-text-tertiary);
   border-radius: var(--tnzi-ai-radius-inner);
   cursor: pointer;
 }

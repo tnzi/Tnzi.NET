@@ -159,6 +159,19 @@
   /* Overlay / mask */
   --tnzi-admin-overlay-bg: rgba(0, 0, 0, 0.45);
 
+  /* Chart series palette, in the order series take it (see
+     `headless/chart-colors.ts`: canvas charts resolve these at draw time).
+     The primary and status colours first, so the theme's primary colour is
+     the first series; then four category colours with a dark step below. */
+  --tnzi-admin-chart-1: var(--tnzi-primary);
+  --tnzi-admin-chart-2: var(--tnzi-info);
+  --tnzi-admin-chart-3: var(--tnzi-success);
+  --tnzi-admin-chart-4: var(--tnzi-warning);
+  --tnzi-admin-chart-5: var(--tnzi-error);
+  --tnzi-admin-chart-6: #8b5cf6;
+  --tnzi-admin-chart-7: #db2777;
+  --tnzi-admin-chart-8: #64748b;
+
   /* ------ Desktop shell (layoutMode: 'desktop') ------
      The wallpaper stays a deep blue in BOTH modes - it is a picture behind the
      windows, not a surface, and a light desktop background would leave the
@@ -218,6 +231,10 @@
   --tnzi-admin-menu-item-active-bg: rgb(var(--tnzi-primary-rgb) / 0.16);
 
   --tnzi-admin-overlay-bg: rgba(0, 0, 0, 0.6);
+
+  --tnzi-admin-chart-6: #a78bfa;
+  --tnzi-admin-chart-7: #f472b6;
+  --tnzi-admin-chart-8: #94a3b8;
 
   /* Desktop shell - wallpaper deepens, chrome inverts. */
   --tnzi-desktop-wallpaper: #071322;

@@ -104,31 +104,31 @@ const maxWidthStyle = computed(() =>
 }
 .t-hint:hover,
 .t-hint:focus-visible {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   outline: none;
 }
 .t-hint--warning {
-  color: var(--tnzi-warning, #f0a020);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020));
 }
 .t-hint--warning:hover,
 .t-hint--warning:focus-visible {
-  color: var(--tnzi-warning, #f0a020);
+  color: var(--tnzi-warning-text, var(--tnzi-warning, #f0a020));
   filter: brightness(1.12);
 }
 .t-hint--error {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 .t-hint--error:hover,
 .t-hint--error:focus-visible {
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
   filter: brightness(1.12);
 }
 .t-hint--success {
-  color: var(--tnzi-success, #18a058);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
 }
 .t-hint--success:hover,
 .t-hint--success:focus-visible {
-  color: var(--tnzi-success, #18a058);
+  color: var(--tnzi-success-text, var(--tnzi-success, #18a058));
   filter: brightness(1.12);
 }
 .t-hint__content {

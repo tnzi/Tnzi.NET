@@ -12,7 +12,7 @@ import {
   type useChatApi,
 } from '@tnzi/core/services/ai';
 import { permissionChoices, type ApprovalCardModel, type ApprovalField } from './approval-card';
-import type { ApprovalSource, PendingInteraction } from './approval-queue';
+import type { ApprovalAnswerOutcome, ApprovalResolution, ApprovalSource, PendingInteraction } from './approval-queue';
 import { planChoices, type PlanCardModel, type QuestionCardModel } from './interaction-card';
 
 /** The source id of an external agent's requests. */
@@ -59,6 +59,35 @@ export function runRequestFromEvent(runId: string, data: ChatPermissionRequestEv
   return runRequestItem({ ...data, runId, createdAt: at });
 }
 
+const RESOLUTION_STATUS: Readonly<Record<string, ApprovalResolution['status']>> = {
+  Allowed: 'approved',
+  Denied: 'declined',
+  TimedOut: 'expired',
+  Cancelled: 'cancelled',
+};
+
+/**
+ * How a request that no longer waits had ended, from the error details of a refused answer
+ * (`AI_CLI_PERMISSION_REQUEST_CLOSED` carries the request's outcome: `status` `Allowed` / `Denied` /
+ * `TimedOut` / `Cancelled`, `optionId`, `optionLabel`, `answeredBy`, `resolvedOn`, `resolvedAt`);
+ * null when the details say nothing usable.
+ */
+export function runRequestResolution(details: unknown): ApprovalResolution | null {
+  if (typeof details !== 'object' || details === null) return null;
+  const raw = details as Record<string, unknown>;
+  const status = typeof raw.status === 'string' ? RESOLUTION_STATUS[raw.status] : undefined;
+  if (!status) return null;
+  const text = (key: string) => (typeof raw[key] === 'string' && raw[key] ? (raw[key] as string) : null);
+  return {
+    status,
+    optionId: text('optionId'),
+    optionLabel: text('optionLabel'),
+    answeredBy: text('answeredBy'),
+    resolvedOn: text('resolvedOn'),
+    resolvedAt: text('resolvedAt'),
+  };
+}
+
 /** What the source needs of `useChatApi(http)`. */
 export type RunRequestApi = Pick<ReturnType<typeof useChatApi>, 'getPendingPermissions' | 'answerRunPermission'>;
 
@@ -73,8 +102,30 @@ export class ApprovalAnswerError extends Error {
   }
 }
 
+/**
+ * Where the page answers from, as a receipt names it: `phone` on a small touch screen, `tablet` on
+ * a larger one, `desktop` otherwise; null without a window (server rendering, tests without one).
+ */
+export function defaultResolvedOn(): string | null {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return null;
+  const touch = window.matchMedia('(pointer: coarse)').matches;
+  if (!touch) return 'desktop';
+  return Math.min(window.screen?.width ?? window.innerWidth, window.screen?.height ?? window.innerHeight) < 600 ? 'phone' : 'tablet';
+}
+
+export interface RunRequestSourceOptions {
+  /** Where the answers are given (`CliPermissionAnswerDto.resolvedOn`); default `defaultResolvedOn()`. Null sends none. */
+  resolvedOn?: string | (() => string | null) | null;
+}
+
+function resolvedOnOf(option: RunRequestSourceOptions['resolvedOn']): string | null {
+  if (option === null) return null;
+  if (option === undefined) return defaultResolvedOn();
+  return typeof option === 'function' ? option() : option;
+}
+
 /** The framework's source of an external agent's requests. */
-export function createRunRequestSource(api: RunRequestApi): ApprovalSource {
+export function createRunRequestSource(api: RunRequestApi, options: RunRequestSourceOptions = {}): ApprovalSource {
   return {
     id: RUN_REQUEST_SOURCE,
     async load(threadId) {
@@ -92,9 +143,13 @@ export function createRunRequestSource(api: RunRequestApi): ApprovalSource {
         optionId: answer.optionId,
         message: answer.message ?? null,
         answers: answer.answers ?? null,
+        resolvedOn: resolvedOnOf(options.resolvedOn),
       });
       if (result.succeeded) return 'answered';
-      if (result.errorCode && RUN_REQUEST_CLOSED_CODES.has(result.errorCode)) return 'closed';
+      if (result.errorCode && RUN_REQUEST_CLOSED_CODES.has(result.errorCode)) {
+        const closed: ApprovalAnswerOutcome = { status: 'closed', resolution: runRequestResolution(result.errorDetails) };
+        return closed;
+      }
       throw new ApprovalAnswerError(result.message || 'The answer was not accepted.', result.errorCode);
     },
   };
@@ -110,6 +165,11 @@ export interface RunRequestCardLabels {
     allowOnce: string;
     allowAlways: string;
     reject: string;
+    /** The refusal with words for the agent. */
+    denyWithWords?: string;
+    denyWordsPlaceholder?: string;
+    denyWordsSend?: string;
+    cancel?: string;
     reason: string;
     path: string;
     file: string;
@@ -169,6 +229,8 @@ export function permissionCardModel(item: RunRequestItem, labels: RunRequestCard
   ];
   const detail = permissionDetail(request);
   const summary = request.description ?? request.title ?? null;
+  const choices = permissionChoices(request.options, { allowOnce: words.allowOnce, allowAlways: words.allowAlways, reject: words.reject });
+  const refusal = choices.find((choice) => choice.tone === 'deny');
   return {
     key: item.key,
     icon: TOOL_ICONS[tool] ?? 'lucide:shield-question',
@@ -177,7 +239,16 @@ export function permissionCardModel(item: RunRequestItem, labels: RunRequestCard
     summary: summary && summary.trim() !== detail?.text.trim() ? summary : null,
     fields,
     detail,
-    choices: permissionChoices(request.options, { allowOnce: words.allowOnce, allowAlways: words.allowAlways, reject: words.reject }),
+    choices,
+    feedback: refusal && words.denyWithWords
+      ? {
+          choiceId: refusal.id,
+          label: words.denyWithWords,
+          placeholder: words.denyWordsPlaceholder ?? '',
+          send: words.denyWordsSend ?? words.reject,
+          cancel: words.cancel ?? '',
+        }
+      : null,
     expiresAt: item.expiresAt,
   };
 }

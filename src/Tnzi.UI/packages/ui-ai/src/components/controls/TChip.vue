@@ -12,6 +12,10 @@
  * chip does the same), for an applied filter in a toolbar.
  *
  * Checked, it takes the accent's wash and text; at rest the grey wash.
+ *
+ * `readonly` makes it a pill that only shows (an applied filter shown in a
+ * summary, a property): no button, no hover, nothing to press; `closable`
+ * still gives it a remove button.
  */
 import { computed, inject, onBeforeUnmount, ref } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -30,9 +34,11 @@ const props = withDefaults(
     count?: number
     closable?: boolean
     disabled?: boolean
+    /** Only shows: a pill with nothing to press (its remove button, if `closable`, still works). */
+    readonly?: boolean
     size?: ControlSize
   }>(),
-  { label: '', value: undefined, icon: '', count: undefined, closable: false, disabled: false, size: undefined },
+  { label: '', value: undefined, icon: '', count: undefined, closable: false, disabled: false, readonly: false, size: undefined },
 )
 
 const checkedModel = defineModel<boolean>('checked', { default: false })
@@ -74,10 +80,16 @@ function onKeydown(event: KeyboardEvent): void {
   <span
     class="t-chip t-sized"
     :data-size="resolvedSize"
-    :class="{ 'is-checked': isChecked, 'is-disabled': isDisabled, 't-chip--closable': closable }"
+    :class="{ 'is-checked': isChecked, 'is-disabled': isDisabled, 't-chip--closable': closable, 'is-readonly': readonly }"
     data-chip
   >
+    <span v-if="readonly" class="t-chip__main" data-chip-readonly>
+      <Icon v-if="icon" :icon="icon" class="t-chip__icon" aria-hidden="true" />
+      <span class="t-chip__label"><slot>{{ label }}</slot></span>
+      <span v-if="count !== undefined" class="t-chip__count">{{ count }}</span>
+    </span>
     <button
+      v-else
       ref="mainEl"
       type="button"
       class="t-chip__main"
@@ -121,7 +133,7 @@ function onKeydown(event: KeyboardEvent): void {
   font-size: var(--_fs);
   transition: background var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
-.t-chip:not(.is-disabled):hover {
+.t-chip:not(.is-disabled):not(.is-readonly):hover {
   background: var(--tnzi-ai-fill-secondary-hover);
 }
 .t-chip.is-checked {

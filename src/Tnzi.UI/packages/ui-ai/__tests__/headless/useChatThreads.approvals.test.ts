@@ -74,12 +74,99 @@ describe('useChatThreads approvals', () => {
     expect((chat.approvals.items.value[0]!.data as { runId: string }).runId).toBe('r-1');
 
     await chat.approvals.answer('run:q-1', { optionId: 'allow_once' });
-    expect(d.chatApi.answerRunPermission).toHaveBeenCalledWith('r-1', 'q-1', { optionId: 'allow_once', message: null, answers: null });
+    expect(d.chatApi.answerRunPermission).toHaveBeenCalledWith('r-1', 'q-1', { optionId: 'allow_once', message: null, answers: null, resolvedOn: 'desktop' });
 
     emit({ eventType: 'permission_request', threadId: 't-1', eventData: request('q-2', 'plan') });
     expect(chat.approvals.items.value.map((i) => i.kind)).toEqual(['plan']);
     emit({ eventType: 'permission_resolved', threadId: 't-1', eventData: { requestId: 'q-2', status: 'TimedOut' } });
     expect(chat.approvals.items.value).toEqual([]);
+
+    release?.();
+    void turn;
+  });
+
+  it('onPlanApproved is told once per plan: approved here (answer and its stream outcome), or elsewhere through the stream', async () => {
+    const d = deps();
+    const approved = vi.fn();
+    let emit: Cb<Record<string, unknown>> = () => {};
+    let release: (() => void) | undefined;
+    streamRunner = async (opts) => {
+      emit = opts.onEvent as Cb<Record<string, unknown>>;
+      emit({ eventType: 'run_started', runId: 'r-1', threadId: 't-1' });
+      await new Promise<void>((r) => (release = r));
+      return { text: 'done' };
+    };
+    const chat = useChatThreads({ ...d, onPlanApproved: approved } as never);
+    const turn = chat.send('plan it');
+    await vi.waitFor(() => expect(chat.activeThreadId.value).toBe('t-1'));
+
+    const plan = (id: string) => ({
+      ...request(id, 'plan'),
+      plan: '1. Do it',
+      options: [
+        { id: 'approve', name: 'Approve', kind: 'allow_once' },
+        { id: 'reject', name: 'Keep planning', kind: 'reject_once' },
+      ],
+    });
+    // Approved on this page: the answer tells it, the stream's outcome for the same plan does not again
+    emit({ eventType: 'permission_request', threadId: 't-1', eventData: plan('p-1') });
+    await chat.approvals.answer('run:p-1', { optionId: 'approve' });
+    emit({ eventType: 'permission_resolved', threadId: 't-1', eventData: { requestId: 'p-1', kind: 'plan', status: 'Allowed', optionId: 'approve' } });
+    expect(approved).toHaveBeenCalledTimes(1);
+    expect(approved.mock.calls[0]![0]).toMatchObject({ requestId: 'p-1', threadId: 't-1', runId: 'r-1', optionId: 'approve', optionLabel: 'Approve', via: 'answer' });
+
+    // Sent back: not an approval
+    emit({ eventType: 'permission_request', threadId: 't-1', eventData: plan('p-2') });
+    await chat.approvals.answer('run:p-2', { optionId: 'reject', message: 'smaller' });
+    emit({ eventType: 'permission_resolved', threadId: 't-1', eventData: { requestId: 'p-2', kind: 'plan', status: 'Denied' } });
+    // A permission allowed: not a plan
+    emit({ eventType: 'permission_resolved', threadId: 't-1', eventData: { requestId: 'q-1', kind: 'permission', status: 'Allowed' } });
+    expect(approved).toHaveBeenCalledTimes(1);
+
+    // Approved on another device: only the stream tells it
+    emit({ eventType: 'permission_request', threadId: 't-1', eventData: plan('p-3') });
+    emit({ eventType: 'permission_resolved', threadId: 't-1', eventData: { requestId: 'p-3', kind: 'plan', status: 'Allowed', optionId: 'approve_accept_edits', resolvedOn: 'phone' } });
+    expect(approved).toHaveBeenCalledTimes(2);
+    expect(approved.mock.calls[1]![0]).toMatchObject({ requestId: 'p-3', threadId: 't-1', runId: 'r-1', optionId: 'approve_accept_edits', resolvedOn: 'phone', via: 'stream' });
+
+    release?.();
+    void turn;
+  });
+
+  it('the request and its outcome carry their call: the answer stays on the message as a receipt', async () => {
+    const d = deps();
+    let emit: Cb<Record<string, unknown>> = () => {};
+    let release: (() => void) | undefined;
+    streamRunner = async (opts) => {
+      emit = opts.onEvent as Cb<Record<string, unknown>>;
+      emit({ eventType: 'run_started', runId: 'r-1', threadId: 't-1' });
+      await new Promise<void>((r) => (release = r));
+      return { text: 'done' };
+    };
+    const chat = useChatThreads(d as never);
+    const turn = chat.send('set it up');
+    await vi.waitFor(() => expect(chat.activeThreadId.value).toBe('t-1'));
+
+    const call = { id: 'c-1', name: 'AskUserQuestion', status: 'running', textOffset: 0 };
+    emit({ eventType: 'tool_call', isToolCall: true, toolCalls: [call] });
+    emit({
+      eventType: 'permission_request',
+      threadId: 't-1',
+      eventData: request('q-1', 'question'),
+      toolCalls: [{ ...call, interaction: { kind: 'question', status: 'Pending', questions: [{ question: 'Which?' }] } }],
+    });
+    emit({
+      eventType: 'permission_resolved',
+      threadId: 't-1',
+      eventData: { requestId: 'q-1', status: 'Allowed', resolvedOn: 'phone' },
+      toolCalls: [{ ...call, interaction: { kind: 'question', status: 'Allowed', questions: [{ question: 'Which?' }], answers: { 'Which?': ['A'] }, resolvedOn: 'phone' } }],
+    });
+
+    expect(chat.approvals.items.value).toEqual([]);
+    const reply = chat.messages.value.find((m) => m.role === 'assistant')!;
+    const receipt = reply.toolCalls!.find((c) => c.id === 'c-1')!;
+    expect(reply.toolCalls!.filter((c) => c.id === 'c-1')).toHaveLength(1);
+    expect(receipt.interaction).toMatchObject({ status: 'Allowed', answers: { 'Which?': ['A'] }, resolvedOn: 'phone' });
 
     release?.();
     void turn;

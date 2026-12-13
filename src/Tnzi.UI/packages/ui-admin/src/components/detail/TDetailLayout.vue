@@ -1,9 +1,9 @@
 <template>
-  <div class="t-detail-layout" :class="`t-detail-layout--${layout}`" :style="rootStyle">
+  <div class="t-detail-layout" :class="[`t-detail-layout--${layout}`, { 't-detail-layout--card': card && layout === 'tabs' }]" :style="rootStyle">
     <!-- `level="page"` is explicit because this component ALSO provides the
          section tier to everything below it (including, by the render tree,
          this very header). The prop wins; see `TITLE_LEVEL`. -->
-    <TPageHeader v-if="showHeader" surface level="page" :title="title" :icon="icon" :back="back" :translate="translate">
+    <TPageHeader v-if="showHeader" surface level="page" :title="title" :title-is-text="titleIsText" :icon="icon" :back="back" :translate="translate">
       <template v-if="$slots.title" #title><slot name="title" /></template>
       <template v-if="$slots.actions" #actions><slot name="actions" /></template>
       <template v-if="$slots.extra" #extra><slot name="extra" /></template>
@@ -91,6 +91,8 @@ interface Props {
   sections?: DetailSection[]
   activeSection?: string | null
   title?: string
+  /** `title` is display text (a record name), never an i18n key. Forwarded to `TPageHeader`. */
+  titleIsText?: boolean
   icon?: string
   /** Back affordance forwarded to the in-layout `TPageHeader` - `true` (history),
    *  a string (static push), or `{ fallback }` (smart back). See {@link BackTarget}. */
@@ -109,6 +111,8 @@ interface Props {
    * default.
    */
   contentMaxWidth?: number | string
+  /** `tabs` layout: the tab strip and the body on one card, like the side layout's panel. */
+  card?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -116,11 +120,13 @@ const props = withDefaults(defineProps<Props>(), {
   sections: () => [],
   activeSection: null,
   title: undefined,
+  titleIsText: false,
   icon: undefined,
   back: undefined,
   translate: undefined,
   showHeader: true,
   contentMaxWidth: undefined,
+  card: false,
 })
 
 /**
@@ -341,6 +347,28 @@ onMounted(revealActiveNavItem)
 <style scoped>
 .t-detail-layout { display: flex; flex-direction: column; gap: 12px; height: 100%; min-height: 0; }
 .t-detail-layout__tabs { flex-shrink: 0; }
+/* `card`: one surface from the tab strip to the end of the body. The strip is
+   the card's top edge (its line under the tabs is the divider), the body its
+   padded content; the root's gap between them is taken back. */
+.t-detail-layout--card .t-detail-layout__tabs,
+.t-detail-layout--card .t-detail-layout__body {
+  background: var(--tnzi-surface-card-bg);
+  border: var(--tnzi-surface-card-border);
+  box-shadow: var(--tnzi-surface-card-shadow);
+}
+.t-detail-layout--card .t-detail-layout__tabs {
+  padding: 0 var(--tnzi-admin-detail-card-padding, 16px);
+  border-bottom: none;
+  border-radius: var(--tnzi-admin-radius, 6px) var(--tnzi-admin-radius, 6px) 0 0;
+  clip-path: inset(-12px -12px 0 -12px);
+}
+.t-detail-layout--card .t-detail-layout__body {
+  margin-top: -12px;
+  padding: var(--tnzi-admin-detail-card-padding, 16px);
+  border-top: none;
+  border-radius: 0 0 var(--tnzi-admin-radius, 6px) var(--tnzi-admin-radius, 6px);
+  clip-path: inset(0 -12px -12px -12px);
+}
 /* `.t-detail-layout__tab-label` / `__tab-icon` are styled in styles/polish.css,
    NOT here. `tabLabel()` builds those vnodes but naive's `Tab` renders them, so
    Vue stamps ITS scope id on them (none) rather than ours - a scoped rule never

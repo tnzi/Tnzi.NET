@@ -102,7 +102,7 @@ const labelled = computed(() => {
 
 // ── Window buttons ──────────────────────────────────────────────────────────
 function titleOf(win: AdminDesktopWindow): string {
-  return resolveWindowTitle(win.title, props.translate)
+  return resolveWindowTitle(win.title, props.translate, win.titleIsText === true)
 }
 
 function routeNameOf(win: AdminDesktopWindow): string | undefined {

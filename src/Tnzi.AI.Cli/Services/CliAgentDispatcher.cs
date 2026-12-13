@@ -214,7 +214,7 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
             Effort = effort,
             AssignedWorkDirectory = string.IsNullOrWhiteSpace(placement?.WorkDirectory) ? null : placement.WorkDirectory.Trim(),
             CreateAssignedWorkDirectory = !string.IsNullOrWhiteSpace(placement?.WorkDirectory) && placement.CreateWorkDirectory,
-            UsageMeteredElsewhere = placement?.UsageMeteredElsewhere == true,
+            MeteringSource = placement?.MeteringSource ?? UsageMeteringSource.Platform,
             Attended = request.Attended ?? false,
             // 运行归属：有登录用户时就是登录用户（请求体里的 UserId 不能把运行记到别人名下）；没有登录用户的进程内调用方
             // 代某人入队（线程的消息队列在后台替用户发出排队的消息）时是那个人。只交给审计钩子的话，后台入队的运行
@@ -231,6 +231,24 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
         Logger.LogInformation(
             "Enqueued CLI run {RunId} for agent {AgentId} (thread={ThreadId}, runtime={RuntimeId} on {Target})",
             run.Id, request.AgentId, request.ThreadId, runtime.Id, runtime.HostId);
+
+        // 线程上开始了一轮：在工作单元事务里时推迟到提交之后，订阅方回读时看得到这一行。
+        // 发布失败不让入队失败（运行已经排上了），只少一次提示
+        try
+        {
+            await PublishEventAsync(new CliRunEnqueuedEvent
+            {
+                TenantId = run.TenantId,
+                RunId = run.Id,
+                AgentId = run.AgentId,
+                ThreadId = run.ThreadId,
+                UserId = run.CreatorId
+            }, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "CLI run {RunId} was enqueued, but the enqueued event could not be published", run.Id);
+        }
 
         // 远程执行目标：叫醒本进程的队列循环，好让它马上去唤起不在线的目标（或者认领已在线的），不再等一个轮询间隔
         if (runtime.Mode == CliRuntimeMode.RemoteDaemon)
@@ -803,12 +821,72 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
         }
 
         var dto = run.MapTo<CliRunDto>();
-        dto.ProviderKey = await _runtimeRepository.AsQueryable()
+        var runtime = await _runtimeRepository.AsQueryable()
             .Where(r => r.Id == run.CliRuntimeId)
-            .Select(r => r.ProviderKey)
+            .Select(r => new { r.ProviderKey, r.BusySince, r.BusyReportedAt, r.BusyReason })
             .FirstOrDefaultAsync(cancellationToken);
+        dto.ProviderKey = runtime?.ProviderKey;
+        if (runtime is not null)
+        {
+            ApplyTargetBusy(dto, run, runtime.BusySince, runtime.BusyReportedAt, runtime.BusyReason, DateTime.UtcNow);
+        }
 
         return Ok(dto);
+    }
+
+    /// <summary>
+    /// 运行在等它的执行目标、而使用方说那个目标仍在忙时，把忙碌的开始与原因写进 DTO（见 <see cref="CliRunDto.TargetBusySince"/>）。
+    /// </summary>
+    private void ApplyTargetBusy(
+        CliRunDto dto, CliRun run, DateTime? busySince, DateTime? busyReportedAt, string? busyReason, DateTime now)
+    {
+        var waiting = (run.Status == CliRunStatus.Queued && !run.CancelRequested)
+                      || (run.Status == CliRunStatus.Running && run.ReattachHandle is not null
+                          && (run.DetachedAt is not null || run.LeaseExpiresAt is { } lease && lease < now));
+        if (!waiting || busySince is null || busyReportedAt is not { } reportedAt
+            || reportedAt < CliTargetBusyState.FreshAfter(now, _options.CurrentValue))
+        {
+            return;
+        }
+
+        dto.TargetBusySince = busySince;
+        dto.TargetBusyReason = busyReason;
+    }
+
+    /// <summary>列表里在等执行目标的运行：一次查出它们的运行时的忙碌状态，补进 DTO。</summary>
+    private async Task ApplyTargetBusyAsync(IList<CliRunDto> items, CancellationToken cancellationToken)
+    {
+        var activeIds = items
+            .Where(d => d.Status is CliRunStatus.Queued or CliRunStatus.Running)
+            .Select(d => d.Id)
+            .ToList();
+        if (activeIds.Count == 0)
+        {
+            return;
+        }
+
+        var runs = await _runRepository.AsQueryable()
+            .Where(r => activeIds.Contains(r.Id))
+            .ToListAsync(cancellationToken);
+        var runtimeIds = runs.Select(r => r.CliRuntimeId).Distinct().ToList();
+        var busy = await _runtimeRepository.AsQueryable()
+            .Where(rt => runtimeIds.Contains(rt.Id) && rt.BusySince != null)
+            .Select(rt => new { rt.Id, rt.BusySince, rt.BusyReportedAt, rt.BusyReason })
+            .ToListAsync(cancellationToken);
+        if (busy.Count == 0)
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        var dtos = items.ToDictionary(d => d.Id);
+        foreach (var run in runs)
+        {
+            if (busy.FirstOrDefault(b => b.Id == run.CliRuntimeId) is { } state)
+            {
+                ApplyTargetBusy(dtos[run.Id], run, state.BusySince, state.BusyReportedAt, state.BusyReason, now);
+            }
+        }
     }
 
     /// <inheritdoc />
@@ -837,6 +915,7 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
             .OrderByDescending(r => r.CreationTime);
 
         var paged = await queryable.ProjectTo<CliRun, CliRunDto>().CreateAsync(query);
+        await ApplyTargetBusyAsync(paged.Items, cancellationToken);
         return Ok(paged);
     }
 
@@ -860,7 +939,7 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
             var dto = m.MapTo<CliRunMessageDto>();
             dto.OutputBlocks = CliRunMessageConverter.DeserializeBlocks(m.OutputBlocksJson)?.ToList();
             dto.Permission = CliRunMessageConverter.DeserializePermission(m.PermissionJson);
-            if (m.Type is CliAgentEventType.TurnCompleted or CliAgentEventType.Compacted or CliAgentEventType.Task or CliAgentEventType.UserMessage)
+            if (m.Type is CliAgentEventType.TurnCompleted or CliAgentEventType.Compacted or CliAgentEventType.Task or CliAgentEventType.UserMessage or CliAgentEventType.Handoff)
             {
                 // 这几类事件的 InputJson 是它们自己的载荷，不是工具入参
                 var evt = CliRunMessageConverter.ToEvent(m);
@@ -869,6 +948,13 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
                 dto.Compaction = evt.Compaction;
                 dto.Task = evt.Task;
                 dto.UserMessage = evt.UserMessage;
+                dto.Handoff = evt.Handoff;
+            }
+            else if (CliRunMessageConverter.IsRateLimitStatus(m.Type, m.Status))
+            {
+                // 带额度读数的状态事件：InputJson 是读数，不是工具入参
+                dto.InputJson = null;
+                dto.RateLimit = CliRunMessageConverter.ToEvent(m).RateLimit;
             }
 
             return dto;
@@ -1027,19 +1113,21 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyDictionary<Guid, CliRunStatus>?> GetStatusesAsSystemAsync(
+    public async Task<IReadOnlyDictionary<Guid, CliRunState>?> GetStatusesAsSystemAsync(
         IReadOnlyCollection<Guid> runIds, CancellationToken cancellationToken = default)
     {
         Check.NotNull(runIds);
         if (runIds.Count == 0)
         {
-            return new Dictionary<Guid, CliRunStatus>();
+            return new Dictionary<Guid, CliRunState>();
         }
 
         var ids = runIds.Distinct().ToList();
-        return await _runRepository.AcrossTenants()
+        var rows = await _runRepository.AcrossTenants()
             .Where(r => ids.Contains(r.Id))
-            .ToDictionaryAsync(r => r.Id, r => r.Status, cancellationToken);
+            .Select(r => new { r.Id, r.Status, r.FailureReason, r.LastEventAt })
+            .ToListAsync(cancellationToken);
+        return rows.ToDictionary(r => r.Id, r => new CliRunState(r.Status, r.FailureReason, r.LastEventAt));
     }
 
     /// <inheritdoc />
@@ -1190,6 +1278,7 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
     /// </para>
     /// <para>
     /// 回答以「还在等」为条件写下（与超时、别人的回答赛跑时先到者为准），执行这次运行的副本（不一定是这一个）轮询到之后写给 CLI。
+    /// 请求已经有了结局时答 409，错误详情是那个结局（<see cref="CliPermissionResolutionDto"/>）。
     /// </para>
     /// </remarks>
     public async Task<Result> AnswerPermissionAsync(
@@ -1208,16 +1297,72 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
             return Fail("CLI run not found.", 404, ErrorCodes.CliRunNotFound);
         }
 
-        var request = await _permissionRepository.AsQueryable()
+        return await AnswerCoreAsync(run, requestId, answer, CurrentUser?.Id, acrossTenants: false, authorize: null, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// 与 <see cref="AnswerPermissionAsync"/> 共用同一段写入（先到者为准、409 带结局），差别有三：不读当前用户（调用方多半是后台作用域），
+    /// 按 Id <b>跨租户</b>定位（后台作用域的当前租户恒为 null），以及谁能回答由调用方给出：
+    /// <see cref="CliPermissionAnswerAuthority.UserId"/> 必须就是派出这次运行的人，再经 <see cref="CliPermissionAnswerAuthority.Authorize"/>。
+    /// 两道都不过答 404，与运行不存在同一个答案。
+    /// </remarks>
+    public async Task<Result> AnswerPermissionOnBehalfAsync(
+        Guid runId, Guid requestId, CliPermissionAnswerDto answer, CliPermissionAnswerAuthority authority,
+        CancellationToken cancellationToken = default)
+    {
+        Check.NotNull(answer);
+        Check.NotNull(authority);
+
+        if (_permissionRepository is null)
+        {
+            return Fail("This deployment does not relay permission requests.", 501, ErrorCodes.CliPermissionNotSupported);
+        }
+
+        var run = await _runRepository.AcrossTenants().FirstOrDefaultAsync(r => r.Id == runId, cancellationToken);
+        // 同一个人：运行由谁派出就只有谁能回答。框架守着这一道，消费方的检查只能再收窄，放不宽
+        if (run is null || authority.UserId == Guid.Empty || run.CreatorId != authority.UserId)
+        {
+            return Fail("CLI run not found.", 404, ErrorCodes.CliRunNotFound);
+        }
+
+        return await AnswerCoreAsync(run, requestId, answer, authority.UserId, acrossTenants: true, authority.Authorize, cancellationToken);
+    }
+
+    private async Task<Result> AnswerCoreAsync(
+        CliRun run, Guid requestId, CliPermissionAnswerDto answer, Guid? answeredBy, bool acrossTenants,
+        Func<CliPermissionAnswerScope, CancellationToken, Task<bool>>? authorize, CancellationToken cancellationToken)
+    {
+        var runId = run.Id;
+        var requests = acrossTenants
+            ? _permissionRepository!.AsQueryable().IgnoreQueryFilters()
+            : _permissionRepository!.AsQueryable();
+
+        var request = await requests.AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == requestId && r.RunId == runId, cancellationToken);
         if (request is null)
         {
             return Fail("Permission request not found.", 404, ErrorCodes.CliPermissionRequestNotFound);
         }
 
+        if (authorize is not null && !await authorize(new CliPermissionAnswerScope
+            {
+                RunId = runId,
+                RequestId = requestId,
+                TenantId = run.TenantId,
+                AgentId = run.AgentId,
+                ThreadId = run.ThreadId,
+                CreatorId = run.CreatorId,
+                Kind = request.Kind,
+                Tool = request.Tool
+            }, cancellationToken))
+        {
+            return Fail("CLI run not found.", 404, ErrorCodes.CliRunNotFound);
+        }
+
         if (IsTerminal(run.Status) || request.Status != CliPermissionStatus.Pending)
         {
-            return Fail("The permission request is no longer waiting for an answer.", 409, ErrorCodes.CliPermissionRequestClosed);
+            return Closed(request);
         }
 
         var option = ReadPermissionOptions(request.OptionsJson)
@@ -1244,11 +1389,13 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
 
             answersJson = JsonSerializer.Serialize(answers, TnziJsonDefaults.Options);
         }
-        var answeredBy = CurrentUser?.Id;
+        var resolvedOn = string.IsNullOrWhiteSpace(answer.ResolvedOn)
+            ? null
+            : CliRunExecutor.Truncate(answer.ResolvedOn.Trim(), CliRunPermissionRequest.ResolvedOnMaxLength)!;
         var now = DateTime.UtcNow;
 
         await _permissionRepository.EnsureTransactionStartedAsync(cancellationToken);
-        var written = await _permissionRepository.AsQueryable()
+        var written = await requests
             .Where(r => r.Id == requestId && r.Status == CliPermissionStatus.Pending)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(r => r.Status, status)
@@ -1256,10 +1403,13 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
                 .SetProperty(r => r.Message, message)
                 .SetProperty(r => r.AnswersJson, answersJson)
                 .SetProperty(r => r.AnsweredById, answeredBy)
+                .SetProperty(r => r.ResolvedOn, resolvedOn)
                 .SetProperty(r => r.AnsweredAt, (DateTime?)now), cancellationToken);
         if (written == 0)
         {
-            return Fail("The permission request is no longer waiting for an answer.", 409, ErrorCodes.CliPermissionRequestClosed);
+            // 别人（另一台设备、另一段对话、超时）先到：答出那个结局
+            var settled = await requests.AsNoTracking().FirstOrDefaultAsync(r => r.Id == requestId, cancellationToken);
+            return Closed(settled ?? request);
         }
 
         // 执行它的是本副本时立刻写给 CLI；别的副本在下一个轮询间隔（AI:Cli:Approval:PollInterval）读到
@@ -1269,6 +1419,29 @@ public class CliAgentDispatcher : ApplicationService, ICliAgentDispatcher
             "Permission request {RequestId} of CLI run {RunId} answered: {Status} ({OptionId})", requestId, runId, status, option.Id);
         return Ok();
     }
+
+    /// <summary>
+    /// 请求已经不等回答时的 409：错误详情带上它的结局，让另一台设备上的卡片写「已经批准」而不是报错。
+    /// 还没有结局（运行已经结束、请求行还没被收尾）时按随运行结束答。
+    /// </summary>
+    private Result Closed(CliRunPermissionRequest request)
+        => Fail("The permission request is no longer waiting for an answer.", 409, ErrorCodes.CliPermissionRequestClosed,
+            ToResolution(request));
+
+    internal static CliPermissionResolutionDto ToResolution(CliRunPermissionRequest request) => new()
+    {
+        RequestId = request.Id,
+        Kind = request.Kind,
+        Status = request.Status == CliPermissionStatus.Pending ? CliPermissionStatus.Cancelled : request.Status,
+        OptionId = request.OptionId,
+        OptionLabel = request.OptionId is null
+            ? null
+            : ReadPermissionOptions(request.OptionsJson)
+                .FirstOrDefault(o => string.Equals(o.Id, request.OptionId, StringComparison.Ordinal))?.Name,
+        AnsweredBy = request.AnsweredById,
+        ResolvedOn = request.ResolvedOn,
+        ResolvedAt = request.AnsweredAt
+    };
 
     /// <inheritdoc />
     public async Task<Result<List<CliAgentEvent>>> GetPendingPermissionsAsync(Guid runId, CancellationToken cancellationToken = default)

@@ -74,7 +74,7 @@ const resolvedIcon = computed((): string => {
   gap: 8px;
   padding: 8px 14px;
   border-radius: var(--tnzi-ai-radius-pill);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 1;
   border: 1px solid transparent;
 }

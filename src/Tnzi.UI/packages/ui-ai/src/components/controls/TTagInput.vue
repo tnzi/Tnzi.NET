@@ -20,13 +20,19 @@
  * grows in height as tags wrap. `class` and `style` go on the box; every other
  * attribute (`id`, `aria-*`, `name`) on the text field, so it fits a
  * `TField`'s slot.
+ *
+ * `labels` shows a tag by a friendlier name than its value (an account id as
+ * the account's name, a code in the page's language): a function or a map from
+ * value to label. Only what is shown changes (the tag, its remove button's
+ * name, a refusal's words); `v-model` and `reject` keep the values. A value
+ * without a label shows as itself.
  */
 import { computed, ref, useAttrs, useId } from 'vue'
 import { Icon } from '@iconify/vue'
 import { useControlSize, type ControlSize } from '../../headless/control-config'
 import { fieldWidthStyle, type FieldWidth } from './field-width'
 import { fillText, useControlsText } from './controls-text'
-import { addTags, checkTag, hasTagSeparator, splitTagText, TAG_INPUT_SEPARATORS, type TagRejection, type TagValidator } from './tag-input'
+import { addTags, checkTag, hasTagSeparator, splitTagText, tagLabelOf, TAG_INPUT_SEPARATORS, type TagLabels, type TagRejection, type TagValidator } from './tag-input'
 
 defineOptions({ inheritAttrs: false })
 
@@ -42,6 +48,8 @@ const props = withDefaults(
     /** Characters that end a tag as Enter does. */
     separators?: readonly string[]
     caseSensitive?: boolean
+    /** How a tag reads on screen: a function of its value, or a map from value to label. The model keeps the values. */
+    labels?: TagLabels
     disabled?: boolean
     size?: ControlSize
     width?: FieldWidth
@@ -53,6 +61,7 @@ const props = withDefaults(
     validate: undefined,
     separators: () => TAG_INPUT_SEPARATORS,
     caseSensitive: false,
+    labels: undefined,
     disabled: false,
     size: undefined,
     width: undefined,
@@ -92,7 +101,7 @@ function problemOf(tag: string): string | null {
 function reasonText(rejection: TagRejection): string {
   switch (rejection.reason) {
     case 'duplicate':
-      return fillText(words.value.tagDuplicate, { value: rejection.value })
+      return fillText(words.value.tagDuplicate, { value: props.labels ? labelOf(existingTag(rejection.value) ?? rejection.value) : rejection.value })
     case 'tooLong':
       return fillText(words.value.tagTooLong, { max: props.maxLength ?? 0 })
     case 'tooMany':
@@ -100,6 +109,16 @@ function reasonText(rejection: TagRejection): string {
     default:
       return rejection.message ?? ''
   }
+}
+
+/* The tag already in the list that `value` repeats (letter case aside, unless `caseSensitive`). */
+function existingTag(value: string): string | undefined {
+  const same = (tag: string) => (props.caseSensitive ? tag === value : tag.toLocaleLowerCase() === value.toLocaleLowerCase())
+  return tags.value.find(same)
+}
+
+function labelOf(value: string): string {
+  return tagLabelOf(value, props.labels)
 }
 
 /** Adds the candidates; true when none was refused. */
@@ -206,15 +225,15 @@ function focusField(event: MouseEvent): void {
           :key="`${index}:${tag}`"
           class="t-tag-input__tag"
           :class="{ 'is-invalid': !!problemOf(tag) }"
-          :title="problemOf(tag) ?? undefined"
-          data-tag
+          :title="problemOf(tag) ?? (labelOf(tag) !== tag ? tag : undefined)"
+          :data-tag="tag"
         >
-          <span class="t-tag-input__text">{{ tag }}</span>
+          <span class="t-tag-input__text">{{ labelOf(tag) }}</span>
           <span v-if="problemOf(tag)" class="sr-only">{{ problemOf(tag) }}</span>
           <button
             type="button"
             class="t-tag-input__remove"
-            :aria-label="fillText(words.removeItem, { name: tag })"
+            :aria-label="fillText(words.removeItem, { name: labelOf(tag) })"
             :disabled="disabled"
             data-tag-remove
             @click="remove(index)"

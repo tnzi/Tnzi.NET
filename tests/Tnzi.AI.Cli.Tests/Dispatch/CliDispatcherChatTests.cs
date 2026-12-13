@@ -1,3 +1,5 @@
+using Tnzi.EventBus;
+
 namespace Tnzi.AI.Cli.Tests;
 
 /// <summary>
@@ -12,6 +14,7 @@ public class CliDispatcherChatTests : IntegratedTestBase<CliChatDbContext>
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x02];
 
     private readonly SwitchableFilePolicy _filePolicy = new();
+    private readonly ConcurrentQueue<CliRunEnqueuedEvent> _enqueued = new();
 
     protected override void ConfigureServices(IServiceCollection services)
     {
@@ -26,6 +29,12 @@ public class CliDispatcherChatTests : IntegratedTestBase<CliChatDbContext>
         services.AddScoped<IAgentAttachmentService, AgentAttachmentService>();
         services.AddScoped<CliRunTokenService>();
         services.AddScoped<ICliFileAttachmentPolicy>(_ => _filePolicy);
+
+        var bus = new Mock<IEventBus>();
+        bus.Setup(b => b.PublishAsync(It.IsAny<CliRunEnqueuedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CliRunEnqueuedEvent, CancellationToken>((e, _) => _enqueued.Enqueue(e))
+            .Returns(Task.CompletedTask);
+        services.AddSingleton(bus.Object);
 
         MapperExtensions.SetMapper(new Mapper(new TypeAdapterConfig()));
     }
@@ -49,6 +58,33 @@ public class CliDispatcherChatTests : IntegratedTestBase<CliChatDbContext>
         stored.Origin.ShouldBe(AttachmentOrigin.Upload);
         stored.OwnerId.ShouldBe(TestHelper.DefaultTestUserId);
         (await DbContext.Set<CliRun>().AsNoTracking().SingleAsync()).UserMessageId.ShouldBe(messageId);
+    }
+
+    /// <summary>入队一条运行就是线程上开始了一轮：发一条 <see cref="CliRunEnqueuedEvent"/>，归到运行的主人名下；被拒的入队不发。</summary>
+    [Fact]
+    public async Task EnqueuingARun_PublishesThatATurnStarted_ForTheRunsOwner()
+    {
+        var (threadId, messageId) = await SeedThreadWithQuestionAsync();
+
+        var result = await CreateDispatcher().EnqueueAsync(new CliRunRequestDto
+        {
+            AgentId = AgentId, ThreadId = threadId, UserMessageId = messageId, Prompt = "go"
+        });
+
+        result.Succeeded.ShouldBeTrue(result.Message);
+        var enqueued = _enqueued.ShouldHaveSingleItem();
+        enqueued.RunId.ShouldBe(result.Data);
+        enqueued.AgentId.ShouldBe(AgentId);
+        enqueued.ThreadId.ShouldBe(threadId);
+        enqueued.UserId.ShouldBe(TestHelper.DefaultTestUserId);
+
+        var refused = await CreateDispatcher(acceptsAttachments: false).EnqueueAsync(new CliRunRequestDto
+        {
+            AgentId = AgentId, ThreadId = threadId, UserMessageId = messageId, Prompt = "look",
+            Attachments = [new ImageContentPartDto { Base64Data = Convert.ToBase64String(Png), FileName = "a.png" }]
+        });
+        refused.Succeeded.ShouldBeFalse();
+        _enqueued.Count.ShouldBe(1);
     }
 
     [Fact]

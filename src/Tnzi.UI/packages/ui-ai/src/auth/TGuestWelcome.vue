@@ -141,10 +141,16 @@ onMounted(() => {
 .t-guest-welcome {
   display: flex;
   flex-direction: column;
-  min-height: 100vh;
   min-height: 100dvh;
   background: var(--tnzi-ai-bg);
   color: var(--tnzi-ai-text);
+}
+/* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+   the `dvh` one would not do: CSS minifiers drop it as overridden. */
+@supports not (height: 1dvh) {
+  .t-guest-welcome {
+    min-height: 100vh;
+  }
 }
 /* Keeps clear of the window's own controls over the top right corner
    (`--tnzi-ai-window-inset-right`, a frameless desktop window). */

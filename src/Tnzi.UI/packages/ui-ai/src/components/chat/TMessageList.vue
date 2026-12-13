@@ -80,7 +80,7 @@ const isLastMessageStreaming = computed(() => {
       </div>
 
       <!-- Streaming indicator -->
-      <div v-if="isLastMessageStreaming" class="flex items-center gap-2 text-sm text-tnzi-muted">
+      <div v-if="isLastMessageStreaming" class="flex items-center gap-2 text-chat-label text-tnzi-muted">
         <TStreamLoader :size="14" />
         <span>{{ t.chat.generating }}</span>
       </div>

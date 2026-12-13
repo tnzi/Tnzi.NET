@@ -247,6 +247,26 @@ public class PushFallbackTests
     }
 
     /// <summary>
+    /// ★ 带标签的内容同样不交给只认三参数的发送器：丢掉标签照发，那条通知从此撤不回、也不会被同一条的更新替换。
+    /// </summary>
+    [Fact]
+    public async Task LegacySender_ContentWithATag_FailsInsteadOfDroppingIt()
+    {
+        var probe = new TokenOnlyPushSender();
+        IPushSender sender = probe;
+        var content = new PushContent("t", "b") { Tag = "n-1" };
+
+        content.HasExtras.ShouldBeTrue();
+        (content with { Tag = "  " }).HasExtras.ShouldBeFalse();
+
+        var result = await sender.SendToAsync("token", content);
+
+        result.Success.ShouldBeFalse();
+        result.FailureReason.ShouldNotBeNull().ShouldContain("notification tags");
+        probe.TokenSendCount.ShouldBe(0);
+    }
+
+    /// <summary>
     /// 只带标题与正文的主题广播交给三参数的主题方法：对一个不支持主题的历史实现，答案照旧是那句「不支持主题投递」。
     /// </summary>
     [Fact]
@@ -294,8 +314,8 @@ public class PushFallbackTests
             Data = emptyData ? new Dictionary<string, string>() : null,
         };
 
-        content.HasLinkOrData.ShouldBe(expected);
-        (content with { Data = new Dictionary<string, string> { ["k"] = "v" } }).HasLinkOrData.ShouldBeTrue();
+        content.HasExtras.ShouldBe(expected);
+        (content with { Data = new Dictionary<string, string> { ["k"] = "v" } }).HasExtras.ShouldBeTrue();
     }
 
     /// <summary>

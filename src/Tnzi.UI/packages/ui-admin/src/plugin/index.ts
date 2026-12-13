@@ -312,6 +312,7 @@ export {
   type AdminSettingsConfig,
   type AdminSettingsSection,
 } from './settings-config'
+export type { HiddenSettings } from '../components/settings/settings-visibility'
 export {
   ADMIN_DEEP_LINK_KEY,
   resolveDeepLinkConfig,

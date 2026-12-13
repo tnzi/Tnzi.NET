@@ -94,6 +94,7 @@ import TDetailSection from '../detail/TDetailSection.vue'
 import TSettingsField from './TSettingsField.vue'
 import { useSafeMessage } from '../../headless/useSafeMessage'
 import { interpolate, resolveBackendLabel, translatePageKey } from '../../i18n/translate'
+import { settingsModuleLabel } from './settings-module-label'
 import { playSoundEffect } from '../../headless/chat-sounds'
 import { lastSettingsChange } from '../../headless/useSettingsRealtime'
 import { findEffortField, isModelChoiceField, loadSettingsModelPicker } from '../../headless/settings-model-choice'
@@ -153,8 +154,11 @@ const readonly = computed(() => props.group.canEdit === false)
 // 组名已以模块名开头时（i18n 缺失、回退到未去前缀的 DisplayName）不重复拼接。
 const groupTitle = computed(() => {
   const name = resolveBackendLabel(props.group.i18nKey, props.group.displayName)
-  const mod = props.group.moduleName
-  return mod && !name.toLowerCase().startsWith(mod.toLowerCase()) ? `${mod} ${name}` : name
+  const raw = props.group.moduleName
+  if (!raw) return name
+  const mod = settingsModuleLabel(raw)
+  const lower = name.toLowerCase()
+  return lower.startsWith(raw.toLowerCase()) || lower.startsWith(mod.toLowerCase()) ? name : `${mod} ${name}`
 })
 
 // Model settings: one picker per model field, its paired effort field inside
@@ -164,7 +168,7 @@ const groupTitle = computed(() => {
 const modelPicker = shallowRef<Component | null>(null)
 const modelChoices = reactive<Record<string, ModelChoicesDto>>({})
 
-async function loadModelChoices(group: SettingsCenterGroupDto): Promise<void> {
+async function fetchModelChoices(group: SettingsCenterGroupDto): Promise<void> {
   const loader = props.loadModelChoices
   // Once per field: a save hands back a new group object, the candidates stay the same.
   const modelFields = group.fields.filter((f) => isModelChoiceField(f) && !modelChoices[f.key])
@@ -183,7 +187,7 @@ async function loadModelChoices(group: SettingsCenterGroupDto): Promise<void> {
   )
 }
 
-watch(() => props.group, (group) => void loadModelChoices(group), { immediate: true })
+watch(() => props.group, (group) => void fetchModelChoices(group), { immediate: true })
 
 /** Model fields rendered as a picker: the component is loaded and their candidates are in. */
 const pickerFieldKeys = computed(

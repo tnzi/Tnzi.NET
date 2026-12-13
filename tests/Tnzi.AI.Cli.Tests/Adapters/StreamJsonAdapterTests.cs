@@ -593,4 +593,64 @@ public class StreamJsonAdapterTests
         usage["m"].OutputTokens.ShouldBe(3);
         usage["m"].CacheReadTokens.ShouldBe(100);
     }
+
+    [Fact]
+    public async Task Run_KeepsTheStructuredPatchOfAFileEdit_OnTheToolResult()
+    {
+        // claude 在工具结果帧上带 tool_use_result.structuredPatch（带真实行号的改动段）：它进工具结果，originalFile 不进
+        var transport = new FakeCliAgentTransport(
+            [
+                """{"type":"assistant","message":{"role":"assistant","model":"m","content":[{"type":"tool_use","id":"toolu_1","name":"Edit","input":{"file_path":"/w/a.ts","old_string":"a","new_string":"b"}}]}}""",
+                """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok"}]},"tool_use_result":{"filePath":"/w/a.ts","oldString":"a","newString":"b","originalFile":"x\na\ny\n","structuredPatch":[{"oldStart":1,"oldLines":3,"newStart":1,"newLines":3,"lines":[" x","-a","+b"," y"]}]}}""",
+                """{"type":"result","subtype":"success","result":"done"}"""
+            ],
+            onWrite: _ => []);
+
+        var events = await DrainAsync(Adapter(), transport, Context());
+
+        var change = events.Single(e => e.Type == CliAgentEventType.ToolResult).FileChanges.ShouldNotBeNull().ShouldHaveSingleItem();
+        change.Path.ShouldBe("/w/a.ts");
+        change.Kind.ShouldBe("update");
+        change.OldText.ShouldBeNull();
+        var hunk = change.Hunks.ShouldNotBeNull().ShouldHaveSingleItem();
+        (hunk.OldStart, hunk.OldLines, hunk.NewStart, hunk.NewLines).ShouldBe((1, 3, 1, 3));
+        hunk.Lines.ShouldBe([" x", "-a", "+b", " y"]);
+    }
+
+    [Fact]
+    public async Task Run_ANewFile_IsOneHunkOfAddedLines()
+    {
+        // 新建文件的 structuredPatch 是空的：整份内容写成从第 1 行起的新增
+        var transport = new FakeCliAgentTransport(
+            [
+                """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"created"}]},"tool_use_result":{"type":"create","filePath":"/w/new.txt","content":"one\ntwo\n","structuredPatch":[]}}""",
+                """{"type":"result","subtype":"success","result":"done"}"""
+            ],
+            onWrite: _ => []);
+
+        var events = await DrainAsync(Adapter(), transport, Context());
+
+        var change = events.Single(e => e.Type == CliAgentEventType.ToolResult).FileChanges.ShouldNotBeNull().ShouldHaveSingleItem();
+        change.Kind.ShouldBe("create");
+        var hunk = change.Hunks.ShouldNotBeNull().ShouldHaveSingleItem();
+        (hunk.OldStart, hunk.OldLines, hunk.NewStart, hunk.NewLines).ShouldBe((0, 0, 1, 2));
+        hunk.Lines.ShouldBe(["+one", "+two"]);
+    }
+
+    [Fact]
+    public async Task Run_AFailedResult_OrSeveralResultsInOneFrame_CarryNoFileChanges()
+    {
+        // 失败的编辑什么都没改；一帧多个结果时分不清 tool_use_result 是谁的
+        var transport = new FakeCliAgentTransport(
+            [
+                """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"boom","is_error":true}]},"tool_use_result":{"filePath":"/w/a.ts","structuredPatch":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"lines":["-a","+b"]}]}}""",
+                """{"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_2","content":"a"},{"type":"tool_result","tool_use_id":"toolu_3","content":"b"}]},"tool_use_result":{"filePath":"/w/a.ts","structuredPatch":[{"oldStart":1,"oldLines":1,"newStart":1,"newLines":1,"lines":["-a","+b"]}]}}""",
+                """{"type":"result","subtype":"success","result":"done"}"""
+            ],
+            onWrite: _ => []);
+
+        var events = await DrainAsync(Adapter(), transport, Context());
+
+        events.Where(e => e.Type == CliAgentEventType.ToolResult).ShouldAllBe(e => e.FileChanges == null);
+    }
 }

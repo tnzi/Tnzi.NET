@@ -9,6 +9,7 @@ export { createSelectorComponent, type SelectorOption, type SelectorFetcher } fr
 // Form building blocks: a plain form, a search bar, the schema-driven form,
 // image upload with cropping, captcha fields, and composite fields.
 export { default as TForm } from './TForm.vue'
+export { default as TSwitchRow } from './TSwitchRow.vue'
 export { default as TSearchForm } from './TSearchForm.vue'
 export { default as TSchemaForm } from './TSchemaForm'
 export type {

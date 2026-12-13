@@ -125,7 +125,9 @@ export function toChatMessage(
   message: Pick<ThreadMessageDto, 'id' | 'role' | 'content' | 'creationTime'> &
     Partial<Pick<
       ThreadMessageDto,
-      'feedbackRating' | 'toolCalls' | 'usage' | 'order' | 'status' | 'usageLimitResetsAt' | 'metadata' | 'attachments'
+      | 'feedbackRating' | 'toolCalls' | 'usage' | 'order' | 'status' | 'usageLimitResetsAt' | 'metadata' | 'attachments'
+      | 'turnStartTime' | 'turnEndTime' | 'runId' | 'interruptionCause' | 'interruptionDetail' | 'continuedAt'
+      | 'handoff' | 'notices'
     >>,
 ): ChatMessage {
   const role = toMessageRole(message.role);
@@ -142,8 +144,36 @@ export function toChatMessage(
     ...(message.order != null ? { order: message.order } : {}),
     ...(status ? { status } : {}),
     ...(status === 'usage_limit' ? { usageLimitResetsAt: message.usageLimitResetsAt ?? null } : {}),
+    ...(status === 'interrupted'
+      ? {
+          interruption: {
+            cause: message.interruptionCause ?? null,
+            detail: message.interruptionDetail ?? null,
+            runId: message.runId ?? null,
+            continuedAt: message.continuedAt ?? null,
+          },
+        }
+      : {}),
     ...(message.metadata ? { metadata: message.metadata } : {}),
     ...(attachments.length ? { attachments } : {}),
+    ...(message.handoff
+      ? {
+          handoff: {
+            text: message.handoff.text ?? null,
+            fromProviderName: message.handoff.fromProviderName ?? null,
+            toProviderName: message.handoff.toProviderName ?? null,
+            turns: message.handoff.turns ?? null,
+            resumed: message.handoff.resumed ?? null,
+          },
+        }
+      : {}),
+    ...(message.notices?.some((n) => n.text?.trim())
+      ? { notices: message.notices.filter((n) => n.text?.trim()).map((n) => ({ text: n.text, kind: n.kind ?? null, at: n.at ?? null })) }
+      : {}),
+    // Both ends or neither: a duration needs the two, and a reply without them does not fold
+    ...(message.turnStartTime && message.turnEndTime
+      ? { turnStartedAt: message.turnStartTime, turnEndedAt: message.turnEndTime }
+      : {}),
   };
 }
 
@@ -162,6 +192,10 @@ function toMessageStatus(status: string | null | undefined): ChatMessage['status
       return 'usage_limit';
     case 'compacted':
       return 'compacted';
+    case 'interrupted':
+      return 'interrupted';
+    case 'continuation':
+      return 'continuation';
     default:
       return undefined;
   }
@@ -196,6 +230,7 @@ export function toThreadItem(
     & Partial<Pick<
       AgentThreadDto,
       'title' | 'titlePending' | 'creationTime' | 'lastUserMessageTime' | 'archivedTime' | 'origin' | 'running' | 'awaitingOwner' | 'unread'
+      | 'forkedFrom'
     >>,
   untitledLabel = 'New chat',
 ): ThreadItem {
@@ -211,6 +246,7 @@ export function toThreadItem(
     ...(thread.awaitingOwner ? { awaitingOwner: true } : {}),
     ...(thread.running ? { running: true } : {}),
     ...(thread.unread ? { unread: true } : {}),
+    ...(thread.forkedFrom ? { forkedFrom: thread.forkedFrom.threadId } : {}),
   };
 }
 

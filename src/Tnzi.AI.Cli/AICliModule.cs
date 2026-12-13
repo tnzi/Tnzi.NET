@@ -101,6 +101,8 @@ public class AICliModule : TnziApplicationModule
         services.AddScoped<ICliAgentDispatcher, CliAgentDispatcher>();
         services.AddScoped<ICliAgentBindingService, CliAgentBindingService>();
         services.AddScoped<ICliRuntimeService, CliRuntimeService>();
+        // 线程上的会话事实（回退丢掉了哪些运行、分叉点由哪次运行写下、最近留下来的会话）
+        services.AddScoped<ICliThreadSessions, CliThreadSessions>();
 
         services.AddScoped<CliRunExecutor>();
 

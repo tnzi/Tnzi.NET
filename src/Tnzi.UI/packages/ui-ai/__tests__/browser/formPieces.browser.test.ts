@@ -8,6 +8,8 @@
  * - `TTagInput`: Enter, a comma, Backspace, a paste of several, and a refusal at `max`;
  * - `TInputNumber`: the keys, typed text bounded on leaving, the plus button off at the max;
  * - `TSwatchPicker`: one tab stop, the arrows moving the choice and the focus;
+ * - `TSlider`: the arrows, Page and Home / End step on its stops, a drag lands on a stop, `change` once let go, and
+ *   the field's label names it;
  * - `TImage` through an image cache: the loader's Authorization header is what the server
  *   needs, pictures far down load only when scrolled near, a refused one shows its error
  *   state, and `clear()` takes them all down.
@@ -27,13 +29,16 @@ const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 
 type Playwright = typeof import('playwright')
 type Page = Awaited<ReturnType<NonNullable<typeof browser>['newPage']>>
+// A variable, not a literal: Vite resolves a literal specifier when it transforms this file,
+// so a machine without Playwright would fail the whole file instead of skipping it.
+const PLAYWRIGHT = 'playwright'
 let browser: Awaited<ReturnType<Playwright['chromium']['launch']>> | null = null
 let skipReason = ''
 if (!existsSync(resolve(pkgRoot, 'dist/controls.js')) || !existsSync(resolve(pkgRoot, 'dist/controls.css'))) {
   skipReason = 'dist/ is not built (run `pnpm build` first)'
 } else {
   try {
-    const playwright = (await import(/* @vite-ignore */ 'playwright' as string)) as Playwright
+    const playwright = (await import(/* @vite-ignore */ PLAYWRIGHT)) as Playwright
     browser = await playwright.chromium.launch()
   } catch (error) {
     skipReason = `Playwright with Chromium is not available here (${(error as Error).message.split('\n')[0]})`
@@ -255,6 +260,36 @@ describe.skipIf(!browser)(`content-page pieces in a browser${skipReason ? ` (ski
     expect(await page.locator('.count [data-step-up]').isDisabled()).toBe(true)
     await page.locator('.count [data-step-down]').click()
     expect((await state(page)).count).toBe(9)
+    await context.close()
+  })
+
+  it('slider: keys step on its stops, a drag lands on a stop, change comes once let go, the label names it', async () => {
+    const { context, page, errors } = await open()
+    const slider = page.locator('.level input')
+    expect(await page.getByLabel('Level').evaluate((el) => el.classList.contains('t-slider__input'))).toBe(true)
+    await slider.focus()
+    await page.keyboard.press('ArrowRight')
+    expect((await state(page)).level).toBe(45)
+    await page.keyboard.press('End')
+    expect((await state(page)).level).toBe(100)
+    await page.keyboard.press('Home')
+    expect((await state(page)).level).toBe(0)
+    expect(await slider.getAttribute('aria-valuetext')).toBe('0%')
+    expect(await page.locator('.level .t-slider__value').textContent()).toBe('0%')
+
+    const box = (await slider.boundingBox())!
+    await page.mouse.move(box.x + 2, box.y + box.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.62, box.y + box.height / 2, { steps: 5 })
+    await page.mouse.up()
+    const dragged = (await state(page)).level as number
+    expect(dragged % 5).toBe(0)
+    expect(dragged).toBeGreaterThanOrEqual(55)
+    expect(dragged).toBeLessThanOrEqual(65)
+    expect((await state(page)).levelChanges.at(-1)).toBe(dragged)
+    /* The filled part of the track ends under the thumb. */
+    expect(await page.locator('.level').evaluate((el) => (el as HTMLElement).style.getPropertyValue('--_slider-fill'))).toBe(`${dragged}%`)
+    expect(errors).toEqual([])
     await context.close()
   })
 

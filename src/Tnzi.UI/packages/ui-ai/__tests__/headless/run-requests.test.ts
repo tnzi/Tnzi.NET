@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ChatPermissionRequestDto } from '@tnzi/core/services/ai';
 import {
   createRunRequestSource,
+  runRequestResolution,
   permissionCardModel,
   permissionDetail,
   planCardModel,
@@ -76,17 +77,37 @@ describe('the framework source', () => {
       getPendingPermissions: vi.fn(),
       answerRunPermission: vi.fn(async () => ({ succeeded: true, code: 200 })),
     };
-    const source = createRunRequestSource(api as never);
+    const source = createRunRequestSource(api as never, { resolvedOn: () => 'phone' });
     const item = runRequestItem(request());
 
     await expect(source.answer(item, { optionId: 'reject_once', message: 'Keep it' })).resolves.toBe('answered');
-    expect(api.answerRunPermission).toHaveBeenCalledWith('run-1', 'req-1', { optionId: 'reject_once', message: 'Keep it', answers: null });
+    expect(api.answerRunPermission).toHaveBeenCalledWith('run-1', 'req-1', { optionId: 'reject_once', message: 'Keep it', answers: null, resolvedOn: 'phone' });
 
     api.answerRunPermission.mockResolvedValueOnce({ succeeded: false, code: 409, errorCode: 'AI_CLI_PERMISSION_REQUEST_CLOSED' } as never);
-    await expect(source.answer(item, { optionId: 'allow_once' })).resolves.toBe('closed');
+    await expect(source.answer(item, { optionId: 'allow_once' })).resolves.toEqual({ status: 'closed', resolution: null });
+
+    api.answerRunPermission.mockResolvedValueOnce({
+      succeeded: false, code: 409, errorCode: 'AI_CLI_PERMISSION_REQUEST_CLOSED',
+      errorDetails: { status: 'Allowed', optionId: 'allow_once', optionLabel: 'Allow once', resolvedOn: 'phone', resolvedAt: '2026-12-12T10:00:00Z' },
+    } as never);
+    await expect(source.answer(item, { optionId: 'allow_once' })).resolves.toEqual({
+      status: 'closed',
+      resolution: { status: 'approved', optionId: 'allow_once', optionLabel: 'Allow once', answeredBy: null, resolvedOn: 'phone', resolvedAt: '2026-12-12T10:00:00Z' },
+    });
 
     api.answerRunPermission.mockResolvedValueOnce({ succeeded: false, code: 400, errorCode: 'AI_CLI_QUESTION_ANSWERS_INVALID', message: 'Answer every question.' } as never);
     await expect(source.answer(item, { optionId: 'submit' })).rejects.toMatchObject({ message: 'Answer every question.', code: 'AI_CLI_QUESTION_ANSWERS_INVALID' });
+  });
+});
+
+describe('runRequestResolution', () => {
+  it('reads each outcome and ignores what it cannot read', () => {
+    expect(runRequestResolution({ status: 'Denied' })?.status).toBe('declined');
+    expect(runRequestResolution({ status: 'TimedOut' })?.status).toBe('expired');
+    expect(runRequestResolution({ status: 'Cancelled' })?.status).toBe('cancelled');
+    expect(runRequestResolution({ status: 'Pending' })).toBeNull();
+    expect(runRequestResolution('Allowed')).toBeNull();
+    expect(runRequestResolution(null)).toBeNull();
   });
 });
 

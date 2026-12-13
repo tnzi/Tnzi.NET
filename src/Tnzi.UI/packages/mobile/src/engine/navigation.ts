@@ -34,6 +34,11 @@ export interface GatedView {
   currentUrl(): string | undefined;
   /** The view's history, bottom first. */
   history(): string[];
+  /**
+   * Change the address of the page on top in place (its query): the page
+   * stays, nothing is loaded, the history's last entry becomes `url`.
+   */
+  updateCurrentUrl(url: string): void;
   /** Put the original navigate / back back. */
   dispose(): void;
 }
@@ -140,6 +145,7 @@ export function gateViewNavigation(view: EngineObject, hooks: GatedViewHooks = {
     back: () => request({ kind: 'back' }),
     currentUrl: () => router.currentRoute?.url,
     history: () => [...(router.history ?? [])],
+    updateCurrentUrl: (url) => router.updateCurrentUrl(url),
     dispose() {
       stopTimer();
       gate.reset();

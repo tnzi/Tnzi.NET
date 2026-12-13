@@ -309,11 +309,13 @@ public class AgentDispatchFacade : IAgentDispatchFacade
         }
 
         var usageLimitCode = UsageLimitErrorCode(run.Data.FailureReason);
+        var interrupted = run.Data.Status == CliRunStatus.Failed && run.Data.FailureReason == CliRunFailureReason.Interrupted;
         yield return new AgentStreamChunk
         {
             FinishReason = ToFinishReason(run.Data.Status),
-            Error = run.Data.Status == CliRunStatus.Completed ? null : run.Data.Error,
-            ErrorCode = usageLimitCode,
+            Error = run.Data.Status == CliRunStatus.Completed ? null : run.Data.Error ?? (interrupted ? "The turn was interrupted." : null),
+            ErrorCode = interrupted ? ErrorCodes.TurnInterrupted : usageLimitCode,
+            InterruptionCause = interrupted ? ThreadMessageInterruptionCauses.From(run.Data.InterruptionCause) : null,
             UsageLimitResetsAt = usageLimitCode is null ? null : run.Data.UsageLimitResetsAt,
             Usage = ParseUsage(run.Data.UsageJson),
             UserMessageId = run.Data.UserMessageId,
@@ -414,6 +416,11 @@ public class AgentDispatchFacade : IAgentDispatchFacade
 
         await RefuseOverLimitTurnAsync(request, agentId, cancellationToken);
 
+        // 线程回退过（回退到一条消息之前、没有发送）、这是之后的第一轮：与编辑 / 重新生成同样告诉处理器之前的轮次被换掉了
+        // 总是读出并清掉：编辑 / 重新生成自己带着 true 时也清，免得记号留到再下一轮
+        var rewoundMark = threadId is { } rewoundThread && await threads.ConsumeTurnsRewoundAsync(rewoundThread, cancellationToken);
+        var rewoundTurns = request.RewoundTurns || rewoundMark;
+
         var handlers = services.GetServices<ICliAgentTurnHandler>().ToList();
         var context = await RunTurnHandlersAsync(handlers, new CliTurnContext
         {
@@ -422,7 +429,7 @@ public class AgentDispatchFacade : IAgentDispatchFacade
             UserId = request.UserId,
             Message = text,
             Attachments = turnAttachments,
-            RewoundTurns = request.RewoundTurns,
+            RewoundTurns = rewoundTurns,
             IsEphemeral = request.Ephemeral,
             Metadata = request.TurnMetadata ?? EmptyMetadata
         }, cancellationToken);
@@ -440,7 +447,7 @@ public class AgentDispatchFacade : IAgentDispatchFacade
         Guid? userMessageId = null;
         if (threadId is { } id)
         {
-            userMessageId = await SaveUserMessageAsync(threads, id, text, request.TurnMetadata, request.SentAt, cancellationToken);
+            userMessageId = await SaveUserMessageAsync(threads, id, text, request, cancellationToken);
         }
 
         var dispatcher = services.GetRequiredService<ICliAgentDispatcher>();
@@ -490,7 +497,7 @@ public class AgentDispatchFacade : IAgentDispatchFacade
             UserMessageId = userMessageId,
             UserId = request.UserId,
             Context = context,
-            RewoundTurns = request.RewoundTurns,
+            RewoundTurns = rewoundTurns,
             Metadata = request.TurnMetadata ?? EmptyMetadata
         };
         await NotifyQueuedAsync(handlers, queued);
@@ -554,16 +561,28 @@ public class AgentDispatchFacade : IAgentDispatchFacade
     }
 
     private async Task<Guid?> SaveUserMessageAsync(
-        IAgentThreadInternalService threads, Guid threadId, string text,
-        IReadOnlyDictionary<string, JsonElement>? metadata, DateTime? sentAt, CancellationToken cancellationToken)
+        IAgentThreadInternalService threads, Guid threadId, string text, AgentRunRequest request, CancellationToken cancellationToken)
     {
+        var metadata = request.TurnMetadata;
+        var sentAt = request.SentAt;
         try
         {
-            // 带元数据（重新生成要原样再带一次）或带发出时间（排队消息）时走用户消息的方法；都不带时走原来那个方法
-            var id = metadata is { Count: > 0 } || sentAt is not null
-                ? await threads.SaveUserMessageAsync(threadId, text, metadata, sentAt: sentAt, ct: cancellationToken)
-                : await threads.SaveMessageAsync(threadId, MessageRole.User, text, ct: cancellationToken);
+            // 带客户端 id 时走去重的方法（线程里已有这个 id 时抛 409，这一轮不入队）；带元数据（重新生成要原样再带一次）
+            // 或带发出时间（排队消息）时走用户消息的方法；都不带时走原来那个方法
+            // 继续被中断的一轮：提示是平台写的，标成 continuation（界面显示说明，不显示成用户说的话）
+            var id = request.IsContinuation
+                ? await threads.SaveContinuationMessageAsync(threadId, text, metadata, cancellationToken)
+                : request.ClientMessageId is { } clientMessageId
+                ? await threads.SaveUserMessageWithClientIdAsync(threadId, text, metadata, clientMessageId, sentAt: sentAt, ct: cancellationToken)
+                : metadata is { Count: > 0 } || sentAt is not null
+                    ? await threads.SaveUserMessageAsync(threadId, text, metadata, sentAt: sentAt, ct: cancellationToken)
+                    : await threads.SaveMessageAsync(threadId, MessageRole.User, text, ct: cancellationToken);
             return id == Guid.Empty ? null : id;
+        }
+        catch (BusinessException ex) when (ex.Code == ErrorCodes.DuplicateClientMessage)
+        {
+            // 这条消息已经到了：不开第二轮
+            throw;
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -818,7 +837,9 @@ public class AgentDispatchFacade : IAgentDispatchFacade
         Usage = ParseUsage(run.UsageJson),
         FinishReason = ToFinishReason(run.Status),
         Status = ToAgentRunStatus(run.Status),
-        ErrorCode = UsageLimitErrorCode(run.FailureReason),
+        ErrorCode = run.Status == CliRunStatus.Failed && run.FailureReason == CliRunFailureReason.Interrupted
+            ? ErrorCodes.TurnInterrupted
+            : UsageLimitErrorCode(run.FailureReason),
         UsageLimitResetsAt = UsageLimitErrorCode(run.FailureReason) is null ? null : run.UsageLimitResetsAt,
         UserMessageId = run.UserMessageId,
         AssistantMessageId = run.AssistantMessageId
@@ -898,6 +919,8 @@ public class AgentDispatchFacade : IAgentDispatchFacade
                             ? RunStreamEventTypes.PermissionRequest
                             : RunStreamEventTypes.PermissionResolved,
                         EventData = PermissionEventData(evt),
+                        // 结局挂在它那次工具调用上（回执），与刷新后线程里的那条回复一样
+                        ToolCalls = update.ToolCalls.Count == 0 ? null : [.. update.ToolCalls],
                         Sequence = evt.Sequence
                     };
 
@@ -931,6 +954,30 @@ public class AgentDispatchFacade : IAgentDispatchFacade
                     EventData = CompactionEventData(evt.Compaction),
                     Sequence = evt.Sequence
                 };
+
+            // 换了 CLI：总是交出，界面在这一轮前面显示一行「从 X 换到 Y，交接了最近 N 轮」
+            case CliAgentEventType.Handoff:
+                return evt.Handoff is null
+                    ? null
+                    : new AgentStreamChunk
+                    {
+                        Mode = StreamMode.Messages,
+                        EventType = RunStreamEventTypes.Handoff,
+                        EventData = HandoffEventData(evt.Handoff),
+                        Sequence = evt.Sequence
+                    };
+
+            // 使用方留下的一行说明：总是交出，界面在这一轮的回答前面显示它
+            case CliAgentEventType.Notice:
+                return string.IsNullOrWhiteSpace(evt.Content)
+                    ? null
+                    : new AgentStreamChunk
+                    {
+                        Mode = StreamMode.Messages,
+                        EventType = RunStreamEventTypes.Notice,
+                        EventData = new Dictionary<string, object> { ["text"] = evt.Content },
+                        Sequence = evt.Sequence
+                    };
 
             // 状态播报、日志属于过程细节：只有显式要求更细粒度的调用方才收。
             case CliAgentEventType.Status:
@@ -1005,6 +1052,20 @@ public class AgentDispatchFacade : IAgentDispatchFacade
             data["answeredBy"] = answeredBy;
         }
 
+        AddIfPresent(data, "optionLabel", permission.OptionLabel);
+        AddIfPresent(data, "feedback", permission.Message);
+        AddIfPresent(data, "resolvedOn", permission.ResolvedOn);
+
+        if (permission.ResolvedAt is { } resolvedAt)
+        {
+            data["resolvedAt"] = resolvedAt;
+        }
+
+        if (permission.AcceptsMessage is { } acceptsMessage)
+        {
+            data["acceptsMessage"] = acceptsMessage;
+        }
+
         return data;
     }
 
@@ -1029,6 +1090,7 @@ public class AgentDispatchFacade : IAgentDispatchFacade
             Plan = permission.Plan,
             PlanSource = permission.PlanSource,
             Options = permission.Options,
+            AcceptsMessage = permission.AcceptsMessage,
             ExpiresAt = permission.ExpiresAt,
             CreatedAt = evt.CreatedAt
         };
@@ -1074,6 +1136,23 @@ public class AgentDispatchFacade : IAgentDispatchFacade
     }
 
     /// <summary>上下文压缩在聊天流上的 <c>eventData</c>：触发方式与压缩前后的 token 数（CLI 没报的省略）。</summary>
+    private static Dictionary<string, object> HandoffEventData(CliHandoff handoff)
+    {
+        var data = new Dictionary<string, object>(StringComparer.Ordinal)
+        {
+            ["fromProvider"] = handoff.FromProvider,
+            ["fromProviderName"] = handoff.FromProviderName,
+            ["toProvider"] = handoff.ToProvider,
+            ["toProviderName"] = handoff.ToProviderName,
+            ["turns"] = handoff.Turns,
+            ["resumed"] = handoff.Resumed,
+            ["level"] = handoff.Level
+        };
+        AddIfPresent(data, "transcriptPath", handoff.TranscriptPath);
+        AddIfPresent(data, "text", handoff.Text);
+        return data;
+    }
+
     private static Dictionary<string, object> CompactionEventData(CliCompaction? compaction)
     {
         var data = new Dictionary<string, object>(StringComparer.Ordinal);

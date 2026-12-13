@@ -6,6 +6,7 @@
     :row-actions="rowActions"
     :translate="t"
     :detail-width="640"
+    v-bind="$attrs"
   >
     <template #kpis>
       <!-- Order IS the rule (first match wins), so the page says so up front
@@ -177,6 +178,11 @@ import {
   type BankRuleTestResultDto,
   type CreateBankRuleDto,
 } from '../../services/bridges/finance-bridge'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 const bridge = createFinanceBridge({ client: useAdminClient() })
 const t = makePageTranslator('finance.bankRules')
@@ -474,7 +480,7 @@ onMounted(() => {
 }
 
 :deep(.fin-rules__stolen) {
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
   font-weight: 600;
 }
 

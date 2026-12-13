@@ -132,8 +132,10 @@ public class BudgetService : ApplicationService, IBudgetService
     {
         var options = _aiOptions.CurrentValue.Budget;
 
+        // 只汇总平台付费的行（见 GetPeriodSpendAsync）
         var q = _usageLogRepository
-            .Where(l => l.CreationTime >= startTime && l.CreationTime <= endTime);
+            .Where(l => l.CreationTime >= startTime && l.CreationTime <= endTime
+                        && l.MeteringSource == UsageMeteringSource.Platform);
 
         if (tenantId.HasValue)
         {
@@ -267,8 +269,10 @@ public class BudgetService : ApplicationService, IBudgetService
 
         var (periodStart, periodEnd) = GetCurrentMonthPeriod();
 
+        // 预算是平台的钱：用户自己付费的行（订阅、自己的 key）不带成本，也不该拉低「带成本的行」的比例
         var q = _usageLogRepository
-            .Where(l => l.CreationTime >= periodStart && l.CreationTime < periodEnd);
+            .Where(l => l.CreationTime >= periodStart && l.CreationTime < periodEnd
+                        && l.MeteringSource == UsageMeteringSource.Platform);
 
         if (tenantId.HasValue)
             q = q.Where(l => l.TenantId == tenantId.Value);
@@ -302,7 +306,8 @@ public class BudgetService : ApplicationService, IBudgetService
         var (periodStart, periodEnd) = GetCurrentMonthPeriod();
 
         var q = _usageLogRepository.Where(l => l.CreationTime >= periodStart && l.CreationTime < periodEnd
-                                               && l.AgentId == agentId);
+                                               && l.AgentId == agentId
+                                               && l.MeteringSource == UsageMeteringSource.Platform);
 
         // 键按调用方给的租户分区，查询也按它过滤，两者指的是同一份数据（全局过滤器按环境租户，正常调用方两者一致）。
         // 只在多租户开启时加：关闭时模型里没有 TenantId 列，引用它会让查询翻译失败。

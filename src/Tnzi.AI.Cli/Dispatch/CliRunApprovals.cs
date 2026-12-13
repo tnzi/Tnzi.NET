@@ -49,6 +49,7 @@ internal sealed class CliRunApprovals
     private readonly int _persistedThrough;
     private readonly Func<CliAgentEvent, int, Task> _persist;
     private readonly ILogger _logger;
+    private readonly IEventBus? _eventBus;
 
     /// <summary>这一次尝试里出现过的请求，按请求 id。只在持有序号闸门时改。</summary>
     private readonly Dictionary<Guid, Tracked> _requests = [];
@@ -66,9 +67,13 @@ internal sealed class CliRunApprovals
     /// <param name="persistedThrough">重放时已落库的最后一个事件序号；新进程为 <see cref="int.MinValue"/>。</param>
     /// <param name="persist">把一条事件按序号落库（执行器的那一份，含工具结果的处理）。</param>
     /// <param name="logger">日志。</param>
+    /// <param name="eventBus">
+    /// 发布 <see cref="CliRunPermissionRequestedEvent"/> / <see cref="CliRunPermissionResolvedEvent"/> 的总线；null（直接构造的测试）时不发。
+    /// </param>
     public CliRunApprovals(
         CliRun run, ICliProtocolAdapter adapter, CliEventSequence sequence, CliRunWatchdog watchdog, IServiceScopeFactory scopeFactory,
-        CliRunSignalHub signalHub, CliApprovalOptions options, int persistedThrough, Func<CliAgentEvent, int, Task> persist, ILogger logger)
+        CliRunSignalHub signalHub, CliApprovalOptions options, int persistedThrough, Func<CliAgentEvent, int, Task> persist, ILogger logger,
+        IEventBus? eventBus = null)
     {
         _run = Check.NotNull(run);
         _adapter = Check.NotNull(adapter);
@@ -80,6 +85,7 @@ internal sealed class CliRunApprovals
         _persistedThrough = persistedThrough;
         _persist = Check.NotNull(persist);
         _logger = Check.NotNull(logger);
+        _eventBus = eventBus;
     }
 
     /// <summary>
@@ -96,6 +102,7 @@ internal sealed class CliRunApprovals
 
         var row = await repository.AsQueryable().IgnoreQueryFilters().AsNoTracking()
             .FirstOrDefaultAsync(r => r.RunId == _run.Id && r.Sequence == sequence, CancellationToken.None);
+        var created = row is null;
         if (row is null)
         {
             row = new CliRunPermissionRequest
@@ -116,7 +123,8 @@ internal sealed class CliRunApprovals
             await repository.SaveChangesAsync(CancellationToken.None);
         }
 
-        var tracked = new Tracked(row.Id, key, evt.Tool, evt.CallId, row.Kind);
+        // 只有这一次建出的请求要宣告：重放里认回的那一行在停机前已经宣告过
+        var tracked = new Tracked(row.Id, key, evt.Tool, evt.CallId, row.Kind) { Unannounced = created, ExpiresAt = row.ExpiresAt };
         _requests[row.Id] = tracked;
 
         if (row.ResolvedSequence is { } resolvedAt)
@@ -132,6 +140,34 @@ internal sealed class CliRunApprovals
         }
 
         return evt with { Permission = permission with { RequestId = row.Id, ExpiresAt = row.ExpiresAt } };
+    }
+
+    /// <summary>
+    /// 主循环把 <see cref="OpenAsync"/> 交回的请求事件落库之后调用（持有序号闸门）：这一次建出的请求发布一条
+    /// <see cref="CliRunPermissionRequestedEvent"/>，此刻 <c>GetPendingPermissionsAsync</c> 已经列得出它。每个请求只发一次，重放里认回的不发。
+    /// </summary>
+    public async Task AnnounceAsync(CliAgentEvent opened)
+    {
+        if (opened.Permission?.RequestId is not { } requestId
+            || !_requests.TryGetValue(requestId, out var tracked)
+            || !tracked.Unannounced)
+        {
+            return;
+        }
+
+        tracked.Unannounced = false;
+        await PublishAsync(new CliRunPermissionRequestedEvent
+        {
+            TenantId = _run.TenantId,
+            RunId = _run.Id,
+            RequestId = requestId,
+            AgentId = _run.AgentId,
+            ThreadId = _run.ThreadId,
+            UserId = _run.CreatorId,
+            Kind = tracked.Kind,
+            Tool = tracked.Tool,
+            ExpiresAt = tracked.ExpiresAt
+        });
     }
 
     /// <summary>
@@ -189,6 +225,7 @@ internal sealed class CliRunApprovals
     /// </summary>
     public async Task CloseAsync()
     {
+        var closed = new List<(Tracked Tracked, CliPermissionStatus Status)>();
         await _sequence.Gate.WaitAsync(CancellationToken.None);
         try
         {
@@ -217,6 +254,7 @@ internal sealed class CliRunApprovals
                 await _persist(ResolutionEvent(tracked, Resolution.From(row)), slot);
                 tracked.Delivered = true;
                 EndWait(tracked);
+                closed.Add((tracked, row.Status));
             }
         }
         finally
@@ -225,6 +263,11 @@ internal sealed class CliRunApprovals
         }
 
         _signalHub.Signal(_run.Id);
+
+        foreach (var (tracked, status) in closed)
+        {
+            await PublishResolvedAsync(tracked, status);
+        }
     }
 
     private async Task DeliverReadyAsync(CancellationToken cancellationToken)
@@ -299,6 +342,7 @@ internal sealed class CliRunApprovals
         }
 
         _signalHub.Signal(_run.Id);
+        await PublishResolvedAsync(tracked, resolution.Status);
 
         try
         {
@@ -316,6 +360,38 @@ internal sealed class CliRunApprovals
         finally
         {
             EndWait(tracked);
+        }
+    }
+
+    private Task PublishResolvedAsync(Tracked tracked, CliPermissionStatus status)
+        => PublishAsync(new CliRunPermissionResolvedEvent
+        {
+            TenantId = _run.TenantId,
+            RunId = _run.Id,
+            RequestId = tracked.RequestId,
+            AgentId = _run.AgentId,
+            ThreadId = _run.ThreadId,
+            UserId = _run.CreatorId,
+            Kind = tracked.Kind,
+            Tool = tracked.Tool,
+            Status = status
+        });
+
+    /// <summary>发布失败只记 Warning：请求与结局都已落库，这一轮照常进行。</summary>
+    private async Task PublishAsync<TEvent>(TEvent @event) where TEvent : class, IEvent
+    {
+        if (_eventBus is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _eventBus.PublishAsync(@event, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "CLI run {RunId}: the {Event} could not be published", _run.Id, typeof(TEvent).Name);
         }
     }
 
@@ -351,7 +427,11 @@ internal sealed class CliRunApprovals
             Status = resolution.Status,
             OptionId = resolution.OptionId,
             AnsweredBy = resolution.AnsweredBy,
-            Answers = resolution.Status == CliPermissionStatus.Allowed ? resolution.Answers : null
+            Answers = resolution.Status == CliPermissionStatus.Allowed ? resolution.Answers : null,
+            OptionLabel = resolution.OptionLabel,
+            Message = resolution.Status == CliPermissionStatus.Denied ? resolution.Message : null,
+            ResolvedOn = resolution.ResolvedOn,
+            ResolvedAt = resolution.ResolvedAt
         }
     };
 
@@ -374,6 +454,12 @@ internal sealed class CliRunApprovals
         /// <summary>占着一次看门狗暂停。</summary>
         public bool Waiting { get; set; }
 
+        /// <summary>这一次尝试建出的请求，还没发布 <see cref="CliRunPermissionRequestedEvent"/>。</summary>
+        public bool Unannounced { get; set; }
+
+        /// <summary>请求的期限。</summary>
+        public DateTime ExpiresAt { get; init; }
+
         /// <summary>重放时停机前写出的那个结局。</summary>
         public Resolution? Resolution { get; set; }
     }
@@ -382,8 +468,40 @@ internal sealed class CliRunApprovals
     private sealed record Resolution(
         CliPermissionStatus Status, string? OptionId, string? Message, Guid? AnsweredBy, IReadOnlyDictionary<string, IReadOnlyList<string>>? Answers)
     {
+        /// <summary>选中的选项在请求里的名字（回执用）。</summary>
+        public string? OptionLabel { get; init; }
+
+        /// <summary>回答给出的设备或客户端。</summary>
+        public string? ResolvedOn { get; init; }
+
+        /// <summary>有了结局的时刻。</summary>
+        public DateTime? ResolvedAt { get; init; }
+
         public static Resolution From(CliRunPermissionRequest row)
-            => new(row.Status, row.OptionId, row.Message, row.AnsweredById, CliRunMessageConverter.DeserializeAnswers(row.AnswersJson));
+            => new(row.Status, row.OptionId, row.Message, row.AnsweredById, CliRunMessageConverter.DeserializeAnswers(row.AnswersJson))
+            {
+                OptionLabel = OptionLabelOf(row),
+                ResolvedOn = row.ResolvedOn,
+                ResolvedAt = row.AnsweredAt
+            };
+
+        private static string? OptionLabelOf(CliRunPermissionRequest row)
+        {
+            if (row.OptionId is null)
+            {
+                return null;
+            }
+
+            try
+            {
+                var options = JsonSerializer.Deserialize<List<CliPermissionOption>>(row.OptionsJson, TnziJsonDefaults.Options);
+                return options?.FirstOrDefault(o => string.Equals(o.Id, row.OptionId, StringComparison.Ordinal))?.Name;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
 
         public CliPermissionDecision ToDecision() => Status switch
         {

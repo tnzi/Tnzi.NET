@@ -298,7 +298,7 @@ function msgPreview(m: ChatMessageDto): string {
 }
 .t-msg-file:hover {
   border-color: var(--tnzi-primary, #2080f0);
-  color: var(--tnzi-primary, #2080f0);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #2080f0));
 }
 .t-msg-file__name {
   word-break: break-all;

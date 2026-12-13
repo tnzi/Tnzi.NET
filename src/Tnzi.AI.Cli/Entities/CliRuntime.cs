@@ -74,6 +74,20 @@ public class CliRuntime : FullAuditedEntity<Guid>
     public DateTime? ActivationStartedAt { get; set; }
 
     /// <summary>
+    /// 远程运行时：使用方说它的执行目标还活着、只是忙（<c>CliActivationResult.Busy</c>）的这一段从什么时候开始；没说过、或目标上线时为 null。
+    /// </summary>
+    /// <remarks>
+    /// 只在这一段开始时写一次（「从不忙到忙」由一条以它为 null 为条件的更新判定，受影响 1 行的副本发布 <c>CliRunTargetBusyChangedEvent</c>）。
+    /// </remarks>
+    public DateTime? BusySince { get; set; }
+
+    /// <summary>远程运行时：使用方最近一次说目标忙的时间。超过 <c>CliActivationOptions.BusyFreshness</c> 没有再说，就不再按忙对待。</summary>
+    public DateTime? BusyReportedAt { get; set; }
+
+    /// <summary>远程运行时：使用方给的、给使用者看的忙碌原因（例如「工作区内存紧张」）。</summary>
+    public string? BusyReason { get; set; }
+
+    /// <summary>
     /// CLI 最近一次握手时自己报的能力（<see cref="CliAgentCapabilities"/> 的 JSON）。每次报了就整份覆盖：CLI 升级后能力跟着变。
     /// </summary>
     public string? CapabilitiesJson { get; set; }

@@ -5,3 +5,7 @@ export { default as TPlanCard } from './TPlanCard.vue';
 export type { PlanCardLabels } from './TPlanCard.vue';
 export { default as TPendingApprovals } from './TPendingApprovals.vue';
 export { runRequestCardLabels } from './labels';
+export { default as TResolutionReceipt } from './TResolutionReceipt.vue';
+export { receiptLabels } from './labels';
+export { default as TApprovalRow } from './TApprovalRow.vue';
+export { default as TWaitingCard } from './TWaitingCard.vue';

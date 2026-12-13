@@ -69,7 +69,7 @@ const isOpen = ref(props.defaultOpen);
   border-radius: var(--tnzi-ai-radius-surface);
   background: var(--tnzi-ai-fill-card);
   color: var(--tnzi-ai-text);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
 }
 .t-agent-plan__head {
   display: flex;
@@ -85,11 +85,11 @@ const isOpen = ref(props.defaultOpen);
   min-width: 0;
 }
 .t-agent-plan__title {
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   font-weight: 500;
 }
 .t-agent-plan__desc {
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   color: var(--tnzi-ai-text-secondary);
 }
 .t-agent-plan__body {

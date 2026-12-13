@@ -144,7 +144,52 @@ public class PushSenderWiringTests
         PushSender.IsTokenPermanentlyDead(code, senderIdMismatchIsConclusive).ShouldBe(expected);
     }
 
-    private static ServiceProvider BuildProvider(Dictionary<string, string?> settings)
+    // ── 送达、闸门与后台处理的登记 ───────────────────────────────────────────
+
+    /// <summary>不注册自己的闸门时，默认闸门总是现在发。</summary>
+    [Fact]
+    public void TheDefaultPresenceGate_AlwaysSendsNow()
+    {
+        using var provider = BuildProvider(DefaultAndNamed);
+
+        provider.GetRequiredService<IPushPresenceGate>().ShouldBeOfType<AlwaysSendPushPresenceGate>();
+        provider.GetServices<Microsoft.Extensions.Hosting.IHostedService>().OfType<PushMaintenanceBackgroundService>().ShouldHaveSingleItem();
+    }
+
+    /// <summary>★ 消费方的闸门无论在本模块之前还是之后注册，都胜过默认闸门。</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AConsumersPresenceGate_WinsWhicheverModuleRegistersFirst(bool consumerFirst)
+    {
+        var mine = new Mock<IPushPresenceGate>().Object;
+        Action<IServiceCollection> register = s => s.AddSingleton(mine);
+
+        using var provider = consumerFirst
+            ? BuildProvider(DefaultAndNamed, beforePush: register)
+            : BuildProvider(DefaultAndNamed, afterPush: register);
+
+        provider.GetRequiredService<IPushPresenceGate>().ShouldBeSameAs(mine);
+    }
+
+    /// <summary>本模块的配置读 <c>Notification:Push</c>。</summary>
+    [Fact]
+    public void PushOptions_AreBoundFromTheirOwnSection()
+    {
+        var settings = new Dictionary<string, string?>(DefaultAndNamed)
+        {
+            ["Notification:Push:LeaseDuration"] = "10.00:00:00",
+            ["Notification:Push:SilentPushPlatforms:0"] = "Android",
+        };
+
+        using var provider = BuildProvider(settings);
+        var options = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<Options.NotificationPushOptions>>().Value;
+
+        options.LeaseDuration.ShouldBe(TimeSpan.FromDays(10));
+        options.SilentPushPlatforms.ShouldContain(Metadata.DevicePlatform.Android);
+    }
+
+    private static ServiceProvider BuildProvider(Dictionary<string, string?> settings, Action<IServiceCollection>? beforePush = null, Action<IServiceCollection>? afterPush = null)
     {
         var services = new ServiceCollection();
         services.AddLogging();
@@ -156,7 +201,10 @@ public class PushSenderWiringTests
         var push = new NotificationPushModule();
         parent.PreConfigureServicesAsync(context).GetAwaiter().GetResult();
         parent.ConfigureServicesAsync(context).GetAwaiter().GetResult();
+        push.PreConfigureServicesAsync(context).GetAwaiter().GetResult();
+        beforePush?.Invoke(services);
         push.ConfigureServicesAsync(context).GetAwaiter().GetResult();
+        afterPush?.Invoke(services);
         parent.PostConfigureServicesAsync(context).GetAwaiter().GetResult();
 
         // 设备注册表要真库；这里只看发送器的登记，用替身顶掉模块注册的那个（后注册的赢）。

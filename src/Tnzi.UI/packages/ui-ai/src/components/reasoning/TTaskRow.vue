@@ -91,6 +91,7 @@ const statusIcon: Record<string, string> = {
       :aria-label="formatAiMessage(t.tasks.open, { title })"
       :title="title"
       data-task-row
+      :data-task-opener="entry.id"
       @click="emit('select', entry)"
     >
       <span class="t-task-row__icon" role="img" :aria-label="t.tasks[entry.status]">
@@ -178,14 +179,14 @@ const statusIcon: Record<string, string> = {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   line-height: 20px;
 }
 .t-task-row.is-running .t-task-row__title { font-weight: 500; }
 .t-task-row__time {
   flex-shrink: 0;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   font-variant-numeric: tabular-nums;
 }
 .t-task-row__detail {
@@ -194,7 +195,7 @@ const statusIcon: Record<string, string> = {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-font-size-xs);
+  font-size: var(--tnzi-ai-chat-font-size-caption);
   line-height: 18px;
 }
 .t-task-row__stop {

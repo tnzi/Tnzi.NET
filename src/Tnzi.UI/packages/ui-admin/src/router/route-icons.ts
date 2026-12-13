@@ -88,6 +88,7 @@ export const DEFAULT_ROUTE_ICONS: Record<string, string> = {
   // ── Chat sub-routes ─────────────────────────────────────────────
   'chat.overview': 'mdi:view-dashboard-outline',
   'chat.conversations': 'mdi:forum-outline',
+  'chat.access': 'mdi:account-key-outline',
 
   // ── Payment sub-routes ──────────────────────────────────────────
   'payment.orders': 'mdi:cart-outline',

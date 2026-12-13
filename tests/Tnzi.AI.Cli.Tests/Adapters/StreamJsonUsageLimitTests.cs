@@ -126,6 +126,58 @@ public class StreamJsonUsageLimitTests
         result.UsageLimitResetsAt.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("allowed", "five_hour")]
+    [InlineData("allowed_warning", "seven_day")]
+    [InlineData("rejected", "seven_day_opus")]
+    public async Task ARateLimitEvent_CarriesItsReading(string status, string window)
+    {
+        var (events, _) = await RunAsync(
+        [
+            $$"""{"type":"rate_limit_event","rate_limit_info":{"status":"{{status}}","resetsAt":{{ResetsAtSeconds}},"rateLimitType":"{{window}}"},"uuid":"r-1","session_id":"s1"}"""
+        ]);
+
+        var reading = events.ShouldHaveSingleItem().RateLimit.ShouldNotBeNull();
+        reading.Status.ShouldBe(status);
+        reading.RateLimitType.ShouldBe(window);
+        reading.ResetsAt.ShouldBe(ResetsAt);
+    }
+
+    [Fact]
+    public async Task TheRefusal_CarriesARejectedReading_WithTheRefusalsWindow()
+    {
+        var (events, _) = await RunAsync([RefusalFrame, ErrorResultFrame]);
+
+        var reading = events.ShouldHaveSingleItem().RateLimit.ShouldNotBeNull();
+        reading.Status.ShouldBe(CliRateLimitStatuses.Rejected);
+        reading.RateLimitType.ShouldBe("five_hour");
+        reading.ResetsAt.ShouldBe(ResetsAt);
+    }
+
+    [Fact]
+    public async Task ARefusalWithoutLimitInfo_TakesTheWindowOfTheEarlierRejectedEvent()
+    {
+        var (events, _) = await RunAsync(
+        [
+            $$"""{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":{{ResetsAtSeconds}},"rateLimitType":"seven_day"},"uuid":"r-1","session_id":"s1"}""",
+            $$$"""{"type":"assistant","uuid":"a-1","session_id":"s1","error":"rate_limit","is_api_error_message":true,"api_error_status":429,"api_error":"usage_limit_reached","message":{"role":"assistant","model":"<synthetic>","content":[{"type":"text","text":"{{{Notice}}}"}]}}""",
+            ErrorResultFrame
+        ]);
+
+        var refusal = events.Single(e => e.Status == "usage_limit").RateLimit.ShouldNotBeNull();
+        refusal.Status.ShouldBe(CliRateLimitStatuses.Rejected);
+        refusal.RateLimitType.ShouldBe("seven_day");
+        refusal.ResetsAt.ShouldBe(ResetsAt);
+    }
+
+    [Fact]
+    public async Task ARateLimitEventWithoutInfo_HasNoReading()
+    {
+        var (events, _) = await RunAsync(["""{"type":"rate_limit_event","uuid":"r-1","session_id":"s1"}"""]);
+
+        events.ShouldHaveSingleItem().RateLimit.ShouldBeNull();
+    }
+
     [Fact]
     public async Task ModelTextAboutLimits_IsJustText()
     {

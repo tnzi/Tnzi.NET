@@ -547,6 +547,7 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
             Usage = usage,
             UsageIsSessionTotal = isSessionTotal,
             TurnUsage = isSessionTotal ? _turnUsage : null,
+            MessageUsage = isSessionTotal ? null : IdentifiedMessageUsage(),
             ResumeRejected = resumeRejected,
             UsageLimitResetsAt = failure == CliRunFailureReason.UsageLimit ? _usageLimitResetsAt : null,
             Context = SelectContext(),
@@ -737,7 +738,8 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
                     Type = CliAgentEventType.Status,
                     Status = "rate_limit",
                     Content = info?.Status,
-                    SessionId = _sessionId
+                    SessionId = _sessionId,
+                    RateLimit = info?.ToReading()
                 }];
             }
 
@@ -1472,11 +1474,19 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
             _usageLimitNotice = string.IsNullOrWhiteSpace(notice) ? _usageLimitNotice : notice.Trim();
             _usageLimitResetsAt = limit?.ResetsAt ?? _rejectedRateLimit?.ResetsAt ?? _usageLimitResetsAt;
             _transcript.Append(notice);
+            // 读数：拒绝帧自己带的额度信息，没带时取之前播报过的那份 rejected；都没有也照样报一份「被拒」（窗口与重置时间未知的部分留空）
+            var refused = limit ?? _rejectedRateLimit;
             events.Add(new CliAgentEvent
             {
                 Type = CliAgentEventType.Status,
                 Status = "usage_limit",
-                Content = _usageLimitNotice
+                Content = _usageLimitNotice,
+                RateLimit = new CliRateLimitReading
+                {
+                    Status = CliRateLimitStatuses.Rejected,
+                    RateLimitType = refused?.RateLimitType,
+                    ResetsAt = _usageLimitResetsAt
+                }
             });
             return events;
         }
@@ -1591,7 +1601,11 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
             return events;
         }
 
-        foreach (var block in message.Content.Where(b => b.Type == "tool_result"))
+        var results = message.Content.Where(b => b.Type == "tool_result").ToList();
+
+        // 帧上的 tool_use_result 只属于一个工具结果：一帧带多个结果时分不清是谁的，不用它
+        var fileChanges = results.Count == 1 && !results[0].IsError ? StreamJsonFileChanges.Read(frame.ToolUseResult) : null;
+        foreach (var block in results)
         {
             var blocks = ReadBlocks(block.Content);
             events.Add(new CliAgentEvent
@@ -1601,7 +1615,8 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
                 Output = RenderBlocks(blocks),
                 OutputBlocks = blocks.Count > 0 ? blocks : null,
                 Status = block.IsError ? "failed" : "completed",
-                ParentCallId = string.IsNullOrEmpty(frame.ParentToolUseId) ? null : frame.ParentToolUseId
+                ParentCallId = string.IsNullOrEmpty(frame.ParentToolUseId) ? null : frame.ParentToolUseId,
+                FileChanges = fileChanges
             });
         }
 
@@ -1789,7 +1804,8 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
                 Questions = questions,
                 Plan = plan,
                 PlanSource = planSource,
-                Options = options
+                Options = options,
+                AcceptsMessage = true
             }
         };
     }
@@ -1877,7 +1893,8 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
                 Title = StripAnsi(request.Title ?? request.DisplayName),
                 Reason = StripAnsi(request.DecisionReason),
                 BlockedPath = request.BlockedPath,
-                Options = options
+                Options = options,
+                AcceptsMessage = true
             }
         };
     }
@@ -2106,6 +2123,12 @@ public class StreamJsonAdapter : ICliProtocolAdapter, ICliTurnContinuation, ICli
 
         return byModel;
     }
+
+    /// <summary>带 message id 的回复各自的用量（无 id 的帧以 <c>#</c> 开头的占位键记，不在其中）。</summary>
+    private Dictionary<string, CliMessageUsage> IdentifiedMessageUsage()
+        => _messageUsage
+            .Where(entry => !entry.Key.StartsWith('#'))
+            .ToDictionary(entry => entry.Key, entry => new CliMessageUsage(entry.Value.Model, ToTokenUsage(entry.Value.Usage)), StringComparer.Ordinal);
 
     private static bool HasTokens(IEnumerable<CliAgentTokenUsage> usage)
         => usage.Any(u => u.InputTokens + u.OutputTokens + u.CacheReadTokens + u.CacheWriteTokens > 0);

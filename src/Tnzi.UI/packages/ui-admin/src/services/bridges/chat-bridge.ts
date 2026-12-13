@@ -10,6 +10,7 @@
 import {
   useChatBroadcastApi,
   useChatAdminApi,
+  useChatAccessAdminApi,
   type BroadcastDto,
   type ChatStatisticsDto,
   type AdminConversationQueryDto,
@@ -19,6 +20,7 @@ import {
   type PresenceOverviewDto,
   type PresenceOverviewQueryDto,
   type BroadcastLogDto,
+  type ChatAccessOverviewDto,
 } from '@tnzi/core/services/chat'
 import { ensureOk, unwrapResult as unwrap, mapQueryToListRequest, unwrapOk } from '../_mappers'
 import type { CrudPageQuery, CrudPageResult } from '../types'
@@ -46,6 +48,13 @@ export interface ChatBridge {
   presence(query?: PresenceOverviewQueryDto): Promise<PresenceOverviewDto>
   /** Broadcast history (paged, most recent first). */
   broadcasts(params?: { pageIndex?: number; pageSize?: number }): Promise<CrudPageResult<BroadcastLogDto>>
+  /** Which roles may use chat (`chat.use`). */
+  access: {
+    /** Every role and whether it holds chat.use. */
+    overview(): Promise<ChatAccessOverviewDto>
+    /** Grant or revoke chat.use for one role. Rejects with the server message (403 guard, 400 super admin role, 501). */
+    setRole(roleId: string, canUse: boolean): Promise<void>
+  }
 }
 
 export interface ChatBridgeDeps {
@@ -54,11 +63,13 @@ export interface ChatBridgeDeps {
   /** Test path: inject mock APIs directly. */
   broadcastApi?: ReturnType<typeof useChatBroadcastApi>
   adminApi?: ReturnType<typeof useChatAdminApi>
+  accessApi?: ReturnType<typeof useChatAccessAdminApi>
 }
 
 export function createChatBridge(deps: ChatBridgeDeps = {}): ChatBridge {
   const broadcastApi = deps.broadcastApi ?? (deps.client ? useChatBroadcastApi(deps.client) : null)
   const adminApi = deps.adminApi ?? (deps.client ? useChatAdminApi(deps.client) : null)
+  const accessApi = deps.accessApi ?? (deps.client ? useChatAccessAdminApi(deps.client) : null)
 
   const noClient = (m: string) => () =>
     Promise.reject(new Error(`chat-bridge: ${m} - no HttpClient (deps.client) provided`))
@@ -106,5 +117,14 @@ export function createChatBridge(deps: ChatBridgeDeps = {}): ChatBridge {
     broadcasts: adminApi
       ? async (params) => unwrapOk(await adminApi.getBroadcasts(params))
       : noClient('broadcasts'),
+
+    access: {
+      overview: accessApi
+        ? async () => unwrapOk<ChatAccessOverviewDto>(await accessApi.getOverview())
+        : noClient('access.overview'),
+      setRole: accessApi
+        ? async (roleId, canUse) => { ensureOk(await accessApi.setRoleAccess(roleId, { canUse })) }
+        : noClient('access.setRole'),
+    },
   }
 }

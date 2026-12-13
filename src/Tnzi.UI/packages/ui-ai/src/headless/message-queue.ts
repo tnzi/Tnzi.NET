@@ -6,6 +6,8 @@
  * A reload shows it again and it goes with the page closed. This lists it over the composer, queues
  * (with attachments), edits and removes its messages, and sends one now (handed to the running
  * agent, or, where the turn cannot take it, `sendNowStopsTurn`, the server stops the turn for it).
+ * Messages the server held (the turn they waited for was stopped, failed or was interrupted, or their
+ * own turn was refused) go only when the user sends one now or resumes them all (`resume`: one turn).
  * A message the agent took in (`Delivered`) is a user message of the conversation from then on: the
  * server keeps its row until the turn that took it ends, but it is not listed here, and its row
  * going away is not a turn that went out.
@@ -16,7 +18,7 @@
  * turn is still on screen (the server can start the next turn before this page's stream of the last
  * one ends) is owed: `onDelivered` fires when that turn ends here, even though the list is empty by then.
  * Right after a turn ends the queue is read a few times in quick succession, so what the server did
- * with the waiting messages (sent them, or held them because the turn was stopped) shows at once.
+ * with the waiting messages (sent them, or held them because the turn was stopped or failed) shows at once.
  *
  * The same conversation can be open in another page, which can send, edit or remove what this one
  * lists. So the list is read again on an interval for as long as it shows anything: every
@@ -29,21 +31,42 @@
  *
  * Only a turn with a server run can be queued behind (`available`): a built-in agent's turn lives
  * in the request that started it, and the server cannot see it running.
+ *
+ * Every message is queued with a delivery (`QueuedMessageDto.delivery`): `IntoTurn` is handed to the
+ * running agent when that turn can take it, `AfterTurn` waits for the turn to end and goes with the
+ * others as the next turn. A message queued without one goes the queue's default (`delivery`, set by
+ * the `delivery` option). While it waits (`Queued` or `Held`) the user may change it (`setDelivery`);
+ * `sendNextIntoTurn` moves the first one waiting for the turn's end into the turn. Every message is
+ * queued with a client id (`QueueMessageRequestDto.clientMessageId`), so queueing it again cannot
+ * queue it twice.
  */
 import { computed, readonly, ref, shallowRef, type ComputedRef, type DeepReadonly, type Ref } from 'vue';
-import { AiChatErrorCodes, type QueuedMessageDto, type QueueMessageRequestDto, type useChatApi } from '@tnzi/core/services/ai';
+import {
+  AiChatErrorCodes,
+  type QueuedMessageDelivery,
+  type QueuedMessageDto,
+  type QueueMessageRequestDto,
+  type useChatApi,
+} from '@tnzi/core/services/ai';
 import type { ChatThreadsOperation } from './chat-errors';
+import { newClientMessageId } from './client-message-id';
 
 /** The endpoints the queue uses: `useChatApi(http)` has them. */
 export type MessageQueueApi = Pick<
   ReturnType<typeof useChatApi>,
-  'getQueue' | 'queueMessage' | 'updateQueuedMessage' | 'removeQueuedMessage' | 'sendQueuedMessageNow'
+  | 'getQueue'
+  | 'queueMessage'
+  | 'updateQueuedMessage'
+  | 'removeQueuedMessage'
+  | 'sendQueuedMessageNow'
+  | 'resumeQueue'
+  | 'setQueuedMessageDelivery'
 >;
 
 /** What the queue was doing when it failed. */
 export type MessageQueueOperation = Extract<
   ChatThreadsOperation,
-  'load-queue' | 'queue' | 'edit-queued' | 'remove-queued' | 'send-queued-now'
+  'load-queue' | 'queue' | 'edit-queued' | 'remove-queued' | 'send-queued-now' | 'resume-queue' | 'queue-delivery'
 >;
 
 /** How often the queue is read while something in it waits to go: the turn's end is the server's to hear. */
@@ -68,6 +91,11 @@ export interface MessageQueueOptions {
   /** Read the queue when the page is shown again or gains focus. Default true (in a browser). */
   readOnPageReturn?: boolean;
   /**
+   * How a message queued without a delivery of its own goes while a turn runs, read for every message
+   * (from reactive state, `delivery` follows it). Omitted or null: `IntoTurn`.
+   */
+  delivery?: () => QueuedMessageDelivery | null | undefined;
+  /**
    * A listed message went out as a turn this page did not start (and no turn streams here): follow
    * the conversation to show it.
    */
@@ -86,7 +114,9 @@ export interface MessageQueue {
   available: ComputedRef<boolean>;
   /** A turn of the conversation is on screen (what `follow` was last told). */
   running: ComputedRef<boolean>;
-  /** Ids whose edit, removal or send-now is on its way. */
+  /** How a message queued without a delivery of its own goes (the `delivery` option; `IntoTurn` by default). */
+  delivery: ComputedRef<QueuedMessageDelivery>;
+  /** Ids whose edit, removal, send-now or change of delivery is on its way. */
   busy: DeepReadonly<Ref<ReadonlySet<string>>>;
   /**
    * The conversation on screen, whether a turn of it runs, and whether that turn has a server run
@@ -98,7 +128,8 @@ export interface MessageQueue {
    * between writing the message and queueing it (reading its files) names the conversation it was written
    * in: the user may open another one meanwhile, and the message must not go there. The list shows it
    * only while that conversation is on screen. Null when there is no conversation or the server refused
-   * it (said through `onError`).
+   * it (said through `onError`). Without `delivery` it goes the queue's default (`delivery`); without
+   * `clientMessageId` it gets a fresh one.
    */
   add: (input: QueueMessageRequestDto, threadId?: string) => Promise<QueuedMessageDto | null>;
   /** New words for a queued message; false when refused (said through `onError`). */
@@ -111,6 +142,26 @@ export interface MessageQueue {
    * False when refused.
    */
   sendNow: (id: string) => Promise<boolean>;
+  /**
+   * Changes how a waiting message (`Queued` or `Held`) goes while a turn runs. False when refused (said through
+   * `onError`): one already handed over or going out cannot change (409 `AI_QUEUED_MESSAGE_DELIVERING`).
+   */
+  setDelivery: (id: string, delivery: QueuedMessageDelivery) => Promise<boolean>;
+  /**
+   * While a turn runs: the first `Queued` message waiting for the turn to end (`AfterTurn`), in the order they
+   * go, is switched to go into the turn. Nothing else changes. False when there is none, nothing runs, or the
+   * server refused.
+   */
+  sendNextIntoTurn: () => Promise<boolean>;
+  /** How many listed messages are held (they go only when someone acts on them). */
+  held: ComputedRef<number>;
+  /** A resume is on its way. */
+  resuming: ComputedRef<boolean>;
+  /**
+   * Resumes every held message: they go as one turn in the order written, at once when no turn runs, after
+   * the running one otherwise (nothing is stopped). False when refused (said through `onError`).
+   */
+  resume: () => Promise<boolean>;
   /** Reads the queue now. */
   refresh: () => Promise<void>;
   dispose: () => void;
@@ -144,6 +195,16 @@ export function isChangeable(item: QueuedMessageDto): boolean {
   return item.state === 'Queued' || item.state === 'Held';
 }
 
+/** How it goes while a turn runs; a row from a server that does not say goes into the turn. */
+export function deliveryOf(item: QueuedMessageDto): QueuedMessageDelivery {
+  return item.delivery === 'AfterTurn' ? 'AfterTurn' : 'IntoTurn';
+}
+
+/** The first message still waiting (`Queued`) for the turn to end, in the order they go; undefined when none does. */
+export function nextAfterTurn(items: readonly QueuedMessageDto[]): QueuedMessageDto | undefined {
+  return items.find((m) => m.state === 'Queued' && deliveryOf(m) === 'AfterTurn');
+}
+
 /** Whether something waits to go by itself, so the queue is read often to see it go (held and taken-in ones do not). */
 export function waitsToGo(items: readonly QueuedMessageDto[]): boolean {
   return items.some((m) => m.state !== 'Held' && !takenIn(m));
@@ -153,15 +214,19 @@ export function waitsToGo(items: readonly QueuedMessageDto[]): boolean {
  * What the line under a queued message says about where it stands: `sending` (going out now),
  * `next` (goes next, by itself), `handed` (written to the running agent, which reads it after its
  * current step; it is not in the conversation until the agent takes it in), `stopped` (held: the
- * turn it waited for was stopped), `failed` (held: its turn was refused, its sending interrupted, or
- * the agent did not take it), `waiting` (nothing to say).
+ * turn it waited for was stopped), `turn-failed` (held: the turn it waited for, or was handed to,
+ * failed or was interrupted), `failed` (held: its turn was refused, its sending interrupted, or the
+ * agent did not take it), `waiting` (nothing to say).
  */
-export type QueuedLine = 'waiting' | 'next' | 'sending' | 'handed' | 'stopped' | 'failed';
+export type QueuedLine = 'waiting' | 'next' | 'sending' | 'handed' | 'stopped' | 'turn-failed' | 'failed';
 
 export function queuedLine(item: QueuedMessageDto): QueuedLine {
   if (item.state === 'Delivering') return 'sending';
   if (item.state === 'HandedOver') return 'handed';
-  if (item.state === 'Held') return heldBecauseStopped(item) ? 'stopped' : 'failed';
+  if (item.state === 'Held') {
+    if (heldBecauseStopped(item)) return 'stopped';
+    return item.failureCode === AiChatErrorCodes.QueuedTurnFailed ? 'turn-failed' : 'failed';
+  }
   return item.sendNow ? 'next' : 'waiting';
 }
 
@@ -195,6 +260,7 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
   /** The rows as the server has them, taken-in ones too: their going must not read as a turn that went out. */
   const rows = shallowRef<readonly QueuedMessageDto[]>([]);
   const busy = ref<ReadonlySet<string>>(new Set());
+  const isResuming = ref(false);
   const threadId = ref<string | null>(null);
   const isRunning = ref(false);
   const serverRun = ref(false);
@@ -278,19 +344,42 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     busy.value = next;
   }
 
-  /** Replaces one message as the server now has it (or takes it off when it went at once). */
+  /**
+   * Replaces one message as the server now has it, where it was (a new one goes last), or takes it off
+   * when it went at once.
+   */
   function place(id: string, changed: QueuedMessageDto | null): void {
     ticket++;
-    const others = rows.value.filter((m) => m.id !== id);
-    rows.value = inSendingOrder(changed ? [...others, changed] : others);
+    const listed = rows.value.some((m) => m.id === id);
+    const next = !changed
+      ? rows.value.filter((m) => m.id !== id)
+      : listed
+        ? rows.value.map((m) => (m.id === id ? changed : m))
+        : [...rows.value, changed];
+    rows.value = inSendingOrder(next);
     schedule();
+  }
+
+  function defaultDelivery(): QueuedMessageDelivery {
+    return options.delivery?.() === 'AfterTurn' ? 'AfterTurn' : 'IntoTurn';
+  }
+
+  /** The request as sent: a client id always, a delivery only when it is `AfterTurn` (the server reads none as `IntoTurn`). */
+  function queueRequest(input: QueueMessageRequestDto): QueueMessageRequestDto {
+    const { delivery: asked, clientMessageId, ...rest } = input;
+    const delivery = asked ?? defaultDelivery();
+    return {
+      ...rest,
+      ...(delivery === 'AfterTurn' ? { delivery } : {}),
+      clientMessageId: clientMessageId ?? newClientMessageId(),
+    };
   }
 
   async function add(input: QueueMessageRequestDto, target?: string): Promise<QueuedMessageDto | null> {
     const id = target ?? threadId.value;
     if (!id) return null;
     try {
-      const result = await options.api.queueMessage(id, input);
+      const result = await options.api.queueMessage(id, queueRequest(input));
       if (!result.succeeded || !result.data) {
         options.onError?.('queue', result);
         return null;
@@ -402,6 +491,69 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     }
   }
 
+  async function setDelivery(messageId: string, delivery: QueuedMessageDelivery): Promise<boolean> {
+    const id = threadId.value;
+    if (!id) return false;
+    markBusy(messageId, true);
+    try {
+      const result = await options.api.setQueuedMessageDelivery(id, messageId, delivery);
+      if (!result.succeeded || !result.data) {
+        options.onError?.('queue-delivery', result);
+        void refresh();
+        return false;
+      }
+      if (id === threadId.value) place(messageId, result.data);
+      return true;
+    } catch (error) {
+      options.onError?.('queue-delivery', error);
+      void refresh();
+      return false;
+    } finally {
+      markBusy(messageId, false);
+    }
+  }
+
+  async function sendNextIntoTurn(): Promise<boolean> {
+    if (!isRunning.value) return false;
+    const next = nextAfterTurn(rows.value.filter((m) => !busy.value.has(m.id)));
+    return next ? setDelivery(next.id, 'IntoTurn') : false;
+  }
+
+  async function resume(): Promise<boolean> {
+    const id = threadId.value;
+    if (!id || isResuming.value) return false;
+    const before = rows.value;
+    isResuming.value = true;
+    try {
+      const result = await options.api.resumeQueue(id);
+      if (!result.succeeded) {
+        options.onError?.('resume-queue', result);
+        void refresh();
+        return false;
+      }
+      if (id === threadId.value && !disposed) {
+        ticket++;
+        const after = result.data ?? [];
+        // Held ones gone from the list went out as a turn this page did not start: follow the conversation.
+        const still = new Set(after.map((m) => m.id));
+        const went = before.some((m) => m.state === 'Held' && !still.has(m.id));
+        rows.value = inSendingOrder(after);
+        schedule();
+        if (went) {
+          if (isRunning.value) followOwed = true;
+          else deliver();
+        }
+      }
+      return true;
+    } catch (error) {
+      options.onError?.('resume-queue', error);
+      void refresh();
+      return false;
+    } finally {
+      isResuming.value = false;
+    }
+  }
+
   function follow(next: string | null | undefined, running: boolean, run: boolean): void {
     const id = next ?? null;
     const wasRunning = isRunning.value;
@@ -458,6 +610,7 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
 
   return {
     items: computed(() => rows.value.filter((m) => !takenIn(m))),
+    delivery: computed(defaultDelivery),
     available: computed(() => serverRun.value && !!threadId.value),
     running: computed(() => isRunning.value),
     busy: readonly(busy),
@@ -466,6 +619,11 @@ export function createMessageQueue(options: MessageQueueOptions): MessageQueue {
     edit,
     remove,
     sendNow,
+    setDelivery,
+    sendNextIntoTurn,
+    held: computed(() => rows.value.filter((m) => m.state === 'Held').length),
+    resuming: computed(() => isResuming.value),
+    resume,
     refresh,
     dispose,
   };

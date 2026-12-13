@@ -78,7 +78,7 @@ function setRating(n: number): void {
   gap: 16px;
   padding: 10px 2px 6px;
   border-top: 1px solid var(--tnzi-ai-divider, #ececec);
-  font-size: var(--tnzi-ai-font-size-sm);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   color: var(--tnzi-ai-text-secondary, #6a6a6a);
 }
 .t-task-done-row__label {
@@ -114,7 +114,7 @@ function setRating(n: number): void {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--tnzi-ai-font-size-lg);
+  font-size: var(--tnzi-ai-control-icon-size-sm);
   border-radius: var(--tnzi-ai-radius-inner);
   transition: transform 150ms cubic-bezier(0.4, 0, 0.2, 1);
 }

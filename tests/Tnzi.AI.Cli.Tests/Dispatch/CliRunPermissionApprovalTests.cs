@@ -1,3 +1,5 @@
+using Tnzi.EventBus;
+
 namespace Tnzi.AI.Cli.Tests;
 
 /// <summary>
@@ -28,6 +30,10 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
     private readonly string _configuredLocalRoot = TestScratch.NewPath("approval-cfg");
     private readonly string _databaseDirectory = TestScratch.CreateDirectory("approval-db");
     private readonly List<IServiceScope> _executorScopes = [];
+    private readonly ConcurrentQueue<IEvent> _published = new();
+
+    /// <summary>宣告请求的那一刻，它的请求事件在不在库里（按请求 id）。</summary>
+    private readonly ConcurrentDictionary<Guid, bool> _listedWhenAnnounced = new();
     private Mock<IPermissionChecker>? _permissionChecker;
 
     public CliRunPermissionApprovalTests()
@@ -256,6 +262,52 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
     }
 
     /// <summary>
+    /// 等人回答时发布 <see cref="CliRunPermissionRequestedEvent"/>：请求事件落库之后（此刻列得出它）、每个请求一次，
+    /// 服务端重启、重新附着后重放到同一个请求不再发；回答写出后发一条 <see cref="CliRunPermissionResolvedEvent"/>。
+    /// </summary>
+    [Fact]
+    public async Task WaitingForTheUser_IsPublishedOnceTheRequestIsListed_OnceAcrossARestart_AndItsAnswerToo()
+    {
+        var remote = Remote(handle: "proc-e", onAnswer: _ => [ToolResult, Finished]);
+        var host = await CreateHostAsync(remote);
+        var run = await SeedClaimedRunAsync(attended: true);
+
+        Guid requestId;
+        using (var shutdown = new CancellationTokenSource())
+        {
+            var execution = CreateExecutor(host).ExecuteAsync(run.Id, shutdown.Token);
+            requestId = CliRunMessageConverter.DeserializePermission((await WaitForRequestAsync(run.Id)).PermissionJson)!.RequestId!.Value;
+            await WaitUntilAsync(() => Task.FromResult(_published.OfType<CliRunPermissionRequestedEvent>().Any()));
+            await shutdown.CancelAsync();
+            await execution.WaitAsync(TestTimeout);
+        }
+
+        var requested = _published.OfType<CliRunPermissionRequestedEvent>().ShouldHaveSingleItem();
+        requested.RunId.ShouldBe(run.Id);
+        requested.RequestId.ShouldBe(requestId);
+        requested.ThreadId.ShouldBe(ThreadId);
+        requested.AgentId.ShouldBe(AgentId);
+        requested.UserId.ShouldBe(TestHelper.DefaultTestUserId);
+        requested.Kind.ShouldBe(CliInteractionKinds.Permission);
+        requested.Tool.ShouldBe("Bash");
+        _listedWhenAnnounced[requestId].ShouldBeTrue("the request event is recorded before the request is announced");
+        _published.OfType<CliRunPermissionResolvedEvent>().ShouldBeEmpty("a detached run keeps its request waiting");
+
+        (await CreateDispatcher().AnswerPermissionAsync(run.Id, requestId,
+            new CliPermissionAnswerDto { OptionId = CliPermissionOptionKinds.AllowOnce })).Succeeded.ShouldBeTrue();
+        (await CreateProcessor().TryClaimReattachAsync(CancellationToken.None)).ShouldBe(run.Id);
+        host.OnReattach = _ => CliReattachResult.Attached(remote.Connect());
+        await CreateExecutor(host).ExecuteAsync(run.Id, CancellationToken.None).WaitAsync(TestTimeout);
+
+        (await ReloadAsync(run.Id)).Status.ShouldBe(CliRunStatus.Completed);
+        _published.OfType<CliRunPermissionRequestedEvent>().Count().ShouldBe(1, "the replay meets the same request; it was announced before the restart");
+        var resolved = _published.OfType<CliRunPermissionResolvedEvent>().ShouldHaveSingleItem();
+        resolved.RequestId.ShouldBe(requestId);
+        resolved.Status.ShouldBe(CliPermissionStatus.Allowed);
+        _published.OfType<CliRunFinishedEvent>().ShouldHaveSingleItem().RunId.ShouldBe(run.Id);
+    }
+
+    /// <summary>
     /// 停机前已经写给 CLI 的回答：重放到它的序号时原样交回适配器（那一行 stdin 不再发），之后的事件不重不漏。
     /// </summary>
     [Fact]
@@ -417,6 +469,81 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
         again.Code.ShouldBe(409);
         again.ErrorCode.ShouldBe(ErrorCodes.CliPermissionRequestClosed);
         (await RequestRowAsync(requestId)).Status.ShouldBe(CliPermissionStatus.Denied);
+
+        // 第二台设备拿到的是第一份回答，而不只是「关了」
+        var resolution = again.ErrorDetails.ShouldBeOfType<CliPermissionResolutionDto>();
+        resolution.RequestId.ShouldBe(requestId);
+        resolution.Status.ShouldBe(CliPermissionStatus.Denied);
+        resolution.OptionId.ShouldBe(CliPermissionOptionKinds.RejectOnce);
+        resolution.OptionLabel.ShouldBe("Deny");
+        resolution.AnsweredBy.ShouldBe(TestHelper.DefaultTestUserId);
+        resolution.ResolvedAt.ShouldNotBeNull();
+    }
+
+    [Fact]
+    public async Task ATimedOutRequest_AnswersItsOutcomeToALateAnswer()
+    {
+        var (runId, requestId) = await SeedWaitingRequestAsync(TestHelper.DefaultTestUserId);
+        await DbContext.Set<CliRunPermissionRequest>().Where(r => r.Id == requestId)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Status, CliPermissionStatus.TimedOut));
+
+        var late = await CreateDispatcher().AnswerPermissionAsync(runId, requestId, new CliPermissionAnswerDto { OptionId = CliPermissionOptionKinds.AllowOnce });
+        late.Code.ShouldBe(409);
+        var resolution = late.ErrorDetails.ShouldBeOfType<CliPermissionResolutionDto>();
+        resolution.Status.ShouldBe(CliPermissionStatus.TimedOut);
+        resolution.OptionId.ShouldBeNull();
+    }
+
+    // ── 从另一段对话替同一个人回答 ────────────────────────────────────────────
+
+    [Fact]
+    public async Task OnBehalf_TheRunsOwnerAnswersWithoutACurrentUser_ThroughTheConsumersCheck_FirstAnswerWins()
+    {
+        var owner = SomeoneElse;
+        var (runId, requestId) = await SeedWaitingRequestAsync(owner);
+        var answer = new CliPermissionAnswerDto { OptionId = CliPermissionOptionKinds.AllowOnce, ResolvedOn = "conversation" };
+        CliPermissionAnswerScope? seen = null;
+
+        // 不是派出者：消费方的检查都不问
+        var stranger = await CreateDispatcher().AnswerPermissionOnBehalfAsync(runId, requestId, answer,
+            new CliPermissionAnswerAuthority { UserId = TestHelper.DefaultTestUserId, Authorize = (_, _) => Task.FromResult(true) });
+        stranger.Code.ShouldBe(404);
+
+        // 消费方的检查说不
+        var refused = await CreateDispatcher().AnswerPermissionOnBehalfAsync(runId, requestId, answer,
+            new CliPermissionAnswerAuthority { UserId = owner, Authorize = (_, _) => Task.FromResult(false) });
+        refused.Code.ShouldBe(404);
+        (await RequestRowAsync(requestId)).Status.ShouldBe(CliPermissionStatus.Pending);
+
+        var answered = await CreateDispatcher().AnswerPermissionOnBehalfAsync(runId, requestId, answer,
+            new CliPermissionAnswerAuthority
+            {
+                UserId = owner,
+                Authorize = (scope, _) =>
+                {
+                    seen = scope;
+                    return Task.FromResult(true);
+                }
+            });
+        answered.Succeeded.ShouldBeTrue(answered.Message);
+        seen.ShouldNotBeNull();
+        seen.RunId.ShouldBe(runId);
+        seen.RequestId.ShouldBe(requestId);
+        seen.CreatorId.ShouldBe(owner);
+        seen.AgentId.ShouldBe(AgentId);
+        seen.Tool.ShouldBe("Bash");
+
+        var row = await RequestRowAsync(requestId);
+        row.Status.ShouldBe(CliPermissionStatus.Allowed);
+        row.AnsweredById.ShouldBe(owner);
+        row.ResolvedOn.ShouldBe("conversation");
+
+        // 原对话里晚到的回答：409，带着先到的那一份
+        _permissionChecker!.Setup(p => p.IsGrantedAsync(CliPermissions.CliRunExecute)).ReturnsAsync(true);
+        var late = await CreateDispatcher().AnswerPermissionAsync(runId, requestId,
+            new CliPermissionAnswerDto { OptionId = CliPermissionOptionKinds.RejectOnce });
+        late.Code.ShouldBe(409);
+        late.ErrorDetails.ShouldBeOfType<CliPermissionResolutionDto>().Status.ShouldBe(CliPermissionStatus.Allowed);
     }
 
     /// <summary>运行进入终态（含宿主死掉之后的租约回收），还没写给 CLI 的请求随之结束，不会永远挂在「等回答」上。</summary>
@@ -681,6 +808,28 @@ public class CliRunPermissionApprovalTests : IntegratedTestBase<CliBudgetDbConte
             ServiceProvider.GetRequiredService<ICurrentTenant>(),
             NullLogger<CliRunExecutor>.Instance,
             ServiceProvider.GetRequiredService<IServiceScopeFactory>(),
+            eventBus: RecordingBus(),
             permissionRepository: services.GetRequiredService<IRepository<CliRunPermissionRequest, Guid>>());
+    }
+
+    private IEventBus RecordingBus()
+    {
+        var bus = new Mock<IEventBus>();
+        bus.Setup(b => b.PublishAsync(It.IsAny<CliRunPermissionRequestedEvent>(), It.IsAny<CancellationToken>()))
+            .Returns<CliRunPermissionRequestedEvent, CancellationToken>(async (e, _) =>
+            {
+                using var scope = ServiceProvider.CreateScope();
+                var messages = scope.ServiceProvider.GetRequiredService<IRepository<CliRunMessage, Guid>>();
+                _listedWhenAnnounced[e.RequestId] = await messages.AsQueryable().IgnoreQueryFilters()
+                    .AnyAsync(m => m.RunId == e.RunId && m.Type == CliAgentEventType.PermissionRequest);
+                _published.Enqueue(e);
+            });
+        bus.Setup(b => b.PublishAsync(It.IsAny<CliRunPermissionResolvedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CliRunPermissionResolvedEvent, CancellationToken>((e, _) => _published.Enqueue(e))
+            .Returns(Task.CompletedTask);
+        bus.Setup(b => b.PublishAsync(It.IsAny<CliRunFinishedEvent>(), It.IsAny<CancellationToken>()))
+            .Callback<CliRunFinishedEvent, CancellationToken>((e, _) => _published.Enqueue(e))
+            .Returns(Task.CompletedTask);
+        return bus.Object;
     }
 }

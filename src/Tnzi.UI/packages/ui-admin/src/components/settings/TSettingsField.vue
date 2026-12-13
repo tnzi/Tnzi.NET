@@ -219,11 +219,11 @@ const fieldDescription = computed(() => {
 .t-settings-field__error {
   margin-top: 4px;
   font-size: 12px;
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 .t-settings-field__required {
   margin-left: 2px;
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
 }
 @media (max-width: 767px) {
   .t-settings-field__row {

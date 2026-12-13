@@ -158,6 +158,20 @@ describe('sidebar row geometry', () => {
     expect(sharedCss).toMatch(/--tnzi-ai-sidebar-selected:\s*rgba\(255, 255, 255, 0\.15\)/);
   });
 
+  it("an inline group's row is one more row of the run: row box, row pitch, no section gap", () => {
+    /* "More" used to be a titled section: a section gap, a heading box, then
+       the next section's gap, a band of empty height between the primary
+       entries and the history. Inline, its row is a `.t-sidebar-nav__item`
+       (same height and padding as the entries) and the group after the run
+       takes only the rows' 1px gap. */
+    expect(nav).toMatch(/class="t-sidebar-nav__item t-sidebar-nav__toggle"/);
+    expect(declaration(nav, '.t-sidebar-nav__items', 'gap')).toBe('1px');
+    expect(
+      declaration(nav, '.t-sidebar-nav__group + .t-sidebar-nav__group.t-sidebar-nav__group--inline', 'margin-top'),
+    ).toBe('1px');
+    expect(ruleBody(nav, '.t-sidebar-nav__toggle')).not.toMatch(/height|padding/);
+  });
+
   it('every sidebar heading uses the one shared heading style', () => {
     /* The conversation list's heading and a titled nav group's heading used to
        be two styles (13px / 400 against 11px / 500 / letter-spaced) that read

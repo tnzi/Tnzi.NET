@@ -11,6 +11,8 @@ export type { StatusType } from './TStatusBadge.vue'
 export { default as TRelativeTime } from './TRelativeTime.vue'
 export { default as TButtonIcon } from './TButtonIcon.vue'
 export { default as THint } from './THint.vue'
+// Spinner / error-with-Retry / content for anything that reads its data.
+export { default as TLoadState } from './TLoadState.vue'
 export { default as TSourceBadge } from './TSourceBadge.vue'
 export type { SourceKind } from './TSourceBadge.vue'
 export { default as TStatToCards } from './TStatToCards.vue'

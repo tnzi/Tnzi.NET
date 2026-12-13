@@ -414,7 +414,7 @@ watch(() => appStore.siderCollapse, () => void nextTick(updateScrollShadows))
    theme color (the soybean reference renders "SoybeanAdmin" in
    rgb(100,108,255) 紫). Our previous base-text override was wrong. */
 .t-admin-sidebar__header :deep(.t-system-logo__title) {
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
   font-size: 16px;
   font-weight: 600;
 }
@@ -434,12 +434,12 @@ watch(() => appStore.siderCollapse, () => void nextTick(updateScrollShadows))
   --n-item-height: var(--tnzi-admin-menu-item-height, 40px);
   --n-item-icon-size: 18px;
   --n-item-text-color-hover: var(--tnzi-primary);
-  --n-item-text-color-active: var(--tnzi-primary);
-  --n-item-text-color-active-hover: var(--tnzi-primary);
+  --n-item-text-color-active: var(--tnzi-admin-sider-item-active-color, var(--tnzi-primary));
+  --n-item-text-color-active-hover: var(--tnzi-admin-sider-item-active-color, var(--tnzi-primary));
   --n-item-color-hover: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.06);
-  --n-item-color-active: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.1);
-  --n-item-color-active-hover: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.14);
-  --n-item-color-active-collapsed: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.1);
+  --n-item-color-active: var(--tnzi-admin-sider-item-active-bg, rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.1));
+  --n-item-color-active-hover: var(--tnzi-admin-sider-item-active-bg, rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.14));
+  --n-item-color-active-collapsed: var(--tnzi-admin-sider-item-active-bg, rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.1));
   --n-font-size: 14px;
 }
 
@@ -514,9 +514,9 @@ watch(() => appStore.siderCollapse, () => void nextTick(updateScrollShadows))
      vertical-mix differentiates by lowering active alpha + greying
      hover. Mirrors soybean's first-level-menu styling. */
   --n-item-color-hover: rgb(0 0 0 / 0.06);
-  --n-item-color-active: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.10);
-  --n-item-color-active-hover: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.14);
-  --n-item-color-active-collapsed: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.10);
+  --n-item-color-active: var(--tnzi-admin-sider-item-active-bg, rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.10));
+  --n-item-color-active-hover: var(--tnzi-admin-sider-item-active-bg, rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.14));
+  --n-item-color-active-collapsed: var(--tnzi-admin-sider-item-active-bg, rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.10));
 }
 
 /* Phase B - inverted (dark) sider variant. Soybean's `themeStore.sider.inverted`
@@ -568,9 +568,9 @@ watch(() => appStore.siderCollapse, () => void nextTick(updateScrollShadows))
 .t-admin-sidebar--surface-light .t-admin-sidebar__body :deep(.n-menu) {
   --n-item-text-color: var(--tnzi-admin-sider-fg, var(--tnzi-admin-surface-light-text, rgba(0, 0, 0, 0.88)));
   --n-item-text-color-hover: var(--tnzi-primary);
-  --n-item-text-color-active: var(--tnzi-primary);
+  --n-item-text-color-active: var(--tnzi-admin-sider-item-active-color, var(--tnzi-primary));
   --n-item-color-hover: var(--tnzi-admin-surface-light-hover-bg, rgb(var(--tnzi-primary-rgb) / 0.06));
-  --n-item-color-active: var(--tnzi-admin-surface-light-active-bg, rgb(var(--tnzi-primary-rgb) / 0.1));
+  --n-item-color-active: var(--tnzi-admin-sider-item-active-bg, var(--tnzi-admin-surface-light-active-bg, rgb(var(--tnzi-primary-rgb) / 0.1)));
 }
 
 </style>

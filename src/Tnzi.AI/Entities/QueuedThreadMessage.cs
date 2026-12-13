@@ -13,7 +13,8 @@ namespace Tnzi.AI.Entities;
 /// 允许的模型、元数据的限制与用户自己发消息时一样。
 /// </para>
 /// <para>
-/// 作为新一轮发出的消息这一行就删除；交给进程并被收下的，在收下它的那一轮结束时删除。线程删除时连同它的排队消息一起清理。
+/// 作为新一轮发出的消息、交给进程并被收下且收下它的那一轮已经结束的消息，这一行成为 <see cref="QueuedMessageState.Sent"/>，
+/// 只留作「已经发出」的凭据，过了 <c>AI:Chat:Queue:SentRetention</c> 删除。线程删除时连同它的排队消息一起清理。
 /// 附件与聊天附件存在同一张表（<c>AgentAttachment</c>，<c>Origin = Upload</c>，挂在线程上、还没有消息），id 记在
 /// <see cref="AttachmentIds"/>；消息写进线程时它们挂到那条消息上。
 /// </para>
@@ -64,6 +65,21 @@ public class QueuedThreadMessage : CreationAuditedEntity<Guid>, IMultiTenant
     /// </summary>
     public Guid? AfterRunId { get; set; }
 
+    /// <summary>
+    /// 线程上有一轮在跑时怎么交出：<see cref="QueuedMessageDelivery.IntoTurn"/> 交给那一轮（收得下时），
+    /// <see cref="QueuedMessageDelivery.AfterTurn"/> 等它结束。只在还没交出时能改。
+    /// </summary>
+    public QueuedMessageDelivery Delivery { get; set; }
+
+    /// <summary>
+    /// 客户端给这条消息起的 id（<c>QueueMessageRequestDto.ClientMessageId</c>）：同一条线程里同一个 id 只排一次，
+    /// 再排一次答已有的这一行（请求断在半路、客户端不知道排上没有时可以放心再发）。没给时为 null。
+    /// </summary>
+    public Guid? ClientMessageId { get; set; }
+
+    /// <summary>成为 <see cref="QueuedMessageState.Sent"/> 的时间（UTC）：扫描据此在 <c>SentRetention</c> 之后删掉这一行。</summary>
+    public DateTime? SentAt { get; set; }
+
     /// <summary>用户要求立即单独发出：它排在最前，单独作为下一轮发出，其余消息等它启动的那一轮结束。</summary>
     public bool SendNow { get; set; }
 
@@ -90,7 +106,10 @@ public class QueuedThreadMessage : CreationAuditedEntity<Guid>, IMultiTenant
     /// <summary>交给进程的时间（UTC）。</summary>
     public DateTime? HandedOverAt { get; set; }
 
-    /// <summary>agent 收下之后写进线程的那条用户消息（<see cref="QueuedMessageState.Delivered"/> 时才有）。</summary>
+    /// <summary>
+    /// 它成了线程里的哪条用户消息：agent 收下它时写下的那条（<see cref="QueuedMessageState.Delivered"/>），或者它作为新一轮发出时
+    /// 那一轮的用户消息（<see cref="QueuedMessageState.Sent"/>；说不出来时为 null）。
+    /// </summary>
     public Guid? ThreadMessageId { get; set; }
 
     /// <summary>所属线程（导航）。</summary>

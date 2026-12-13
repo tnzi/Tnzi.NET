@@ -50,7 +50,7 @@ const isOpen = ref(props.defaultOpen);
       </div>
     </div>
   </div>
-  <div v-else class="flex items-start gap-2 py-1 text-sm t-task-item__muted">
+  <div v-else class="flex items-start gap-2 py-1 text-chat-label t-task-item__muted">
     <slot />
     <div v-if="files.length > 0" class="flex flex-wrap gap-1">
       <span
@@ -69,7 +69,7 @@ const isOpen = ref(props.defaultOpen);
   align-items: center;
   gap: 8px;
   padding: 6px 8px;
-  font-size: var(--tnzi-ai-font-size-md);
+  font-size: var(--tnzi-ai-chat-font-size-label);
   border-radius: var(--tnzi-ai-control-radius-tiny);
   background: none;
   border: none;
@@ -91,7 +91,7 @@ const isOpen = ref(props.defaultOpen);
 .t-task-item__file-badge {
   display: inline-block;
   font-family: monospace;
-  font-size: var(--tnzi-ai-font-size-2xs);
+  font-size: var(--tnzi-ai-chat-font-size-badge);
   padding: 1px 6px;
   border-radius: var(--tnzi-ai-radius-inner);
   background: var(--tnzi-ai-fill-secondary);

@@ -27,6 +27,7 @@
     :cols="{ xs: 1, sm: 2, lg: 3 }"
     :form-modal-width="860"
     :row-actions="rowActions"
+    v-bind="$attrs"
   >
     <!-- A template is a piece of content, so the card shows a slice of the body
          instead of listing its metadata across seven columns. Clicking it opens
@@ -112,6 +113,11 @@ import { templateColumns, templateFormSchema, templateFormSections } from './tem
 import { makePageTranslator } from '../_shared/translate'
 import type { TemplateInfoDto } from '@tnzi/core/services/template'
 import { truncate } from '@tnzi/core/utils'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 type TemplateRow = TemplateInfoDto & { id: string }
 
@@ -254,7 +260,7 @@ function bodyExcerpt(row: TemplateInfoDto): string {
   padding: 12px;
   border: 1px solid var(--tnzi-error, #d03050);
   border-radius: 6px;
-  color: var(--tnzi-error, #d03050);
+  color: var(--tnzi-error-text, var(--tnzi-error, #d03050));
   font-size: 13px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

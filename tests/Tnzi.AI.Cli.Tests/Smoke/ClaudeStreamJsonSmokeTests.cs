@@ -165,7 +165,8 @@ public class ClaudeStreamJsonSmokeTests
                     ToolName = call.ToolName,
                     Arguments = call.Arguments.Clone(),
                     Services = call.Services,
-                    Caller = call.Caller
+                    Caller = call.Caller,
+                    ToolCallId = call.ToolCallId
                 });
                 return Task.FromResult(new CallToolResult { Content = [new TextContentBlock { Text = $"relay-output-{nonce}" }] });
             }
@@ -194,8 +195,12 @@ public class ClaudeStreamJsonSmokeTests
         call.Caller.CreatorId.ShouldBe(WriteBackServer.CreatorId);
         call.Caller.ThreadId.ShouldBe(WriteBackServer.ThreadId);
 
-        events.ShouldContain(e => e.Type == CliAgentEventType.ToolUse && e.Tool != null && e.Tool.Contains("relay_command"));
+        var toolUse = events.First(e => e.Type == CliAgentEventType.ToolUse && e.Tool != null && e.Tool.Contains("relay_command"));
         string.Concat(events.Where(e => e.Type == CliAgentEventType.Text).Select(e => e.Content)).ShouldContain(nonce);
+
+        // The CLI puts the model's tool_use id in the request's _meta: the handler gets the same id the stream reports.
+        call.ToolCallId.ShouldNotBeNullOrWhiteSpace();
+        call.ToolCallId.ShouldBe(toolUse.CallId);
     }
 
     /// <summary>

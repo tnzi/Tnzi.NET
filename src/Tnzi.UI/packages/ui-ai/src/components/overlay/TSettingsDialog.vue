@@ -9,10 +9,15 @@
  * `narrowBreakpoint`), so it shares the dialog's chrome, focus trap, Escape,
  * stacking, page scroll lock, phone back gesture and `beforeClose` with every
  * other dialog of the package. The dialog's title is its accessible name and
- * its header. The pane has no heading of its own: the open section is already
- * marked in the list beside it; the pane is a region named after the section.
+ * its header. By default the pane has no heading of its own: the open section
+ * is already marked in the list beside it; the pane is a region named after the
+ * section (see `paneHeading` for the exception).
  * The pane is a dialog content page (`TContentPage variant="dialog"` inside it
  * takes its full width; what renders in it packs tighter).
+ * The pane's gutter each side is `--tnzi-ai-settings-pane-padding-x` (24px)
+ * in the centred dialog and `--tnzi-ai-settings-pane-padding-x-narrow` (14px)
+ * in the narrow sheet: a section that lines up with that edge, or reaches past
+ * it (`margin: 0 calc(-1 * var(...))`), reads them rather than the numbers.
  * Under the head the rail and the pane start one gap down (`--t-settings-top`,
  * 8px), so the first section and the pane's first row, or a content page's
  * toolbar controls, line up; a pane brings no top padding of its own.
@@ -28,20 +33,40 @@
  * (`badge`, with `badgeLabel` for a screen reader). `#lead` goes above the
  * pane's content.
  *
+ * Groups are set apart by a gap; `groupLabels` gives a group a heading (keyed
+ * by the sections' `group`). A section's `tip` explains it: when a section has
+ * one, each pane is headed with its section's name (`paneHeading`, on by
+ * default once any section has a tip) and the tip is a `TInfoTip` beside that
+ * heading, with the content it explains rather than on the list entry.
+ *
  * Two optional blocks sit above the list, for a settings surface that has grown:
  * the account (`showAccount`, with a switcher button when `switchable`) and a
  * filter box (`searchable`). `#rail-header` replaces both; `#rail-footer` goes
  * under the list.
+ *
+ * Settings search: given a `searchIndex` (one `SettingsIndexEntry` per
+ * setting), the box searches settings rather than section names, and while
+ * something is typed the section list gives way to up to 50 settings found
+ * (`searchSettings`). Choosing one opens its section, waits for its row
+ * (`TSettingRow anchor`) to render, opens the folding groups around it,
+ * scrolls it to the middle and marks it for about three seconds; if the person
+ * acts meanwhile, it is left alone. Escape clears the search first, then
+ * closes. `reveal(target)` (exposed) does the same from outside: a command
+ * palette result, a link.
  */
 import { provideContentPageVariant } from '../../headless/content-page'
-import { computed, ref, toRef, watch } from 'vue'
+import { computed, provide, ref, toRef, useId, watch } from 'vue'
 import { Icon } from '@iconify/vue'
 import { TAvatar } from '@tnzi/ui/components'
 import TDialog from './TDialog.vue'
+import TInfoTip from '../controls/TInfoTip.vue'
 import type { DialogCloseReason } from './dialog-motion'
 import { useSettingsDialog, type SettingsSection } from '../../headless/useSettingsDialog'
 import { useViewportBelow } from '../../headless/useViewportBelow'
 import { useAiI18n } from '../../i18n/index'
+import { searchSettings, type SettingsIndexEntry, type SettingsRevealTarget, type SettingsSearchResult } from '../../headless/settings-search'
+import { SETTINGS_REVEAL_KEY, useSettingsReveal, type RevealOutcome } from '../../headless/settings-reveal'
+import { highlightSegments } from '../../headless/text-match'
 
 const props = withDefaults(
   defineProps<{
@@ -52,6 +77,8 @@ const props = withDefaults(
     title?: string
     /** Asked before the dialog closes (Escape, backdrop, close button, back); `false` keeps it open. */
     beforeClose?: (reason: DialogCloseReason) => boolean | void | Promise<boolean | void>
+    /** Headings of the section groups, keyed by the sections' `group`; a group without one is set apart by a gap only. */
+    groupLabels?: Readonly<Record<string, string>>
     /** Show the filter box above the section list. Worth turning on past roughly half a dozen sections. */
     searchable?: boolean
     /** Show the account at the top of the section list. */
@@ -78,8 +105,21 @@ const props = withDefaults(
      * The same word as `TDialog`'s `flush`.
      */
     flush?: boolean
+    /**
+     * The open section's name as the pane's heading, with its `tip` beside it.
+     * Unset: on when any section has a `tip`, so a dialog's panes are all
+     * headed or none is.
+     */
+    paneHeading?: boolean
+    /** One entry per setting: the search box then finds settings, and a result leads to its row. */
+    searchIndex?: readonly SettingsIndexEntry[]
+    /** Longest wait, in ms, for a revealed row to render (its section still loading). Default 5000. */
+    revealTimeout?: number
   }>(),
   {
+    searchIndex: undefined,
+    revealTimeout: 5000,
+    paneHeading: undefined,
     activeSection: undefined,
     title: undefined,
     beforeClose: undefined,
@@ -88,6 +128,7 @@ const props = withDefaults(
     narrowBreakpoint: 768,
     narrow: undefined,
     searchable: false,
+    groupLabels: undefined,
     showAccount: false,
     accountName: '',
     accountSubtitle: '',
@@ -134,7 +175,15 @@ watch(
 
 /* The pane is named after the open section (the list beside it shows which). */
 const paneLabel = computed(() => dialog.currentSection.value?.label ?? titleText.value)
+const showPaneHeading = computed(() => props.paneHeading ?? props.sections.some((section) => Boolean(section.tip)))
+const paneHeadingId = `${useId()}-pane-heading`
 provideContentPageVariant('dialog')
+/* The filter shows headings only while nothing is typed: a filtered list is a short run of matches. */
+function groupHeading(key: string | number): string {
+  if (dialog.query.value.trim() || isNarrow.value) return ''
+  return props.groupLabels?.[String(key)] ?? ''
+}
+const uid = `t-settings-${useId()}`
 const hasResults = computed(() => dialog.groupedSections.value.length > 0)
 const accountDisplayName = computed(() => props.accountName || t.value.account.fallbackName)
 
@@ -142,6 +191,68 @@ const viewportNarrow = useViewportBelow(() => props.narrowBreakpoint)
 const isNarrow = computed(() => props.narrow ?? viewportNarrow.value)
 
 const dialogRef = ref<{ panel: HTMLElement | null } | null>(null)
+const paneEl = ref<HTMLElement | null>(null)
+
+/* -- Settings search -- */
+const showSearch = computed(() => props.searchable || Boolean(props.searchIndex))
+const searching = computed(() => Boolean(props.searchIndex) && dialog.query.value.trim() !== '')
+const searchResults = computed<readonly SettingsSearchResult[]>(() =>
+  searching.value ? searchSettings(props.searchIndex ?? [], dialog.query.value, { sections: props.sections }) : [],
+)
+const resultKey = (entry: SettingsIndexEntry): string => `${entry.section}/${entry.anchor}`
+const chosenResult = ref<string | null>(null)
+watch(dialog.query, () => {
+  chosenResult.value = null
+})
+function resultPath(entry: SettingsIndexEntry): string {
+  const section = props.sections.find((s) => s.id === entry.section)?.label
+  return [section, ...(entry.path ?? [])].filter(Boolean).join(' › ')
+}
+
+const revealer = useSettingsReveal()
+provide(SETTINGS_REVEAL_KEY, { openGroups: revealer.openGroups })
+
+/**
+ * Opens the target's section and brings its row into view (see the component
+ * comment). Resolves to how it went; an unknown section changes nothing.
+ */
+async function reveal(target: SettingsRevealTarget): Promise<RevealOutcome | 'unknown-section'> {
+  if (!props.sections.some((s) => s.id === target.section)) return 'unknown-section'
+  dialog.setSection(target.section)
+  if (!target.anchor) {
+    revealer.cancel()
+    return 'revealed'
+  }
+  const outcome = await revealer.start(() => paneEl.value, target.anchor, target.groups ?? [], { timeout: props.revealTimeout })
+  revealer.openGroups.value = []
+  return outcome
+}
+
+function chooseResult(result: SettingsSearchResult): void {
+  chosenResult.value = resultKey(result.entry)
+  /* On the sheet the results cover the pane: clear the search to show it. */
+  if (isNarrow.value) dialog.query.value = ''
+  void reveal(result.entry)
+}
+
+/* Escape clears a search before it closes the dialog. */
+function guardedBeforeClose(reason: DialogCloseReason): boolean | void | Promise<boolean | void> {
+  if (reason === 'escape' && dialog.query.value !== '') {
+    dialog.query.value = ''
+    return false
+  }
+  return props.beforeClose?.(reason)
+}
+const beforeCloseHook = computed(() => (showSearch.value ? guardedBeforeClose : props.beforeClose))
+
+watch(
+  () => props.modelValue,
+  (open) => {
+    if (!open) revealer.cancel()
+  },
+)
+
+defineExpose({ reveal })
 
 /* Focus opens on the panel itself, as `TDialog` does when it has no field:
    not on the filter box or a field of the open section (a phone would raise
@@ -168,12 +279,12 @@ function setOpen(open: boolean): void {
     narrow-layout="fullscreen"
     :narrow="isNarrow"
     :close-on-back="closeOnBack"
-    :before-close="beforeClose"
+    :before-close="beforeCloseHook"
     :initial-focus="initialFocus"
     class="t-settings-dialog"
     @update:model-value="setOpen"
   >
-    <div class="t-settings" :class="{ 't-settings--sheet': isNarrow, 't-settings--flush': flush }">
+    <div class="t-settings" :class="{ 't-settings--sheet': isNarrow, 't-settings--flush': flush, 't-settings--searching': searching }">
       <div class="t-settings__rail">
         <slot name="rail-header">
           <div v-if="showAccount" class="t-settings__account">
@@ -193,7 +304,7 @@ function setOpen(open: boolean): void {
             </button>
           </div>
 
-          <div v-if="searchable" class="t-settings__search">
+          <div v-if="showSearch" class="t-settings__search">
             <Icon icon="lucide:search" class="t-settings__search-icon" aria-hidden="true" />
             <input
               v-model="dialog.query.value"
@@ -205,25 +316,57 @@ function setOpen(open: boolean): void {
           </div>
         </slot>
 
-        <nav class="t-settings__nav t-ai-scroll" :aria-label="t.settings.sections">
-          <div v-for="group in dialog.groupedSections.value" :key="group.key" class="t-settings__group">
-            <button
+        <nav v-if="searching" class="t-settings__nav t-settings__results t-ai-scroll" :aria-label="t.settings.results" data-settings-results>
+          <button
+            v-for="result in searchResults"
+            :key="resultKey(result.entry)"
+            type="button"
+            class="t-settings__item t-settings__result"
+            :class="{ 'is-active': chosenResult === resultKey(result.entry) }"
+            :aria-current="chosenResult === resultKey(result.entry) ? 'true' : undefined"
+            :data-settings-result="resultKey(result.entry)"
+            @click="chooseResult(result)"
+          >
+            <Icon v-if="result.entry.icon" :icon="result.entry.icon" class="t-settings__item-icon" aria-hidden="true" />
+            <span class="t-settings__result-text">
+              <span class="t-settings__result-title"><template v-for="(part, i) in highlightSegments(result.entry.title, result.titleRanges)" :key="i"><mark v-if="part.hit" class="t-settings__hit">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></span>
+              <span v-if="resultPath(result.entry)" class="t-settings__result-path">{{ resultPath(result.entry) }}</span>
+            </span>
+          </button>
+          <p v-if="!searchResults.length" class="t-settings__nav-empty">{{ t.settings.noResults }}</p>
+        </nav>
+        <nav v-else class="t-settings__nav t-ai-scroll" :aria-label="t.settings.sections">
+          <div
+            v-for="group in dialog.groupedSections.value"
+            :key="group.key"
+            class="t-settings__group"
+            :role="groupHeading(group.key) ? 'group' : undefined"
+            :aria-labelledby="groupHeading(group.key) ? `${uid}-group-${group.key}` : undefined"
+          >
+            <div v-if="groupHeading(group.key)" :id="`${uid}-group-${group.key}`" class="t-settings__group-title" data-section-group-title>
+              {{ groupHeading(group.key) }}
+            </div>
+            <div
               v-for="section in group.sections"
               :key="section.id"
-              type="button"
-              class="t-settings__item"
-              :class="{ 'is-active': section.id === dialog.activeSection.value }"
-              :aria-current="section.id === dialog.activeSection.value ? 'page' : undefined"
-              :data-section-id="section.id"
-              @click="dialog.setSection(section.id)"
+              class="t-settings__entry"
             >
-              <Icon v-if="section.icon" :icon="section.icon" class="t-settings__item-icon" aria-hidden="true" />
-              <span class="t-settings__item-label">{{ section.label }}</span>
-              <span v-if="section.badge" class="t-settings__badge" data-section-badge>
-                <span aria-hidden="true">{{ section.badge }}</span>
-                <span v-if="section.badgeLabel" class="sr-only">{{ section.badgeLabel }}</span>
-              </span>
-            </button>
+              <button
+                type="button"
+                class="t-settings__item"
+                :class="{ 'is-active': section.id === dialog.activeSection.value }"
+                :aria-current="section.id === dialog.activeSection.value ? 'page' : undefined"
+                :data-section-id="section.id"
+                @click="dialog.setSection(section.id)"
+              >
+                <Icon v-if="section.icon" :icon="section.icon" class="t-settings__item-icon" aria-hidden="true" />
+                <span class="t-settings__item-label">{{ section.label }}</span>
+                <span v-if="section.badge" class="t-settings__badge" data-section-badge>
+                  <span aria-hidden="true">{{ section.badge }}</span>
+                  <span v-if="section.badgeLabel" class="sr-only">{{ section.badgeLabel }}</span>
+                </span>
+              </button>
+            </div>
           </div>
           <p v-if="!hasResults" class="t-settings__nav-empty">{{ t.settings.noResults }}</p>
         </nav>
@@ -231,9 +374,21 @@ function setOpen(open: boolean): void {
         <slot name="rail-footer" />
       </div>
 
-      <section class="t-settings__content t-ai-scroll" :aria-label="paneLabel" data-settings-pane>
+      <section
+        ref="paneEl"
+        class="t-settings__content t-ai-scroll"
+        :aria-label="showPaneHeading && dialog.currentSection.value ? undefined : paneLabel"
+        :aria-labelledby="showPaneHeading && dialog.currentSection.value ? paneHeadingId : undefined"
+        data-settings-pane
+      >
         <slot name="lead" />
         <div class="t-settings__body">
+          <div v-if="showPaneHeading && dialog.currentSection.value" class="t-settings__pane-head" data-settings-pane-head>
+            <h2 :id="paneHeadingId" class="t-settings__pane-title">{{ dialog.currentSection.value.label }}</h2>
+            <span v-if="dialog.currentSection.value.tip" class="t-settings__pane-tip" data-section-tip>
+              <TInfoTip :text="dialog.currentSection.value.tip" :label="dialog.currentSection.value.label" align="start" width="sm" />
+            </span>
+          </div>
           <!-- One default slot stays mounted across sections; a named slot per
                section is its own fragment (keyed by its name), rebuilt on each switch. -->
           <slot v-if="$slots.default" :active-section="dialog.activeSection.value" :section="dialog.currentSection.value" />
@@ -277,6 +432,23 @@ function setOpen(open: boolean): void {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+.t-settings__group-title {
+  padding: 4px 10px 2px;
+  color: var(--tnzi-ai-text-tertiary);
+  font-size: var(--tnzi-ai-font-size-xs);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* An entry: the section's button. */
+.t-settings__entry {
+  display: flex;
+}
+.t-settings__entry > .t-settings__item {
+  flex: 1;
+  min-width: 0;
 }
 .t-settings__item {
   display: flex;
@@ -441,13 +613,34 @@ function setOpen(open: boolean): void {
   overflow-y: auto;
   overflow-wrap: break-word;
 }
+.t-settings__pane-head {
+  display: flex;
+  align-items: center;
+  gap: var(--tnzi-ai-gap-xs);
+  min-height: var(--tnzi-ai-control-height, var(--tnzi-ai-height-sm));
+  margin-bottom: var(--tnzi-ai-space-xs, 4px);
+}
+.t-settings__pane-tip {
+  display: inline-flex;
+  flex: none;
+}
+.t-settings__pane-title {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--tnzi-ai-text);
+  font-size: var(--tnzi-ai-font-size-lg);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .t-settings__body {
   /* A dialog content page's sticky head reaches across these gutters, so its
      background and hairline span the pane. */
-  --t-content-page-dialog-bleed: 24px;
+  --t-content-page-dialog-bleed: var(--tnzi-ai-settings-pane-padding-x, 24px);
   --t-content-page-dialog-bg: var(--tnzi-ai-surface);
   --t-content-page-dialog-top: var(--t-settings-top);
-  padding: var(--t-settings-top) 24px 24px;
+  padding: var(--t-settings-top) var(--tnzi-ai-settings-pane-padding-x, 24px) 24px;
 }
 
 /* -- A phone: a full-screen sheet, the sections in a row along the top -- */
@@ -475,15 +668,18 @@ function setOpen(open: boolean): void {
   flex: none;
   white-space: nowrap;
 }
+.t-settings--sheet .t-settings__entry {
+  flex: none;
+}
 .t-settings--sheet .t-settings__account {
-  padding: var(--t-settings-top) 14px 0;
+  padding: var(--t-settings-top) var(--tnzi-ai-settings-pane-padding-x-narrow, 14px) 0;
 }
 .t-settings--sheet .t-settings__search {
-  margin: var(--t-settings-top) 14px 0;
+  margin: var(--t-settings-top) var(--tnzi-ai-settings-pane-padding-x-narrow, 14px) 0;
 }
 .t-settings--sheet .t-settings__body {
-  --t-content-page-dialog-bleed: 14px;
-  padding: var(--t-settings-top) 14px 24px;
+  --t-content-page-dialog-bleed: var(--tnzi-ai-settings-pane-padding-x-narrow, 14px);
+  padding: var(--t-settings-top) var(--tnzi-ai-settings-pane-padding-x-narrow, 14px) 24px;
 }
 /* 16px on a phone, so iOS does not zoom the page when the filter is focused. */
 /* -- Flush: the content owns its height, scrolling and spacing. Last, so it
@@ -497,6 +693,73 @@ function setOpen(open: boolean): void {
   flex: 1;
   min-height: 0;
   padding: 0;
+}
+/* Flush, the pane's heading keeps the gutters the body no longer has. */
+.t-settings--flush .t-settings__pane-head {
+  flex: none;
+  padding: var(--t-settings-top) var(--tnzi-ai-settings-pane-padding-x, 24px) 0;
+}
+.t-settings--sheet.t-settings--flush .t-settings__pane-head {
+  padding-inline: var(--tnzi-ai-settings-pane-padding-x-narrow, 14px);
+}
+/* -- Settings search: results in place of the sections -- */
+.t-settings__result {
+  align-items: flex-start;
+}
+.t-settings__result .t-settings__item-icon {
+  margin-top: 3px;
+}
+.t-settings__result-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.t-settings__result-title,
+.t-settings__result-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.t-settings__result-path {
+  color: var(--tnzi-ai-text-tertiary);
+  font-size: var(--tnzi-ai-font-size-xs);
+}
+.t-settings__hit {
+  background: none;
+  color: inherit;
+  font-weight: 600;
+}
+/* On the sheet the results take the screen, one under another. */
+.t-settings--sheet.t-settings--searching .t-settings__rail {
+  flex: 1;
+  min-height: 0;
+  border-bottom: 0;
+}
+.t-settings--sheet .t-settings__results {
+  position: relative;
+  flex-direction: column;
+  overflow: hidden auto;
+}
+.t-settings--sheet.t-settings--searching .t-settings__content {
+  display: none;
+}
+/* The revealed setting, marked for a few seconds; its own focus needs no ring. */
+.t-settings__content :deep([data-setting-anchor]) {
+  border-radius: var(--tnzi-ai-radius-control);
+  transition: background-color 600ms ease, box-shadow 600ms ease;
+}
+.t-settings__content :deep([data-setting-anchor]:focus) {
+  outline: none;
+}
+.t-settings__content :deep([data-setting-revealed]) {
+  background: var(--tnzi-ai-accent-soft);
+  box-shadow: 0 0 0 6px var(--tnzi-ai-accent-soft);
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .t-settings__content :deep([data-setting-anchor]) {
+    transition: none;
+  }
 }
 @media (max-width: 640px) {
   .t-settings__search-input {

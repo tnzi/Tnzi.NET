@@ -63,13 +63,17 @@ describe('TImagePicker', () => {
     const onPick = vi.fn();
     const root = mount({ onPick });
     const pick = root.querySelector<HTMLButtonElement>('[data-image-pick]')!;
-    pick.dispatchEvent(new Event('dragover', { cancelable: true }));
+    // As a browser dispatches a file drag: bubbling and composed, typed `Files`.
+    const fileDrag = (type: string, files: File[]) => {
+      const event = new Event(type, { bubbles: true, cancelable: true, composed: true });
+      Object.defineProperty(event, 'dataTransfer', { value: { types: ['Files'], files, dropEffect: 'none' } });
+      return event;
+    };
+    pick.dispatchEvent(fileDrag('dragover', []));
     await nextTick();
     expect(pick.classList.contains('is-over')).toBe(true);
     const file = new File(['x'], 'b.png', { type: 'image/png' });
-    const drop = new Event('drop', { cancelable: true }) as Event & { dataTransfer: unknown };
-    Object.defineProperty(drop, 'dataTransfer', { value: { files: [file] } });
-    pick.dispatchEvent(drop);
+    pick.dispatchEvent(fileDrag('drop', [file]));
     await nextTick();
     expect(onPick).toHaveBeenCalledWith(file);
     expect(pick.classList.contains('is-over')).toBe(false);

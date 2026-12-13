@@ -71,4 +71,41 @@ public sealed class LocalHostFileSystem : ICliHostFileSystem
 
         return Task.CompletedTask;
     }
+
+    /// <inheritdoc />
+    /// <remarks>符号链接（<see cref="Directory.CreateSymbolicLink"/>）。Windows 上要开发者模式或相应权限，没有时抛 <see cref="IOException"/> /
+    /// <see cref="UnauthorizedAccessException"/>，框架退回在上下文里列出目录。</remarks>
+    public Task CreateDirectoryLinkAsync(string linkPath, string targetDirectory, CancellationToken cancellationToken)
+    {
+        var existing = new DirectoryInfo(linkPath);
+        if (existing.LinkTarget is not null)
+        {
+            existing.Delete();
+        }
+        else if (existing.Exists || File.Exists(linkPath))
+        {
+            throw new IOException($"'{linkPath}' exists and is not a link.");
+        }
+
+        if (Path.GetDirectoryName(linkPath) is { Length: > 0 } parent)
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        Directory.CreateSymbolicLink(linkPath, targetDirectory);
+        return Task.CompletedTask;
+    }
+
+    /// <inheritdoc />
+    public Task DeleteDirectoryLinkAsync(string linkPath, CancellationToken cancellationToken)
+    {
+        var link = new DirectoryInfo(linkPath);
+        if (link.LinkTarget is not null)
+        {
+            // 删的是链接本身：非递归，指向的目录原样保留
+            link.Delete();
+        }
+
+        return Task.CompletedTask;
+    }
 }

@@ -5,14 +5,17 @@ namespace Tnzi.AI.Services;
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>交给正在跑的一轮</b>（<see cref="ClaimForRunningTurnAsync"/>，由执行那一轮的副本调用）：等它的消息逐条认领成交出，碰到第一条
-/// 不能在运行中交出的就停，次序不乱。agent 收下一条时（<see cref="MarkDeliveredAsync"/>）它作为用户消息写进线程；那一轮结束时，
-/// 收下的行删掉，交出却没被收下的回到等待（被停下时扣住），与其余等这一轮的消息一样往前走。
+/// <b>交给正在跑的一轮</b>（<see cref="ClaimForRunningTurnAsync"/>，由执行那一轮的副本调用）：等它、交付方式是并进这一轮
+/// （<see cref="QueuedMessageDelivery.IntoTurn"/>，或者要立即发送）的消息逐条认领成交出，碰到第一条不能在运行中交出的就停，次序不乱；
+/// 交付方式是等这一轮结束（<see cref="QueuedMessageDelivery.AfterTurn"/>）的不交，也不挡住后面的。agent 收下一条时
+/// （<see cref="MarkDeliveredAsync"/>）它作为用户消息写进线程；那一轮结束时，收下的行成为已发出（<see cref="QueuedMessageState.Sent"/>），
+/// 交出却没被收下的回到等待（这一轮没有正常完成时扣住），与其余等这一轮的消息一样作为新的一轮往前走，不会再写进同一个进程。
 /// </para>
 /// <para>
 /// <b>一轮结束时</b>（<see cref="AdvanceAsync"/>，由 <c>CliRunFinishedEvent</c> 的处理器、扫描、以及没有在跑的一轮时的排队与立即发送调用）：
-/// 等这一轮的消息里有一条要立即发送的，它单独发出，其余改等它启动的那一轮；没有的话，这一轮被停下就全部扣住，
-/// 否则全部合成一轮发出：正文按写下的先后以空行相接，附件按先后全部带上，模型取最后一条选了模型的，元数据由 <see cref="IChatQueueMetadataMerger"/> 合并
+/// 等这一轮的消息里有一条要立即发送的，它单独发出，其余改等它启动的那一轮；没有的话，按这一轮的结束方式（<see cref="ChatTurnEnding"/>）：
+/// 被停下、失败或中断就全部扣住（停下的意思是「不要这样继续」；失败后立刻再发多半撞上同一个失败，排着的消息会一条条被消耗掉），
+/// 正常完成就全部合成一轮发出：正文按写下的先后以空行相接，附件按先后全部带上，模型取最后一条选了模型的，元数据由 <see cref="IChatQueueMetadataMerger"/> 合并
 /// （默认：<c>AI:Chat:Queue:StrictestValues</c> 列出的键取几条里最严的值，权限一类的键必须这样合并；其余的键后写的为准）。
 /// </para>
 /// <para>
@@ -20,7 +23,8 @@ namespace Tnzi.AI.Services;
 /// 事件、扫描、别的副本同时处理同一条线程时不会发两遍。发出走 <see cref="IChatService.ChatStreamingAsync"/>、以排队的用户的身份，
 /// 读到这一轮的 <c>run_started</c> 就放手（外部运行已经入队，自己跑下去）；内建 Agent 的一轮挂在请求上，要读到流尽它才跑完，
 /// 期间每隔 <c>DeliveringTimeout</c> 的三分之一续上认领，扫描不会把它当成中断。
-/// 发出成功删掉还在发出中的行（附件此时已作为新一轮的附件另存一份，排队的那份随之删掉）；被拒（Agent 策略、用量上限、模型不允许、元数据不合规、
+/// 发出成功把还在发出中的行改成已发出（<see cref="QueuedMessageState.Sent"/>，记下那一轮的用户消息；附件此时已作为新一轮的附件另存一份，
+/// 排队的那份随之删掉），留 <c>AI:Chat:Queue:SentRetention</c> 作「已经发出」的凭据，扫描到期删掉；被拒（Agent 策略、用量上限、模型不允许、元数据不合规、
 /// 附件不合规，以及内建 Agent 在写下用户消息之前于流里给出的拒绝：输入护栏、配额）扣住并写下原因；线程不在了时删掉。
 /// </para>
 /// <para>
@@ -65,12 +69,27 @@ public class ChatQueueDelivery : IChatQueueDelivery
     /// <summary>扣住的原因：它等的（或交给的）那一轮被停下了（<see cref="ErrorCodes.QueuedTurnStopped"/>）。</summary>
     internal const string TurnStoppedReason = "The turn was stopped, so this was not sent.";
 
+    /// <summary>扣住的原因：它等的（或交给的）那一轮失败了（<see cref="ErrorCodes.QueuedTurnFailed"/>）。</summary>
+    internal const string TurnFailedReason = "The turn before it failed, so this was not sent.";
+
+    /// <summary>扣住的原因：它等的（或交给的）那一轮没有跑完就断了（<see cref="ErrorCodes.QueuedTurnFailed"/>）。</summary>
+    internal const string TurnInterruptedReason = "The turn before it was interrupted, so this was not sent.";
+
+    /// <summary>这样结束的一轮扣住等它的消息时写下的原因与失败码；<see cref="ChatTurnEnding.Completed"/> 不扣，没有。</summary>
+    internal static (string Reason, string Code) HoldReason(ChatTurnEnding ending) => ending switch
+    {
+        ChatTurnEnding.Cancelled => (TurnStoppedReason, ErrorCodes.QueuedTurnStopped),
+        ChatTurnEnding.Interrupted => (TurnInterruptedReason, ErrorCodes.QueuedTurnFailed),
+        ChatTurnEnding.Failed => (TurnFailedReason, ErrorCodes.QueuedTurnFailed),
+        _ => throw new ArgumentOutOfRangeException(nameof(ending), ending, "A completed turn holds nothing.")
+    };
+
     /// <inheritdoc />
-    public async Task<Guid?> AdvanceAsync(Guid threadId, Guid? finishedRunId, bool stopped, CancellationToken ct = default)
+    public async Task<Guid?> AdvanceAsync(Guid threadId, Guid? finishedRunId, ChatTurnEnding ending, CancellationToken ct = default)
     {
         if (finishedRunId is { } finished)
         {
-            await SettleHandedOverAsync(threadId, finished, stopped, ct);
+            await SettleHandedOverAsync(threadId, finished, ending, ct);
         }
 
         var waiting = await _queue.AsQueryable()
@@ -103,9 +122,17 @@ public class ChatQueueDelivery : IChatQueueDelivery
             }
         }
 
-        if (stopped)
+        if (ending.HoldsQueue())
         {
-            await HoldAsync(rest, TurnStoppedReason, ErrorCodes.QueuedTurnStopped, ct);
+            var (reason, code) = HoldReason(ending);
+            await HoldAsync(rest, reason, code, ct);
+            if (rest.Count > 0)
+            {
+                _logger.LogInformation(
+                    "Holding {Count} queued messages of thread {ThreadId}: the turn they waited for (run {RunId}) ended {Ending}",
+                    rest.Count, threadId, finishedRunId, ending);
+            }
+
             return null;
         }
 
@@ -135,6 +162,16 @@ public class ChatQueueDelivery : IChatQueueDelivery
             _logger.LogWarning("Held {Count} queued messages whose sending was interrupted", interrupted);
         }
 
+        // 已经发出、留够了的凭据删掉
+        var sentBefore = now - options.SentRetention;
+        var purged = await AcrossTenants()
+            .Where(m => m.State == QueuedMessageState.Sent && (m.SentAt == null || m.SentAt < sentBefore))
+            .ExecuteDeleteAsync(ct);
+        if (purged > 0)
+        {
+            _logger.LogDebug("Removed {Count} queued messages sent more than {Retention} ago", purged, options.SentRetention);
+        }
+
         // 2. 交给了一轮的（交出、已收下）：那一轮已经结束（结束事件丢了）就收尾，交出却没被收下的随之往前走
         handledThreads.UnionWith(await SweepHandedOverAsync(ct));
 
@@ -153,13 +190,13 @@ public class ChatQueueDelivery : IChatQueueDelivery
         }
 
         var runIds = groups.Where(g => g.AfterRunId.HasValue).Select(g => g.AfterRunId!.Value).Distinct().ToList();
-        var statuses = runIds.Count > 0 ? await _dispatcher.GetStatusesAsSystemAsync(runIds, ct) : new Dictionary<Guid, CliRunStatus>();
+        var statuses = runIds.Count > 0 ? await _dispatcher.GetStatusesAsSystemAsync(runIds, ct) : new Dictionary<Guid, CliRunState>();
 
         var strandedBefore = now - options.StrandedAfter;
         var handled = handledThreads.Count;
         foreach (var group in groups)
         {
-            bool stopped;
+            ChatTurnEnding ending;
             if (group.AfterRunId is not { } runId)
             {
                 // 本该当场发出：还新的那些可能正在当场发出的路上，不抢
@@ -168,7 +205,7 @@ public class ChatQueueDelivery : IChatQueueDelivery
                     continue;
                 }
 
-                stopped = false;
+                ending = ChatTurnEnding.Completed;
             }
             else
             {
@@ -178,19 +215,19 @@ public class ChatQueueDelivery : IChatQueueDelivery
                     continue;
                 }
 
-                if (statuses.TryGetValue(runId, out var status))
+                if (statuses.TryGetValue(runId, out var state))
                 {
-                    if (!IsTerminal(status))
+                    if (!state.IsTerminal)
                     {
                         continue;
                     }
 
-                    stopped = status == CliRunStatus.Cancelled;
+                    ending = state.Ending;
                 }
                 else
                 {
                     // 不存在的运行（随线程删掉、或从未有过）按正常结束算
-                    stopped = false;
+                    ending = ChatTurnEnding.Completed;
                 }
             }
 
@@ -198,7 +235,7 @@ public class ChatQueueDelivery : IChatQueueDelivery
             {
                 using (ChangeTenant(group.TenantId))
                 {
-                    await AdvanceAsync(group.ThreadId, group.AfterRunId, stopped, ct);
+                    await AdvanceAsync(group.ThreadId, group.AfterRunId, ending, ct);
                 }
 
                 handled++;
@@ -271,11 +308,21 @@ public class ChatQueueDelivery : IChatQueueDelivery
                 return new Delivery(false, null);
             }
 
-            // 只删还在发出中的行：扫描已经把它当成中断扣住的，留给用户决定（它也许已经被再次发出）
+            // 只把还在发出中的行改成已发出：扫描已经把它当成中断扣住的，留给用户决定（它也许已经被再次发出）
+            var sentAt = DateTime.UtcNow;
             await _queue.AsQueryable()
                 .Where(m => ids.Contains(m.Id) && m.State == QueuedMessageState.Delivering)
-                .ExecuteDeleteAsync(CancellationToken.None);
-            var kept = await _queue.AsQueryable().Where(m => ids.Contains(m.Id)).Select(m => m.Id).ToListAsync(CancellationToken.None);
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(m => m.State, QueuedMessageState.Sent)
+                    .SetProperty(m => m.SentAt, (DateTime?)sentAt)
+                    .SetProperty(m => m.ThreadMessageId, start.UserMessageId)
+                    .SetProperty(m => m.SendNow, false)
+                    .SetProperty(m => m.DeliveringSince, (DateTime?)null)
+                    .SetProperty(m => m.AttachmentIds, (string?)null), CancellationToken.None);
+            var kept = await _queue.AsQueryable()
+                .Where(m => ids.Contains(m.Id) && m.State != QueuedMessageState.Sent)
+                .Select(m => m.Id)
+                .ToListAsync(CancellationToken.None);
             await DeleteQueuedAttachmentsAsync(claimed.Where(m => !kept.Contains(m.Id)).ToList(), CancellationToken.None);
             if (kept.Count > 0)
             {
@@ -303,8 +350,8 @@ public class ChatQueueDelivery : IChatQueueDelivery
         }
     }
 
-    /// <summary>开始一轮的结果：外部运行的 id（内建 Agent 的一轮没有），或这一轮在流里给出的拒绝。</summary>
-    private readonly record struct TurnStart(Guid? RunId, StreamRefusal? Refusal);
+    /// <summary>开始一轮的结果：外部运行的 id（内建 Agent 的一轮没有）、这一轮写下的用户消息（说不出来时为 null），或这一轮在流里给出的拒绝。</summary>
+    private readonly record struct TurnStart(Guid? RunId, Guid? UserMessageId, StreamRefusal? Refusal);
 
     /// <summary>一轮在流里给出的拒绝：说明与错误码。</summary>
     private sealed record StreamRefusal(string Message, string? Code);
@@ -322,24 +369,24 @@ public class ChatQueueDelivery : IChatQueueDelivery
     private static async Task<TurnStart> StartTurnAsync(IChatService chat, ChatRequestDto request)
     {
         StreamEvent? error = null;
-        var written = false;
+        Guid? userMessageId = null;
         await foreach (var evt in chat.ChatStreamingAsync(request, CancellationToken.None))
         {
+            userMessageId = evt.UserMessageId ?? userMessageId;
             if (evt.EventType == RunStreamEventTypes.RunStarted && evt.RunId is { } runId)
             {
-                return new TurnStart(runId, null);
+                return new TurnStart(runId, userMessageId, null);
             }
 
-            written |= evt.UserMessageId.HasValue;
             if (evt.IsError)
             {
                 error = evt;
             }
         }
 
-        return error is not null && !written
-            ? new TurnStart(null, new StreamRefusal(error.ErrorMessage ?? "The message could not be sent.", error.ErrorCode))
-            : new TurnStart(null, null);
+        return error is not null && userMessageId is null
+            ? new TurnStart(null, null, new StreamRefusal(error.ErrorMessage ?? "The message could not be sent.", error.ErrorCode))
+            : new TurnStart(null, userMessageId, null);
     }
 
     /// <summary>
@@ -462,8 +509,9 @@ public class ChatQueueDelivery : IChatQueueDelivery
             : failure;
         var code = failureCode is { Length: > QueuedThreadMessage.FailureCodeMaxLength } ? null : failureCode;
 
+        // 已经发出的不扣：发出之后的一步出错时（删附件之类）这里也会被调到，扣住会让同一句话再发一次
         await _queue.AsQueryable()
-            .Where(m => ids.Contains(m.Id) && m.State != QueuedMessageState.Held)
+            .Where(m => ids.Contains(m.Id) && m.State != QueuedMessageState.Held && m.State != QueuedMessageState.Sent)
             .ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.State, QueuedMessageState.Held)
                 .SetProperty(m => m.SendNow, false)
@@ -491,7 +539,8 @@ public class ChatQueueDelivery : IChatQueueDelivery
     {
         var waiting = await AcrossTenants()
             .AsNoTracking()
-            .Where(m => m.ThreadId == threadId && m.State == QueuedMessageState.Queued && m.AfterRunId == runId)
+            .Where(m => m.ThreadId == threadId && m.State == QueuedMessageState.Queued && m.AfterRunId == runId
+                        && (m.Delivery == QueuedMessageDelivery.IntoTurn || m.SendNow))
             .OrderByDescending(m => m.SendNow)
             .ThenBy(m => m.CreationTime)
             .ThenBy(m => m.Id)
@@ -522,7 +571,8 @@ public class ChatQueueDelivery : IChatQueueDelivery
 
             var id = message.Id;
             var won = await AcrossTenants()
-                .Where(m => m.Id == id && m.State == QueuedMessageState.Queued && m.AfterRunId == runId)
+                .Where(m => m.Id == id && m.State == QueuedMessageState.Queued && m.AfterRunId == runId
+                            && (m.Delivery == QueuedMessageDelivery.IntoTurn || m.SendNow))
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(m => m.State, QueuedMessageState.HandedOver)
                     .SetProperty(m => m.HandedToRunId, (Guid?)runId)
@@ -654,24 +704,29 @@ public class ChatQueueDelivery : IChatQueueDelivery
     }
 
     /// <summary>
-    /// 交给运行 <paramref name="runId"/> 的消息在它结束时收尾：收下的删掉（它们已经是线程里的用户消息），没被收下的回到等这一轮
-    /// （随后与其余等它的消息一起往前走）；这一轮被停下时扣住（停下的意思是「不要这样继续」）。
+    /// 交给运行 <paramref name="runId"/> 的消息在它结束时收尾：收下的成为已发出（它们已经是线程里的用户消息），没被收下的回到等这一轮
+    /// （随后与其余等它的消息一起往前走）；这一轮没有正常完成（停下、失败、中断）时扣住，原因与失败码同等它的消息。
     /// </summary>
-    private async Task SettleHandedOverAsync(Guid threadId, Guid runId, bool stopped, CancellationToken ct)
+    private async Task SettleHandedOverAsync(Guid threadId, Guid runId, ChatTurnEnding ending, CancellationToken ct)
     {
+        var sentAt = DateTime.UtcNow;
         await AcrossTenants()
             .Where(m => m.ThreadId == threadId && m.HandedToRunId == runId && m.State == QueuedMessageState.Delivered)
-            .ExecuteDeleteAsync(ct);
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(m => m.State, QueuedMessageState.Sent)
+                .SetProperty(m => m.SentAt, (DateTime?)sentAt), ct);
 
         var untaken = AcrossTenants()
             .Where(m => m.ThreadId == threadId && m.HandedToRunId == runId && m.State == QueuedMessageState.HandedOver);
-        var count = stopped
+        var holds = ending.HoldsQueue();
+        var (reason, code) = holds ? HoldReason(ending) : default;
+        var count = holds
             ? await untaken.ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.State, QueuedMessageState.Held)
                 .SetProperty(m => m.HandedToRunId, (Guid?)null)
                 .SetProperty(m => m.HandedOverAt, (DateTime?)null)
-                .SetProperty(m => m.Failure, TurnStoppedReason)
-                .SetProperty(m => m.FailureCode, ErrorCodes.QueuedTurnStopped), ct)
+                .SetProperty(m => m.Failure, reason)
+                .SetProperty(m => m.FailureCode, code), ct)
             : await untaken.ExecuteUpdateAsync(s => s
                 .SetProperty(m => m.State, QueuedMessageState.Queued)
                 .SetProperty(m => m.AfterRunId, (Guid?)runId)
@@ -681,7 +736,7 @@ public class ChatQueueDelivery : IChatQueueDelivery
         {
             _logger.LogInformation(
                 "{Count} queued messages handed to run {RunId} of thread {ThreadId} were not taken in before it ended; {Outcome}",
-                count, runId, threadId, stopped ? "holding them" : "sending them as the next turn");
+                count, runId, threadId, holds ? $"holding them (the turn ended {ending})" : "sending them as the next turn");
         }
     }
 
@@ -706,8 +761,8 @@ public class ChatQueueDelivery : IChatQueueDelivery
         var threads = new HashSet<Guid>();
         foreach (var group in handed.GroupBy(m => (m.ThreadId, RunId: m.HandedToRunId!.Value)))
         {
-            var known = statuses.TryGetValue(group.Key.RunId, out var status);
-            if (known && !IsTerminal(status))
+            var known = statuses.TryGetValue(group.Key.RunId, out var state);
+            if (known && !state.IsTerminal)
             {
                 continue;
             }
@@ -716,7 +771,7 @@ public class ChatQueueDelivery : IChatQueueDelivery
             {
                 using (ChangeTenant(group.First().TenantId))
                 {
-                    await AdvanceAsync(group.Key.ThreadId, group.Key.RunId, stopped: known && status == CliRunStatus.Cancelled, ct);
+                    await AdvanceAsync(group.Key.ThreadId, group.Key.RunId, known ? state.Ending : ChatTurnEnding.Completed, ct);
                 }
 
                 threads.Add(group.Key.ThreadId);
@@ -772,7 +827,4 @@ public class ChatQueueDelivery : IChatQueueDelivery
     private IQueryable<QueuedThreadMessage> AcrossTenants() => _queue.AsQueryable().IgnoreQueryFilters();
 
     private IDisposable? ChangeTenant(Guid? tenantId) => _currentTenant?.Change(tenantId);
-
-    private static bool IsTerminal(CliRunStatus status)
-        => status is not (CliRunStatus.Queued or CliRunStatus.Dispatched or CliRunStatus.Running);
 }

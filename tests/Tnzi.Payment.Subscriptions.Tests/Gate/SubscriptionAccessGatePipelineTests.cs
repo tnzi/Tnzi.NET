@@ -204,14 +204,23 @@ public sealed class SubscriptionAccessGatePipelineTests : IAsyncLifetime
         await StartAsync();
 
         await using var connection = Connect(SuspendedMember);
+        var closed = new TaskCompletionSource<Exception?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.Closed += error =>
+        {
+            closed.TrySetResult(error);
+            return Task.CompletedTask;
+        };
         await connection.StartAsync();
         (await connection.InvokeAsync<string>(nameof(GateTestHub.Ping))).ShouldBe("pong");
 
         _standings[FirmAccount.Id] = BillingStanding.Suspended;
 
-        // 长轮询的每一次发送都是一个 HTTP 请求，中间件就地答 402
-        var error = await Should.ThrowAsync<HttpRequestException>(() => connection.InvokeAsync<string>(nameof(GateTestHub.Ping)));
-        error.StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
+        // 长轮询的每一次轮询与发送都是一个 HTTP 请求，中间件就地答 402。哪一个先撞上闸门是竞态：
+        // 发送先到，调用本身拿到 402；后台轮询先到，连接先断，调用拿到「连接不在活动状态」。
+        // 两种都必须让调用失败，并以 402 断开连接。
+        await Should.ThrowAsync<Exception>(() => connection.InvokeAsync<string>(nameof(GateTestHub.Ping)));
+        var closedBy = await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        closedBy.ShouldBeOfType<HttpRequestException>().StatusCode.ShouldBe(HttpStatusCode.PaymentRequired);
     }
 
     private async Task<HttpClient> StartAsync()

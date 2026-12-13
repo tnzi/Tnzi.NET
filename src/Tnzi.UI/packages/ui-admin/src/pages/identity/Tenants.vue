@@ -199,6 +199,6 @@ const t = makePageTranslator('identity.tenants')
   color: var(--tnzi-base-text-muted);
 }
 .tenant-card__fact--warn {
-  color: var(--tnzi-warning);
+  color: var(--tnzi-warning-text, var(--tnzi-warning));
 }
 </style>

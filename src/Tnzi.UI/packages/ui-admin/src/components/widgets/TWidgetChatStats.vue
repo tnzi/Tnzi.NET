@@ -61,7 +61,7 @@ function go(): void {
   flex-shrink: 0;
   border-radius: var(--tnzi-admin-radius-md, 8px);
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.12);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-widget-chat__text {
   display: flex;

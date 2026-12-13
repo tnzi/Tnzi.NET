@@ -10,7 +10,13 @@ export interface AdminTab {
    * persisted before the field existed.
    */
   routeName?: string
+  /** The route's `meta.title` (an i18n key), or display text when `titleIsText`. */
   title: string
+  /**
+   * `title` is display text (a record name set through `useTabTitle`), shown
+   * as it is instead of being resolved as an i18n key.
+   */
+  titleIsText?: boolean
   fullPath: string
   query?: Record<string, unknown>
   params?: Record<string, unknown>
@@ -330,7 +336,9 @@ export const useAdminTabStore = defineStore('admin-tab', () => {
 
   function updateTabTitle(id: string, title: string): void {
     const tab = findTab(id)
-    if (tab) tab.title = title
+    if (!tab) return
+    tab.title = title
+    tab.titleIsText = true
   }
 
   function setActiveTab(id: string): void {

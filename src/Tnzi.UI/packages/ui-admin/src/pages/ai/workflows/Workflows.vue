@@ -16,6 +16,7 @@
     :all-columns="workflowColumns"
     :title="title"
     :translate="t"
+    v-bind="$attrs"
   >
     <template #primary>
       <NButton v-if="crud.canCreate" type="primary" tertiary size="small" @click="goCreate">
@@ -192,6 +193,11 @@ import type {
 // 0.2.72+ (B4): enum value routed through ai-bridge so the page stays
 // clean under the `no-restricted-imports` guard.
 import { WorkflowExecutionMode } from '../../../services/bridges/ai-bridge'
+
+// Several root nodes (the page and its overlays): attributes a host passes
+// when it embeds this page (`show-header`, `class`) go to the page component,
+// bound last so they win over its own values, as on a single-root page.
+defineOptions({ inheritAttrs: false })
 
 type Row = WorkflowDefinitionDto
 

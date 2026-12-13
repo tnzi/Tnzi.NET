@@ -10,6 +10,11 @@
  * what the page offers under it, such as templates; without one (a panel, a
  * dialog, a search that found nothing) the empty state is an icon.
  *
+ * `loading` follows the waiting tiers (`useDeferredBusy`): the view is busy at
+ * once, but its placeholder rows take their room invisibly and show only once
+ * the load has lasted 200 ms, then stay at least 500 ms, so a quick load
+ * neither flashes rows nor moves what comes after it.
+ *
  * The retry button shows when the page listens to `retry`.
  */
 import { computed } from 'vue'
@@ -18,6 +23,7 @@ import TButton from './TButton.vue'
 import TEmptyState from './TEmptyState.vue'
 import type { EmptyArt } from './empty-art'
 import { useControlsText } from './controls-text'
+import { useDeferredBusy } from '../../headless/useDeferredBusy'
 
 const props = withDefaults(
   defineProps<{
@@ -53,10 +59,13 @@ const props = withDefaults(
 
 const text = useControlsText()
 const canRetry = computed(() => props.onRetry !== undefined)
+const { showSpinner: showRows } = useDeferredBusy(() => props.loading)
+/* Held after the load ended too, so rows that appeared do not vanish at once. */
+const busy = computed(() => props.loading || showRows.value)
 </script>
 
 <template>
-  <div v-if="loading" class="t-state t-state--loading" :class="{ 'is-compact': compact }" aria-busy="true" data-state="loading">
+  <div v-if="busy" class="t-state t-state--loading" :class="{ 'is-compact': compact, 'is-pending': !showRows }" aria-busy="true" data-state="loading">
     <span class="sr-only">{{ text.loading }}</span>
     <div v-for="row in rows" :key="row" class="t-state__skeleton" />
   </div>
@@ -91,11 +100,12 @@ const canRetry = computed(() => props.onRetry !== undefined)
   background: var(--tnzi-ai-hover);
   animation: t-state-pulse 1.4s ease-in-out infinite;
 }
-/* On a phone a quick load shows no placeholder at all: it appears only once the wait is noticeable. */
-@media (max-width: 767px) {
-  .t-state--loading {
-    animation: t-state-appear 160ms ease-out 180ms both;
-  }
+/* A load that has not yet lasted the delay keeps the rows' room and draws nothing. */
+.t-state--loading.is-pending {
+  visibility: hidden;
+}
+.t-state--loading:not(.is-pending) {
+  animation: t-state-appear 160ms ease-out both;
 }
 @keyframes t-state-appear {
   from {

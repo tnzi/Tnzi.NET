@@ -16,6 +16,7 @@
             :is-system="isSystem"
             :my-name="myName"
             :my-avatar-file-id="myAvatarFileId"
+            :sender-roles="isGroup && row.msg.senderId ? memberRoles?.[row.msg.senderId] : null"
             @retry="emit('retry', $event)"
           />
         </template>
@@ -41,6 +42,8 @@ const props = defineProps<{
   isGroup: boolean
   /** Rendered inside a System (notifications) conversation. */
   isSystem?: boolean
+  /** Group members' role names by user id, shown beside each sender's name. */
+  memberRoles?: Record<string, string[]> | null
 }>()
 
 const emit = defineEmits<{

@@ -539,7 +539,7 @@ defineExpose({ setLocale })
 }
 .t-admin-header__icon-btn:hover {
   background-color: var(--tnzi-admin-menu-item-hover-bg, rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.08));
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-admin-header__icon-btn:active {
   transform: scale(0.94);

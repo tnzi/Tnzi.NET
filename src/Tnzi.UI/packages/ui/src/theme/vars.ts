@@ -25,10 +25,12 @@ export const READABLE_TEXT_BACKGROUND = { light: '#ebebeb', dark: '#1c1c1c' } as
  *   --tnzi-{role}-rgb          R G B triplet for `rgb(var(...) / α)` syntax
  *   --tnzi-{role}-{lvl}        palette level hex (50~950)
  *   --tnzi-{role}-{lvl}-rgb    palette level RGB triplet
- *   --tnzi-on-primary          text / icons on a primary fill (white or a near-black ink)
- *   --tnzi-primary-text-on-light / -on-dark
- *                              the primary as text on light / dark surfaces (4.5:1);
- *                              the stylesheet's `--tnzi-primary-text` picks one per mode
+ *   --tnzi-on-{role}           text / icons on a fill of that role (white or a near-black ink)
+ *   --tnzi-{role}-text-on-light / -on-dark
+ *                              the role colour as text on light / dark surfaces (4.5:1);
+ *                              the stylesheet's `--tnzi-{role}-text` picks one per mode.
+ *                              A fill stays `--tnzi-{role}` in both modes: brightening
+ *                              that for dark text is what the text pair is for.
  *   --tnzi-base-text           primary text color
  *   --tnzi-layout-bg           body / layout background
  *   --tnzi-container-bg        card / container background
@@ -60,9 +62,11 @@ export function buildCssVars(
   // Mode-independent on purpose: the fill is the same colour in both modes,
   // and the text pair is resolved per mode by the stylesheet alias, so a
   // writer that cannot follow the mode (an inline snapshot) still gets both.
-  vars['--tnzi-on-primary'] = getContrastTextColor(colors.primary)
-  vars['--tnzi-primary-text-on-light'] = getReadableColor(colors.primary, READABLE_TEXT_BACKGROUND.light)
-  vars['--tnzi-primary-text-on-dark'] = getReadableColor(colors.primary, READABLE_TEXT_BACKGROUND.dark)
+  for (const role of ROLES) {
+    vars[`--tnzi-on-${role}`] = getContrastTextColor(colors[role])
+    vars[`--tnzi-${role}-text-on-light`] = getReadableColor(colors[role], READABLE_TEXT_BACKGROUND.light)
+    vars[`--tnzi-${role}-text-on-dark`] = getReadableColor(colors[role], READABLE_TEXT_BACKGROUND.dark)
+  }
 
   if (mode === 'light') {
     vars['--tnzi-base-text'] = 'rgb(51, 54, 57)'

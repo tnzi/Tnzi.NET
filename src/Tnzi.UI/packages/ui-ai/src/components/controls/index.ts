@@ -17,7 +17,14 @@
 export { default as TConfigProvider } from './TConfigProvider.vue';
 export { default as TButton } from './TButton.vue';
 export { default as TIconButton } from './TIconButton.vue';
+export { default as TPickerTrigger } from './TPickerTrigger.vue';
 export { default as TField } from './TField.vue';
+/* The native text field, text area and checkbox in the package's look, wired to a TField by themselves. */
+export { default as TInput } from './TInput.vue';
+export { default as TTextarea } from './TTextarea.vue';
+export { default as TCheckbox } from './TCheckbox.vue';
+export { FIELD_CONTEXT_KEY, provideFieldContext, useFieldContext } from './field-context';
+export type { FieldContext } from './field-context';
 export { default as TSelect } from './TSelect.vue';
 export { default as TMultiSelect } from './TMultiSelect.vue';
 /* Picks one out of many: a search box over the options, or over pages a loader fetches. */
@@ -26,6 +33,10 @@ export { createSearchSelectSource, searchSelectMatches, SEARCH_SELECT_DEBOUNCE_M
 export type { TSearchSelectOption, SearchSelectLoader, SearchSelectLoadContext, SearchSelectPage, SearchSelectSource, SearchSelectSourceOptions } from './search-select';
 export { default as TSwitch } from './TSwitch.vue';
 export { default as TTag } from './TTag.vue';
+/* A thing's state in the one status vocabulary: its word, colour and dot. */
+export { default as TStatusTag } from './TStatusTag.vue';
+export { STATUS_KINDS, statusTone, statusUrgency, isStatusKind } from './status';
+export type { StatusKind, StatusTone } from './status';
 /* "5 days ago", kept current, the full date and time as its tooltip. */
 export { default as TRelativeTime } from './TRelativeTime.vue';
 export { default as TNotice } from './TNotice.vue';
@@ -77,6 +88,15 @@ export type { BreadcrumbItem } from './TBreadcrumb.vue';
 export { default as TFileChip } from './TFileChip.vue';
 export { formatFileSize } from './file-size';
 export { default as TDateBadge } from './TDateBadge.vue';
+/* Page numbers under a list read page by page. */
+export { default as TPager } from './TPager.vue';
+export { pagerEntries, pageCountOf, pageRange, clampPage } from './pager';
+export type { PagerEntry } from './pager';
+export { default as TAvatar } from './TAvatar.vue';
+export { default as TCount } from './TCount.vue';
+export { default as TDivider } from './TDivider.vue';
+export { avatarColor, avatarInitials, avatarDiameter, AVATAR_COLORS, AVATAR_DIAMETERS } from './avatar';
+export type { AvatarSize } from './avatar';
 export type { DateBadgeTone } from './TDateBadge.vue';
 export { dateBadgeParts, toCalendarDate } from './date-badge';
 export type { DateBadgeParts } from './date-badge';
@@ -85,11 +105,16 @@ export type { DateBadgeParts } from './date-badge';
    tags, a number with - and +, a colour from a palette, and a picture that
    may need the signed-in session to load. */
 export { default as TTagInput } from './TTagInput.vue';
-export { addTags, checkTag, splitTagText, hasTagSeparator, TAG_INPUT_SEPARATORS } from './tag-input';
-export type { TagRefusal, TagRejection, TagRules, TagValidator, TagAddResult } from './tag-input';
+export { addTags, checkTag, splitTagText, hasTagSeparator, tagLabelOf, TAG_INPUT_SEPARATORS } from './tag-input';
+export type { TagRefusal, TagRejection, TagRules, TagValidator, TagAddResult, TagLabels } from './tag-input';
 export { default as TInputNumber } from './TInputNumber.vue';
 export { normalizeNumber, stepNumber, parseNumberText, decimalsOf } from './input-number';
 export type { NumberRange } from './input-number';
+export { default as TSlider } from './TSlider.vue';
+export { sliderRange, snapSliderValue, sliderPercent } from './slider';
+export type { SliderRange } from './slider';
 export { default as TSwatchPicker } from './TSwatchPicker.vue';
 export type { SwatchOption } from './TSwatchPicker.vue';
+export { PALETTE_COLORS, paletteColor, paletteSwatches, normalizeHex, readsDarkOn } from './palette';
+export type { PaletteColor, PaletteSwatch } from './palette';
 export { default as TImage } from './TImage.vue';

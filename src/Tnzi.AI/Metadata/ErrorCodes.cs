@@ -36,6 +36,11 @@ public static class ErrorCodes
     public const string ThreadNotFound = "AI_THREAD_NOT_FOUND";
 
     /// <summary>
+    /// The cursor of a conversation search page is not one the search issued.
+    /// </summary>
+    public const string InvalidSearchCursor = "AI_INVALID_SEARCH_CURSOR";
+
+    /// <summary>
     /// The AI cost budget (<c>AI:Budget</c>) is exhausted.
     /// </summary>
     public const string QuotaExceeded = "AI_QUOTA_EXCEEDED";
@@ -518,6 +523,25 @@ public static class ErrorCodes
     public const string ChatRunNotFound = "AI_CHAT_RUN_NOT_FOUND";
 
     /// <summary>
+    /// The run's turn cannot be continued: it was not interrupted, it was already continued (each interruption can be
+    /// continued once), or the conversation has moved on since (its reply is no longer the last message).
+    /// </summary>
+    public const string TurnNotContinuable = "AI_TURN_NOT_CONTINUABLE";
+
+    /// <summary>
+    /// The turn was interrupted (the service restarted while it ran, or the CLI process exited in the middle of it). The
+    /// terminal stream event carries <c>interruptionCause</c> and the run id; the reply keeps what was written and the turn
+    /// can be continued once (<c>POST chat/runs/{runId}/continue</c>).
+    /// </summary>
+    public const string TurnInterrupted = "AI_TURN_INTERRUPTED";
+
+    /// <summary>
+    /// The thread's message queue holds messages, so an interrupted turn is not continued: sending them (or removing
+    /// them) comes first, and the next turn is told where the interrupted one stopped either way.
+    /// </summary>
+    public const string ThreadQueueNotEmpty = "AI_THREAD_QUEUE_NOT_EMPTY";
+
+    /// <summary>
     /// The external CLI's account reached its usage limit (a subscription's session or weekly limit, or a spend cap).
     /// The stream's error event and the run carry <c>usageLimitResetsAt</c> when the CLI reported when it resets.
     /// </summary>
@@ -578,8 +602,45 @@ public static class ErrorCodes
     public const string QueuedTurnStopped = "AI_QUEUED_TURN_STOPPED";
 
     /// <summary>
+    /// The turn a queued message waited for (or had been handed to) failed or was interrupted (an error from the model's API,
+    /// a usage limit, a timeout, the host running it lost), so the message was not sent: sending it straight after would most
+    /// likely meet the same failure. It is held for the user to send, resume or remove.
+    /// </summary>
+    public const string QueuedTurnFailed = "AI_QUEUED_TURN_FAILED";
+
+    /// <summary>
+    /// A chat request carried a <c>ClientMessageId</c> the thread already has a user message for (an earlier request with the
+    /// same id got through): no second turn is started. The error details (<c>ClientMessageDto</c>) name that message and,
+    /// while it is being answered, the run to reattach to.
+    /// </summary>
+    public const string DuplicateClientMessage = "AI_DUPLICATE_CLIENT_MESSAGE";
+
+    /// <summary>
+    /// None of the caller's conversations has a message (sent or queued) with this client message id: the request that
+    /// carried it did not get through, and sending it again is safe.
+    /// </summary>
+    public const string ClientMessageNotFound = "AI_CLIENT_MESSAGE_NOT_FOUND";
+
+    /// <summary>
     /// The setting asked for in <c>GET admin/ai/model-choices</c> does not exist, or is not a model setting
     /// (<c>[RuntimeSetting(Editor = SettingEditor.ModelChoice)]</c>).
     /// </summary>
     public const string ModelChoiceSettingNotFound = "AI_MODEL_CHOICE_SETTING_NOT_FOUND";
+
+    /// <summary>
+    /// The thread cannot be rewound or forked right now: a turn is running, a request (permission, question, plan) waits for an
+    /// answer, or messages are queued. The message says which; end, answer or clear it first.
+    /// </summary>
+    public const string ThreadBusy = "AI_THREAD_BUSY";
+
+    /// <summary>
+    /// The message to rewind to is not one of the caller's own user messages in the thread.
+    /// </summary>
+    public const string MessageNotRewindable = "AI_MESSAGE_NOT_REWINDABLE";
+
+    /// <summary>
+    /// The message to fork from is not an assistant message that ended a completed turn of the thread (it is a user message,
+    /// a reply that was stopped or failed, a part of a turn that went on, or a reply still being written).
+    /// </summary>
+    public const string MessageNotForkable = "AI_MESSAGE_NOT_FORKABLE";
 }

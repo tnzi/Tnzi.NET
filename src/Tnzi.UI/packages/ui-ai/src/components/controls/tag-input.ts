@@ -87,3 +87,17 @@ export function addTags(current: readonly string[], candidates: readonly string[
   }
   return { tags, rejected }
 }
+
+/**
+ * How a tag reads on screen when it is not its value (an account id shown as the account's name, a
+ * code shown in the page's language): a function of the value, or a map from value to label. The
+ * value stays what the model holds and emits.
+ */
+export type TagLabels = ((value: string) => string | null | undefined) | Readonly<Record<string, string>>
+
+/** The words a tag shows: its label when `labels` gives a non-empty one, else the value itself. */
+export function tagLabelOf(value: string, labels: TagLabels | null | undefined): string {
+  if (!labels) return value
+  const label = typeof labels === 'function' ? labels(value) : Object.prototype.hasOwnProperty.call(labels, value) ? labels[value] : undefined
+  return typeof label === 'string' && label.trim() ? label : value
+}

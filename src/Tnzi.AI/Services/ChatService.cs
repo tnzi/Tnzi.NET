@@ -27,6 +27,9 @@ public class ChatService : ApplicationService, IChatService
     private readonly IUsageLimitService? _usageLimits;
     private readonly IUsagePolicyService? _usagePolicy;
     private readonly IThreadOriginPolicy? _originPolicy;
+    private readonly IRepository<AgentThreadMessage, Guid>? _messages;
+    private readonly IRepository<AgentThread, Guid>? _threads;
+    private readonly IChatQueueService? _queue;
 
     public ChatService(
         IAgentDispatchFacade runtime,
@@ -39,7 +42,10 @@ public class ChatService : ApplicationService, IChatService
         IOptionsMonitor<AiChatOptions>? chatOptions = null,
         IUsageLimitService? usageLimits = null,
         IUsagePolicyService? usagePolicy = null,
-        IThreadOriginPolicy? originPolicy = null)
+        IThreadOriginPolicy? originPolicy = null,
+        IRepository<AgentThreadMessage, Guid>? messages = null,
+        IRepository<AgentThread, Guid>? threads = null,
+        IChatQueueService? queue = null)
         : base(serviceProvider)
     {
         _runtime = Check.NotNull(runtime);
@@ -52,6 +58,9 @@ public class ChatService : ApplicationService, IChatService
         _usageLimits = usageLimits;
         _usagePolicy = usagePolicy;
         _originPolicy = originPolicy;
+        _messages = messages;
+        _threads = threads;
+        _queue = queue;
     }
 
     public async Task<Result<ChatResponseDto>> ChatAsync(ChatRequestDto request, CancellationToken ct = default)
@@ -210,13 +219,238 @@ public class ChatService : ApplicationService, IChatService
     public Task<Result> AnswerRunPermissionAsync(Guid runId, Guid requestId, CliPermissionAnswerDto answer, CancellationToken ct = default)
         => _runtime.AnswerRunPermissionAsync(runId, requestId, Check.NotNull(answer), ct);
 
+    /// <inheritdoc />
+    public async Task<Result<ClientMessageDto>> GetClientMessageAsync(Guid clientMessageId, Guid userId, CancellationToken ct = default)
+    {
+        if (await FindSentAsync(clientMessageId, userId, threadId: null, ct) is { } sent)
+        {
+            return Ok(sent);
+        }
+
+        if (_queue is not null && await _queue.FindByClientIdAsync(clientMessageId, userId, ct) is { } queued)
+        {
+            // 排队消息：作为一轮发出之后指向那一轮的用户消息；交给正在跑的一轮的，回答它的就是那一轮
+            var runId = queued.HandedToRunId
+                        ?? (queued.ThreadMessageId is { } becameMessage ? await AnsweringRunAsync(queued.ThreadId, becameMessage, ct) : null);
+            return Ok(new ClientMessageDto
+            {
+                ClientMessageId = clientMessageId,
+                ThreadId = queued.ThreadId,
+                MessageId = queued.ThreadMessageId,
+                RunId = runId,
+                Queued = queued
+            });
+        }
+
+        return Fail<ClientMessageDto>(
+            "No message with this client id reached your conversations.", 404, ErrorCodes.ClientMessageNotFound);
+    }
+
+    /// <summary>
+    /// 继续被中断的一轮时交给 agent 的提示（存成状态为 <c>continuation</c> 的用户消息）。被中断的那一轮做了什么、请求是什么，
+    /// 由外部运行时在这一轮的上下文里说明（它从不续接停在半截的会话）。
+    /// </summary>
+    public const string ContinuationPrompt =
+        "Continue the previous turn, which was interrupted before it finished. First check whether its last step already finished "
+        + "(look at the working directory and at what its last commands and tools left behind) and do not redo steps that are done. "
+        + "Then carry on from where it stopped and finish what was asked.";
+
+    /// <inheritdoc />
+    public async Task<Result<ContinuedRunDto>> ContinueRunAsync(
+        Guid runId, Guid userId, ContinueRunRequestDto? request = null, CancellationToken ct = default)
+    {
+        if (_messages is null || _threads is null || _threadService is null)
+        {
+            return Fail<ContinuedRunDto>("Continuing an interrupted turn is not available in this deployment.", 501, ErrorCodes.InternalError);
+        }
+
+        var interrupted = await _messages.AsQueryable()
+            .Where(m => m.RunId == runId && m.Role == MessageRole.Assistant && m.Status == ThreadMessageStatuses.Interrupted)
+            .Select(m => new { m.Id, m.ThreadId, m.Order, m.ContinuedAt })
+            .FirstOrDefaultAsync(ct);
+        if (interrupted is null || !await _threadService.IsOwnerAsync(interrupted.ThreadId, userId))
+        {
+            // 与「不是你的」同一个答案
+            return Fail<ContinuedRunDto>("There is no interrupted turn of this run.", 404, ErrorCodes.ChatRunNotFound);
+        }
+
+        var threadId = interrupted.ThreadId;
+        if (interrupted.ContinuedAt is not null)
+        {
+            return Fail<ContinuedRunDto>("This interrupted turn was already continued.", 409, ErrorCodes.TurnNotContinuable);
+        }
+
+        if (await _messages.AsQueryable().AnyAsync(m => m.ThreadId == threadId && m.Order > interrupted.Order, ct))
+        {
+            return Fail<ContinuedRunDto>(
+                "The conversation has moved on since this turn was interrupted.", 409, ErrorCodes.TurnNotContinuable);
+        }
+
+        if ((await _runtime.GetActiveRunsAsync(threadId, ct)).Count > 0)
+        {
+            return Fail<ContinuedRunDto>(
+                "This conversation has a reply in progress.", 409, ErrorCodes.ThreadRunInProgress);
+        }
+
+        // 排着的消息先走（继续发送或删掉）：它们开的那一轮同样会被告知上一轮停在了哪里，两条路不并行
+        if (_queue is not null && await _queue.GetListAsync(threadId, userId, ct) is { Succeeded: true, Data.Count: > 0 })
+        {
+            return Fail<ContinuedRunDto>(
+                "Messages are waiting in this conversation's queue: send or remove them first.", 409, ErrorCodes.ThreadQueueNotEmpty);
+        }
+
+        var agentId = await _threads.AsQueryable().Where(t => t.Id == threadId).Select(t => t.AgentId).FirstOrDefaultAsync(ct);
+
+        // 被中断的那一轮回答的用户消息：它的每轮元数据（应用定义的，例如权限模式）原样带给继续的这一轮
+        var answered = await _messages.AsQueryable()
+            .Where(m => m.ThreadId == threadId && m.Role == MessageRole.User && m.Order < interrupted.Order)
+            .OrderByDescending(m => m.Order)
+            .Select(m => m.MetadataJson)
+            .FirstOrDefaultAsync(ct);
+        var metadata = ChatTurnMetadata.Parse(answered);
+
+        // 先认领再开：以「还没继续过」为条件写下时间，写下的一方才开新的一轮。同时点两次（两个页面、连点）只有一次生效
+        var claimedAt = DateTime.UtcNow;
+        var claimed = await _messages.AsQueryable()
+            .Where(m => m.Id == interrupted.Id && m.ContinuedAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(m => m.ContinuedAt, (DateTime?)claimedAt), ct);
+        if (claimed == 0)
+        {
+            return Fail<ContinuedRunDto>("This interrupted turn was already continued.", 409, ErrorCodes.TurnNotContinuable);
+        }
+
+        var turn = new ChatRequestDto
+        {
+            AgentId = agentId,
+            ThreadId = threadId,
+            UserId = userId,
+            Message = ContinuationPrompt,
+            Model = request?.Model,
+            Effort = request?.Effort,
+            Metadata = metadata is { Count: > 0 } ? new Dictionary<string, JsonElement>(metadata, StringComparer.Ordinal) : null
+        };
+
+        Result<ContinuedRunDto> outcome;
+        try
+        {
+            outcome = await StartContinuationAsync(turn, runId, threadId);
+        }
+        catch (BusinessException ex)
+        {
+            outcome = Fail<ContinuedRunDto>(ex.Message, ex.HttpStatusCode, ex.Code, ex.ErrorDetails);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Logger.LogError(ex, "The interrupted turn of run {RunId} could not be continued", runId);
+            outcome = Fail<ContinuedRunDto>("The interrupted turn could not be continued.", 500, ErrorCodes.ChatFailed);
+        }
+
+        if (!outcome.Succeeded)
+        {
+            // 新的一轮没开成：放开认领，用户还能再点一次（条件是仍是这一次的认领）
+            await _messages.AsQueryable()
+                .Where(m => m.Id == interrupted.Id && m.ContinuedAt == claimedAt)
+                .ExecuteUpdateAsync(s => s.SetProperty(m => m.ContinuedAt, (DateTime?)null), CancellationToken.None);
+        }
+
+        return outcome;
+    }
+
+    /// <summary>
+    /// 开始继续的这一轮：读到 <c>run_started</c> 就放手（外部运行已经入队，自己跑下去，页面经 <c>chat/runs/{runId}/stream</c> 跟着它）。
+    /// 准备阶段的拒绝以 <see cref="BusinessException"/> 抛出；流里在写下用户消息之前给出的拒绝作为失败返回。
+    /// </summary>
+    /// <remarks>
+    /// 用 <see cref="CancellationToken.None"/>：认领之后半途放弃会让中断的回复标着「已继续」而新的一轮也许已经入队。
+    /// </remarks>
+    private async Task<Result<ContinuedRunDto>> StartContinuationAsync(ChatRequestDto turn, Guid interruptedRunId, Guid threadId)
+    {
+        var prepared = await PrepareTurnAsync(turn, CancellationToken.None, continuation: true);
+        if (!prepared.Succeeded)
+        {
+            return Fail<ContinuedRunDto>(prepared.Message!, prepared.Code ?? 400, prepared.ErrorCode, prepared.ErrorDetails);
+        }
+
+        var runRequest = prepared.Data!;
+        StreamEvent? error = null;
+        await foreach (var evt in ToStreamEventsAsync(
+                           _runtime.RunStreamingAsync(runRequest, CancellationToken.None), () => runRequest.ThreadId, turn.Model, CancellationToken.None))
+        {
+            if (evt.EventType == RunStreamEventTypes.RunStarted && evt.RunId is { } started)
+            {
+                Logger.LogInformation("Run {RunId} continues the interrupted turn of run {InterruptedRunId}", started, interruptedRunId);
+                return Ok(new ContinuedRunDto { RunId = started, ThreadId = threadId, UserMessageId = evt.UserMessageId });
+            }
+
+            if (evt.IsError)
+            {
+                error = evt;
+            }
+        }
+
+        // 没有外部运行（Agent 换成了内建引擎）或在流里被拒：被中断的那一轮没有被继续
+        return Fail<ContinuedRunDto>(
+            error?.ErrorMessage ?? "The interrupted turn could not be continued on this agent.", 409,
+            error?.ErrorCode ?? ErrorCodes.TurnNotContinuable);
+    }
+
+    /// <summary>
+    /// <paramref name="userId"/> 的对话里客户端 id 为 <paramref name="clientMessageId"/> 的用户消息（<paramref name="threadId"/> 不为 null
+    /// 时只看那一条线程），带上还在回答它的运行；没有时为 null。没有注入消息仓储（替换了的组合）时一律为 null，不去重。
+    /// </summary>
+    private async Task<ClientMessageDto?> FindSentAsync(Guid clientMessageId, Guid userId, Guid? threadId, CancellationToken ct)
+    {
+        if (_messages is null || _threads is null)
+        {
+            return null;
+        }
+
+        var owned = _threads.AsQueryable().Where(t => t.CreatorId == userId);
+        var messages = _messages.AsQueryable().Where(m => m.ClientMessageId == clientMessageId);
+        if (threadId is { } only)
+        {
+            messages = messages.Where(m => m.ThreadId == only);
+        }
+
+        var hit = await messages
+            .Join(owned, m => m.ThreadId, t => t.Id, (m, _) => new { m.Id, m.ThreadId })
+            .FirstOrDefaultAsync(ct);
+        if (hit is null)
+        {
+            return null;
+        }
+
+        return new ClientMessageDto
+        {
+            ClientMessageId = clientMessageId,
+            ThreadId = hit.ThreadId,
+            MessageId = hit.Id,
+            RunId = await AnsweringRunAsync(hit.ThreadId, hit.Id, ct)
+        };
+    }
+
+    /// <summary>线程上还在回答这条用户消息的运行（外部 CLI 的一轮）；没有时为 null。</summary>
+    private async Task<Guid?> AnsweringRunAsync(Guid threadId, Guid userMessageId, CancellationToken ct)
+    {
+        var runs = await _runtime.GetActiveRunsAsync(threadId, ct);
+        return runs.FirstOrDefault(r => r.UserMessageId == userMessageId)?.RunId;
+    }
+
     /// <summary>
     /// 一轮开始前的聊天规则：能不能与这个 Agent 对话，以及编辑 / 重新生成要先回退线程。
     /// 返回要交给门面的运行请求。
     /// </summary>
-    private async Task<Result<AgentRunRequest>> PrepareTurnAsync(ChatRequestDto request, CancellationToken ct)
+    private async Task<Result<AgentRunRequest>> PrepareTurnAsync(ChatRequestDto request, CancellationToken ct, bool continuation = false)
     {
         Check.NotNull(request);
+
+        // 这条消息已经到了（客户端在请求断掉之后又发了一次）：不论别的规则，都不开第二轮，告诉它那条消息与回答它的运行
+        if (request.ClientMessageId is { } clientMessageId && request.UserId is { } sender
+            && await FindSentAsync(clientMessageId, sender, request.ThreadId, ct) is { } sent)
+        {
+            return Result<AgentRunRequest>.Failure(
+                "This message was already sent to the conversation.", 409, ErrorCodes.DuplicateClientMessage, sent);
+        }
 
         if (_agentPolicy is not null)
         {
@@ -293,8 +527,10 @@ public class ChatService : ApplicationService, IChatService
                 return Fail<AgentRunRequest>(rewind.Message!, rewind.Code ?? 400, rewind.ErrorCode);
             }
 
-            (message, content, var storedMetadata) = rewind.Data!;
+            (message, content, var storedMetadata, var rewoundContinuation) = rewind.Data!;
             rewound = true;
+            // 重新生成一轮继续：再问的仍是平台的提示，照样存成 continuation，不变成用户说的话
+            continuation |= request.Regenerate && rewoundContinuation;
 
             // 重新生成没带元数据时沿用那条消息存下的那份：同一个问题再问一次，指向的也该是同一批东西
             if (request.Regenerate && turnMetadata.Count == 0)
@@ -326,7 +562,9 @@ public class ChatService : ApplicationService, IChatService
             Effort = effort,
             RewoundTurns = rewound,
             TurnMetadata = turnMetadata.Count > 0 ? turnMetadata : null,
-            SentAt = request.SentAt
+            SentAt = request.SentAt,
+            ClientMessageId = request.ClientMessageId,
+            IsContinuation = continuation
         });
     }
 
@@ -407,7 +645,7 @@ public class ChatService : ApplicationService, IChatService
     }
 
     /// <summary>回退之后这一轮要发的内容，以及被替换的那条用户消息存下的元数据（重新生成时沿用）。</summary>
-    private sealed record RewoundTurn(string? Message, List<ContentPartDto>? Content, string? StoredMetadataJson);
+    private sealed record RewoundTurn(string? Message, List<ContentPartDto>? Content, string? StoredMetadataJson, bool Continuation);
 
     /// <summary>
     /// 编辑 / 重新生成：核线程与目标消息，确认线程上没有在跑的运行，删掉目标消息及其后的全部消息，
@@ -496,7 +734,8 @@ public class ChatService : ApplicationService, IChatService
         }
 
         await _threadInternal.DeleteMessagesFromAsync(threadId, target.Order, ct);
-        return Ok(new RewoundTurn(message, content, target.MetadataJson));
+        return Ok(new RewoundTurn(message, content, target.MetadataJson,
+            target.Status == ThreadMessageStatuses.Continuation));
     }
 
     /// <summary>
@@ -541,6 +780,7 @@ public class ChatService : ApplicationService, IChatService
         string? streamErrorMessage = null;
         string? streamErrorCode = null;
         DateTime? usageLimitResetsAt = null;
+        string? interruptionCause = null;
         UsageLimitWindow? usageLimitWindow = null;
         string? streamFinishReason = null;
         string? streamModel = model;
@@ -578,6 +818,7 @@ public class ChatService : ApplicationService, IChatService
             if (chunk.AssistantMessageId.HasValue) assistantMessageId = chunk.AssistantMessageId;
             if (chunk.RunId.HasValue) runId = chunk.RunId;
             if (chunk.UsageLimitResetsAt.HasValue) usageLimitResetsAt = chunk.UsageLimitResetsAt;
+            if (chunk.InterruptionCause is not null) interruptionCause = chunk.InterruptionCause;
             if (chunk.UsageLimitWindow.HasValue) usageLimitWindow = chunk.UsageLimitWindow;
 
             var streamEvent = AgentStreamMapper.BuildStreamEvent(chunk, currentThreadId, ErrorCodes.ChatFailed);
@@ -598,7 +839,8 @@ public class ChatService : ApplicationService, IChatService
             {
                 earlyDoneSent = true;
                 yield return DoneEvent(chunk.FinishReason, streamErrorMessage, streamErrorCode, streamModel, currentThreadId,
-                    inputTokens, outputTokens, citations, userMessageId, assistantMessageId, runId, usageLimitResetsAt, usageLimitWindow);
+                    inputTokens, outputTokens, citations, userMessageId, assistantMessageId, runId, usageLimitResetsAt, usageLimitWindow,
+                    interruptionCause);
             }
         }
 
@@ -608,14 +850,15 @@ public class ChatService : ApplicationService, IChatService
             var hasStreamError = streamErrorMessage != null;
             yield return DoneEvent(hasStreamError ? (streamFinishReason ?? "error") : "stop", streamErrorMessage, streamErrorCode,
                 streamModel, threadIdOf(), inputTokens, outputTokens, citations, userMessageId, assistantMessageId, runId,
-                usageLimitResetsAt, usageLimitWindow);
+                usageLimitResetsAt, usageLimitWindow, interruptionCause);
         }
     }
 
     private static StreamEvent DoneEvent(
         string finishReason, string? errorMessage, string? errorCode, string? model, Guid? threadId,
         int inputTokens, int outputTokens, List<CitationDto>? citations,
-        Guid? userMessageId, Guid? assistantMessageId, Guid? runId, DateTime? usageLimitResetsAt, UsageLimitWindow? usageLimitWindow)
+        Guid? userMessageId, Guid? assistantMessageId, Guid? runId, DateTime? usageLimitResetsAt, UsageLimitWindow? usageLimitWindow,
+        string? interruptionCause = null)
     {
         var hasError = errorMessage != null;
         return new StreamEvent
@@ -638,6 +881,7 @@ public class ChatService : ApplicationService, IChatService
             AssistantMessageId = assistantMessageId,
             RunId = runId,
             UsageLimitResetsAt = hasError ? usageLimitResetsAt : null,
+            InterruptionCause = hasError ? interruptionCause : null,
             UsageLimitWindow = hasError ? usageLimitWindow : null
         };
     }

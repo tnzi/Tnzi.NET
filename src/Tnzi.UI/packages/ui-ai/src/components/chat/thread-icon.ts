@@ -27,16 +27,21 @@ export type ThreadIconResolver = (thread: ThreadItem) => ThreadIcon | null | und
 /**
  * The icon a row shows, or null. A resolver that answers without an icon name
  * counts as none, and one that throws costs its row the icon rather than the
- * whole list its render.
+ * whole list its render. With `forkLabel`, a conversation forked from another
+ * that the resolver gives no icon shows the fork icon under that label.
  */
-export function resolveThreadIcon(resolver: ThreadIconResolver | undefined, thread: ThreadItem): ThreadIcon | null {
-  if (!resolver) return null
+export function resolveThreadIcon(resolver: ThreadIconResolver | undefined, thread: ThreadItem, forkLabel?: string): ThreadIcon | null {
+  const fallback = thread.forkedFrom && forkLabel !== undefined ? { icon: FORKED_THREAD_ICON, label: forkLabel } : null
+  if (!resolver) return fallback
   let result: ThreadIcon | null | undefined
   try {
     result = resolver(thread)
   } catch {
-    return null
+    return fallback
   }
-  if (!result || !result.icon) return null
+  if (!result || !result.icon) return fallback
   return { icon: result.icon, label: result.label ?? '' }
 }
+
+/** The icon of a conversation forked from another (`ThreadItem.forkedFrom`) that the resolver gives none. */
+export const FORKED_THREAD_ICON = 'lucide:git-branch'

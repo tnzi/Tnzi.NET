@@ -24,6 +24,11 @@ public class ConversationListItemDto
     public string? Remark { get; set; }
 
     /// <summary>
+    /// Direct peer 要显示的角色名（<c>ChatOptions.ShowUserRoles</c> 开启时才有）。其余会话类型为 null。
+    /// </summary>
+    public List<string>? PeerRoles { get; set; }
+
+    /// <summary>
     /// 群聊头像拼合数据：群主恒第一，其余按入群顺序取前 N 个成员（N 由
     /// <c>ChatOptions.GroupAvatarMemberCount</c> 决定，1-9），前端按九宫格拼合渲染。
     /// 仅 Group 会话返回；Direct/System 为 null。
@@ -40,6 +45,12 @@ public class ConversationMemberDto
     public UserPresenceStatus? Status { get; set; }
     public DateTime? LastSeenAt { get; set; }
     public string? Alias { get; set; }
+
+    /// <summary>
+    /// 要在界面上显示的角色名（<c>ChatOptions.ShowUserRoles</c> 开启时才有；超管角色永不出现）。
+    /// 未开启或没有可显示的角色时为 null。
+    /// </summary>
+    public List<string>? Roles { get; set; }
 }
 
 public class ConversationDto
@@ -167,6 +178,12 @@ public class ChatContactDto
     public Guid UserId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? AvatarFileId { get; set; }
+
+    /// <summary>
+    /// 要在界面上显示的角色名（<c>ChatOptions.ShowUserRoles</c> 开启时才有；超管角色永不出现）。
+    /// 未开启或没有可显示的角色时为 null。
+    /// </summary>
+    public List<string>? Roles { get; set; }
 }
 
 // UserPresenceDto / SetPresenceDto 已迁至 Tnzi.Identity.Presence.Dtos（presence 独立模块）。
@@ -187,6 +204,12 @@ public class ChatContactProfileDto
 
     /// <summary>Short personal signature / bio - shown on the profile card when available.</summary>
     public string? Bio { get; set; }
+
+    /// <summary>
+    /// 要在界面上显示的角色名（<c>ChatOptions.ShowUserRoles</c> 开启时才有；超管角色永不出现）。
+    /// 未开启或没有可显示的角色时为 null。
+    /// </summary>
+    public List<string>? Roles { get; set; }
 }
 
 public class ConversationMemberSettingsDto
@@ -249,4 +272,7 @@ public class ChatClientConfigDto
 
     /// <summary>是否允许发送图片/文件消息。</summary>
     public bool EnableFileMessages { get; set; }
+
+    /// <summary>是否在界面上显示用户角色（联系人、成员、资料卡与群消息发送人旁的标签）。</summary>
+    public bool ShowUserRoles { get; set; }
 }

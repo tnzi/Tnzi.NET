@@ -157,9 +157,9 @@ const cardCount = computed(() => props.stats.length)
   color: var(--tnzi-base-text-muted);
 }
 .t-stat-cards__trend--up {
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
 }
 .t-stat-cards__trend--down {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>

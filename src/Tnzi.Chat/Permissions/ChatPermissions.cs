@@ -27,6 +27,10 @@ public class ChatPermissions : IPermissionDefinitionProvider
         context.AddPermission("chat.use", "Use Chat", parentName: "chat");
         // create = broadcast (delivers system messages); delete = remove
         // conversations / recall messages. No admin-side update surface.
+        // Which roles hold chat.use, managed from the Chat admin "Access" page. The write
+        // goes through the Authorization module's delegation guard as well, so holding
+        // chat.access.update does not let anyone touch a role they could not manage.
+        context.AddCrudPermissions("chat.access", "Chat Access", parentName: "chat", actions: CrudActions.View | CrudActions.Update);
         context.AddCrudPermissions("chat.session", "Chat Sessions", parentName: "chat", actions: CrudActions.View | CrudActions.Create | CrudActions.Delete);
     }
 }

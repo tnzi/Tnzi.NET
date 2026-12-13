@@ -89,27 +89,28 @@ describe('TPersonalizationSettings', () => {
     expect(ctrl.draft.value.content).toBe('I like short answers.\nUse metric units.');
   });
 
-  it('Save and Reset are disabled while nothing changed', async () => {
+  it('shows no Cancel or Save while nothing changed', async () => {
     const root = await mount(fakeController());
-    expect(button(root, en.personalizationSettings.save).disabled).toBe(true);
-    expect(button(root, en.personalizationSettings.reset).disabled).toBe(true);
+    expect(root.querySelector('[data-personalization-actions]')).toBeNull();
   });
 
-  it('with changes, Save (primary) saves and Reset resets', async () => {
+  it('with changes, Cancel (secondary) then Save (primary): Save saves, Cancel resets', async () => {
     const ctrl = fakeController({ dirty: true });
     const root = await mount(ctrl);
-    const save = button(root, en.personalizationSettings.save);
-    expect(save.classList.contains('t-button--primary')).toBe(true);
-    save.click();
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('[data-personalization-actions] button'));
+    expect(buttons.map((b) => b.textContent?.trim())).toEqual([en.common.cancel, en.personalizationSettings.save]);
+    expect(buttons[0]!.classList.contains('t-button--primary')).toBe(false);
+    expect(buttons[1]!.classList.contains('t-button--primary')).toBe(true);
+    buttons[1]!.click();
     expect(ctrl.save).toHaveBeenCalled();
-    button(root, en.personalizationSettings.reset).click();
+    buttons[0]!.click();
     expect(ctrl.reset).toHaveBeenCalled();
   });
 
-  it('while saving, Save is busy and Reset is locked', async () => {
+  it('while saving, Save is busy and Cancel is locked', async () => {
     const root = await mount(fakeController({ dirty: true, saving: true }));
     expect(button(root, en.personalizationSettings.save).getAttribute('aria-busy')).toBe('true');
-    expect(button(root, en.personalizationSettings.reset).disabled).toBe(true);
+    expect(button(root, en.common.cancel).disabled).toBe(true);
   });
 
   it('a failed save is announced', async () => {

@@ -216,7 +216,9 @@ public class UsageLoggingMiddleware : IAiMiddleware
             InputTokens = inputTokens, OutputTokens = outputTokens,
             CachedInputTokens = cachedInputTokens, CacheCreationTokens = cacheCreationTokens,
             DurationMs = durationMs, IsSuccess = isSuccess, ErrorMessage = errorMessage,
-            UserId = context.Request.UserId, AgentId = context.Agent.AgentId, ThreadId = context.Request.ThreadId
+            UserId = context.Request.UserId, AgentId = context.Agent.AgentId, ThreadId = context.Request.ThreadId,
+            // 开了运行追踪才有运行记录；后台启动复用已建好的运行记录
+            RunId = context.Run?.Id ?? context.Request.ExistingRunId
         };
 
         _logger.LogInformation(

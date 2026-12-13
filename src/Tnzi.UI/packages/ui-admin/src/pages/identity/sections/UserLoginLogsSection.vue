@@ -145,12 +145,12 @@ function onPage(p: number): void {
   align-items: center;
   justify-content: center;
   background: rgb(var(--tnzi-success-rgb) / 0.14);
-  color: var(--tnzi-success);
+  color: var(--tnzi-success-text, var(--tnzi-success));
   z-index: 1;
 }
 .ull-entry--fail .ull-dot {
   background: rgb(var(--tnzi-error-rgb) / 0.14);
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 .ull-body {
   flex: 1 1 auto;
@@ -171,7 +171,7 @@ function onPage(p: number): void {
   color: var(--tnzi-base-text);
 }
 .ull-entry--fail .ull-verdict {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 .ull-time {
   font-size: 12px;
@@ -200,7 +200,7 @@ function onPage(p: number): void {
 .ull-reason {
   margin: 2px 0 0;
   font-size: 12px;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 .ull-pager {
   display: flex;

@@ -273,7 +273,7 @@ watch(() => props.isMini, () => void nextTick(updateScrollShadows))
   background-color: rgb(0 0 0 / 0.08);
 }
 .t-admin-mix-rail__item--active {
-  color: var(--tnzi-primary, #646cff);
+  color: var(--tnzi-primary-text, var(--tnzi-primary, #646cff));
   background-color: var(--t-mix-active-bg, color-mix(in srgb, var(--tnzi-primary, #646cff) 10%, #ffffff 90%));
 }
 

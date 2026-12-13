@@ -73,6 +73,7 @@
           :upload-name="uploadName"
           :info-show="infoShow"
           :attachments="store.config.enableFileMessages"
+          :member-roles="store.config.showUserRoles && store.activeId ? store.memberRolesByConv[store.activeId] : null"
           @send="onSendText"
           @pick-file="onPickFile"
           @drop-file="onDroppedFile"
@@ -579,7 +580,6 @@ function onDroppedFile(file: File) {
        composer at the bottom is never pushed off-screen. No radius/shadow - it
        reads as a native chat page, not a floating card. */
     width: 100vw;
-    height: 100vh;
     height: 100dvh;
     border-radius: 0;
     border: none;
@@ -587,6 +587,14 @@ function onDroppedFile(file: File) {
     /* Positioning context for the push-transition (children go absolute while
        sliding). */
     position: relative;
+  }
+  /* No `dvh` (Safari before 15.4): the same bound in `vh`. A `vh` line before
+     the `dvh` one would not do: CSS minifiers drop it as overridden. */
+  @supports not (height: 1dvh) {
+    .t-chat-window,
+    .t-chat-window--max {
+      height: 100vh;
+    }
   }
 
   /* Larger window controls on touch (30×24 → 40×40 hit area, glyph unchanged). */

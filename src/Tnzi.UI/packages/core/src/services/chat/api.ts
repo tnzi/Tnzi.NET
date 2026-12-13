@@ -11,7 +11,7 @@ import type {
   ChatClientConfigDto,
   ChatStatisticsDto, AdminConversationQueryDto, AdminConversationListItemDto,
   AdminConversationDetailDto, PresenceOverviewDto, PresenceOverviewQueryDto,
-  BroadcastLogDto,
+  BroadcastLogDto, ChatAccessOverviewDto, SetChatRoleAccessDto,
 } from './types';
 import type { PagedList } from '../../types/pagination';
 
@@ -181,5 +181,21 @@ export function useChatAdminApi(client: HttpClient) {
     /** Broadcast history (paged) - GET /admin/chat/broadcasts */
     getBroadcasts: (params?: { pageIndex?: number; pageSize?: number }) =>
       client.get<PagedList<BroadcastLogDto>>(`${ADMIN_CHAT}/broadcasts`, { params }),
+  };
+}
+
+/**
+ * Chat Access API (Admin) - which roles may use chat (`chat.use`).
+ * Backend: DefaultChatAccessAdminController [Route("admin/chat/access")]
+ */
+export function useChatAccessAdminApi(client: HttpClient) {
+  return {
+    /** Every role and whether it holds chat.use - GET /admin/chat/access */
+    getOverview: () =>
+      client.get<ChatAccessOverviewDto>(`${ADMIN_CHAT}/access`),
+
+    /** Grant or revoke chat.use for one role - PUT /admin/chat/access/roles/{roleId} */
+    setRoleAccess: (roleId: string, data: SetChatRoleAccessDto) =>
+      client.put<void>(`${ADMIN_CHAT}/access/roles/${roleId}`, data),
   };
 }

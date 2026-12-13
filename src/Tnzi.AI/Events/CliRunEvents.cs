@@ -114,3 +114,146 @@ public class CliRunProcessHandedOverEvent : EventBase
     /// <summary>接过进程的运行归属的用户（它的 <c>CreatorId</c>）。</summary>
     public Guid? UserId { get; init; }
 }
+
+/// <summary>
+/// 一次外部 CLI 运行入队（<c>ICliAgentDispatcher.EnqueueAsync</c>）：线程上开始了一轮。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>发布在排队行提交之后</b>：入队在工作单元事务里时（请求作用域）推迟到提交之后，没有事务时写入即提交、随即发布。
+/// 处理器按 <see cref="RunId"/> 回读看得到这条运行（它可能已经被认领、甚至已经结束）。
+/// </para>
+/// <para>
+/// 只走本地总线，在入队的副本上派发。打回队列（宿主停机、租约回收）、交接进程不是新的入队，不发。
+/// </para>
+/// </remarks>
+public class CliRunEnqueuedEvent : EventBase
+{
+    /// <summary>运行 ID（<c>EnqueueAsync</c> 返回的那个）。</summary>
+    public Guid RunId { get; init; }
+
+    /// <summary>执行的 Agent。</summary>
+    public Guid AgentId { get; init; }
+
+    /// <summary>关联的对话线程（一次性任务为 null）。</summary>
+    public Guid? ThreadId { get; init; }
+
+    /// <summary>运行归属的用户（运行记录的 <c>CreatorId</c>）；没有登录用户、也没有代谁入队的后台入队为 null。</summary>
+    public Guid? UserId { get; init; }
+}
+
+/// <summary>
+/// 一次外部 CLI 运行开始等使用方回答（文档 <c>ai-cli.md</c> §6.16 / §6.17）：CLI 要做一件档位不自动放行的事、agent 问用户问题、
+/// agent 交出计划等批准。这一轮停在那里，直到有人回答、到了期限或运行结束。
+/// </summary>
+/// <remarks>
+/// <para>
+/// <b>每个请求恰好一条</b>：请求行建出、它的 <c>PermissionRequest</c> 事件落库之后发布，此刻
+/// <c>ICliAgentDispatcher.GetPendingPermissionsAsync</c> 已经列得出它。服务端重启后重新附着的运行在重放里再次遇到同一个请求时认回原来那一行，不再发；
+/// 建行之后、发布之前进程死掉，这一次就没有了（与 <see cref="CliRunFinishedEvent"/> 同样只走本地总线，没有发件箱）。
+/// </para>
+/// <para>
+/// 在执行这条运行的副本上、执行器的主循环里同步派发：同步处理器拖住的是这一轮读 CLI 输出，发通知这类慢操作请标
+/// <see cref="BackgroundEventHandlerAttribute"/>。请求的结局是 <see cref="CliRunPermissionResolvedEvent"/>；运行先结束时还有 <see cref="CliRunFinishedEvent"/>。
+/// </para>
+/// </remarks>
+public class CliRunPermissionRequestedEvent : EventBase
+{
+    /// <summary>运行 ID。</summary>
+    public Guid RunId { get; init; }
+
+    /// <summary>请求 ID（回答接口的 <c>requestId</c>）。</summary>
+    public Guid RequestId { get; init; }
+
+    /// <summary>执行的 Agent。</summary>
+    public Guid AgentId { get; init; }
+
+    /// <summary>关联的对话线程（一次性任务为 null）。</summary>
+    public Guid? ThreadId { get; init; }
+
+    /// <summary>运行归属的用户（运行记录的 <c>CreatorId</c>）：能回答这个请求的人。后台入队的运行为 null。</summary>
+    public Guid? UserId { get; init; }
+
+    /// <summary>请求的种类（<see cref="CliInteractionKinds"/>）：<c>permission</c>、<c>question</c> 或 <c>plan</c>。</summary>
+    public string Kind { get; init; } = CliInteractionKinds.Permission;
+
+    /// <summary>工具名（权限请求要用的那个工具；问题是 <c>AskUserQuestion</c>，计划是 <c>ExitPlanMode</c>）；CLI 没给时为 null。</summary>
+    public string? Tool { get; init; }
+
+    /// <summary>过了这个时刻（UTC）没人回答就按拒绝交给 CLI。</summary>
+    public DateTime ExpiresAt { get; init; }
+}
+
+/// <summary>
+/// <see cref="CliRunPermissionRequestedEvent"/> 的那个请求有了结局、不再等人：有人回答了（允许或拒绝）、到了期限，或运行在回答之前结束（<see cref="Status"/>）。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 发布在结局写给 CLI（或随运行结束记下）之后，每个请求最多一条；重放里原样再交给 CLI 的结局不再发。
+/// 消费方据此收回「需要你」的通知：回答可能来自另一台设备，也可能没人回答。
+/// </para>
+/// <para>
+/// 只走本地总线，在执行这条运行的副本上派发；同步处理器拖住的是这一轮，慢操作请标 <see cref="BackgroundEventHandlerAttribute"/>。
+/// </para>
+/// </remarks>
+public class CliRunPermissionResolvedEvent : EventBase
+{
+    /// <summary>运行 ID。</summary>
+    public Guid RunId { get; init; }
+
+    /// <summary>请求 ID。</summary>
+    public Guid RequestId { get; init; }
+
+    /// <summary>执行的 Agent。</summary>
+    public Guid AgentId { get; init; }
+
+    /// <summary>关联的对话线程（一次性任务为 null）。</summary>
+    public Guid? ThreadId { get; init; }
+
+    /// <summary>运行归属的用户（运行记录的 <c>CreatorId</c>）。</summary>
+    public Guid? UserId { get; init; }
+
+    /// <summary>请求的种类（<see cref="CliInteractionKinds"/>）。</summary>
+    public string Kind { get; init; } = CliInteractionKinds.Permission;
+
+    /// <summary>工具名；CLI 没给时为 null。</summary>
+    public string? Tool { get; init; }
+
+    /// <summary>结局：<c>Allowed</c> / <c>Denied</c> / <c>TimedOut</c> / <c>Cancelled</c>（运行先结束）。</summary>
+    public CliPermissionStatus Status { get; init; }
+}
+
+/// <summary>
+/// 一条在等执行目标的外部 CLI 运行（排队中，或等着接回进程）：使用方开始说那个目标还活着、只是忙（<see cref="Busy"/> 为 true），
+/// 或者不再这么说（目标上线了、使用方改答别的，<see cref="Busy"/> 为 false）。
+/// </summary>
+/// <remarks>
+/// <para>
+/// 按运行时的忙碌状态转换发布（<c>Tnzi.AI.Cli</c> 的 <c>ICliTargetActivator</c> 答 <c>CliActivationResult.Busy</c>），转换那一刻在等这个目标的每条运行各一条；
+/// 忙碌期间重复的回答不再发。只走本地总线，在记下这次转换的副本上派发。忙碌期间新排进来的运行不补发：
+/// 读运行（<c>CliRunDto.TargetBusySince</c>）就知道。
+/// </para>
+/// </remarks>
+public class CliRunTargetBusyChangedEvent : EventBase
+{
+    /// <summary>在等的运行。</summary>
+    public Guid RunId { get; init; }
+
+    /// <summary>执行的 Agent。</summary>
+    public Guid AgentId { get; init; }
+
+    /// <summary>关联的对话线程（一次性任务为 null）。</summary>
+    public Guid? ThreadId { get; init; }
+
+    /// <summary>运行归属的用户（它的 <c>CreatorId</c>）。</summary>
+    public Guid? UserId { get; init; }
+
+    /// <summary>执行目标标识（远程运行时的 <c>HostId</c>）。</summary>
+    public string TargetId { get; init; } = string.Empty;
+
+    /// <summary>true = 目标开始被说成忙；false = 不再忙。</summary>
+    public bool Busy { get; init; }
+
+    /// <summary>忙的原因（使用方给的，给使用者看）；<see cref="Busy"/> 为 false 时为 null。</summary>
+    public string? Reason { get; init; }
+}

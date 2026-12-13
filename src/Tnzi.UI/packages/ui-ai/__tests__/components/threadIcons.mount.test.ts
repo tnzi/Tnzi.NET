@@ -211,10 +211,6 @@ describe('thread icons', () => {
     const sfc = readFileSync(resolve(__dirname, '../../src/components/chat/TThreadList.vue'), 'utf8');
     expect(sfc).toMatch(/@media \(hover: none\) \{\s*\.has-menu \.t-thread-list__icon \{\s*opacity: 0;/);
 
-    const recentsHidden = rulesWith('TRecentsPage.vue', '.t-recents-page__icon').join('\n');
-    for (const state of [':hover', ':focus-within', '.is-menu-open']) {
-      expect(recentsHidden).toContain(`.t-recents-page__row${state} .t-recents-page__icon`);
-    }
   });
 
   it('a row with no menu keeps its icon on hover; a row being opened shows the spinner instead', async () => {
@@ -284,16 +280,16 @@ describe('thread icons', () => {
     const el = mount({ sidebarStorageKey: null, recents: controller, view: 'recents' });
     await settle();
 
-    const page = () => Array.from(el.querySelectorAll('.t-recents-page__open'));
+    const page = () => Array.from(el.querySelectorAll('.t-recents-page__row .t-list-item__main'));
     const recentsRow = (button: Element): Element => button.closest('.t-recents-page__row')!;
     expect(rowsOf(page(), recentsRow).map(([label]) => label)).toEqual(['From an email rule', null, 'From a scheduled task']);
     expect(accessibleName(page()[0])).toContain('From an email rule Invoice from Acme');
-    expect(page()[0].querySelector('.t-thread-icon')).toBeNull();
-    const end = recentsRow(page()[0]).querySelector('.t-recents-page__end')!;
-    expect(end.querySelector('.t-thread-icon')).not.toBeNull();
-    expect(end.querySelector('.t-recents-page__row-act')).not.toBeNull();
+    // First in the row, before the title; a row without one keeps the same room, so titles line up.
+    expect(page()[0].querySelector('.t-list-item__prefix .t-thread-icon')).not.toBeNull();
+    expect(page()[1].querySelector('.t-list-item__prefix .t-recents-page__lead')).not.toBeNull();
 
-    (el.querySelector('.t-recents-page__more') as HTMLButtonElement).click();
+    // Scrolled to the end (happy-dom has no IntersectionObserver to do it).
+    await (controller.page.loadMore as () => Promise<void>)();
     await settle();
 
     expect(rowsOf(page(), recentsRow).map(([label]) => label)).toEqual([
@@ -318,6 +314,25 @@ describe('resolveThreadIcon', () => {
       }, thread),
     ).toBeNull();
     expect(resolveThreadIcon(threadIcon, thread)).toEqual({ icon: 'lucide:mail', label: 'From an email rule' });
+  });
+
+  it('a forked conversation gets the fork icon unless the resolver gives one of its own', () => {
+    const forked = { id: 'f', title: 'Fork', forkedFrom: 't-0' };
+    expect(resolveThreadIcon(undefined, forked, 'Forked conversation')).toEqual({ icon: 'lucide:git-branch', label: 'Forked conversation' });
+    expect(resolveThreadIcon(() => null, forked, 'Forked conversation')).toEqual({ icon: 'lucide:git-branch', label: 'Forked conversation' });
+    expect(resolveThreadIcon(threadIcon, { ...forked, origin: 'Email' }, 'Forked conversation')).toEqual({ icon: 'lucide:mail', label: 'From an email rule' });
+    expect(resolveThreadIcon(undefined, forked)).toBeNull();
+  });
+
+  it('the sidebar list draws the fork icon at the end of a forked conversation\'s row', async () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    app = createApp({ render: () => h(TThreadList, { threads: [{ id: 'f', title: 'Fork', forkedFrom: 't-0' }] }) });
+    app.mount(host);
+    await settle();
+    const button = host.querySelector('.t-thread-list__select')!;
+    expect(accessibleName(button)).toBe('Forked conversation Fork');
+    expect(host.querySelector('.t-thread-list__end .t-thread-icon')).not.toBeNull();
   });
 
   it('an icon without a label is decoration: hidden from assistive tech, no tooltip', async () => {

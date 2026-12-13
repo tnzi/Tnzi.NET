@@ -222,7 +222,7 @@ const columns = computed<DataTableColumns<PartyLedgerEntryDto>>(() => [
 
 :deep(.t-txn__link:hover .t-txn__number),
 :deep(.t-txn__link:focus-visible .t-txn__number) {
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
   border-bottom-color: currentColor;
 }
 
@@ -238,7 +238,7 @@ const columns = computed<DataTableColumns<PartyLedgerEntryDto>>(() => [
 }
 
 :deep(.t-txn__overdue) {
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 
 :deep(.t-txn__overdue-days) {

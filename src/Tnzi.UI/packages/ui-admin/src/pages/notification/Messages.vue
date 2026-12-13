@@ -512,7 +512,7 @@ function messageTags(row: NotificationInfo): ItemCardTag[] {
   margin: 4px 0 0;
   font-size: 12px;
   line-height: 1.45;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

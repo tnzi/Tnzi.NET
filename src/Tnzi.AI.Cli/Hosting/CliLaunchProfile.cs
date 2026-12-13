@@ -149,6 +149,60 @@ public sealed record CliLaunchProfile
     /// <para>只在起一个新进程、发这一轮的提示时用到；接着上一次的会话跑（续接说明）时这一轮的提示已经在会话里，不再写一遍。</para>
     /// </remarks>
     public IReadOnlyDictionary<Guid, string> AttachmentPaths { get; init; } = new Dictionary<Guid, string>();
+
+    /// <summary>
+    /// 这一轮用的是哪一份登录或凭据：使用方给的稳定标识（如它那边一个订阅登录的 id）。null = 使用方不区分（缺省）。
+    /// </summary>
+    /// <remarks>
+    /// 框架不解读它，只原样带进额度读数（<c>ICliRateLimitReadingHandler</c>）与用量上限（<c>ICliUsageLimitHandler</c>）的上下文，
+    /// 让使用方把读数记在对的那份登录名下。它不是凭据：不要把令牌本身当标识。换登录接着跑时档案重新询问，读数带的是换上的那一份。
+    /// </remarks>
+    public string? SignInId { get; init; }
+
+    /// <summary>
+    /// 这一轮的常驻说明：平台的说明、用户自己的说明、这一轮涉及的项目的说明，由使用方合成一份文本。null 或空白 = 没有。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 框架按 provider 的 <see cref="CliProviderDescriptor.InstructionsChannel"/> 交给 CLI：claude 进追加系统提示，codex 进会话的开发者说明，
+    /// Kimi 进新会话的默认 agent 档案；没有原生通道（或这一次走不通）时写成运行根里的文件，在这一轮的上下文里请 agent 先读它。
+    /// 使用方不必再在每轮上下文里写「去读某个文件」。
+    /// </para>
+    /// <para>
+    /// 内容逐字节稳定才不作废 prompt 缓存：不要把时间、轮次这类每轮都变的东西放进来，那些走每轮上下文。
+    /// 内容变了（例如项目说明里加了一条规则）时，续接的会话在下一轮开头收到一段变更说明：加了什么、去掉了什么。
+    /// </para>
+    /// </remarks>
+    public string? StandingInstructions { get; init; }
+
+    /// <summary>
+    /// 这一轮可用的技能目录（执行目标上的绝对路径），每个目录里一个技能一个子目录、子目录里有 <c>SKILL.md</c>。空 = 没有（缺省）。
+    /// </summary>
+    /// <remarks>
+    /// provider 能从附加目录加载技能时（<see cref="CliProviderDescriptor.SkillsMount"/>），框架把每个目录链接进 CLI 的原生技能目录，
+    /// 技能出现在 CLI 自己的技能列表里；做不到时在这一轮的上下文里列出这些目录。同名技能以先列出的为准，交给 CLI 的次序就是这里的次序。
+    /// 链接要执行目标的文件系统支持（<see cref="ICliHostFileSystem.CreateDirectoryLinkAsync"/>）。
+    /// </remarks>
+    public IReadOnlyList<string> SkillDirectories { get; init; } = [];
+
+    /// <summary>这一轮换了一家 CLI、要把之前的对话交给它时，交多少（缺省 <see cref="CliHandoffLevel.Compact"/>）。</summary>
+    public CliHandoffLevel HandoffLevel { get; init; }
+
+    /// <summary>
+    /// 这次运行经回写凭据能用的平台 MCP 工具（工具名，大小写不敏感）。null = 部署允许的全部（<c>AI:Cli:WriteBack:AllowedTools</c>，缺省）。
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// 只能收窄：生效的是它与部署配置的<b>交集</b>，部署没放行的名字写在这里也不放行；<c>"*"</c> 表示「部署允许的全部」，
+    /// <c>"@user-mcp"</c> 同样要部署先放行。空列表 = 一个工具都不给（<c>tools/list</c> 为空）。
+    /// 例如只读的一轮只留下读的工具：<c>tools/list</c> 只列它们，越界的 <c>tools/call</c> 被拒。
+    /// </para>
+    /// <para>
+    /// 每次问到启动档案（起进程、接过上一条运行的进程）都按这一份记到运行上，MCP server 校验凭据时读它。
+    /// 接过进程的运行用它自己的这一份，不沿用交出进程那条运行的。
+    /// </para>
+    /// </remarks>
+    public IReadOnlyList<string>? PlatformTools { get; init; }
 }
 
 /// <summary>为哪件事询问启动档案。</summary>

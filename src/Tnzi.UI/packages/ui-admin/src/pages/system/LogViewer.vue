@@ -498,7 +498,7 @@ onMounted(() => {
 .t-log-viewer-page__level.is-active,
 .t-log-viewer-page__file.is-active {
   background: rgb(var(--tnzi-primary-rgb, 100 108 255) / 0.12);
-  color: var(--tnzi-primary);
+  color: var(--tnzi-primary-text, var(--tnzi-primary));
 }
 .t-log-viewer-page__level.is-disabled {
   opacity: 0.55;

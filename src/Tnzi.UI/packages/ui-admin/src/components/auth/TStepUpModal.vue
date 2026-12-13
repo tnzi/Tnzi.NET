@@ -247,6 +247,6 @@ async function submit(): Promise<void> {
   margin: 12px 0 0;
   font-size: 13px;
   text-align: center;
-  color: var(--tnzi-error);
+  color: var(--tnzi-error-text, var(--tnzi-error));
 }
 </style>
