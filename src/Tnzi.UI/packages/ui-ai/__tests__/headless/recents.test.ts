@@ -15,6 +15,7 @@ import {
   threadOrderTime,
   threadTier,
   writeRecentsPreferences,
+  isRecentsFiltered,
 } from '../../src/headless/recents';
 import type { ThreadItem } from '../../src/components/chat/TThreadList.vue';
 
@@ -244,5 +245,22 @@ describe('formatRecentActivity', () => {
     expect(formatRecentActivity(undefined, NOW)).toBe('');
     expect(formatRecentActivity('nope', NOW)).toBe('');
     expect(formatRecentActivity(at(1).toISOString(), NOW, 'not_a_locale')).toBeTruthy();
+  });
+});
+
+describe('isRecentsFiltered', () => {
+  it('is false for the defaults and for no preferences', () => {
+    expect(isRecentsFiltered(DEFAULT_RECENTS_PREFERENCES)).toBe(false);
+    expect(isRecentsFiltered(undefined)).toBe(false);
+  });
+
+  it.each([
+    [{ status: 'archived' }],
+    [{ status: 'all' }],
+    [{ lastActivity: '7d' }],
+    [{ groupBy: 'date' }],
+    [{ sort: 'name' }],
+  ] as const)('is true when %o differs from the default', (patch) => {
+    expect(isRecentsFiltered({ ...DEFAULT_RECENTS_PREFERENCES, ...patch })).toBe(true);
   });
 });

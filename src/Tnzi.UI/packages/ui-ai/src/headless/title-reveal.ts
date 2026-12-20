@@ -11,8 +11,9 @@
  * - `data-clipped` while `scrollLeft < range`: there is still text past the
  *   right edge, so the right edge fades.
  *
- * Either attribute also switches the title from ellipsis to clip, so the "..."
- * never sits on top of the moving text. Both are cleared on leave, which
+ * While either is set the title's `text-overflow` is `clip` (set inline, so a
+ * host's own ellipsis rule cannot win), so the "..." never sits on top of the
+ * moving text. Both are cleared on leave, which
  * restores the ellipsis in the same frame as the snap back to 0. Returning
  * instantly is deliberate: animating back would show the ellipsis colliding
  * with text that is still on its way home.
@@ -80,7 +81,33 @@ export function createTitleReveal(title: HTMLElement, host: HTMLElement = title,
   let timer: ReturnType<typeof setTimeout> | null = null
   let frame: number | null = null
 
+  /* The title's own inline `text-overflow`, kept while the reveal overrides it. */
+  let ownTextOverflow: { value: string; priority: string } | null = null
+
+  /* The ellipsis goes while the text moves. Set inline rather than left to the
+     stylesheet's `[data-title-reveal][data-scrolled]`: a host's scoped
+     `.x__title { text-overflow: ellipsis }` compiles to `.x__title[data-v-...]`,
+     as specific and loaded later, so it would win, and an ellipsis drawn on
+     scrolled text leaves the row nearly blank. */
+  function clipText(): void {
+    if (ownTextOverflow) return
+    ownTextOverflow = {
+      value: title.style.getPropertyValue('text-overflow'),
+      priority: title.style.getPropertyPriority('text-overflow'),
+    }
+    title.style.setProperty('text-overflow', 'clip', 'important')
+  }
+
+  function restoreText(): void {
+    if (!ownTextOverflow) return
+    if (ownTextOverflow.value) title.style.setProperty('text-overflow', ownTextOverflow.value, ownTextOverflow.priority)
+    else title.style.removeProperty('text-overflow')
+    if (title.getAttribute('style') === '') title.removeAttribute('style')
+    ownTextOverflow = null
+  }
+
   function markPosition(position: number, range: number): void {
+    clipText()
     title.toggleAttribute('data-scrolled', position > 0)
     title.toggleAttribute('data-clipped', position < range)
   }
@@ -101,6 +128,7 @@ export function createTitleReveal(title: HTMLElement, host: HTMLElement = title,
     title.scrollLeft = 0
     title.removeAttribute('data-scrolled')
     title.removeAttribute('data-clipped')
+    restoreText()
   }
 
   function animate(range: number): void {

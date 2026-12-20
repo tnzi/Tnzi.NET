@@ -60,6 +60,7 @@ import { Icon } from '@iconify/vue'
 import { TAvatar } from '@tnzi/ui/components'
 import TDialog from './TDialog.vue'
 import TInfoTip from '../controls/TInfoTip.vue'
+import TStateView from '../controls/TStateView.vue'
 import type { DialogCloseReason } from './dialog-motion'
 import { useSettingsDialog, type SettingsSection } from '../../headless/useSettingsDialog'
 import { useViewportBelow } from '../../headless/useViewportBelow'
@@ -333,7 +334,7 @@ function setOpen(open: boolean): void {
               <span v-if="resultPath(result.entry)" class="t-settings__result-path">{{ resultPath(result.entry) }}</span>
             </span>
           </button>
-          <p v-if="!searchResults.length" class="t-settings__nav-empty">{{ t.settings.noResults }}</p>
+          <TStateView v-if="!searchResults.length" class="t-settings__nav-empty" empty compact empty-icon="lucide:search-x" :empty-text="t.settings.noResults" />
         </nav>
         <nav v-else class="t-settings__nav t-ai-scroll" :aria-label="t.settings.sections">
           <div
@@ -368,7 +369,7 @@ function setOpen(open: boolean): void {
               </button>
             </div>
           </div>
-          <p v-if="!hasResults" class="t-settings__nav-empty">{{ t.settings.noResults }}</p>
+          <TStateView v-if="!hasResults" class="t-settings__nav-empty" empty compact empty-icon="lucide:search-x" :empty-text="t.settings.noResults" />
         </nav>
 
         <slot name="rail-footer" />
@@ -508,10 +509,9 @@ function setOpen(open: boolean): void {
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+/* The framework's compact empty state; the rail is narrow, so less air at the sides. */
 .t-settings__nav-empty {
-  margin: 4px 10px;
-  font-size: var(--tnzi-ai-font-size-sm);
-  color: var(--tnzi-ai-text-tertiary);
+  padding-inline: 8px;
 }
 
 /* -- The account, above the list -- */

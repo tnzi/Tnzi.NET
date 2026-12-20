@@ -17,6 +17,7 @@ export { default as TMenuSeparator } from './TMenuSeparator.vue';
 /* A menu opened where the pointer is (a right click), and a floating panel of
    content that is not a menu. */
 export { default as TContextMenu } from './TContextMenu.vue';
+export { default as TMenuSubmenu } from './TMenuSubmenu.vue';
 export { default as TPopover } from './TPopover.vue';
 export { default as TActionMenu } from './TActionMenu.vue';
 export type { ActionMenuItem } from './TActionMenu.vue';

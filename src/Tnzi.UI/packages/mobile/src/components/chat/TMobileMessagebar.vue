@@ -7,7 +7,8 @@
  * `v-model` is the text; `send` fires with the trimmed text (the field is
  * cleared unless `clearOnSend` is false). Slots: `start` (attach buttons
  * before the field), `end` (after the send control), `above` (attachments,
- * a reply preview). The send control is the `SendButton` part.
+ * a reply preview; drawn over the bar's scroll-edge fade, never under it).
+ * The send control is the `SendButton` part.
  */
 import { computed } from 'vue';
 import { EngineMessagebar } from '../../engine/components';
@@ -56,7 +57,9 @@ function send(): void {
     @focus="(e: FocusEvent) => emit('focus', e)"
     @blur="(e: FocusEvent) => emit('blur', e)"
   >
-    <template v-if="$slots.above" #before-inner><slot name="above" /></template>
+    <template v-if="$slots.above" #before-inner>
+      <div class="tnzi-mobile-messagebar__above"><slot name="above" /></div>
+    </template>
     <template v-if="$slots.start" #inner-start><slot name="start" /></template>
     <template #inner-end>
       <component :is="SendButton" :disabled="!canSend" @click="send" />
@@ -64,3 +67,12 @@ function send(): void {
     </template>
   </EngineMessagebar>
 </template>
+
+<style>
+/* The bar's scroll-edge fade (a blur and a gradient over the whole bar) is
+   for the messages passing under it: what sits above the field stays clear. */
+.tnzi-mobile-messagebar__above {
+  position: relative;
+  z-index: 1;
+}
+</style>

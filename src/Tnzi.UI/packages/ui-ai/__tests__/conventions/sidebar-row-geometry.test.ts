@@ -56,6 +56,7 @@ function styleBlock(sfc: string): string {
 
 const NAV = 'src/components/layout/TSidebarNav.vue';
 const THREADS = 'src/components/chat/TThreadList.vue';
+const SECTION = 'src/components/layout/TSidebarSection.vue';
 const CHAT_APP = 'src/components/chat/TChatApp.vue';
 
 /**
@@ -85,6 +86,7 @@ function declaration(css: string, selector: string, property: string): string {
 describe('sidebar row geometry', () => {
   const nav = read(NAV);
   const threads = read(THREADS);
+  const section = read(SECTION);
 
   /* The metrics that make two stacked rows read as one list. Height and
      padding set where the text lands; gap and the icon box set where it lands
@@ -105,7 +107,9 @@ describe('sidebar row geometry', () => {
       return parts.length === 1 ? parts[0] : parts[1];
     };
 
-    expect(horizontal(declaration(threads, '.t-thread-list', 'padding'))).toBe(
+    /* The conversation list is a `TSidebarSection`, whose root sets the inset. */
+    expect(threads).toMatch(/<TSidebarSection\b/);
+    expect(horizontal(declaration(section, '.t-sidebar-section', 'padding'))).toBe(
       horizontal(declaration(nav, '.t-sidebar-nav__group', 'padding')),
     );
   });
@@ -179,7 +183,7 @@ describe('sidebar row geometry', () => {
        live once in styles/index.css; a component that restyles the heading box,
        label or chevron in its own scoped CSS is a second copy being born. */
     for (const [sfc, head, label, chevron] of [
-      [threads, 't-thread-list__head', 't-thread-list__head-label', 't-thread-list__head-chevron'],
+      [section, 't-sidebar-section__head', 't-sidebar-section__label', 't-sidebar-section__chevron'],
       [nav, 't-sidebar-nav__head', 't-sidebar-nav__head-label', 't-sidebar-nav__chevron'],
     ] as const) {
       expect(sfc).toMatch(new RegExp(`class="${head} t-sidebar-heading"`));
@@ -187,7 +191,7 @@ describe('sidebar row geometry', () => {
       expect(sfc).toMatch(new RegExp(`class="${chevron} t-sidebar-heading__chevron"`));
       const css = styleBlock(sfc);
       /* The heading box may still be a hover scope for its own actions
-         (`.t-thread-list__head:hover .t-thread-list__head-actions`), so only a
+         (`.t-sidebar-section__head:hover .t-sidebar-section__actions`), so only a
          rule that styles the box itself counts; label and chevron get none. */
       expect(css).not.toMatch(new RegExp(`\\.${head}\\s*\\{`));
       for (const local of [label, chevron]) {
@@ -199,10 +203,15 @@ describe('sidebar row geometry', () => {
     const rule = (selector: string) =>
       new RegExp(`(?:^|\\})\\s*${selector.replace(/[.]/g, '\\.')}\\s*\\{([^}]*)\\}`).exec(shared)?.[1] ?? '';
     const label = rule('.t-sidebar-heading__label');
-    /* Told from the rows by colour alone: the rows' size, the rows' weight. */
+    /* Told from the rows by colour and one step of size, at the rows' weight:
+       13px against 14px rows, 15px against the narrow shell's 16px rows. */
     expect(label).toMatch(/color:\s*var\(--tnzi-ai-sidebar-heading\)/);
-    expect(label).toMatch(/font-size:\s*var\(--tnzi-ai-row-font-size, 14px\)/);
+    expect(label).toMatch(/font-size:\s*var\(--tnzi-ai-sidebar-heading-font-size, 13px\)/);
     expect(label).toMatch(/font-weight:\s*400/);
+    expect(shared).toMatch(/--tnzi-ai-sidebar-heading-font-size:\s*var\(--tnzi-ai-font-size-sm\)/);
+    expect(declaration(read(CHAT_APP), '.t-chat-app--narrow', '--tnzi-ai-sidebar-heading-font-size')).toBe(
+      'var(--tnzi-ai-font-size-prose)',
+    );
     expect(declaration(threads, '.t-thread-list__row', 'color')).toBe('var(--tnzi-ai-text)');
   });
 

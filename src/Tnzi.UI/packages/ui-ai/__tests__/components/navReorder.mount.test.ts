@@ -2,8 +2,9 @@
  * Rearranging `TSidebarNav` (`reorderable` groups) and TChatApp's pinned nav
  * (`navReorderable`, `navLayout`, `nav-reorder`).
  *
- * happy-dom lays nothing out, so the rows get boxes from their order: each
- * row 30px high, stacked from y=100, the group 10px above its first row.
+ * happy-dom lays nothing out, so the headings and rows get boxes from their
+ * order: stacked from y=100, each row 30px high and each heading 20px, with no
+ * space between; a group's box is its blocks'.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue';
@@ -21,17 +22,26 @@ function box(top: number, bottom: number): DOMRect {
   return { top, bottom, left: 0, right: 240, x: 0, y: top, width: 240, height: bottom - top, toJSON: () => ({}) } as DOMRect;
 }
 
+function blockBox(el: Element): DOMRect | null {
+  let y = 100;
+  for (const block of Array.from(document.querySelectorAll('[data-nav-block]'))) {
+    const height = (block as HTMLElement).dataset.navBlock!.startsWith('head:') ? 20 : 30;
+    if (block === el) return box(y, y + height);
+    y += height;
+  }
+  return null;
+}
+
 beforeEach(() => {
   localStorage.clear();
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
   Element.prototype.getBoundingClientRect = function (this: Element): DOMRect {
-    const rows = Array.from(document.querySelectorAll('[data-nav-item]'));
-    const at = rows.indexOf(this);
-    if (at >= 0) return box(100 + at * 30, 130 + at * 30);
+    const own = blockBox(this);
+    if (own) return own;
     if (this instanceof HTMLElement && this.dataset.navGroup) {
-      const own = Array.from(this.querySelectorAll('[data-nav-item]')).map((row) => rows.indexOf(row));
-      if (own.length === 0) return box(0, 0);
-      return box(90 + own[0]! * 30, 130 + own[own.length - 1]! * 30);
+      const boxes = Array.from(this.querySelectorAll('[data-nav-block]')).map((b) => blockBox(b)!);
+      if (boxes.length === 0) return box(0, 0);
+      return box(boxes[0]!.top, boxes[boxes.length - 1]!.bottom);
     }
     if (this.classList.contains('t-sidebar-nav')) return box(0, 1000);
     return realRect.call(this);
@@ -68,7 +78,12 @@ function pointer(type: string, target: EventTarget, y: number, extra: PointerEve
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, clientX: 50, clientY: y, ...extra }));
 }
 
-/** Presses on a row and drags to `y`, returning whether a drop line showed. */
+/** Long enough for the dropped row to settle (`SETTLE_MS`, 180 ms) and the move to be reported. */
+const settled = () => new Promise((done) => setTimeout(done, 260));
+
+const transformOf = (el: HTMLElement, id: string) => row(el, id).style.transform;
+
+/** Presses on a row and drags to `y`, returning whether it lifted and followed the pointer. */
 async function drag(el: HTMLElement, id: string, y: number): Promise<boolean> {
   const from = row(el, id);
   const start = from.getBoundingClientRect().top + 15;
@@ -76,17 +91,18 @@ async function drag(el: HTMLElement, id: string, y: number): Promise<boolean> {
   pointer('pointermove', window, start + 10);
   pointer('pointermove', window, y);
   await settle();
-  const line = Boolean(el.querySelector('[data-nav-drop]'));
+  const lifted = row(el, id).classList.contains('is-dragged') && transformOf(el, id).includes('scale');
   pointer('pointerup', window, y);
+  await settled();
   await settle();
-  return line;
+  return lifted;
 }
 
 const GROUPS: NavGroup[] = [
   {
     id: 'top',
     reorderable: true,
-    moveHereLabel: 'Move to the top',
+    menuLabel: 'Top',
     items: [
       { id: 'new', label: 'New chat', fixed: true },
       { id: 'a', label: 'Alpha' },
@@ -94,7 +110,7 @@ const GROUPS: NavGroup[] = [
       { id: 'c', label: 'Gamma' },
     ],
   },
-  { id: 'more', label: 'More', reorderable: true, moveHereLabel: 'Move to More', items: [{ id: 'x', label: 'Extra' }] },
+  { id: 'more', label: 'More', reorderable: true, menuLabel: 'More', items: [{ id: 'x', label: 'Extra' }] },
 ];
 
 /** A nav that applies its own moves, as a page would. */
@@ -113,18 +129,39 @@ function mountNav(moves: NavMove[], selected: string[] = []): HTMLElement {
 }
 
 describe('TSidebarNav reorder: dragging', () => {
-  it('reorders within a group and shows the drop line while dragging', async () => {
+  it('lifts the row, slides the rows it passes out of the way, and reports the move once it has settled', async () => {
     const moves: NavMove[] = [];
     const selected: string[] = [];
     const el = mountNav(moves, selected);
     await settle();
-    expect(await drag(el, 'c', 135)).toBe(true);
-    expect(moves).toEqual([{ itemId: 'c', fromGroupId: 'top', toGroupId: 'top', index: 1 }]);
-    expect(order(el)).toEqual(['new', 'c', 'a', 'b', 'x']);
-    expect(el.querySelector('[data-nav-drop]')).toBeNull();
+    pointer('pointerdown', row(el, 'c'), 205);
+    pointer('pointermove', window, 215);
+    pointer('pointermove', window, 135);
+    await settle();
+    expect(row(el, 'c').classList.contains('is-dragged')).toBe(true);
+    expect(transformOf(el, 'c')).toBe('translate3d(0, -70px, 0) scale(1.02)');
+    // a and b open the gap after New chat; New chat and the More group stay.
+    expect(transformOf(el, 'a')).toBe('translate3d(0, 30px, 0)');
+    expect(transformOf(el, 'b')).toBe('translate3d(0, 30px, 0)');
+    expect(transformOf(el, 'new')).toBe('');
+    expect(transformOf(el, 'x')).toBe('');
+
+    pointer('pointerup', window, 135);
     // The click that ends the drag is not a visit.
     row(el, 'c').click();
     expect(selected).toEqual([]);
+    await settle();
+    // Settling into the gap: not reported yet, the row on its way to its new place.
+    expect(moves).toEqual([]);
+    expect(transformOf(el, 'c')).toBe('translate3d(0, -60px, 0)');
+    expect(el.querySelector('.t-sidebar-nav')!.classList.contains('is-settling')).toBe(true);
+
+    await settled();
+    await settle();
+    expect(moves).toEqual([{ itemId: 'c', fromGroupId: 'top', toGroupId: 'top', index: 1 }]);
+    expect(order(el)).toEqual(['new', 'c', 'a', 'b', 'x']);
+    expect(el.querySelectorAll('[data-nav-block][style*="transform"]')).toHaveLength(0);
+    expect(el.querySelector('.is-dragged')).toBeNull();
     row(el, 'c').click();
     expect(selected).toEqual(['c']);
   });
@@ -133,34 +170,73 @@ describe('TSidebarNav reorder: dragging', () => {
     const moves: NavMove[] = [];
     const el = mountNav(moves);
     await settle();
-    await drag(el, 'a', 245);
+    expect(await drag(el, 'a', 265)).toBe(true);
     expect(moves).toEqual([{ itemId: 'a', fromGroupId: 'top', toGroupId: 'more', index: 1 }]);
     expect(order(el)).toEqual(['new', 'b', 'c', 'x', 'a']);
   });
 
-  it('keeps a fixed entry in place: it does not drag, and nothing drops above it', async () => {
+  it('drops onto a folded group at its end, lighting its heading', async () => {
+    const moves: NavMove[] = [];
+    const groups = ref<readonly NavGroup[]>([GROUPS[0]!, { ...GROUPS[1]!, collapsible: true, defaultCollapsed: true }]);
+    const el = mount(() =>
+      h(TSidebarNav, {
+        groups: groups.value,
+        onReorder: (move: NavMove) => {
+          moves.push(move);
+          groups.value = applyNavMove(groups.value, move);
+        },
+      }),
+    );
+    await settle();
+    pointer('pointerdown', row(el, 'a'), 145);
+    pointer('pointermove', window, 155);
+    pointer('pointermove', window, 205);
+    await settle();
+    expect(el.querySelector('[data-nav-group="more"]')!.classList.contains('is-drop-target')).toBe(true);
+    pointer('pointerup', window, 205);
+    await settled();
+    await settle();
+    expect(moves).toEqual([{ itemId: 'a', fromGroupId: 'top', toGroupId: 'more', index: 1 }]);
+  });
+
+  it('keeps a fixed entry in place: it does not lift, and a drop above it lands just below it', async () => {
     const moves: NavMove[] = [];
     const el = mountNav(moves);
     await settle();
     expect(await drag(el, 'new', 200)).toBe(false);
-    expect(await drag(el, 'b', 105)).toBe(false);
     expect(moves).toEqual([]);
-    expect(order(el)).toEqual(['new', 'a', 'b', 'c', 'x']);
+    await drag(el, 'b', 105);
+    expect(moves).toEqual([{ itemId: 'b', fromGroupId: 'top', toGroupId: 'top', index: 1 }]);
+    expect(order(el)).toEqual(['new', 'b', 'a', 'c', 'x']);
   });
 
-  it('cancels a drag on Escape', async () => {
+  it('dropping where it started reports nothing', async () => {
+    const moves: NavMove[] = [];
+    const el = mountNav(moves);
+    await settle();
+    expect(await drag(el, 'b', 170)).toBe(true);
+    expect(moves).toEqual([]);
+  });
+
+  it('cancels a drag on Escape: everything slides back and nothing is reported', async () => {
     const moves: NavMove[] = [];
     const el = mountNav(moves);
     await settle();
     pointer('pointerdown', row(el, 'c'), 205);
     pointer('pointermove', window, 135);
     await settle();
-    expect(el.querySelector('[data-nav-drop]')).toBeTruthy();
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(transformOf(el, 'a')).not.toBe('');
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true });
+    window.dispatchEvent(escape);
+    expect(escape.defaultPrevented).toBe(true);
+    await settle();
+    expect(transformOf(el, 'a')).toBe('');
+    expect(transformOf(el, 'c')).toBe('translate3d(0, 0px, 0)');
     pointer('pointerup', window, 135);
+    await settled();
     await settle();
     expect(moves).toEqual([]);
-    expect(el.querySelector('[data-nav-drop]')).toBeNull();
+    expect(el.querySelector('.is-dragged')).toBeNull();
   });
 
   it('does nothing in a group that is not reorderable', async () => {
@@ -197,7 +273,7 @@ describe('TSidebarNav reorder: keyboard and menu', () => {
     expect(moves).toHaveLength(1);
   });
 
-  it('offers move up, move down and the other group in the row menu', async () => {
+  it('offers move up, move down and a Move to list of the groups in the row menu', async () => {
     const moves: NavMove[] = [];
     const el = mountNav(moves);
     await settle();
@@ -205,11 +281,21 @@ describe('TSidebarNav reorder: keyboard and menu', () => {
     await settle();
     const up = document.querySelector<HTMLButtonElement>('[data-nav-move="up"]')!;
     const down = document.querySelector<HTMLButtonElement>('[data-nav-move="down"]')!;
-    const more = document.querySelector<HTMLButtonElement>('[data-nav-move="more"]')!;
     expect(up.textContent).toContain('Move up');
     expect(up.disabled || up.getAttribute('aria-disabled') === 'true').toBe(true);
     expect(down.textContent).toContain('Move down');
-    expect(more.textContent).toContain('Move to More');
+    // The groups are in the "Move to" submenu; the entry's own is the current one.
+    expect(document.querySelector('[data-nav-move="more"]')).toBeNull();
+    const moveTo = document.querySelector<HTMLButtonElement>('[data-nav-move-to]')!;
+    expect(moveTo.getAttribute('aria-haspopup')).toBe('menu');
+    moveTo.click();
+    await settle();
+    expect(document.querySelector('[data-menu-submenu-panel="nav-move-to"]')).not.toBeNull();
+    const top = document.querySelector<HTMLButtonElement>('[data-nav-move="top"]')!;
+    expect(top.textContent).toContain('Top');
+    expect(top.disabled).toBe(true);
+    const more = document.querySelector<HTMLButtonElement>('[data-nav-move="more"]')!;
+    expect(more.textContent).toContain('More');
     more.click();
     await settle();
     expect(moves).toEqual([{ itemId: 'a', fromGroupId: 'top', toGroupId: 'more', index: 1 }]);
@@ -256,7 +342,7 @@ describe('TChatApp navReorderable', () => {
     row(sidebar, 'c').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
     await settle();
     expect(events).toEqual([
-      [{ itemId: 'c', fromGroupId: '__primary', toGroupId: '__primary', index: 2 }, { main: ['a', 'c'], more: ['b'] }],
+      [{ itemId: 'c', fromGroupId: '__primary', toGroupId: '__primary', index: 2 }, { main: ['a', 'c'], groups: [], more: ['b'], hidden: [] }],
     ]);
 
     row(sidebar, '__new-chat').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));

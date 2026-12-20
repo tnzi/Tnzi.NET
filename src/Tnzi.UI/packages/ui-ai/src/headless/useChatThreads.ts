@@ -1406,9 +1406,11 @@ export function createChatThreads(
     if (!run) return;
 
     const assistantId = newId();
+    // The reply carries its run from the start, before the stream says anything: the dock reads a message the run
+    // took in mid-turn by the replies on both sides of it sharing their run (`dockedTaskList`).
     messages.value = [
       ...messages.value,
-      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), isStreaming: true, status: 'streaming' },
+      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), isStreaming: true, status: 'streaming', runId: run.runId },
     ];
     activeRunId.value = run.runId;
     await runTurn(
@@ -1956,7 +1958,7 @@ export function createChatThreads(
     messages.value = [
       ...messages.value,
       { id: userId, role: 'user', content: '', createdAt: now, status: 'continuation' },
-      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming', turnStartedAt: now },
+      { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming', turnStartedAt: now, runId: result.data.runId },
     ];
     activeRunId.value = result.data.runId;
     await runTurn(
@@ -2194,6 +2196,19 @@ export function createChatThreads(
     let liveUserId = resume?.progress.userId ?? rows.userId;
     let liveAssistantId = resume?.progress.assistantId ?? rows.assistantId;
     /**
+     * The live reply carries the run answering it (`ChatMessage.runId`), as a stored reply does: the replies on both
+     * sides of a message the run took in mid-turn share it, which is how that message is told from a new turn.
+     */
+    let stampedRow: string | null = null;
+    const stampRun = () => {
+      if (!runId || stampedRow === liveAssistantId) return;
+      stampedRow = liveAssistantId;
+      const named = runId;
+      if (!messages.value.some((m) => m.id === liveAssistantId && m.runId !== named)) return;
+      messages.value = messages.value.map((m) => (m.id === liveAssistantId ? { ...m, runId: named } : m));
+    };
+    stampRun();
+    /**
      * Tool activity as the stream reports it: a name-only entry the moment a
      * tool starts (`isToolCall` + `toolCallNames`), filled in with duration and
      * outcome when the detail list arrives after it ran. The same tool called
@@ -2296,6 +2311,7 @@ export function createChatThreads(
         isStreaming: false,
         status: 'waiting',
         backgroundTasks: (data.backgroundTasks ?? []).map((task) => ({ ...task })),
+        ...(runId ? { runId } : {}),
       };
       messages.value = index === -1
         ? [...messages.value, row]
@@ -2342,7 +2358,7 @@ export function createChatThreads(
         rows.push({ id: userId ?? newId(), role: 'user', content: data.text ?? '', createdAt: now });
       }
       const nextId = newId();
-      rows.push({ id: nextId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming', turnStartedAt: now });
+      rows.push({ id: nextId, role: 'assistant', content: '', reasoning: '', createdAt: now, isStreaming: true, status: 'streaming', turnStartedAt: now, ...(runId ? { runId } : {}) });
       messages.value = [...before.slice(0, at), ...rows, ...before.slice(at)];
       liveAssistantId = nextId;
       bufferedText = '';
@@ -2430,8 +2446,10 @@ export function createChatThreads(
             if (!parked) activeRunId.value = event.runId;
           }
           adoptUserMessageId(event.userMessageId);
+          stampRun();
           return;
         }
+        stampRun();
         if (event.eventType === 'turn_completed') {
           startNextAnswer(event);
           return;
@@ -3028,7 +3046,10 @@ export function createChatThreads(
       updateMessage(assistantId, streaming);
     } else {
       // An unconfirmed message's reply row went with the failure: it comes back while the server is asked.
-      const row: ChatMessage = { id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), ...streaming };
+      const row: ChatMessage = {
+        id: assistantId, role: 'assistant', content: '', reasoning: '', createdAt: new Date().toISOString(), ...streaming,
+        ...(pending.progress.runId ? { runId: pending.progress.runId } : {}),
+      };
       messages.value = [...messages.value.slice(0, userIndex + 1), row, ...messages.value.slice(userIndex + 1)];
     }
     if (messages.value.some((m) => m.id === userId && m.delivery === 'unconfirmed')) setDelivery(userId, 'sending');

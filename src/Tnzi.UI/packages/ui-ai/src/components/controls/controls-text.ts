@@ -78,6 +78,8 @@ export interface ControlsText {
   scrollBack: string
   scrollForward: string
   unread: string
+  /** A submenu's back row (`TMenuSubmenu`); `{label}` is the submenu. */
+  backTo: string
 }
 
 const ENGLISH: ControlsText = {
@@ -139,6 +141,7 @@ const ENGLISH: ControlsText = {
   scrollBack: 'Scroll back',
   scrollForward: 'Scroll forward',
   unread: 'Unread',
+  backTo: 'Back to {label}',
 }
 
 export function useControlsText(): ComputedRef<ControlsText> {
@@ -205,6 +208,7 @@ export function useControlsText(): ComputedRef<ControlsText> {
       scrollBack: common.scrollBack ?? ENGLISH.scrollBack,
       scrollForward: common.scrollForward ?? ENGLISH.scrollForward,
       unread: common.unread ?? ENGLISH.unread,
+      backTo: common.backTo ?? ENGLISH.backTo,
     }
   })
 }

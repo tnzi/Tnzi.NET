@@ -147,6 +147,17 @@
   --f7-badge-bg-color: var(--tnzi-mobile-badge-danger-bg, var(--tnzi-mobile-color-red));
   --f7-badge-text-color: var(--tnzi-mobile-badge-danger-text, var(--tnzi-mobile-on-color, #fff));
 }
+.tnzi-mobile-list-item--badge-quiet {
+  --f7-badge-bg-color: transparent;
+  --f7-badge-text-color: var(--tnzi-mobile-badge-quiet-text, var(--f7-list-item-after-text-color));
+}
+.tnzi-mobile-list-item--badge-quiet .badge {
+  min-width: 0;
+  padding: 0;
+  font-size: var(--f7-list-item-after-font-size);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .tnzi-mobile-list-item--badge-neutral {
   --f7-badge-bg-color: var(--tnzi-mobile-badge-neutral-bg, var(--tnzi-mobile-fill));
   --f7-badge-text-color: var(--tnzi-mobile-badge-neutral-text, var(--f7-text-color));

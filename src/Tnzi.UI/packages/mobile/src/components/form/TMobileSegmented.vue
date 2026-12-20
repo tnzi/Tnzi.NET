@@ -8,7 +8,14 @@
  * top-right corner (something new behind it), coloured by
  * `--tnzi-mobile-segmented-dot` (red by default). An option's box clips what
  * it holds, so a mark drawn in the `option` slot has to stay inside it.
+ *
+ * An option's `icon` (an Iconify name) is drawn before its label, the iOS way:
+ * a 16 px glyph in the label's colour, 5 px from the text, the two centred
+ * together in the segment (`--tnzi-mobile-segmented-icon-size`,
+ * `--tnzi-mobile-segmented-icon-gap`). The label still truncates with an
+ * ellipsis, the icon never shrinks. An option without one is drawn as before.
  */
+import { Icon } from '@iconify/vue';
 import { EngineButton, EngineSegmented } from '../../engine/components';
 import type { MobileSegmentedOption } from '../types';
 
@@ -47,13 +54,38 @@ defineSlots<{ option?: (scope: { option: MobileSegmentedOption; active: boolean 
       :disabled="option.disabled"
       @click="model = option.value"
     >
-      <slot name="option" :option="option" :active="option.value === model">{{ option.label }}</slot>
+      <slot name="option" :option="option" :active="option.value === model">
+        <span v-if="option.icon" class="tnzi-mobile-segmented__content">
+          <Icon :icon="option.icon" class="tnzi-mobile-segmented__icon" aria-hidden="true" />
+          <span class="tnzi-mobile-segmented__label">{{ option.label }}</span>
+        </span>
+        <template v-else>{{ option.label }}</template>
+      </slot>
       <span v-if="option.dot" class="tnzi-mobile-segmented__dot" aria-hidden="true" />
     </EngineButton>
   </EngineSegmented>
 </template>
 
 <style>
+.tnzi-mobile-segmented__content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tnzi-mobile-segmented-icon-gap, 5px);
+  min-width: 0;
+  max-width: 100%;
+}
+.tnzi-mobile-segmented__icon {
+  flex-shrink: 0;
+  width: var(--tnzi-mobile-segmented-icon-size, 16px);
+  height: var(--tnzi-mobile-segmented-icon-size, 16px);
+}
+.tnzi-mobile-segmented__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .tnzi-mobile-segmented__dot {
   position: absolute;
   top: 5px;

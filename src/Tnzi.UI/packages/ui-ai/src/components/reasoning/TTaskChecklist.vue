@@ -2,16 +2,17 @@
 /**
  * @experimental
  * TTaskChecklist - the agent's task list as a checklist: an open circle for an item to do, a turning one for the
- * item in progress (read in its in-progress words, "Running the tests"), a check for a done one (muted, struck
- * through). With `changes` it lists only what changed instead, each with what happened to it ("Completed"); with
- * `foldRemoved` as well, the removed items fold into one line ("Removed 3") that opens on them, for a list that
- * replaced the one before it (`isTaskListReplacement`), where they would only repeat the old list.
+ * item in progress, a check for a done one (muted, struck through). Each item reads as its `content` in every state;
+ * with `inProgressWords` the item in progress reads in its in-progress words instead ("Running the tests"), for the
+ * list docked above the composer, which shows work under way. With `changes` it lists only what changed instead, each with what happened to it ("Completed"); with
+ * `foldRemoved` as well, the removed items fold into one line ("Removed 3") that opens on them, for the changes of a
+ * list that replaced the one before it (`isTaskListReplacement`), where they would only repeat the old list.
  *
  * The item in progress turns only while `running` (the turn that drew the list is still going); otherwise it is a
  * still dotted circle, so a list nobody is working on does not look like work under way.
  *
- * Drawn by the inline task-list step (`TTaskListCall`, never running: only the docked list turns) and the list docked
- * above the composer (`TTaskDock`).
+ * Drawn by the task-list step in the transcript (`TTaskListCall`, never running: only the docked list turns) and the
+ * list docked above the composer (`TTaskDock`, with `inProgressWords`).
  */
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -26,11 +27,14 @@ const props = withDefaults(
     foldRemoved?: boolean
     /** A turn is running: the item in progress turns. */
     running?: boolean
+    /** The item in progress reads in its in-progress words (`activeForm`) rather than its content. */
+    inProgressWords?: boolean
   }>(),
-  { items: () => [], changes: null, foldRemoved: false, running: false },
+  { items: () => [], changes: null, foldRemoved: false, running: false, inProgressWords: false },
 )
 
 const t = useAiI18n()
+const labelOf = (item: TaskItem) => (props.inProgressWords ? taskItemLabel(item) : item.content)
 const showRemoved = ref(false)
 const listed = computed(() =>
   props.changes && props.foldRemoved ? props.changes.filter((change) => change.kind !== 'removed') : props.changes ?? [],
@@ -62,7 +66,7 @@ const changeWords = (change: TaskListChange) => ({
       >
         <Icon :icon="markFor(change.item, running)" class="t-task-checklist__mark" aria-hidden="true" />
         <span class="t-task-checklist__change">{{ changeWords(change) }}</span>
-        <span class="t-task-checklist__text">{{ taskItemLabel(change.item) }}</span>
+        <span class="t-task-checklist__text">{{ labelOf(change.item) }}</span>
       </li>
       <li v-if="folded.length" class="t-task-checklist__fold" data-task-removed-fold>
         <button
@@ -85,7 +89,7 @@ const changeWords = (change: TaskListChange) => ({
         >
           <Icon :icon="markFor(change.item, running)" class="t-task-checklist__mark" aria-hidden="true" />
           <span class="t-task-checklist__change">{{ changeWords(change) }}</span>
-          <span class="t-task-checklist__text">{{ taskItemLabel(change.item) }}</span>
+          <span class="t-task-checklist__text">{{ labelOf(change.item) }}</span>
         </li>
       </template>
     </template>
@@ -98,7 +102,7 @@ const changeWords = (change: TaskListChange) => ({
       >
         <Icon :icon="markFor(item, running)" class="t-task-checklist__mark" aria-hidden="true" />
         <span class="sr-only">{{ stateWords(item) }}</span>
-        <span class="t-task-checklist__text">{{ taskItemLabel(item) }}</span>
+        <span class="t-task-checklist__text">{{ labelOf(item) }}</span>
       </li>
     </template>
   </ul>

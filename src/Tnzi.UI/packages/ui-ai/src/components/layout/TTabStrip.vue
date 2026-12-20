@@ -305,7 +305,7 @@ function onWheel(event: WheelEvent): void {
 }
 .t-tab-strip__tab.is-current .t-tab-strip__x,
 .t-tab-strip__tab:hover .t-tab-strip__x,
-.t-tab-strip__tab:focus-within .t-tab-strip__x {
+.t-tab-strip__tab:has(:focus-visible) .t-tab-strip__x {
   opacity: 1;
 }
 .t-tab-strip__dirty {

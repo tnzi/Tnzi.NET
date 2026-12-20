@@ -91,5 +91,6 @@ export const controlsZhCn: AiControlsMessages = {
     scrollBack: '向前滚动',
     scrollForward: '向后滚动',
     unread: '未读',
+    backTo: '返回{label}',
   },
 };

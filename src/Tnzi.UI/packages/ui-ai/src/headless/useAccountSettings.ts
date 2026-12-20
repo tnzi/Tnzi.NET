@@ -215,7 +215,10 @@ export interface UseAccountSettingsReturn {
   readonly currentSessionId: ComputedRef<string | null>;
   /** `sessions` minus the current one. Everything when the current one is unknown. */
   readonly otherSessions: ComputedRef<readonly UserSessionDto[]>;
+  /** `load()` in flight (profile, two-factor status). Sessions have their own flag. */
   readonly loading: Ref<boolean>;
+  /** `loadSessions()` in flight, so a sessions list can tell "loading" from "none". */
+  readonly sessionsLoading: Ref<boolean>;
   readonly busy: Ref<boolean>;
   readonly error: Ref<string | null>;
   readonly available: ComputedRef<boolean>;
@@ -347,6 +350,7 @@ export function useAccountSettings(
   const sessions = ref<readonly UserSessionDto[]>([]);
   const passkeys = ref<readonly PasskeyCredentialDto[]>([]);
   const loading = ref(false);
+  const sessionsLoading = ref(false);
   const busy = ref(false);
   const error = ref<string | null>(null);
   const avatarBusy = ref(false);
@@ -466,11 +470,14 @@ export function useAccountSettings(
 
   async function loadSessions(): Promise<void> {
     if (!api) return;
+    sessionsLoading.value = true;
     try {
       const result = await api.getSessions();
       sessions.value = result?.data ?? [];
     } catch {
       sessions.value = [];
+    } finally {
+      sessionsLoading.value = false;
     }
   }
 
@@ -772,6 +779,7 @@ export function useAccountSettings(
     twoFactor,
     totpSetup,
     sessions,
+    sessionsLoading,
     passkeys,
     passkeySupported,
     currentSessionId,

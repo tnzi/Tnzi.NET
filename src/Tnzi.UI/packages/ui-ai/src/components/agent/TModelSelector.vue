@@ -18,6 +18,7 @@ import { computed, ref } from 'vue';
 import { Icon } from '@iconify/vue';
 import { useAiI18n } from '../../i18n/index';
 import TButton from '../controls/TButton.vue';
+import TStateView from '../controls/TStateView.vue';
 import TDialog from '../overlay/TDialog.vue';
 const t = useAiI18n();
 
@@ -114,9 +115,7 @@ function logoUrl(provider: string): string | null {
     </div>
 
     <div class="t-model-selector__list t-ai-scroll">
-      <div v-if="filtered.length === 0" class="t-model-selector__empty">
-        {{ t.model.noResults }}
-      </div>
+      <TStateView v-if="filtered.length === 0" class="t-model-selector__empty" empty compact empty-icon="lucide:search-x" :empty-text="t.model.noResults" />
       <template v-else>
         <div v-for="[group, groupModels] in grouped" :key="group" class="t-model-selector__group" role="group" :aria-label="group">
           <div class="t-model-selector__group-label" aria-hidden="true">{{ group }}</div>
@@ -181,12 +180,6 @@ function logoUrl(provider: string): string | null {
   position: relative;
   max-height: 300px;
   overflow-y: auto;
-}
-.t-model-selector__empty {
-  padding: 24px 0;
-  text-align: center;
-  font-size: var(--tnzi-ai-font-size-sm);
-  color: var(--tnzi-ai-text-secondary);
 }
 .t-model-selector__group + .t-model-selector__group {
   margin-top: 4px;

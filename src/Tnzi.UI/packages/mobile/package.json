@@ -1,6 +1,6 @@
 {
   "name": "@tnzi/mobile",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Phone app shell and components for Vue 3: native page stack, drawer, sheets and composer, on a replaceable engine (Framework7).",
   "type": "module",
   "main": "./dist/index.js",
@@ -64,6 +64,7 @@
     "framework7-vue": "9.3.0"
   },
   "devDependencies": {
+    "@iconify/vue": "catalog:",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/test-utils": "^2.6.0",
     "happy-dom": "^21.0.4",
@@ -77,6 +78,7 @@
     "vue-tsc": "^3.3.14"
   },
   "peerDependencies": {
+    "@iconify/vue": ">=5.0.0",
     "pinia": ">=3.0.0",
     "vue": ">=3.5.0"
   },

@@ -510,10 +510,10 @@ const extraItems = computed(() => [
 ```
 
 **侧栏分组标题**：最近会话的标题（「Recents」）与 `navGroups` 里带标题的分组用同一套样式（`.t-sidebar-heading`）：
-字号字重与行相同（行尺寸令牌，桌面 14px / 400），只靠颜色区分，标题用 `--tnzi-ai-sidebar-heading`（浅色 3.5:1、暗色 4.9:1），
-行用正文色 `--tnzi-ai-text`；标题框 28px 比 32px 的行矮，上方留 `--tnzi-ai-sidebar-section-gap`（12px，行间距是 1px），
+字重与行相同（400），字号小一档（`--tnzi-ai-sidebar-heading-font-size`：桌面 13px 对 14px 的行，窄屏 15px 对 16px），再靠颜色区分，标题用 `--tnzi-ai-sidebar-heading`（浅色 3.5:1、暗色 4.9:1），
+行用正文色 `--tnzi-ai-text`；标题框 28px 比 32px 的行矮，上方留 `--tnzi-ai-sidebar-section-gap`（12px，行间距是 1px；紧贴固定导航的第一个分区改留 `--tnzi-ai-sidebar-lead-gap`，4px），
 标题顶到第一行顶正好一个行距。文字与行的文字（导航行是图标）左对齐，没有图标列。可折叠的标题是按钮（`aria-expanded`），
-折叠箭头在悬停或键盘聚焦时出现、折叠后常驻。令牌 `--tnzi-ai-sidebar-heading` 能经主题对象覆盖：`applyAiTheme(defineAiTheme({ common: { sidebarHeading: '…' } }))`。
+整行（右侧操作图标除外）都是它的点击区，悬停填导航行的悬停色、键盘焦点描边在整行；折叠箭头在悬停或键盘聚焦时出现、折叠后常驻。令牌 `--tnzi-ai-sidebar-heading` 能经主题对象覆盖：`applyAiTheme(defineAiTheme({ common: { sidebarHeading: '…' } }))`。
 
 **侧栏行的悬停与选中**：侧栏里的每一行和每个按钮（导航行、新建对话、图标栏、会话行与它们的操作按钮、账号按钮、底部图标、品牌收起按钮）
 共用两个中性填色：悬停 `--tnzi-ai-sidebar-hover`（浅色 `rgba(0,0,0,.05)`，暗色 `rgba(255,255,255,.075)`），
@@ -586,21 +586,55 @@ const mainNav: NavItem[] = [
 **用户自己排导航**：`TChatApp` 给 `nav-reorderable` 后，固定区的导航（`mainNav` 与内置视图）可以由用户调整顺序、收进「更多」：
 上面是常显的一组，组末是一行默认收起的「更多」（`lucide:ellipsis` 图标、文字取 `more-nav-label`，默认「更多」/「More」，较淡，行尾一个箭头）：它和上面的入口同一行高、同一行距，不另起一段，点开后收进去的入口在它下面原地展开，收起时只占一行；「新对话」固定在最上面，不能拖、别的入口也不能放到它上面。
 三条路径做同一件事：鼠标或笔拖动（移动 4px 后开始，组内或两组之间，放到收起的「更多」那一行上就排到它末尾，Escape 取消）；
-行的菜单（右键、菜单键或 Shift+F10，触屏上长按），里面是「上移」「下移」「收进更多」/「移到上面」；键盘焦点在行上时 Alt+↑ / Alt+↓ 直接上下移。
-拖动时被拖的行原地变淡，一条强调色的线标出落点，其他行不挪位（所以「减少动效」下也没有任何位移动画）；移完读屏读出「已移到第 N 位」。
-外壳**不存**顺序：每次移动发 `nav-reorder`，带这一步（`NavMove`：条目、离开的组、目标组、在目标组里的序号）和整份新布局（`ChatNavLayout`：`{ main, more }`，条目 id 的数组），
-产品按账号存起来、再作为 `nav-layout` 传回。布局里没提到的入口按默认顺序接在上面一组末尾（以后新加的入口照样出现），对不上的 id 忽略；
-不给 `nav-reorderable` 只给 `nav-layout` 就是一个固定的排法。收成图标栏时不能拖，但顺序照用。「更多」的收起状态与其他可收起分组一样记在 `sidebarStorageKey` 下，收起时那一行上有角标汇总；它是带 `aria-expanded` 的展开按钮。
+行的菜单（右键、菜单键或 Shift+F10，触屏上长按），里面是「上移」「下移」「移到」（在菜单里原地展开：顶部、用户的各个分组、更多，条目所在的那一组打勾不可选）和「隐藏」；键盘焦点在行上时 Alt+↑ / Alt+↓ 直接上下移。
+拖动的手感是原生的可排序列表：被拖的行微微放大、带阴影地浮起，跟着指针上下走；其他行用短动画滑开，在它将落下的地方让出空位（落点不能越过固定的「新对话」，指针在它上面时空位停在它下面）；
+拖到收起的分组标题上时标题亮起、不开空位，浮起的行略缩小变淡。松手后行滑进空位，落定后才发 `nav-reorder`（`reorder`），新顺序接替动画、不跳；放回原处什么也不发。
+Escape 取消，所有行滑回原位。侧栏能滚动时，拖到它上下边缘 40px 内会自动滚动。「减少动效」下各行照样让位但没有动画、不放大，松手立即生效。移完读屏读出「已移到第 N 位」。
+**用户自己的分组**：`navLayout.groups` 是用户建的分组（`ChatNavGroup`：`{ id, label, icon, items }`，`label` 由页面按当前语言给出，`icon` 是 iconify 名）。
+它们排在上面一组之后、「更多」之前，外观和行为与「更多」完全一样：一行带图标和名称、默认收起、点开在原地展开；一个条目都不在页面上的分组不画（「移到」里照样列出它，好往里放第一个）。
+分组本身可以拖动，只在用户分组之间换位置（不会越过「更多」），手感、Escape、「减少动效」与拖条目相同；分组那一行上 Alt+↑ / Alt+↓ 和它的菜单「上移」「下移」做同一件事。
+给 `nav-custom-groups`（配 `nav-reorderable`）后，在导航空白处、任一分组行上右键有「新建分组…」，发 `nav-group-create`；用户分组的行上还有「编辑分组…」（`nav-group-edit`，带分组 id）和「删除分组」。
+新建与编辑由页面自己弹窗（它要按语言存名字），存好后放进 `navLayout.groups` 传回；删除由外壳完成：分组去掉、它的条目移到「更多」末尾，作为一次布局变更发出。
+弹窗可直接用 `TNavGroupDialog`（`@tnzi/ui-ai/components`）：名称输入框加一组图标（`TIconPicker`，图标列表由页面给），提交发 `submit`（`{ label, icon }`，名称已去掉首尾空格），关闭由页面决定；它不管语言。
+`putNavLayoutGroup(layout, group)` 把新分组接到末尾、或替换已有分组的名称和图标，`deleteNavLayoutGroup` 是外壳删除用的同一个函数。
+
+**隐藏的条目**：`navLayout.hidden` 里的条目不画，侧栏和图标栏里都没有。条目菜单里的「隐藏」把条目放进这里（焦点落到接替它位置的条目上）。
+有隐藏条目时，导航的每个右键菜单（条目、分组行、导航空白处与固定的行）末尾都有一项「已隐藏」/「Hidden」，它打开的子菜单逐个列出隐藏的条目，都打着勾；
+点一个（取消勾选）把它放回「更多」末尾，作为一次布局变更发出。没有隐藏条目时没有这一项。
+
+**菜单里的子菜单**：「移到」与「已隐藏」都是 `TMenuSubmenu`，与账号菜单的语言子菜单同一套行为。用鼠标时指针停在那一项上就在菜单旁飞出（点击也开），
+可以斜穿其他行进入，离开两者片刻后关闭；触屏或窄于 768px 时点一下在菜单原处打开，顶上一行「返回」。键盘 → / Enter 打开并聚焦进去，← / Escape 关闭子菜单、焦点回到那一项。
+测试里点目标前先打开它：`[data-nav-move-to]` 之后才有 `[data-menu-submenu-panel="nav-move-to"] [data-nav-move="<分组 id>"]`；
+`[data-nav-hidden]` 之后才有 `[data-nav-show="<条目 id>"]`。
+
+外壳**不存**排法：每次变更（移动、隐藏、显示、分组换位置、删除分组）发 `nav-layout-change`，带整份新布局（`ChatNavLayout`：`{ main, groups, more, hidden }`，每部分都列出），
+产品按账号存起来、再作为 `nav-layout` 传回。条目的移动（含隐藏、显示）另外照旧发 `nav-reorder`，带这一步（`NavMove`：条目、离开的组、目标组、在目标组里的序号）和同一份布局：二者存一个即可。
+一个条目出现在布局的几处时，按顶部、各分组、更多、已隐藏的顺序取第一处；布局里没提到的入口按默认顺序接在上面一组末尾（以后新加的入口照样出现），对不上的 id 忽略；
+不给 `nav-reorderable` 只给 `nav-layout` 就是一个固定的排法（分组照样画，隐藏的条目不画，也没有菜单把它们放回来）。收成图标栏时不能拖，但顺序照用：用户分组与「更多」一样，各自一条分隔线后列出它的条目。「更多」与各分组的收起状态与其他可收起分组一样记在 `sidebarStorageKey` 下，收起时那一行上有角标汇总；它是带 `aria-expanded` 的展开按钮。
+
+**侧栏太矮时收进「更多」**：展开的侧栏矮到下面的最近对话放不下 `nav-auto-fold-recent-rows` 行（默认 3）时，上面一组末尾的条目从后往前临时画进「更多」（排在「更多」原有条目之前），直到对话列表又放得下这几行，或上面一组只剩不能动的条目（如「新对话」）。
+这只影响显示：不存、不发事件，窗口变高后按原顺序回到上面一组。「更多」照常画，收起时的角标也汇总收进来的条目；用户分组不参与。高度用 ResizeObserver 量，首次在挂载时、绘制前就量好，不会先画全再收。
+「更多」展开时不再重算（否则点开它条目就会跳）；图标栏、最近对话收起时不生效。收进来的条目照常能拖：拖出来的那一个停在放下的位置并照常存下，其余收进来的条目在存下的布局里仍在上面一组末尾。
+默认只在外壳自己画最近对话时打开；用 `#sidebar-content` 换成自己的列表时默认关闭（自己的列表用 `TSidebarSection` 画、也想要这个行为的，显式给行数）；给 0 关闭。量的是对话列表标题加这几行，列表上方别的内容不算。
 
 ```ts
 const layout = ref<ChatNavLayout>(saved ?? { more: ['scheduled'] })
-// <TChatApp :main-nav="mainNav" nav-reorderable :nav-layout="layout"
-//           @nav-reorder="(move, next) => { layout = next; save(next) }" />
+const dialog = ref<{ open: boolean; group: ChatNavGroup | null }>({ open: false, group: null })
+// <TChatApp :main-nav="mainNav" nav-reorderable nav-custom-groups :nav-layout="layout"
+//           @nav-layout-change="(next) => { layout = next; save(next) }"
+//           @nav-group-create="dialog = { open: true, group: null }"
+//           @nav-group-edit="(id) => dialog = { open: true, group: layout.groups?.find((g) => g.id === id) ?? null }" />
+// <TNavGroupDialog v-model="dialog.open" :icons="['lucide:folder', 'lucide:briefcase', 'lucide:star']"
+//                  :editing="!!dialog.group" :label="dialog.group?.label" :icon="dialog.group?.icon"
+//                  @submit="(d) => { layout = putNavLayoutGroup(layout, { id: dialog.group?.id ?? newId(), items: [], ...d }); dialog.open = false }" />
 ```
 
-直接用 `TSidebarNav` 时：分组给 `inline: true`（配 `label`、可选 `icon`）就画成上一组末尾的一行而不是带标题的一段，没有段间距，点它在下面展开本组条目（隐含 `collapsible`）；分组给 `reorderable: true`（`moveHereLabel` 是菜单里「移到这一组」的整句，默认「移到{分组名}」），不能动的条目给 `fixed: true`；
+直接用 `TSidebarNav` 时：分组给 `inline: true`（配 `label`、可选 `icon`）就画成上一组末尾的一行而不是带标题的一段，没有段间距，点它在下面展开本组条目（隐含 `collapsible`）；分组给 `reorderable: true`（`menuLabel` 是它在「移到」列表里的名字，默认取 `label`；没有标题的一组要给，如「顶部」），不能动的条目给 `fixed: true`；
 组件发 `reorder`（`NavMove`），页面用 `@tnzi/ui-ai/headless` 的 `applyNavMove(groups, move)` 得到新分组再传回。同一个 `TSidebarNav` 里的可排分组之间才能互相移动。
-`canApplyNavMove`、`navMoveChoices`、`dropIndexAt` 是同一套规则的纯函数，自己画导航时可直接用。
+`hideWhenEmpty`：没有条目时不画，「移到」里仍列出。`hiddenEntries`（配 `reorderable` 与 `showTo`）：放隐藏条目的那一组，从不画出；别的条目菜单里出现「隐藏」，它有条目时每个菜单末尾有「已隐藏」子菜单，取消勾选把条目放回 `showTo` 末尾；不能往里拖。
+`sortable`：分组本身可在相邻的 `sortable` 分组之间拖动、Alt+↑ / Alt+↓、菜单上下移，发 `group-reorder`（`NavGroupMove`：分组 id 和它在所有 `sortable` 分组里的新序号，不画的空分组也算），页面用 `applyNavGroupMove` 应用。
+`editable`：分组行的菜单有「编辑分组…」「删除分组」（`group-edit` / `group-delete`，带分组 id）；`can-create-group`：导航空白处与分组行的菜单有「新建分组…」（`group-create`）。这些都只报告，分组由页面改。
+`canApplyNavMove`、`navMoveChoices`（含 `hide` / `show`）、`dropIndexAt`、`navGroupMoveChoices`、`navGroupDragIndex`、`navGroupDragShifts` 是同一套规则的纯函数，自己画导航时可直接用。
 
 **图标栏的提示（tooltip）**：侧栏收成 56px 的图标栏后没有文字，图标栏里的每个控件（品牌 / 展开按钮、每个导航入口、设置、账号头像）
 都在旁边显示一个带样式的提示：指针停留约 350ms 后出现（不是浏览器 `title` 那一秒多的延迟），键盘聚焦时立即出现，
@@ -1021,7 +1055,7 @@ const threadIcon: ThreadIconResolver = (thread) => (thread.origin ? ORIGIN_ICONS
 </template>
 ```
 
-- 返回 `{ icon, label }`：`icon` 是 Iconify 名字（图标要能离线取到，见「图标：不向第三方取」），`label` 是整行按钮的悬停提示，
+- 返回 `{ icon, label }`：`icon` 是 Iconify 名字（图标要能离线取到，见「图标：不向第三方取」），`label` 是整行按钮悬停提示的第二行（第一行是最后活动时间，见下），
   也排在行的无障碍名称最前面：读屏读整行时是「由邮件规则发起 发票…」（按钮里一段只给读屏的文字；行尾的图标本身对读屏隐藏，不读两遍）。
   `label` 为空时图标只是装饰（没有提示，名称里也没有它）。
 - 返回 `null` / `undefined`（或空的 `icon`）：没有图标，行尾平时空着。映射函数抛错只让那一行没有图标。
@@ -1030,6 +1064,9 @@ const threadIcon: ThreadIconResolver = (thread) => (thread.origin ? ORIGIN_ICONS
   没有「…」的地方图标一直在：收起侧栏的会话面板（只用来切换，没有行操作）、关掉了全部行操作的 `TThreadList`；正在打开的那一行行尾是转圈。
 - 图标比标题小一号、用次要文字色，不抢标题，也不随选中、悬停的底色变化。侧栏里它与「…」同一个格子（`--tnzi-ai-row-action-size`），
   查看全部页里在最近活动时间之后、同样占「…」的格子，会话面板里离标题至少 8px、靠行尾。
+- 侧栏会话行的悬停提示（`vTooltip`，键盘聚焦也显示，触屏不显示）第一行是最后活动时间：一周以内说相对时间（「5 分钟前」「3 天前」），更早说日期（同一年只有月日，其他年份带年份）。
+  时间取 `updatedAt`，没有就取 `userMessageAt`、`createdAt`。文字由纯函数 `threadActivityTooltip(times, { now, messages, origin })` 给出（`@tnzi/ui-ai/headless` 与 `/chat`；
+  组件里用 `useThreadActivityTooltip()`（`@tnzi/ui-ai/chat` 与 `/components`），跟界面语言、每 30 秒走一次），自己的列表（同一侧栏里的会话、任务）用它，提示就与会话行一字不差；只要时间那段用 `formatActivityTime(value, now, locale)`。
 - 三个组件各自也收 `threadIcon`，自己组装列表的直接传给它们；`TThreadList` 的 `#row` 插槽多一个参数 `icon`（已解析好的 `{ icon, label }` 或 `null`）。
   `#row` 只换行按钮里的内容，行尾的图标照旧由列表画，插槽里不要再画一次；插槽换掉了默认内容，读屏用的来源文字也随之没有，需要时自己放。
   画图标的组件是 `TThreadIcon`（`spec` 属性；`decorative` 让它对读屏隐藏、只留提示），解析函数是 `resolveThreadIcon(resolver, thread)`，
@@ -1106,6 +1143,40 @@ onScopeDispose(() => clearInterval(report))
 
 返回 `present`（只读 ref）、`lastInputAt`（`Date.now()` 毫秒数，没有输入时 `null`）、`whenPresent(callback)`（在场时立刻执行，
 否则等下一次在场执行一次；返回取消函数）、`dispose()`。在组件作用域里调用会随作用域停下，挂起没执行的回调一并丢掉；别处调用用 `dispose()`。
+
+### 侧栏里自己的列表：`TSidebarSection`
+
+`#sidebar-content` 插槽里放应用自己的列表（会话、任务）时，用 `TSidebarSection` 画它的标题行，与会话列表（Recents）一模一样：
+`TThreadList` 自己就建在它上面，两者不会走样。标题是侧栏共用的标题样式；`collapsible`（默认开）时点标题收起列表，悬停、键盘聚焦或收起时显示箭头；
+收起状态记在 `storageKey`（每个列表一个键，`'1'` 收起、`'0'` 展开）下，或由页面用 `v-model:collapsed` 自己管。
+标题右侧的按钮悬停或聚焦时出现（触屏一直显示），顺序固定：查看全部（`show-view-all`，发 `view-all`）、搜索（`searchable`，在标题下打开搜索框，
+输入时防抖发 `search(keyword)`，Esc 清空并关闭，打开时会先展开收起的列表）、筛选（`filter-items`，`lucide:sliders-horizontal`，点开是 `TActionMenu`，
+菜单项由页面给，可有子菜单与勾选，选中发 `filter-select(id)`；`filter-active` 为真时按钮显示为已应用：按下的底色加一个强调色圆点，
+平时也露在外面（其他按钮仍等悬停），名称与提示里加「已应用筛选」。`TThreadList` 在筛选偏离默认时（状态不是 Active、限定了最近活动、分组或排序改过，`isRecentsFiltered`）自动这样显示）、页面自己的图标按钮（`actions`，发 `action(id)`）、新建（`show-add-button`，发 `add`）。
+默认插槽是列表本身，收起时不渲染；`#after` 收起时也在。放在 `#sidebar-content` 最前面（直接或在一层容器里第一个）时，它上方的留白与 Recents 一样是 `--tnzi-ai-sidebar-lead-gap`（4px），后面的分区是 `--tnzi-ai-sidebar-section-gap`（12px）。
+
+```vue
+<TSidebarSection
+  label="Sessions" storage-key="app:sessions-collapsed" searchable show-view-all
+  :filter-items="filterItems" @filter-select="applyFilter" @search="find" @view-all="openAll"
+>
+  <MySessionRow v-for="s in sessions" :key="s.id" v-tooltip="activityTooltip(s)" :session="s" />
+</TSidebarSection>
+```
+
+| 属性 | 说明 |
+|---|---|
+| `label` | 标题文字；`''` 没有标题（有按钮时按钮照常） |
+| `collapsible` / `collapsed` / `defaultCollapsed` / `storageKey` | 收起：可否、受控值（`v-model:collapsed`）、无记录时的初值、记住它的 localStorage 键 |
+| `showViewAll` / `searchable` / `searchPlaceholder` | 查看全部、搜索按钮；搜索框占位与名称，默认「搜索对话」 |
+| `filterItems` / `filterLabel` / `filterWidth` | 筛选菜单的项（不给就没有筛选按钮）、按钮与菜单的名称（默认「筛选和分组」）、菜单宽度（默认 `lg`） |
+| `filterActive` | 有筛选生效（列表被缩小或重排）：筛选按钮显示为已应用，菜单关着时也是 |
+| `actions` | `SidebarSectionAction[]`：`{ id, icon, label, pressed? }` |
+| `showAddButton` / `addLabel` | 新建按钮及其名称（默认「新对话」） |
+
+事件：`update:collapsed`、`view-all`、`search(keyword)`、`search-toggle(open)`、`filter-select(id)`、`action(id)`、`add`。
+暴露：`collapsed`、`toggle()`、`openSearch()`、`closeSearch()`。从 `@tnzi/ui-ai/chat` 与 `@tnzi/ui-ai/components` 都能导入。
+`TThreadList` 的标题收起状态用 `collapse-storage-key` 记（`TChatApp` 传 `<sidebarStorageKey>:recents-collapsed`）。
 
 ## 搜索：对话正文与对话内查找
 
@@ -1764,6 +1835,19 @@ const name = ref('')
 - 键盘同 `TDropdownMenu`：打开后焦点在第一项（触屏不移焦点），↑ / ↓ / Home / End 移动，Escape 关闭且不再往外传、焦点回到打开前的元素，Tab 关闭并移走焦点。
   在菜单外按下（左键右键都算）、页面滚动、窗口失去焦点都会关闭它。`label`、`width`、`maxWidth`；暴露 `openAt`、`close`，事件 `update:open`。
 - 定位来自 `TPopoverMenu` 的新属性 `at`（`{ x, y }`）：给了它，菜单不再对齐祖先盒子，而是对齐这个点。
+- **子菜单**：`TMenuSubmenu` 是打开一组自己条目的一项，行为与账号菜单（`TUserMenu`）的语言子菜单相同（同一份 `menu-flyout.ts`）：
+
+  ```vue
+  <TMenuSubmenu icon="lucide:folder-input" label="移到">
+    <TMenuItem v-for="f in folders" :key="f.id" :checked="f.id === file.folder" @click="move(f); close()">{{ f.name }}</TMenuItem>
+  </TMenuSubmenu>
+  ```
+
+  用鼠标（`(hover: hover) and (pointer: fine)`、窗口宽 768px 及以上）时指针停在它上面就在菜单旁飞出（点击也开），第一行与它对齐，右边放不下就飞到左边；
+  指针可以斜穿其他行进入，离开两者片刻后关闭，停到别的行上也关闭。触屏、窄屏或在混合笔记本的触摸屏上点时，它在菜单原处打开，只剩顶上一行「返回」与它的条目。
+  → / Enter / 空格打开并聚焦到打勾的那一项（没有就第一项），↑ / ↓ 在子菜单里移动，← / Escape 关闭子菜单、焦点回到它，再按 Escape 关闭整个菜单。
+  属性 `label`（必填）、`icon`、`value`、`disabled`、`id`；那一项带 `data-menu-submenu-trigger="<id>"`、`aria-haspopup="menu"`，子菜单的条目在 `data-menu-submenu-panel="<id>"` 里，
+  返回行 `data-menu-submenu-back`；其余属性落在那一项上。只有一层，只放在 `TContextMenu` 里。
 
 **`TPopover`：不是菜单的弹出层**（合并状态的详情、一段说明、一个小表单）。`TPopoverMenu` 带 `role="menu"`，里面只该放菜单项；放内容用它：
 
@@ -1904,10 +1988,10 @@ import { TButton, TSelect, TSwitch, TDropdownMenu, TMenuItem } from '@tnzi/ui-ai
 | 类 | 导出 |
 |---|---|
 | 档位与主题 | `TConfigProvider`；`createAiConfig`、`useControlSize`、`useControlScope`、`CONTROL_SIZES`；`defineAiTheme`、`applyAiTheme`、`resetAiTheme`、`registerAiTheme`、`createScopedAiTheme`；`applyControlsTheme` |
-| 按钮与字段 | `TButton`、`TIconButton`、`TSplitButton`、`TField`、`TInput`、`TTextarea`、`TCheckbox`、`TInlineField`、`TSelect`、`TSearchSelect`、`TMultiSelect`、`TSwitch`、`TImagePicker`、`TTagInput`、`TInputNumber`、`TSlider`、`TSwatchPicker` |
+| 按钮与字段 | `TButton`、`TIconButton`、`TSplitButton`、`TField`、`TInput`、`TTextarea`、`TCheckbox`、`TInlineField`、`TSelect`、`TSearchSelect`、`TMultiSelect`、`TSwitch`、`TImagePicker`、`TTagInput`、`TInputNumber`、`TSlider`、`TSwatchPicker`、`TIconPicker` |
 | 标记与提示 | `TDivider`、`TTag`、`TStatusTag`（统一状态词表）、`TBadge`、`TCount`（标题后的数量）、`TNotice`、`TSpinner`、`TProgress`、`TQrCode`、`TRelativeTime`、`TInfoTip`、`vTooltip` |
 | 状态与反馈 | `TStateView`（列表三态）、`TEmptyState`、`TEmptyArt`、`TTemplateRow`、`TToastHost` 与 `useToast` |
-| 菜单与浮层 | `TDropdownMenu`、`TPopoverMenu`、`TContextMenu`、`TMenuPanel`、`TMenuItem`、`TMenuSeparator`、`TPopover` |
+| 菜单与浮层 | `TDropdownMenu`、`TPopoverMenu`、`TContextMenu`、`TMenuSubmenu`、`TMenuPanel`、`TMenuItem`、`TMenuSeparator`、`TPopover` |
 | 版面 | `TSectionPage`（多分区页，见内容页规范第 3 节）、`TSegmented`、`TSettingGroup`、`TSettingRow`、`TCard`、`TCardGrid`、`TList`、`TListItem`、`TTable`（可排序、可勾选的文档式表格）、`TCarousel`、`TPager`（页码）、`TResizeHandle`（两栏拖宽）、`TCollapsible`（点标题展开收起：`title`、`v-model:open`、`defaultOpen`、`variant` 为 `plain` / `card`、`#end`、`headingLevel`、`eager`、`size` 为档位或 `inherit`（跟周围文字的字号和颜色）、`anchor`（设置项搜索定位到它或它里面的行时自动展开）） |
 | 图片 | `TImage`；`createImageCache`、`provideImageCache`、`IMAGE_CACHE_KEY`（见下文「要登录才能读的图片」） |
 | 内容页小件 | `TAvatar`、`TChip`（`readonly` 只显示）、`TChipGroup`、`TDescriptions`、`TStat`、`TLink`、`TKbd`、`TBreadcrumb`、`TFileChip`、`TDateBadge` |
@@ -1958,6 +2042,7 @@ import { TButton, TSelect, TSwitch, TDropdownMenu, TMenuItem } from '@tnzi/ui-ai
 | `TInputNumber` | 带减号与加号的数字（每个话题显示几条、重试次数、数量） | `v-model`（`number \| null`）、`min`、`max`、`step`（默认 1，值保留它的小数位数）、`unit`（数字后面的单位：「articles」「%」）、`required`（清空时还原，不给 null）、`placeholder`、`size`、`width`、`disabled`。字段是 `role="spinbutton"`：上下键一步、Page Up / Page Down 十步、Home / End 到 `min` / `max`；输入的文字在离开或回车时读（逗号当小数点也认，「2,5」是 2.5），夹进范围、按步长的小数位取整，读不出数字的还原。两个按钮不是 Tab 停靠点（键盘已经能做同样的事），到头时禁用。默认宽度随内容，不被字段列拉满；`class` / `style` 落在外框，其余属性落在输入框上 |
 | `TSlider` | 在一段范围里拖出一个值（音量、阈值、温度） | `v-model`（`number`）、`min`（默认 0）、`max`（默认 100）、`step`（默认 1）、`label`（没有可见标签时的无障碍名称）、`formatValue`（把值说成话：「40%」「2.5 s」，作为 `aria-valuetext`，`showValue` 时也显示在轨道后面）、`showValue`、`disabled`、`invalid`、`size`、`width`。底下是原生 `<input type="range">`：方向键一步、Page Up / Page Down 一大步、Home / End 到两端，触屏与读屏照常，`<label for>` 能命名它。拖动中就更新 `v-model`，放手（或松开按键）时发一次 `change`，给代价大的设置用。值保持在轨道上：夹进范围、落到从 `min` 数起最近的一档。轨道的已选部分是强调色，深色主题照常。放进 `TField` 自己拿到 id、说明行与错误状态；`class` / `style` 落在外框，其余属性落在输入框上。规则函数 `snapSliderValue`、`sliderPercent`、`sliderRange` 也单独导出 |
 | `TSwatchPicker` | 从一小组固定颜色里挑一个（话题、标签、日历的颜色） | `options: SwatchOption[]`（`value`、`label` 颜色的名字、`color` 任何 CSS 颜色、`checkColor` 勾的颜色，默认白色，浅色色块上给深色、`disabled`），`v-model`，`label`（整组的名字）。是一个单选组：每个色块是以颜色名字命名的单选项，名字也是它的提示，颜色不单靠外观传达；方向键移动选择（循环），Home / End 到两端，整组一个 Tab 停靠点。选中的色块外面一圈正文色的环，里面一个勾。色块是档位高度的圆（`sm` 28px）。不给 `options` 时是分类色板（`--tnzi-ai-palette-*`，值是颜色名，名字随界面语言）；`custom` 再加一个任意颜色的色块（系统取色器与十六进制输入，值是 `#rrggbb`） |
+| `TIconPicker` | 从页面给的一组图标里挑一个（导航分组、项目的图标） | `icons`（iconify 名，或 `{ value, label }`），`v-model`（图标名），`label`（整组的名字）。单选组：每个图标是以 `label` 命名的单选项（只给名字时取图标名里的词，`lucide:folder-open` 读作「folder open」），名字也是提示；方向键循环移动、Home / End 到两端、整组一个 Tab 停靠点，与 `TSwatchPicker` 相同 |
 | `TImage` | 盒子里的一张图（项目 logo、新闻配图、`TCarousel` 的一张） | `src`、`alt`（必填，纯装饰给 `''`）、`fit`（`cover` 默认，裁切不留边；`contain` 完整显示）、`position`（裁切时保留的焦点，CSS `object-position`：`'50% 20%'` 保住竖图的上部）、`ratio`（图到之前盒子的比例，`'16 / 9'`、`1`）、`lazy`（默认开，进视口前 300px 才开始加载）、`cache`。作用域里有图片缓存时经缓存加载（见下文「要登录才能读的图片」），没有缓存、或是 `data:` / `blob:` 地址时就是普通 `<img>`。加载中是淡底（`#placeholder` 可换），取不到时一个图片图标（`#error` 可换）；发 `load` / `error` |
 | `TCarousel` | 一次看一张、由读者翻动的一排（页首的几条要闻、项目截图；`components/layout`，也从 controls 导出） | 不自动播放。`items` 每项一张，`#slide="{ item, index, active }"` 画它（图片用 `TImage`，各张自己的 `fit` 与 `position`）；`v-model:index`；`itemKey`；`label`（必填，读屏听到的区域名「Top stories」）；`hideDots`。两侧箭头与每张一个点，都是有名字的按钮（「Previous slide」「Slide 3」），当前点 `aria-current`；只有一张时都不显示。焦点在轮播里（幻灯片里的输入框除外）时左右键翻一张、Home / End 到两端；手指（或笔）横滑，幻灯片跟着手指，滑得够远或够快就停在下一张；竖着滑照常滚动页面（`touch-action: pan-y`）。到头就停：那一端的按钮变淡、按了无效但仍可聚焦，滑过头回弹。读屏：区域、`aria-roledescription` 读作轮播，每张是一组、读作「3 of 5」；不显示的几张 `inert`（不在 Tab 顺序里，读屏也看不到），换张时礼貌播报；焦点所在的那张被翻走时，焦点到新显示的那张上，不掉回页面。`prefers-reduced-motion` 下不做动画。纯规则 `swipeTarget`、`clampSlide` 等单独导出 |
 | `TSegmented` | 分段选择（`components/layout`，也从 controls 导出） | `size`（整组高度，四档）；选项有 `count`（中性的数量，标签后面一个较淡的数字，设了就显示，0 也显示：「AI coding tools 5」）、`countLabel`（读屏听到的话，「5 articles」）、`badge`（大于 0 才显示的数字，警告色：要人去处理的）、`badgeLabel`（读屏听到的话）、`dot`（没有数字可给的提醒点：`true` 警告色、`'danger'` 危险色，比如某个邮箱同步出错；有 `badge` 时不显示）、`dotLabel`（读屏听到的话）、`running`（那边有东西正在进行：一个转动的细环，在点的位置；同时有 `dot` 时环绕着点转，「要看一眼」与「还在动」一起读出；`prefers-reduced-motion` 下不转）、`runningLabel`（读屏听到的话，默认词典的 `common.running`「Working」）、`attrs`（绑在选项按钮上，先于组件自己的属性，改不掉 `role`）。组上的 `overflow`：`"scroll"` 放不下时组内横向滚动、两端带箭头与渐隐，`"menu"` 放不下的选项收进"更多"（选中项始终在行里）。图标选项的点与环在图标右上角，且 `countLabel`（没有就是数字）/ `badgeLabel` / `dotLabel` / `runningLabel` 接在选项名称后面成为按钮的可访问名称（「Code, Working」）；图标选项不画数量 |
@@ -2915,6 +3000,47 @@ const controller = useAccountSettings({
 
 这个 id 仍须是存储模块里本人读得到的文件：后端写入 `avatarId` 前照样校验归属、格式与大小。
 
+## 安全设置：两步验证与登录会话分开显示
+
+`TSecuritySettings` 默认画两组：「两步验证」与「登录会话」（`TChatApp` 设置里的 Security 分区就是这样）。
+`parts` 选画哪几组，用于把账号设置拆成几段的页面，例如两步验证与资料、密码放在一段，登录会话单独一段：
+
+```vue
+<!-- 「账户」段：资料、密码、两步验证 -->
+<TAccountSettings :controller="account" />
+<TSecuritySettings :controller="account" :parts="['twoFactor']" :step-up-prompt="false" />
+
+<!-- 「登录会话」段 -->
+<TSecuritySettings :controller="account" :parts="['sessions']" :titles="false" />
+```
+
+| Prop | 说明 |
+|---|---|
+| `parts` | `SecuritySettingsPart[]`：`'twoFactor'`、`'sessions'`，默认两组都画（`SECURITY_SETTINGS_PARTS`）。不论数组顺序，页面上总是两步验证在前 |
+| `stepUpPrompt` | 是否在这里画控制器的二次验证面板（`TStepUpPrompt`），默认 `true`。同一页上已有组件为同一个控制器画它时（`TAccountSettings` 会画）传 `false`，否则会出现两个 |
+| `titles` | 是否画两组的标题，默认 `true`。页面已经说明这是哪一组时（选中的分段写着「会话」）传 `false`：不画标题，组名改作该 `section` 的 `aria-label`。两组标题都没有附加的提示，没有内容因此丢失 |
+
+每组只在显示时读自己的数据，且只读一次：只画两步验证时不请求 `/users/profile/sessions`，
+只画会话时不请求资料与两步验证状态（`load()`）；之后 `parts` 加上另一组，那组在显示时再读。
+写操作的错误行只出一条：有两步验证组时在那一组里，只画会话时在会话组里。
+
+会话列表读取中是占位行（控制器的 `sessionsLoading`），一条会话都没有时是 `TStateView` 的紧凑空状态，不是一行灰字。
+
+## 设置页与面板里的空列表
+
+设置页与面板、对话框里的列表，空的时候一律是 `TStateView` 的紧凑空状态（`empty` + `compact`，图标加一行字），
+和内容页的 `TEmptyState` 读起来是一套：`TSecuritySettings` 的会话、`TUsageSettings` 的「没有用量上限」（它的读取中与首次读取失败也走 `TStateView`）、
+`TSettingsDialog` 搜索无结果、`TCommandPalette` 无结果与无范围、`TModelSelector`、`TAgentSelector`、`TSkillGallery`、`TKnowledgePanel`。
+自己在设置组里放列表时照此写：
+
+```vue
+<TSettingGroup :title="…">
+  <TStateView :loading="loading && !items.length" :empty="!items.length" empty-icon="lucide:inbox" :empty-text="…" compact>
+    <TSettingRow v-for="item in items" :key="item.id" :label="item.name" />
+  </TStateView>
+</TSettingGroup>
+```
+
 ## Markdown 源码行：把选区映射回文件行
 
 渲染 markdown 时可以给块级元素（段落、标题、列表与列表项、引用、代码块、表格与表格行、分隔线）标上它来自源码的哪几行，供使用方把页面上的选区换算回文件行。默认关闭，关闭时不做任何计算。
@@ -3144,7 +3270,9 @@ DOM：`.t-landing` 下依次是 `.t-landing__above`、`.t-landing__hero`、`.t-l
 `TAsidePanel` 的窄屏层、`TPopoverMenu` / `TActionMenu`（也就是账号菜单与会话行的「…」菜单）。宽屏上返回照旧是页面导航。
 
 做法是每个打开的层在浏览器历史里占一条记录：地址不变，`history.state` 是当前那条的副本（路由器的字段原样保留）再加一个键
-`__tnziBackLayer`。返回弹出这条记录，层走它自己原有的关闭路径：
+`__tnziBackLayer`。返回弹出这条记录，层走它自己原有的关闭路径。模块在路由器之前启动，但不抢先写页面刚加载时那条空的
+`history.state`：vue-router 的 web history 只往空的那条写它自己的初始状态（它靠其中的 `position` 分辨返回与前进、在守卫拒绝浏览器
+返回时把地址退回去），模块等它写的时候再加上自己的键；没有路由器写时，模块在有东西压到这条之上前自己补上。
 
 - 用关闭按钮、遮罩、Esc 或选了菜单项关掉的层，会把自己那条记录退掉，之后按一次返回就回到上一页。
 - 关层与导航同时发生（抽屉里点导航、菜单项打开新页面）时，退记录的那一步落地之前，`history.pushState` / `replaceState` / `go` /

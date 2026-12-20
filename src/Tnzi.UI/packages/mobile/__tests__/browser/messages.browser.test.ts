@@ -86,7 +86,7 @@ describe.skipIf(!browser)(`TMobileMessages on the engine${skipReason ? ` (skippe
     if (outDir) rmSync(outDir, { recursive: true, force: true })
   })
 
-  type Api = { load(n: number): Promise<void>; add(): Promise<void>; reveal(n: number): boolean; suspend(): void; resume(): void; mode(): string }
+  type Api = { load(n: number): Promise<void>; add(): Promise<void>; stream(n: number): Promise<void>; growNow(): Promise<void>; reveal(n: number): boolean; suspend(): void; resume(): void; mode(): string; atEnd(): boolean; distance(): number }
 
   async function open() {
     const context = await browser!.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })
@@ -165,6 +165,92 @@ describe.skipIf(!browser)(`TMobileMessages on the engine${skipReason ? ` (skippe
     await page.evaluate(() => (window as unknown as { messages: Api }).messages.add())
     await page.waitForTimeout(600)
     expect(Math.abs((await scrollTop(page)) - (await maxScroll(page)))).toBeLessThan(2)
+    await close()
+  })
+
+  it('a reply growing inside the newest turn (wrapped in layers) keeps the newest line in view', async () => {
+    const { page, close } = await open()
+    await page.evaluate(() => (window as unknown as { messages: Api }).messages.load(20))
+    await page.waitForTimeout(600)
+    await page.evaluate(() => (window as unknown as { messages: Api }).messages.stream(40))
+    await page.waitForTimeout(100)
+    expect(Math.abs((await scrollTop(page)) - (await maxScroll(page)))).toBeLessThan(2)
+    expect(await page.evaluate(() => (window as unknown as { messages: Api }).messages.atEnd())).toBe(true)
+    await close()
+  })
+
+  it('a reader who scrolled up is not pulled down by a growing reply; the back-to-latest button brings them back', async () => {
+    const { page, close } = await open()
+    await page.evaluate(() => (window as unknown as { messages: Api }).messages.load(20))
+    await page.waitForTimeout(600)
+    expect(await page.locator('.tnzi-mobile-messages__latest-button').count()).toBe(0)
+    await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('.page-current .page-content')!
+      el.dispatchEvent(new Event('touchstart'))
+      el.scrollTop = 300
+    })
+    await page.waitForTimeout(100)
+    await page.evaluate(() => (window as unknown as { messages: Api }).messages.stream(20))
+    await page.waitForTimeout(100)
+    expect(await scrollTop(page)).toBe(300)
+    expect(await page.evaluate(() => (window as unknown as { messages: Api }).messages.atEnd())).toBe(false)
+    expect(await page.evaluate(() => (window as unknown as { messages: Api }).messages.distance())).toBeGreaterThan(500)
+
+    // The button floats over the messages, inside the visible area, above the bottom edge.
+    const button = page.locator('.tnzi-mobile-messages__latest-button')
+    await button.waitFor({ state: 'visible' })
+    const box = await button.boundingBox()
+    expect(box).not.toBeNull()
+    expect(box!.y + box!.height).toBeLessThanOrEqual(844)
+    expect(box!.y).toBeGreaterThan(844 / 2)
+    expect(await button.getAttribute('aria-label')).toBe('Back to latest')
+
+    await button.click()
+    await page.waitForTimeout(600)
+    expect(Math.abs((await scrollTop(page)) - (await maxScroll(page)))).toBeLessThan(2)
+    expect(await page.locator('.tnzi-mobile-messages__latest-button').count()).toBe(0)
+    // Following again: the reply keeps growing into view.
+    await page.evaluate(() => (window as unknown as { messages: Api }).messages.stream(10))
+    await page.waitForTimeout(100)
+    expect(Math.abs((await scrollTop(page)) - (await maxScroll(page)))).toBeLessThan(2)
+    await close()
+  })
+
+  it('a script scrolling up, then a reply growing in the same frame: the reader stays where the script put them', async () => {
+    const { page, close } = await open()
+    await page.evaluate(() => (window as unknown as { messages: Api }).messages.load(20))
+    await page.waitForTimeout(600)
+    const target = await page.evaluate(async () => {
+      const el = document.querySelector<HTMLElement>('.page-current .page-content')!
+      const top = el.scrollHeight - el.clientHeight - 600
+      el.scrollTo({ top })
+      // The growth lands before the scroll event of the scrollTo.
+      await (window as unknown as { messages: Api }).messages.growNow()
+      return top
+    })
+    await page.waitForTimeout(400)
+    expect(Math.abs((await scrollTop(page)) - target)).toBeLessThan(2)
+    expect(await page.evaluate(() => (window as unknown as { messages: Api }).messages.atEnd())).toBe(false)
+    expect(await page.locator('.tnzi-mobile-messages__latest-button').count()).toBe(1)
+    await close()
+  })
+
+  it('a scroll during the glide to a new turn (neither touch nor wheel) cancels the glide', async () => {
+    const { page, close } = await open()
+    await page.evaluate(() => (window as unknown as { messages: Api }).messages.load(40))
+    await page.waitForTimeout(600)
+    const target = await page.evaluate(async () => {
+      await (window as unknown as { messages: Api }).messages.add()
+      // Two frames into the glide, a script scrolls up.
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))
+      const el = document.querySelector<HTMLElement>('.page-current .page-content')!
+      const top = el.scrollHeight - el.clientHeight - 800
+      el.scrollTo({ top })
+      return top
+    })
+    await page.waitForTimeout(600)
+    expect(Math.abs((await scrollTop(page)) - target)).toBeLessThan(2)
+    expect(await page.evaluate(() => (window as unknown as { messages: Api }).messages.atEnd())).toBe(false)
     await close()
   })
 })

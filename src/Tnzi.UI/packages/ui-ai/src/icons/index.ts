@@ -27,7 +27,7 @@ import { getIcons } from '@iconify/utils'
 
 export { disableRemoteIcons } from '../controls-icons'
 
-/** Every Iconify name `@tnzi/ui-ai` and its @tnzi dependencies can render (157 names, 3 collections). */
+/** Every Iconify name `@tnzi/ui-ai` and its @tnzi dependencies can render (161 names, 3 collections). */
 export const tnziIconNames: readonly string[] = [
   'lucide:activity',
   'lucide:alert-circle',
@@ -87,7 +87,9 @@ export const tnziIconNames: readonly string[] = [
   'lucide:file-type',
   'lucide:file-video',
   'lucide:folder',
+  'lucide:folder-input',
   'lucide:folder-open',
+  'lucide:folder-plus',
   'lucide:forward',
   'lucide:gauge',
   'lucide:git-branch',
@@ -116,6 +118,7 @@ export const tnziIconNames: readonly string[] = [
   'lucide:minimize-2',
   'lucide:minus',
   'lucide:monitor',
+  'lucide:monitor-smartphone',
   'lucide:octagon-pause',
   'lucide:palette',
   'lucide:panel-left',
@@ -133,6 +136,7 @@ export const tnziIconNames: readonly string[] = [
   'lucide:reply',
   'lucide:rotate-ccw',
   'lucide:search',
+  'lucide:search-x',
   'lucide:send',
   'lucide:settings',
   'lucide:settings-2',

@@ -920,8 +920,49 @@ export default [
   // growth is `completeCatalogue` (every `useAiI18n` reader carries it); the controls growth is the
   // controls plugin and `matchAiLocale`. Limits: index 448 -> 449.5, components 398 -> 398.75,
   // controls 70 -> 70.75, headless 127 -> 127.5, auth 18.5 -> 19, i18n 11.25 -> 11.75 kB.
-  budget('index (whole package barrel)', 'dist/index.js', '449.5 kB'),
-  budget('components barrel', 'dist/components.js', '398.75 kB'),
+  // 2026-12-13, the sidebar's titled list as a component (`TSidebarSection`, which TThreadList now
+  // draws its heading with and a page's own sidebar list reuses) and the Recents rows' last-active
+  // tooltip (`formatActivityTime`, `threadActivityTooltip`, `useThreadActivityTooltip`). Measured
+  // index 450.12, components 399.37, chat 255.69 kB. Limits: index 449.5 -> 450.5,
+  // components 398.75 -> 399.75, chat 254.75 -> 256 kB.
+  // 2026-12-13, the sidebar nav's drag redone as a sortable list (TSidebarNav: the lifted row
+  // following the pointer, the rows sliding aside, the settle, auto-scroll; `navDragTarget` /
+  // `navDragShifts` in headless). Measured index 452.13, components 401.26, chat 257.59 kB.
+  // Limits: index 450.5 -> 452.5, components 399.75 -> 401.75, chat 256 -> 258 kB.
+  // 2026-12-13, settings and panel lists on the framework's empty state (TStateView compact in
+  // TSecuritySettings, TUsageSettings, TSettingsDialog's search, TCommandPalette and the selector
+  // panels, which pulls TStateView into TChatApp) and TSecuritySettings `parts`. Measured index
+  // 452.65, components 401.88, chat 258.99 kB. Limits: index 452.5 -> 453.25,
+  // components 401.75 -> 402.5, chat 258 -> 259.5 kB.
+  // 2026-12-13, the pinned nav's own groups and hidden entries: TSidebarNav's group drag, group
+  // and nav menus ("Move to" opened in place, Hide / Show, New / Edit / Delete group), the
+  // groups and "Hidden" in TChatApp (`arrangeNavLayout` / `readNavLayout`), and the new
+  // TNavGroupDialog with TIconPicker (components and index only; the chat barrel does not
+  // export the dialog). Measured index 457.0, components 406.32, chat 261.01 kB before the
+  // empty-state change.
+  // Limits, on top of the empty-state raise above: index 453.25 -> 458.25, components
+  // 402.5 -> 407.5, chat 259.5 -> 263 kB.
+  // 2026-12-13, the top run folding into More while the sidebar is short (TChatApp
+  // `navAutoFoldRecentRows`: the ResizeObserver, the measuring, `navAutoFoldCount` and
+  // `unfoldNavLayout`), about +0.9 kB each. Measured with everything above: index 458.46,
+  // components 407.63, chat 263.0 kB.
+  // Limits: index 458.25 -> 459.25, components 407.5 -> 408.5, chat 263 -> 264 kB.
+  // 2026-12-14, cascading submenus in the context menu (`TMenuSubmenu`, `menu-submenu.ts`: the
+  // account menu's fly-out and pointer intent for a menu of entries) and the nav's "Move to" and
+  // "Hidden" submenus on it. Measured index 460.43, components 409.69, chat 265.25 kB.
+  // Limits: index 459.25 -> 460.75, components 408.5 -> 410, chat 264 -> 265.5 kB.
+  // 2026-12-18, task-list steps in the transcript: a card only for a list that is news as a whole,
+  // an ordinary update a step of its run opening on what changed (`TTaskListCall`'s step look,
+  // `taskListPresentation`, `TToolRun` judging task-list steps). Measured against HEAD (86ea62f44)
+  // built the same way: index 460.45 -> 461.01, components 409.72 -> 410.35, chat 265.26 -> 265.88 kB.
+  // Limits: index 460.75 -> 461.5, components 410 -> 410.75, chat 265.5 -> 266.25 kB.
+  // 2026-12-19, a task-list card follows its list (`taskListCardItems`) and the dock lasts across a
+  // message the run took in mid-turn (`ChatMessage.runId`, stamped on live replies). Measured against
+  // HEAD (2e41b5a22) built the same way: index 461.01 -> 461.46, components 410.35 -> 410.66,
+  // chat 265.88 -> 266.12, embed 102.53 -> 102.76, headless 129.52 -> 129.80 kB.
+  // Limits: index 461.5 -> 462, components 410.75 -> 411.25 kB.
+  budget('index (whole package barrel)', 'dist/index.js', '462 kB'),
+  budget('components barrel', 'dist/components.js', '411.25 kB'),
   // Buttons, fields, dropdowns, switches, menus, tooltip, with nothing but vue and @iconify/vue
   // behind them (conventions/controls-entry.test.ts keeps it that way).
   // 24.5 -> 29.5 kB (2026-11-09): measured 24.29 -> 29.17 kB with `TQrCode`. Almost all of it
@@ -940,24 +981,32 @@ export default [
   // Limit: controls 31 -> 31.5 kB.
   // 2026-12-05, third batch C: TPickerTrigger (the model picker's quiet trigger as a control of its
   // own, for project and branch pickers beside it). Measured 67.15 -> 67.51 kB. Limit 67.5 -> 68 kB.
-  budget('controls barrel (form controls, menus, tooltip)', 'dist/controls.js', '70.75 kB'),
+  // 70.75 -> 71.25 kB (2026-12-13): measured 70.9 kB with TIconPicker (one icon from a page's list).
+  // 71.25 -> 74.5 kB (2026-12-14): measured 74.17 kB with TMenuSubmenu. TContextMenu now carries
+  // the submenu machinery the account menu already had (fly-out placement, the pointer's grace
+  // triangle, the viewport query); the entry had none of it before. New capability, not creep.
+  budget('controls barrel (form controls, menus, tooltip)', 'dist/controls.js', '74.5 kB'),
   // The controls stylesheet (`vite.controls-css.config.ts`): tokens, the global control classes,
   // the tooltip, the thin scrollbars and the scoped styles of the components the controls entry
   // reaches. Measured 9.5 kB on 2026-11-09 (B9), against 47.6 kB for the whole `style.css`.
   // What it may not contain is a convention test (conventions/controls-stylesheet.test.ts);
   // this is the weight.
-  budget('controls.css (controls stylesheet)', 'dist/controls.css', '23 kB'),
+  // 23 -> 23.25 kB (2026-12-14): measured 23.21 kB with TMenuSubmenu's fly-out and drilled level.
+  budget('controls.css (controls stylesheet)', 'dist/controls.css', '23.25 kB'),
   // TDialog and the confirmation for a page of controls (2026-11-14), with the page's overlay
   // stack (`@tnzi/ui/headless` over `@tnzi/core`) behind them. Its styles are in controls.css.
-  // Measured 9.55 kB; 11.91 kB with TImageViewer (2026-11-14).
-  budget('dialogs barrel (TDialog, confirmation, TImageViewer)', 'dist/dialogs.js', '14.5 kB'),
+  // Measured 9.55 kB; 11.91 kB with TImageViewer (2026-11-14); 14.56 kB once the back layers left
+  // the router's first history state alone (2026-12-13).
+  budget('dialogs barrel (TDialog, confirmation, TImageViewer)', 'dist/dialogs.js', '14.75 kB'),
   // Reached from ui-admin's WorkflowEditor, which lazy-loads it; pulls @vue-flow.
   // Previously had no budget at all.
   budget('workflow barrel (@vue-flow canvas)', 'dist/workflow.js', '90 kB'),
   // Inline widgets: the frame (sandboxed runner iframe, lazy mount), the host
   // bridge and the bootstrap written into each widget's document, plus the
   // tool step shell they fall back to. Measured 19.48 kB on 2026-10-22.
-  budget('widget barrel (inline show_widget frames)', 'dist/widget.js', '44 kB'),
+  // 44 -> 44.5 kB (2026-12-18): the tool step shell now carries task-list steps judged by the
+  // conversation's lists (43.65 -> 44.03 kB against HEAD 86ea62f44), see the index budget.
+  budget('widget barrel (inline show_widget frames)', 'dist/widget.js', '44.5 kB'),
   // 85 -> 88 kB on 2026-08-05: the shell gained three wired settings pages
   // (Account / Security / Personalization, which call the framework's own
   // user-facing routes) plus the theme provider that made every control inside
@@ -969,11 +1018,34 @@ export default [
   // 254.5 -> 254.75 kB (2026-12-13): measured 254.48 -> 254.51 kB with the guards for key events
   // without a `key` (Chrome's autofill keydown) in the find shortcut, matchesHotkey, the dictation
   // shortcut and TSelect / TSearchSelect typing; 20 B of slack could not hold a crash fix.
-  budget('chat barrel (TChatApp + markdown pipeline)', 'dist/chat.js', '254.75 kB'),
+  // 254.75 -> 256 kB (2026-12-13): TSidebarSection and the row tooltip, see the index budget.
+  // 256 -> 258 kB (2026-12-13): the sidebar nav's sortable drag, see the index budget.
+  // 258 -> 259.5 kB (2026-12-13): settings lists on TStateView's empty state, see the index budget.
+  // 259.5 -> 263 kB (2026-12-13): the pinned nav's own groups and hidden entries, see the index budget.
+  // 263 -> 264 kB (2026-12-13): the top run folding into More while short, see the index budget.
+  // 264 -> 265.5 kB (2026-12-14): cascading submenus in the nav's menus, see the index budget.
+  // 265.5 -> 266.25 kB (2026-12-18): task-list updates as steps of their run, see the index budget.
+  // 266.25 -> 266.75 kB (2026-12-19): task-list cards that follow their list, see the index budget.
+  budget('chat barrel (TChatApp + markdown pipeline)', 'dist/chat.js', '266.75 kB'),
   // The embeddable widgets. Their whole value proposition is dropping onto a
   // third-party page, so this is the budget that matters most to defend.
-  budget('embed barrel (floating / sidebar / inline chat)', 'dist/embed.js', '102.25 kB'),
-  budget('headless barrel (incl. eager markdown-it ~52.8 kB)', 'dist/headless.js', '127.5 kB'),
+  // 102.25 -> 102.75 kB (2026-12-18): task-list updates as steps of their run
+  // (101.97 -> 102.53 kB against HEAD 86ea62f44), see the index budget.
+  // 102.75 -> 103.25 kB (2026-12-19): task-list cards that follow their list
+  // (102.53 -> 102.76 kB against HEAD 2e41b5a22), see the index budget.
+  budget('embed barrel (floating / sidebar / inline chat)', 'dist/embed.js', '103.25 kB'),
+  // 127.5 -> 128.25 kB (2026-12-13): measured 128.08 kB with `navDragTarget` / `navDragShifts`
+  // (where a dragged sidebar entry drops and how far every row slides) and the row tooltip's
+  // `formatActivityTime` / `threadActivityTooltip` / `readSectionCollapsed`.
+  // 128.25 -> 129.5 kB (2026-12-13): measured 129.0 kB with the group moves of `nav-reorder`
+  // (`applyNavGroupMove`, `navGroupDragIndex` / `navGroupDragShifts`, Hide / Show) and `nav-layout`.
+  // 2026-12-14: the tooltip closing only on a scroll that can move its control
+  // (`scrollMovesAnchor`) measured 128.28 kB before the group moves; it fits in 129.5 kB.
+  // 2026-12-18: `taskListPresentation` and `isNewTaskList` (129.45 -> 129.52 kB against HEAD
+  // 86ea62f44). Limit 129.5 -> 129.75 kB.
+  // 2026-12-19: `taskListCardItems`, the dock across a message taken in mid-turn and `runId` on
+  // live replies (129.52 -> 129.80 kB against HEAD 2e41b5a22). Limit 129.75 -> 130.25 kB.
+  budget('headless barrel (incl. eager markdown-it ~52.8 kB)', 'dist/headless.js', '130.25 kB'),
   // The `shell` barrel is gone as of 2026-08-02. Its seven components (sidebar,
   // nav, rail, thread list, command palette, settings dialog, landing page) are
   // region frames, and `components/layout` + `components/overlay` are already

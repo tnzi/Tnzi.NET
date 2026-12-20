@@ -120,6 +120,8 @@ export const controlsEn = {
     scrollForward: 'Scroll forward',
     /** What a screen reader hears before an unread row's title (`TListItem` `unread`). */
     unread: 'Unread',
+    /** The back row of a submenu opened in a menu's place (`TMenuSubmenu`); `{label}` is the submenu. */
+    backTo: 'Back to {label}',
   },
 };
 

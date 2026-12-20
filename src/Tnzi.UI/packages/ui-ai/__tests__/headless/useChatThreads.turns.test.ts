@@ -18,6 +18,8 @@ vi.mock('@tnzi/core/services/ai', () => ({
 }));
 
 const { useChatThreads } = await import('../../src/headless/useChatThreads');
+const { dockedTaskList } = await import('../../src/headless/task-list');
+import type { ChatMessage } from '../../src/headless/useChat';
 
 type Cb<T> = (v: T) => void;
 
@@ -451,3 +453,102 @@ describe('a notice the application left during a turn', () => {
   });
 });
 
+
+describe('a message the run takes in mid-turn, and the docked task list', () => {
+  const todoJson = JSON.stringify([{ Id: 't1', Name: 'TodoWrite', Status: 'completed', TextOffset: 0, Input: { todos: [{ content: 'a', status: 'in_progress' }, { content: 'b', status: 'pending' }] } }]);
+
+  it('marks the replies on both sides of it with the run, so the list stays docked until the run ends', async () => {
+    let ended: (() => void) | undefined;
+    streamRunner = async (opts) => {
+      const onEvent = opts.onEvent as Cb<Record<string, unknown>>;
+      onEvent({ eventType: 'run_started', runId: 'r-1', userMessageId: 'srv-u', threadId: 't-1', sequence: 1 });
+      (opts.onDelta as Cb<string>)('Planned.');
+      onEvent({ eventType: 'user_message', sequence: 20, eventData: { messageId: 'q-1', taken: true, text: 'also do c', threadMessageId: 'u2', assistantMessageId: 'a1' } });
+      await new Promise<void>((r) => (ended = r));
+      (opts.onDone as Cb<Record<string, unknown>>)({ assistantMessageId: 'a2', runId: 'r-1', threadId: 't-1' });
+      return { text: '' };
+    };
+    const chat = useChatThreads(deps() as never);
+    const sent = chat.send('plan it');
+    await vi.waitFor(() => expect(ended).toBeDefined());
+
+    const rows = chat.messages.value;
+    expect(rows.map((m) => [m.role, m.runId ?? null])).toEqual([['user', null], ['assistant', 'r-1'], ['user', null], ['assistant', 'r-1']]);
+    // The list the first reply wrote (its tool calls as the stream filled them in)
+    const withList = (messages: readonly ChatMessage[]) => messages.map((m) => (m.id === 'a1'
+      ? { ...m, toolCalls: [{ id: 't1', name: 'TodoWrite', status: 'completed', input: { todos: [{ content: 'a', status: 'in_progress' }] } }] }
+      : m));
+    expect(dockedTaskList(withList(rows))).not.toBeNull();
+
+    ended?.();
+    await sent;
+    expect(dockedTaskList(withList(chat.messages.value))).toBeNull();
+  });
+
+  it('keeps the list docked after a reload during the run while the run stream has said nothing yet', async () => {
+    const d = deps();
+    const at = (s: number) => `2026-12-18T10:00:${String(s).padStart(2, '0')}Z`;
+    d.threadApi.getMessages = vi.fn(async () => ({
+      succeeded: true,
+      data: {
+        messages: [
+          { id: 'u1', role: 'user', content: 'plan it', creationTime: at(1), order: 1 },
+          { id: 'a1', role: 'assistant', content: 'Planned.', creationTime: at(2), order: 2, runId: 'r-1', toolCalls: todoJson },
+          { id: 'u2', role: 'user', content: 'also do c', creationTime: at(3), order: 3 },
+        ],
+        hasMore: false,
+      },
+    }));
+    d.chatApi.getActiveRuns = vi.fn(async () => ({ succeeded: true, data: [{ runId: 'r-1', userMessageId: 'u1', status: 'Running' }] }));
+    let opened: (() => void) | undefined;
+    // The run's stream is open and silent: no event, not even run_started
+    streamRunner = async () => {
+      await new Promise<void>((r) => (opened = r));
+      return { text: '' };
+    };
+    const chat = useChatThreads(d as never);
+    await chat.selectThread('t-1');
+    await vi.waitFor(() => expect(opened).toBeDefined());
+
+    const live = chat.messages.value.at(-1)!;
+    expect(live).toMatchObject({ role: 'assistant', isStreaming: true, runId: 'r-1' });
+    expect(dockedTaskList(chat.messages.value)!.toolCallId).toBe('t1');
+    chat.newChat();
+    opened?.();
+  });
+
+  it('keeps the list docked after a reload during the run, from the stored replies\' run and the resumed reply', async () => {
+    const d = deps();
+    const at = (s: number) => `2026-12-18T10:00:${String(s).padStart(2, '0')}Z`;
+    d.threadApi.getMessages = vi.fn(async () => ({
+      succeeded: true,
+      data: {
+        messages: [
+          { id: 'u1', role: 'user', content: 'plan it', creationTime: at(1), order: 1 },
+          { id: 'a1', role: 'assistant', content: 'Planned.', creationTime: at(2), order: 2, runId: 'r-1', toolCalls: todoJson },
+          { id: 'u2', role: 'user', content: 'also do c', creationTime: at(3), order: 3 },
+        ],
+        hasMore: false,
+      },
+    }));
+    d.chatApi.getActiveRuns = vi.fn(async () => ({ succeeded: true, data: [{ runId: 'r-1', userMessageId: 'u1', status: 'Running' }] }));
+    let replayed: (() => void) | undefined;
+    streamRunner = async (opts) => {
+      const onEvent = opts.onEvent as Cb<Record<string, unknown>>;
+      onEvent({ eventType: 'run_started', runId: 'r-1', userMessageId: 'u1', threadId: 't-1', sequence: 1 });
+      (opts.onDelta as Cb<string>)('Planned.');
+      onEvent({ eventType: 'user_message', sequence: 20, eventData: { messageId: 'q-1', taken: true, text: 'also do c', threadMessageId: 'u2', assistantMessageId: 'a1' } });
+      (opts.onDelta as Cb<string>)('Doing c.');
+      await new Promise<void>((r) => (replayed = r));
+      return { text: '' };
+    };
+    const chat = useChatThreads(d as never);
+    await chat.selectThread('t-1');
+    await vi.waitFor(() => expect(replayed).toBeDefined());
+
+    expect(chat.messages.value.map((m) => [m.role, m.runId ?? null])).toEqual([['user', null], ['assistant', 'r-1'], ['user', null], ['assistant', 'r-1']]);
+    expect(dockedTaskList(chat.messages.value)!.toolCallId).toBe('t1');
+    chat.newChat();
+    replayed?.();
+  });
+});

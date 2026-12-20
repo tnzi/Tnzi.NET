@@ -130,6 +130,8 @@ export const en = {
     viewAll: 'View all',
     search: 'Search',
     filterAndGroup: 'Filter and group',
+    /** Added to the filter button's name and tooltip while a filter applies (the list is narrowed or rearranged). */
+    filterApplied: 'Filters applied',
     /** The "..." menu of a conversation. */
     moreActions: 'More actions',
     status: 'Status',
@@ -168,6 +170,8 @@ export const en = {
     threadRunning: 'Working',
     /** Read after a conversation's title when it has a reply not seen yet (its row shows a dot). */
     threadUnread: 'Unread',
+    /** A conversation row's tooltip: when it was last active ("5 minutes ago", "Dec 3"). */
+    lastActive: 'Last active {time}',
     delete: 'Delete',
     /** The Active / Archived tabs of the Recents page. */
     tabs: 'Conversation status',
@@ -321,15 +325,28 @@ export const en = {
     /** A sidebar entry's menu when the groups can be rearranged (`TSidebarNav` `reorderable`). */
     moveUp: 'Move up',
     moveDown: 'Move down',
-    /** Into another group, named by that group (`NavGroup.moveHereLabel` replaces the whole phrase). */
-    moveToGroup: 'Move to {group}',
+    /** Opens the list of groups an entry can go to (each named by `NavGroup.menuLabel` or its label). */
+    moveTo: 'Move to',
     /** Heard after a move: where the entry is now. */
     movedTo: 'Moved to position {position}',
     movedToGroup: 'Moved to {group}, position {position}',
     /** The collapsible group the shell keeps the rest of its entries in (`TChatApp` `navLayout`). */
     moreNav: 'More',
-    moveToMore: 'Move to More',
-    moveToTop: 'Move to the top',
+    /** The top run of the pinned nav, in an entry's "Move to" list. */
+    topNav: 'Top',
+    /** The nav menus' submenu of the entries the person hid (`TChatApp` `navLayout.hidden`). */
+    hiddenNav: 'Hidden',
+    hideEntry: 'Hide',
+    /** The person's own nav groups (`TChatApp` `navCustomGroups`, `TNavGroupDialog`). */
+    newGroup: 'New group…',
+    editGroup: 'Edit group…',
+    deleteGroup: 'Delete group',
+    newGroupTitle: 'New group',
+    editGroupTitle: 'Edit group',
+    groupName: 'Name',
+    groupIcon: 'Icon',
+    createGroup: 'Create',
+    saveGroup: 'Save',
   },
   composer: {
     /** Accessible name of the model picker. */
@@ -585,7 +602,6 @@ export const en = {
     /** {time} = when the figures were read. */
     lastUpdated: 'Last updated: {time}',
     refresh: 'Refresh',
-    loading: 'Loading…',
     loadFailed: 'Usage could not be loaded.',
     noLimits: 'No usage limits apply to your account.',
   },

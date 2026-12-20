@@ -16,6 +16,7 @@ const YEAR = 365 * DAY;
    with it; a transcript formats one time per message, so formatters are kept per locale. */
 const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
 const fullFormats = new Map<string, Intl.DateTimeFormat>();
+const dayFormats = new Map<string, Intl.DateTimeFormat>();
 
 function relativeFormat(locale: string | undefined): Intl.RelativeTimeFormat {
   const key = locale ?? '';
@@ -68,6 +69,38 @@ export function formatFullDateTime(value: string | number | Date, locale?: strin
   const date = toDate(value);
   if (!date) return '';
   return fullFormat(locale).format(date);
+}
+
+/**
+ * How far back (or ahead) an activity time still reads as relative ("3 days ago");
+ * past it, `formatActivityTime` gives the date.
+ */
+export const ACTIVITY_RELATIVE_LIMIT_MS = WEEK;
+
+function dayFormat(locale: string | undefined, withYear: boolean): Intl.DateTimeFormat {
+  const key = `${locale ?? ''}|${withYear ? 'y' : ''}`;
+  let format = dayFormats.get(key);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, withYear
+      ? { year: 'numeric', month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric' });
+    dayFormats.set(key, format);
+  }
+  return format;
+}
+
+/**
+ * When something was last active, as a list shows it on hover: relative within a week
+ * of `now` ("5 minutes ago", "3 days ago"), else the date: month and day in the same
+ * year as `now` ("Dec 3", "12月3日"), with the year otherwise ("Dec 3, 2025",
+ * "2025年12月3日"). Empty for an invalid date.
+ */
+export function formatActivityTime(value: string | number | Date, now: number, locale?: string): string {
+  const date = toDate(value);
+  if (!date) return '';
+  if (Math.abs(date.getTime() - now) < ACTIVITY_RELATIVE_LIMIT_MS) return formatRelativeTime(date, now, locale);
+  const sameYear = date.getFullYear() === new Date(now).getFullYear();
+  return dayFormat(locale, !sameYear).format(date);
 }
 
 const TICK_MS = 30_000;

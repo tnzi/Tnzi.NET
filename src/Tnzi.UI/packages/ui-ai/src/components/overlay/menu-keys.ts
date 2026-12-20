@@ -13,25 +13,39 @@ export interface MenuKeysOptions {
   readonly isOpen: () => boolean
   /** Close it; `returnFocus` false for Tab, which moves focus on by itself. */
   readonly close: (returnFocus: boolean) => void
+  /**
+   * The entries Up / Down / Home / End move between, when not all of `root`'s:
+   * a menu with an open submenu (`TMenuSubmenu`) moves within the level that
+   * has focus.
+   */
+  readonly items?: () => HTMLElement[]
 }
+
+/** The entries of a menu: plain ones, and those that check (a choice, an on / off). */
+export const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"]'
 
 /** The enabled entries of a menu, in order. */
 export function menuItems(root: HTMLElement | null): HTMLElement[] {
-  return Array.from(root?.querySelectorAll<HTMLElement>('[role="menuitem"]:not(:disabled)') ?? [])
+  return Array.from(root?.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR) ?? []).filter(
+    (el) => !(el as HTMLButtonElement).disabled,
+  )
+}
+
+/** Focuses the entry of `list` at `index`, counted from either end and wrapping. */
+export function focusInList(list: readonly HTMLElement[], index: number): void {
+  if (list.length === 0) return
+  list[((index % list.length) + list.length) % list.length]?.focus()
 }
 
 /** Focuses the entry at `index`, counted from either end and wrapping. */
 export function focusMenuItem(root: HTMLElement | null, index: number): void {
-  const list = menuItems(root)
-  if (list.length === 0) return
-  list[((index % list.length) + list.length) % list.length]?.focus()
+  focusInList(menuItems(root), index)
 }
 
 export function createMenuKeydown(options: MenuKeysOptions): (event: KeyboardEvent) => void {
   return (event) => {
     if (!options.isOpen() || event.isComposing) return
-    const root = options.root()
-    const list = menuItems(root)
+    const list = options.items?.() ?? menuItems(options.root())
     const current = list.indexOf(document.activeElement as HTMLElement)
     switch (event.key) {
       case 'Escape':
@@ -43,16 +57,16 @@ export function createMenuKeydown(options: MenuKeysOptions): (event: KeyboardEve
         options.close(false)
         return
       case 'ArrowDown':
-        focusMenuItem(root, current + 1)
+        focusInList(list, current + 1)
         break
       case 'ArrowUp':
-        focusMenuItem(root, current < 0 ? -1 : current - 1)
+        focusInList(list, current < 0 ? -1 : current - 1)
         break
       case 'Home':
-        focusMenuItem(root, 0)
+        focusInList(list, 0)
         break
       case 'End':
-        focusMenuItem(root, -1)
+        focusInList(list, -1)
         break
       default:
         return

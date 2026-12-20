@@ -722,3 +722,53 @@ describe('BackLayerController on a narrow screen: no forward history', () => {
     }
   }
 })
+
+describe('BackLayerController and a router started after it', () => {
+  /**
+   * A freshly loaded page has no state. The module starts first (it has to, to be the first
+   * `popstate` listener); a router created after it writes its own first state only into an empty
+   * entry (vue-router's web history keeps the position it tells back from forward by there).
+   */
+  function fresh(options: BackLayerControllerOptions = PHONE) {
+    const win = new FakeWindow('https://app.test/a', null)
+    const controller = new BackLayerController(win as unknown as BackLayerWindow, options)
+    controller.listen()
+    controller.createLayer(() => {})
+    const routerStart = () => {
+      if (win.history.state == null) win.historyApi.replaceState({ position: 0, current: '/a', back: null, forward: null }, '', '/a')
+    }
+    return { win, controller, routerStart }
+  }
+
+  it('leaves the empty first entry for the router to write, then marks it', () => {
+    const { win, routerStart } = fresh()
+    expect(win.history.state).toBeNull()
+    routerStart()
+    expect(routerState(win)).toEqual({ position: 0, current: '/a', back: null, forward: null })
+    expect((win.history.state as Record<string, unknown>)[BACK_LAYER_STATE_KEY]).toBeTruthy()
+  })
+
+  it('keeps the router\'s positions through pushes, and knows the first entry when back lands on it', async () => {
+    const { win, routerStart } = fresh()
+    routerStart()
+    win.historyApi.replaceState({ ...routerState(win), forward: '/b' }, '', '/a')
+    win.historyApi.pushState({ position: 1, current: '/b', back: '/a', forward: null }, '', '/b')
+    expect(routerState(win)).toEqual({ position: 1, current: '/b', back: '/a', forward: null })
+    await userBack(win)
+    expect(win.location.href).toBe('https://app.test/a')
+    expect(routerState(win)).toMatchObject({ position: 0, forward: '/b' })
+  })
+
+  it('stamps the first entry itself before anything goes over it when no router writes one', async () => {
+    const { win, controller } = fresh()
+    win.tap()
+    const layer = controller.createLayer(() => layer.close())
+    layer.open()
+    await settle()
+    expect(win.history.length).toBe(2)
+    expect((win.history.entries[0]!.state as Record<string, unknown>)[BACK_LAYER_STATE_KEY]).toBeTruthy()
+    await userBack(win)
+    expect(layer.isOpen).toBe(false)
+    expect(win.history.index).toBe(0)
+  })
+})

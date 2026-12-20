@@ -309,7 +309,8 @@ const actionsStyle = computed(() =>
   display: none;
 }
 .t-list-item:hover .t-list-item__actions,
-.t-list-item:focus-within .t-list-item__actions {
+.t-list-item:focus-visible .t-list-item__actions,
+.t-list-item:has(:focus-visible) .t-list-item__actions {
   opacity: 1;
 }
 @media (hover: none) {

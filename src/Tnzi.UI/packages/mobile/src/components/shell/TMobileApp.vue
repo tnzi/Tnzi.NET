@@ -20,6 +20,7 @@ import { EngineApp } from '../../engine/components';
 import { engineApp, installEngine, withBaseAppParams } from '../../engine/framework7';
 import { closePanel, keepDocumentDarkClass, openPanel } from '../../engine/shell';
 import { usePinnedViewport } from '../../headless/usePinnedViewport';
+import { useEdgeSwipeGuard } from '../../headless/edge-swipe-guard';
 import { MOBILE_SHELL_KEY, type MobileShell } from '../../headless/mobile-shell';
 import { MOBILE_APP_CLASS } from '../../theme/tokens';
 
@@ -37,6 +38,13 @@ const props = withDefaults(defineProps<{
   /** Window minus visible height above which the keyboard counts as open (px). */
   keyboardThreshold?: number;
   /**
+   * On iOS and iPadOS, cancel touches that start within 20px of the screen's
+   * left or right edge (unless on a link, a button or a field), which keeps
+   * Safari's own edge swipe from competing with the views' swipe back. It also
+   * stops a scroll started on the very edge. Off by default.
+   */
+  edgeSwipeGuard?: boolean;
+  /**
    * Extra parameters for the engine, passed as they are except for the ones
    * the shell needs (its external-links rule is kept beside yours).
    * Engine-specific and outside the stable API: prefer the props above.
@@ -48,6 +56,7 @@ const props = withDefaults(defineProps<{
   primaryColor: undefined,
   pinViewport: true,
   keyboardThreshold: undefined,
+  edgeSwipeGuard: false,
   engineOptions: undefined,
 });
 
@@ -82,6 +91,8 @@ const { keyboardOpen } = usePinnedViewport(
   () => props.active && props.pinViewport,
   { keyboardThreshold: props.keyboardThreshold },
 );
+
+useEdgeSwipeGuard(() => props.active && props.edgeSwipeGuard);
 
 const appParams = computed(() => withBaseAppParams({
   theme: props.theme,

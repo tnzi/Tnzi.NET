@@ -126,9 +126,9 @@ describe('TTabStrip', () => {
     expect(strip.scrollLeft).toBe(280)
   })
 
-  it('shows the close button on the current tab, on hover, on focus and on a touch screen', () => {
+  it('shows the close button on the current tab, on hover, on keyboard focus and on a touch screen', () => {
     const sfc = readFileSync(resolve(__dirname, '../../src/components/layout/TTabStrip.vue'), 'utf8')
-    for (const state of ['.is-current', ':hover', ':focus-within']) expect(sfc).toContain(`.t-tab-strip__tab${state} .t-tab-strip__x`)
+    for (const state of ['.is-current', ':hover', ':has(:focus-visible)']) expect(sfc).toContain(`.t-tab-strip__tab${state} .t-tab-strip__x`)
     expect(sfc).toMatch(/@media \(hover: none\) \{\s*\.t-tab-strip__x \{\s*opacity: 1;/)
   })
 })

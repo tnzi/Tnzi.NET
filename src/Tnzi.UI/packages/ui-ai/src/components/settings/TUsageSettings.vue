@@ -14,7 +14,8 @@
  * left, and when does it come back").
  *
  * ★ "No limits apply" is a state, not an error: a deployment (or an account)
- * without limits is not something broken.
+ * without limits is not something broken. It is the page's empty state
+ * (`TStateView`, compact inside its group).
  */
 import { onMounted, computed } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -22,6 +23,7 @@ import { UsageLimitWindow, type MyUsageWindowDto } from '@tnzi/core/services/ai'
 import TSettingGroup from '../layout/TSettingGroup.vue'
 import TSettingRow from '../layout/TSettingRow.vue'
 import TProgress from '../controls/TProgress.vue'
+import TStateView from '../controls/TStateView.vue'
 import { usageBarPercent, type UseAiUsageReturn } from '../../headless/useAiUsage'
 import { formatResetLabel, formatWindowDuration, wholePercent } from '../../headless/usage-limits'
 import { useAiI18n, formatAiMessage } from '../../i18n'
@@ -82,7 +84,18 @@ const hasReading = computed(() => props.controller.status.value !== null)
 
 <template>
   <TSettingGroup :title="texts.title" :separator="false">
-    <template v-if="hasReading && controller.enabled.value">
+    <!-- "No limits apply" is the empty state, not an error: no limit applies
+         to this account. Loading and a failed first read are its other two
+         states; once a reading is in, a failed refresh is said in the footer. -->
+    <TStateView
+      :loading="controller.loading.value && !hasReading"
+      :error="controller.failed.value && !hasReading ? texts.loadFailed : null"
+      :empty="!(hasReading && controller.enabled.value)"
+      empty-icon="lucide:gauge"
+      :empty-text="texts.noLimits"
+      :rows="2"
+      compact
+    >
       <TSettingRow
         v-for="w in controller.windows.value"
         :key="w.window"
@@ -99,14 +112,7 @@ const hasReading = computed(() => props.controller.status.value !== null)
         </div>
         <span v-else class="t-settings-field__readonly">{{ texts.noLimit }}</span>
       </TSettingRow>
-    </template>
-
-    <p v-else-if="controller.loading.value && !hasReading" class="t-settings-field__hint">{{ texts.loading }}</p>
-
-    <p v-else-if="controller.failed.value && !hasReading" class="t-settings-field__error">{{ texts.loadFailed }}</p>
-
-    <!-- Not an error: no limit applies to this account. -->
-    <p v-else class="t-settings-field__hint">{{ texts.noLimits }}</p>
+    </TStateView>
 
     <div v-if="controller.available.value" class="t-usage-settings__footer">
       <span v-if="lastUpdated">{{ lastUpdated }}</span>

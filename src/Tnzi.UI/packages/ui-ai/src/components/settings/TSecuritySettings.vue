@@ -3,6 +3,15 @@
  * @experimental
  * TSecuritySettings - two-factor authentication and active sessions.
  *
+ * `parts` picks what renders (`['twoFactor', 'sessions']` by default), so a
+ * page can show the two apart. A part loads its data only once it shows: the
+ * sessions list is not requested while only two-factor is on screen, and the
+ * two-factor status not while only the sessions are. The step-up prompt and
+ * the error line render once, whichever parts show; `:step-up-prompt="false"`
+ * leaves the prompt to another component on the same page that renders it
+ * for the same controller (`TAccountSettings` does). `:titles="false"` drops
+ * the group headings where the page already names the part.
+ *
  * Backed by `/users/profile/two-factor/*` and `/users/profile/sessions`
  * (`Tnzi.Identity` self-service), so an ordinary signed-in user manages their
  * own security here.
@@ -14,7 +23,7 @@
  * Collapsing them into one "off" switch is how people lose their enrolment
  * while meaning to pause it for an afternoon.
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { TwoFactorType } from '@tnzi/core/services/identity'
 import { isImeComposing } from '@tnzi/core/utils'
 import TSettingGroup from '../layout/TSettingGroup.vue'
@@ -23,12 +32,31 @@ import TStepUpPrompt from './TStepUpPrompt.vue'
 import TButton from '../controls/TButton.vue'
 import TTag from '../controls/TTag.vue'
 import TQrCode from '../controls/TQrCode.vue'
+import TStateView from '../controls/TStateView.vue'
+import { SECURITY_SETTINGS_PARTS, type SecuritySettingsPart } from './security-settings'
 import type { UseAccountSettingsReturn } from '../../headless/useAccountSettings'
 import { useAiI18n } from '../../i18n'
 
-const props = defineProps<{
-  controller: UseAccountSettingsReturn
-}>()
+const props = withDefaults(
+  defineProps<{
+    controller: UseAccountSettingsReturn
+    /** What to render. Shown parts keep one order on the page: two-factor, then sessions. */
+    parts?: readonly SecuritySettingsPart[]
+    /** Render the controller's step-up prompt here. */
+    stepUpPrompt?: boolean
+    /**
+     * Draw the groups' headings. False where the page already names what is
+     * shown (a segment that says "Sessions"); each group then keeps its name
+     * as the section's accessible name.
+     */
+    titles?: boolean
+  }>(),
+  {
+    parts: () => SECURITY_SETTINGS_PARTS,
+    stepUpPrompt: true,
+    titles: true,
+  },
+)
 
 const t = useAiI18n()
 
@@ -41,12 +69,38 @@ const passkeyMethod = computed(() =>
     : null,
 )
 
+const showTwoFactor = computed(() => props.parts.includes('twoFactor'))
+const showSessions = computed(() => props.parts.includes('sessions'))
+
+/* Each part asks for its data the first time it shows, after mount. A part
+   that never shows never asks; one switched off and on again keeps what it
+   read (the writes below refresh it). */
 onMounted(() => {
-  void props.controller.load().then(() => {
-    if (passkeyMethod.value) void props.controller.loadPasskeys()
-  })
-  void props.controller.loadSessions()
+  let twoFactorRequested = false
+  let sessionsRequested = false
+  watch(
+    showTwoFactor,
+    (shown) => {
+      if (!shown || twoFactorRequested) return
+      twoFactorRequested = true
+      void props.controller.load().then(() => {
+        if (passkeyMethod.value) void props.controller.loadPasskeys()
+      })
+    },
+    { immediate: true },
+  )
+  watch(
+    showSessions,
+    (shown) => {
+      if (!shown || sessionsRequested) return
+      sessionsRequested = true
+      void props.controller.loadSessions()
+    },
+    { immediate: true },
+  )
 })
+
+const noSessions = computed(() => props.controller.sessions.value.length === 0)
 
 const totpCode = ref('')
 
@@ -105,9 +159,14 @@ function formatWhen(value: Date | string | undefined | null): string {
   <!-- Re-authentication for the [RequireStepUp] writes below (pause / remove
        authenticator). The controller runs every write through the loop; this
        renders the prompt where the user can still see the row they acted on. -->
-  <TStepUpPrompt v-if="controller.stepUp" :prompt="controller.stepUp" />
+  <TStepUpPrompt v-if="stepUpPrompt && controller.stepUp" :prompt="controller.stepUp" />
 
-  <TSettingGroup :title="t.securitySettings.twoFactorTitle" :separator="false">
+  <TSettingGroup
+    v-if="showTwoFactor"
+    :title="titles ? t.securitySettings.twoFactorTitle : ''"
+    :aria-label="titles ? undefined : t.securitySettings.twoFactorTitle"
+    :separator="false"
+  >
     <TSettingRow
       :label="t.securitySettings.authenticator"
       :tip="t.securitySettings.authenticatorHint"
@@ -262,31 +321,47 @@ function formatWhen(value: Date | string | undefined | null): string {
     </p>
   </TSettingGroup>
 
-  <TSettingGroup :title="t.securitySettings.sessionsTitle">
-    <TSettingRow
-      v-for="session in controller.sessions.value"
-      :key="session.id"
-      :label="session.deviceInfo || session.userAgent || t.securitySettings.unknownDevice"
-      :description="[session.ipAddress, formatWhen(session.lastActivityTime)].filter(Boolean).join(' · ')"
+  <TSettingGroup
+    v-if="showSessions"
+    :title="titles ? t.securitySettings.sessionsTitle : ''"
+    :aria-label="titles ? undefined : t.securitySettings.sessionsTitle"
+    :separator="showTwoFactor"
+  >
+    <TStateView
+      :loading="controller.sessionsLoading.value && noSessions"
+      :empty="noSessions"
+      empty-icon="lucide:monitor-smartphone"
+      :empty-text="t.securitySettings.noSessions"
+      :rows="2"
+      compact
     >
-      <!-- The row this tab is signed in with is labelled instead of revocable:
-           revoking it signs the user out of the page they are standing on. -->
-      <TTag v-if="controller.isCurrentSession(session)" tone="accent">
-        {{ t.securitySettings.thisDevice }}
-      </TTag>
-      <TButton
-        v-if="!controller.isCurrentSession(session)"
-        :variant="confirmingSessionId === session.id ? 'primary' : 'secondary'"
-        :tone="confirmingSessionId === session.id ? 'danger' : 'default'"
-        :loading="controller.busy.value"
-        @click="onRevokeSession(session.id)"
+      <TSettingRow
+        v-for="session in controller.sessions.value"
+        :key="session.id"
+        :label="session.deviceInfo || session.userAgent || t.securitySettings.unknownDevice"
+        :description="[session.ipAddress, formatWhen(session.lastActivityTime)].filter(Boolean).join(' · ')"
       >
-        {{ confirmingSessionId === session.id ? t.securitySettings.revokeConfirm : t.securitySettings.revoke }}
-      </TButton>
-    </TSettingRow>
+        <!-- The row this tab is signed in with is labelled instead of revocable:
+             revoking it signs the user out of the page they are standing on. -->
+        <TTag v-if="controller.isCurrentSession(session)" tone="accent">
+          {{ t.securitySettings.thisDevice }}
+        </TTag>
+        <TButton
+          v-if="!controller.isCurrentSession(session)"
+          :variant="confirmingSessionId === session.id ? 'primary' : 'secondary'"
+          :tone="confirmingSessionId === session.id ? 'danger' : 'default'"
+          :loading="controller.busy.value"
+          @click="onRevokeSession(session.id)"
+        >
+          {{ confirmingSessionId === session.id ? t.securitySettings.revokeConfirm : t.securitySettings.revoke }}
+        </TButton>
+      </TSettingRow>
+    </TStateView>
 
-    <p v-if="controller.sessions.value.length === 0" class="t-settings-field__hint">
-      {{ t.securitySettings.noSessions }}
+    <!-- With two-factor on the page the error line sits there; alone, the
+         sessions part shows the errors of its own writes. -->
+    <p v-if="!showTwoFactor && controller.error.value" class="t-settings-field__error" role="alert">
+      {{ controller.error.value }}
     </p>
 
     <div class="t-settings-field__actions">

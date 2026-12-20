@@ -21,7 +21,9 @@ public class WorkflowExecutionHeartbeatEngineTests
     public async Task ExecuteAsync_BeatsRepeatedlyWhileASingleLongNodeRuns_AndStopsWhenTheRunEnds()
     {
         var heartbeat = new RecordingHeartbeat(TimeSpan.FromMilliseconds(40));
-        var serviceProvider = BuildServices(heartbeat, nodeDelay: TimeSpan.FromMilliseconds(400));
+        // The node runs until the third beat instead of for a fixed time, so a slow runner
+        // cannot finish the node before the loop has had its chance to beat.
+        var serviceProvider = BuildServices(heartbeat, nodeWork: heartbeat.WhenBeatsAsync(3));
         var engine = new WorkflowEngine(NullLogger<WorkflowEngine>.Instance);
 
         await engine.ExecuteAsync(SingleNodeGraph(), "input", serviceProvider, new WorkflowExecutionOptions
@@ -30,7 +32,7 @@ public class WorkflowExecutionHeartbeatEngineTests
         });
 
         heartbeat.Beats.Count.ShouldBeGreaterThanOrEqualTo(3,
-            "one 400 ms node with a 40 ms interval must produce several beats; node boundaries alone would give none");
+            "one long node with a 40 ms interval must produce several beats; node boundaries alone would give none");
         heartbeat.Beats.ShouldAllBe(id => id == "exec-heartbeat");
 
         var countAtReturn = heartbeat.Beats.Count;
@@ -43,7 +45,7 @@ public class WorkflowExecutionHeartbeatEngineTests
     {
         // No ExecutionId means no WorkflowExecution row to keep alive.
         var heartbeat = new RecordingHeartbeat(TimeSpan.FromMilliseconds(20));
-        var serviceProvider = BuildServices(heartbeat, nodeDelay: TimeSpan.FromMilliseconds(150));
+        var serviceProvider = BuildServices(heartbeat, nodeWork: Task.Delay(TimeSpan.FromMilliseconds(150)));
         var engine = new WorkflowEngine(NullLogger<WorkflowEngine>.Instance);
 
         await engine.ExecuteAsync(SingleNodeGraph(), "input", serviceProvider);
@@ -55,7 +57,8 @@ public class WorkflowExecutionHeartbeatEngineTests
     public async Task ExecuteAsync_AFailingBeat_IsLoggedAndDoesNotFailTheRun()
     {
         var heartbeat = new RecordingHeartbeat(TimeSpan.FromMilliseconds(30)) { Throw = true };
-        var serviceProvider = BuildServices(heartbeat, nodeDelay: TimeSpan.FromMilliseconds(200));
+        // A second beat can only come if the first one's failure did not stop the loop.
+        var serviceProvider = BuildServices(heartbeat, nodeWork: heartbeat.WhenBeatsAsync(2));
         var logger = new CapturingEngineLogger();
         var engine = new WorkflowEngine(logger);
 
@@ -74,23 +77,26 @@ public class WorkflowExecutionHeartbeatEngineTests
         new WorkflowStepDto { StepId = "slow", Configuration = new Dictionary<string, string> { ["nodeType"] = "slow" } }
     ]);
 
-    private static IServiceProvider BuildServices(IWorkflowExecutionHeartbeat heartbeat, TimeSpan nodeDelay)
+    private static IServiceProvider BuildServices(IWorkflowExecutionHeartbeat heartbeat, Task nodeWork)
     {
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton(heartbeat);
-        services.AddScoped<IWorkflowNode>(_ => new SlowNode(nodeDelay));
+        services.AddScoped<IWorkflowNode>(_ => new SlowNode(nodeWork));
         services.AddScoped<WorkflowNodeExecutor>();
         return services.BuildServiceProvider();
     }
 
-    private sealed class SlowNode(TimeSpan delay) : IWorkflowNode
+    /// <summary>A node that runs until <paramref name="work"/> completes, bounded so a broken loop fails the test instead of hanging it.</summary>
+    private sealed class SlowNode(Task work) : IWorkflowNode
     {
+        private static readonly TimeSpan Bound = TimeSpan.FromSeconds(10);
+
         public string NodeType => "slow";
 
         public async Task<WorkflowNodeResult> ExecuteAsync(WorkflowNodeContext context, CancellationToken cancellationToken = default)
         {
-            await Task.Delay(delay, cancellationToken);
+            await Task.WhenAny(work, Task.Delay(Bound, cancellationToken));
             return new WorkflowNodeResult { Output = "slow-done", IsSuccess = true };
         }
     }
@@ -111,6 +117,7 @@ public class WorkflowExecutionHeartbeatEngineTests
 internal sealed class RecordingHeartbeat(TimeSpan interval) : IWorkflowExecutionHeartbeat
 {
     private readonly List<string> _beats = [];
+    private readonly List<(int Count, TaskCompletionSource Reached)> _waiters = [];
     public bool Throw { get; init; }
     public TimeSpan Interval => interval;
     public IReadOnlyList<string> Beats
@@ -118,9 +125,31 @@ internal sealed class RecordingHeartbeat(TimeSpan interval) : IWorkflowExecution
         get { lock (_beats) return _beats.ToList(); }
     }
 
+    /// <summary>Completes once at least <paramref name="count"/> beats were recorded.</summary>
+    public Task WhenBeatsAsync(int count)
+    {
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_beats)
+        {
+            if (_beats.Count >= count)
+                reached.TrySetResult();
+            else
+                _waiters.Add((count, reached));
+        }
+        return reached.Task;
+    }
+
     public Task BeatAsync(string executionId, CancellationToken cancellationToken = default)
     {
-        lock (_beats) _beats.Add(executionId);
+        lock (_beats)
+        {
+            _beats.Add(executionId);
+            foreach (var waiter in _waiters.Where(w => _beats.Count >= w.Count).ToList())
+            {
+                waiter.Reached.TrySetResult();
+                _waiters.Remove(waiter);
+            }
+        }
         if (Throw) throw new InvalidOperationException("simulated heartbeat failure");
         return Task.CompletedTask;
     }

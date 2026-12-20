@@ -21,12 +21,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } 
 import { placeBeside } from '../../headless/place-beside'
 import { createSubmenuIntent, type MenuPoint } from '../../headless/submenu-intent'
 import { useViewportBelow } from '../../headless/useViewportBelow'
+import { MENU_ITEM_SELECTOR } from './menu-keys'
 
 /** Below this width a submenu drills in place: the shell's phone layout. */
 export const FLYOUT_MIN_WIDTH = 768
 /** Space between the menu and a fly-out. */
 const FLYOUT_GAP = 4
-/** The menu's padding plus its border: a fly-out's first row lines up with its item. */
+/** A fly-out's padding plus its border, when it has no row to measure: its first row lines up with its item. */
 const FLYOUT_ROW_OFFSET = 7
 const FINE_HOVER_QUERY = '(hover: hover) and (pointer: fine)'
 
@@ -80,8 +81,11 @@ export function useMenuFlyout(options: MenuFlyoutOptions) {
     const origin = panel.getBoundingClientRect()
     const menuBox = menu.getBoundingClientRect()
     const itemBox = item.getBoundingClientRect()
+    /* Its first row's distance from its top: the panels differ in padding and border. */
+    const firstRow = panel.querySelector<HTMLElement>(MENU_ITEM_SELECTOR)
+    const rowOffset = firstRow ? firstRow.getBoundingClientRect().top - origin.top : FLYOUT_ROW_OFFSET
     const position = placeBeside(
-      { top: itemBox.top - FLYOUT_ROW_OFFSET, left: menuBox.left, width: menuBox.width, height: itemBox.height },
+      { top: itemBox.top - rowOffset, left: menuBox.left, width: menuBox.width, height: itemBox.height },
       { width: panel.offsetWidth, height: panel.offsetHeight },
       { width: window.innerWidth, height: window.innerHeight },
       { side: 'right', align: 'start', gap: FLYOUT_GAP, edge: 8 },

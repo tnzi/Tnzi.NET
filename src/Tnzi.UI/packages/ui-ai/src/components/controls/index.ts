@@ -117,4 +117,8 @@ export { default as TSwatchPicker } from './TSwatchPicker.vue';
 export type { SwatchOption } from './TSwatchPicker.vue';
 export { PALETTE_COLORS, paletteColor, paletteSwatches, normalizeHex, readsDarkOn } from './palette';
 export type { PaletteColor, PaletteSwatch } from './palette';
+/* One icon out of a list the page gives (a nav group's icon). */
+export { default as TIconPicker } from './TIconPicker.vue';
+export { iconOptionsOf, iconLabelOf } from './icon-options';
+export type { IconPickerOption } from './icon-options';
 export { default as TImage } from './TImage.vue';

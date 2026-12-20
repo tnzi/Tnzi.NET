@@ -333,6 +333,36 @@ describe('useAccountSettings', () => {
       expect(a.otherSessions.value).toHaveLength(0);
     });
 
+    it('sessionsLoading is true while the list is read, false after, also when the read fails', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      let fail = false;
+      const client = makeClient({
+        getAccessToken: () => null,
+        get: vi.fn(async (url: string) => {
+          if (url.endsWith('/sessions')) {
+            await gate;
+            if (fail) throw new Error('down');
+            return { succeeded: true, data: SESSIONS };
+          }
+          return { succeeded: true, data: USER };
+        }),
+      });
+      const a = useAccountSettings({ client });
+      expect(a.sessionsLoading.value).toBe(false);
+      const pending = a.loadSessions();
+      expect(a.sessionsLoading.value).toBe(true);
+      release();
+      await pending;
+      expect(a.sessionsLoading.value).toBe(false);
+      expect(a.sessions.value).toHaveLength(3);
+
+      fail = true;
+      await a.loadSessions();
+      expect(a.sessionsLoading.value).toBe(false);
+      expect(a.sessions.value).toHaveLength(0);
+    });
+
     it('cannot tell without a session-bound token: no row is marked, every row counts as "other"', async () => {
       const a = useAccountSettings({ client: clientWithSessions('opaque-token') });
       await a.loadSessions();

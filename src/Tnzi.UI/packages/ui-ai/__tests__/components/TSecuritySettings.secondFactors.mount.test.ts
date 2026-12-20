@@ -30,6 +30,7 @@ function fakeController(opts: {
     beginTotp: vi.fn(async () => true),
     confirmTotp: vi.fn(async () => true),
     sessions: ref([]),
+    sessionsLoading: ref(false),
     otherSessions: ref([]),
     passkeys: ref(opts.passkeys ?? []),
     passkeySupported: opts.passkeySupported ?? true,

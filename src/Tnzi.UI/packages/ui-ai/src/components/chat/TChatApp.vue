@@ -76,7 +76,11 @@ import type { MessageQueue } from '../../headless/message-queue'
 import { EXTERNAL_ATTENTION_TTL_MS, type ExternalTask } from '../../headless/external-tasks'
 import TLandingPage from './TLandingPage.vue'
 import TSidebarNav from '../layout/TSidebarNav.vue'
-import { applyNavMove, type NavMove } from '../../headless/nav-reorder'
+import { applyNavGroupMove, applyNavMove, type NavGroupMove, type NavMove } from '../../headless/nav-reorder'
+import { arrangeNavLayout, deleteNavLayoutGroup, readNavLayout, unfoldNavLayout, type ChatNavLayout } from '../../headless/nav-layout'
+import { navAutoFoldCount } from '../../headless/nav-auto-fold'
+import { readCollapsedGroups } from '../../headless/nav-group-summary'
+import { readSectionCollapsed } from '../../headless/section-fold'
 import TChatRail from '../layout/TChatRail.vue'
 import TRailButton from '../layout/TRailButton.vue'
 import TRailFlyout from '../layout/TRailFlyout.vue'
@@ -213,10 +217,6 @@ const BUILTIN_VIEW_ICON_MOTIONS: Record<BuiltinViewId, IconMotion> = {
  * the conversation (`update:view`), and they land, through the same checks,
  * when its composer appears.
  */
-/**
- * The pinned nav's arrangement (`navLayout`, `nav-reorder`): entry ids in the
- * top group and in the "More" group, in order. New chat is never listed.
- */
 /** `TChatApp`'s `commandPaletteOptions`: what it passes on to `TCommandPalette`. */
 export interface CommandPaletteOptions {
   readonly sources?: readonly CommandSource[]
@@ -242,11 +242,6 @@ export interface CommandPaletteOptions {
   readonly scopeMatcher?: CommandScopeMatcher
   /** Offer the groups (categories) as scopes too (default true). */
   readonly groupScopes?: boolean
-}
-
-export interface ChatNavLayout {
-  readonly main?: readonly string[]
-  readonly more?: readonly string[]
 }
 
 export interface ChatAppAttachmentsResult extends AddAttachmentsResult {
@@ -331,18 +326,50 @@ const props = withDefaults(
      * The person may rearrange the pinned nav: drag an entry (or use its
      * menu, or Alt+Up / Alt+Down) to reorder `mainNav` and the built-in views,
      * and move entries into a collapsible "More" group under them and back.
-     * New chat stays first. The shell keeps nothing: it emits `nav-reorder`
-     * with the move and the new `navLayout`, which the page saves (per
-     * account, say) and passes back. The collapsed rail shows the same order
-     * but does not drag.
+     * New chat stays first. Entries also move between the person's own
+     * groups (`navLayout.groups`), which drag among themselves, and can be
+     * hidden (an entry's menu: Hide). Hidden entries are not drawn, in the
+     * sidebar or the rail: while there are any, the nav's menus (right click
+     * on an entry, a group's row or the nav) end with a "Hidden" submenu that
+     * lists them checked, and unchecking one puts it back at the end of More. The shell
+     * keeps nothing: every change emits `nav-layout-change` with the whole new
+     * `navLayout` (an entry's move also `nav-reorder`), which the page saves
+     * (per account, say) and passes back. The collapsed rail shows the same
+     * order but does not drag.
      */
     navReorderable?: boolean
     /**
-     * The order of the pinned nav's entries by id (`mainNav` ids and built-in
-     * view ids): `main` in the top group, `more` in the "More" group. Entries
-     * neither lists keep their default order at the end of `main`, so an entry
-     * added later shows up; ids that match nothing are ignored. Works without
-     * `navReorderable` too, as a fixed arrangement.
+     * With `navReorderable`: the person may make groups of their own. A right
+     * click on the pinned nav or a group's row offers New group...
+     * (`nav-group-create`); a group's row offers Edit group...
+     * (`nav-group-edit`) and Delete group (its entries go to More, as a
+     * `nav-layout-change`). The page asks for the name and icon
+     * (`TNavGroupDialog`) and passes the group back in `navLayout.groups`.
+     */
+    navCustomGroups?: boolean
+    /**
+     * While the expanded sidebar is so short that the recent conversations
+     * would have room for fewer than this many rows, the top run's last
+     * entries fold into More for display (last first; New chat never), until
+     * the list has room again or only fixed entries are left. Nothing is
+     * stored and no event is emitted; as the sidebar grows they come back in
+     * order. More shows them (and sums up their badges) as usual. The person's
+     * own groups do not fold. While More is open the fold holds still.
+     * Defaults to 3 when the shell draws its own conversation list, and to off
+     * when `#sidebar-content` replaces it (give a number to keep it on for a
+     * list of the page's own drawn with `TSidebarSection`); 0 turns it off.
+     */
+    navAutoFoldRecentRows?: number | null
+    /**
+     * The arrangement of the pinned nav's entries by id (`mainNav` ids and
+     * built-in view ids): `main` in the top run, `groups` the person's own
+     * groups (after the top run, before More, in order; one with no entry on
+     * the page is not drawn), `more` in the "More" group, `hidden` not drawn
+     * (listed in the nav menus' "Hidden" submenu). An entry
+     * goes where it is listed first; entries none lists keep their default
+     * order at the end of `main`, so an entry added later shows up; ids that
+     * match nothing are ignored. Works without `navReorderable` too, as a
+     * fixed arrangement.
      */
     navLayout?: ChatNavLayout | null
     /** The "More" group's heading; by default the dictionary's "More". */
@@ -581,7 +608,8 @@ const props = withDefaults(
     showTurnChanges?: boolean
     /**
      * The agent's latest task list docked above the composer ("Tasks 3/7", `TTaskDock`), first in the band above the
-     * box (task list, queued messages, cards), while the turn that wrote it runs (`dockedTaskList`). Default true.
+     * box (task list, queued messages, cards), while the run that wrote it goes on, messages it took in mid-turn
+     * included (`dockedTaskList`). Default true.
      */
     showTaskDock?: boolean
     /**
@@ -1199,10 +1227,21 @@ const emit = defineEmits<{
    */
   'nav-item-action': [itemId: string, actionId: string]
   /**
-   * The person moved a pinned nav entry (`navReorderable`). `layout` is the
-   * whole new arrangement: save it and pass it back as `navLayout`.
+   * The person moved a pinned nav entry (`navReorderable`), also by Hide or
+   * Show. `layout` is the whole new arrangement. `nav-layout-change` follows
+   * with the same layout: save from one of the two.
    */
   'nav-reorder': [move: NavMove, layout: ChatNavLayout]
+  /**
+   * The pinned nav's arrangement changed (`navReorderable`): an entry moved,
+   * hidden or shown, a group moved or deleted. `layout` is the whole new
+   * arrangement, with every part listed: save it and pass it back as `navLayout`.
+   */
+  'nav-layout-change': [layout: Required<ChatNavLayout>]
+  /** New group... was chosen (`navCustomGroups`): ask for its name and icon, add it to `navLayout.groups`. */
+  'nav-group-create': []
+  /** Edit group... was chosen on one of the person's groups (`navCustomGroups`). */
+  'nav-group-edit': [groupId: string]
   /**
    * `v-model:view`. Emitted alongside `nav` (the entry's id) and alongside
    * `new-chat` / `select-thread` (back to the conversation). Ignore it to keep
@@ -1444,30 +1483,13 @@ function collapseFromHeader(): void {
   sidebarMode.value = effectiveIsMobile.value ? 'hidden' : 'icon'
 }
 
-/* Whether the conversation list is folded away under its heading. Remembered
-   next to the sidebar mode, under the same key (and not at all without one). */
+/* Whether the conversation list is folded away under its heading: remembered by
+   the list itself (`TSidebarSection`) next to the sidebar mode, under the same
+   key (and not at all without one). */
 const threadsCollapsedKey = props.sidebarStorageKey ? `${props.sidebarStorageKey}:recents-collapsed` : null
 /* The nav's collapsed groups, by group id, beside the sidebar's own state. */
 const navCollapsedKey = props.sidebarStorageKey ? `${props.sidebarStorageKey}:nav-collapsed` : null
 const pinnedNavCollapsedKey = props.sidebarStorageKey ? `${props.sidebarStorageKey}:pinned-nav-collapsed` : null
-function readThreadsCollapsed(): boolean {
-  if (!threadsCollapsedKey || typeof localStorage === 'undefined') return false
-  try {
-    return localStorage.getItem(threadsCollapsedKey) === '1'
-  } catch {
-    return false
-  }
-}
-const threadsCollapsed = ref(readThreadsCollapsed())
-watch(threadsCollapsed, (collapsed) => {
-  if (!threadsCollapsedKey || typeof localStorage === 'undefined') return
-  try {
-    if (collapsed) localStorage.setItem(threadsCollapsedKey, '1')
-    else localStorage.removeItem(threadsCollapsedKey)
-  } catch {
-    // Storage blocked: the fold still applies for this page.
-  }
-})
 
 const settingsOpen = ref(false)
 /* The section the settings dialog shows. Tracks the user's own navigation in
@@ -1716,10 +1738,10 @@ const builtinViewAvailable = (id: BuiltinViewId) => !ENGINE_VIEW_IDS.has(id) || 
 const MORE_NAV_ID = '__more'
 const PRIMARY_NAV_ID = '__primary'
 
-/* The pinned entries in the page's arrangement: `navLayout.main` first, then
-   whatever it does not mention in default order; `navLayout.more` goes to the
-   "More" group. */
-const arrangedNav = computed<{ main: NavItem[]; more: NavItem[] }>(() => {
+/* The pinned entries in the page's arrangement (`arrangeNavLayout`): the top
+   run, the person's groups, "More" and "Hidden". */
+const HIDDEN_NAV_ID = '__hidden'
+const arrangedNav = computed(() => {
   const builtin: NavItem[] = props.builtinViews.filter(builtinViewAvailable).map((id) => ({
     id,
     label: t.value.views[id],
@@ -1727,22 +1749,98 @@ const arrangedNav = computed<{ main: NavItem[]; more: NavItem[] }>(() => {
     iconMotion: BUILTIN_VIEW_ICON_MOTIONS[id],
     active: props.view === id,
   }))
-  const all = [...props.mainNav, ...builtin]
-  const layout = props.navLayout
-  if (!layout) return { main: all, more: [] }
-  const byId = new Map(all.map((item) => [item.id, item]))
-  const placed = new Set<string>()
-  const take = (ids: readonly string[] | undefined): NavItem[] =>
-    (ids ?? []).flatMap((id) => {
-      const item = byId.get(id)
-      if (!item || placed.has(id)) return []
-      placed.add(id)
-      return [item]
-    })
-  const main = take(layout.main)
-  const more = take(layout.more)
-  return { main: [...main, ...all.filter((item) => !placed.has(item.id))], more }
+  return arrangeNavLayout<NavItem>([...props.mainNav, ...builtin], props.navLayout)
 })
+
+/* ── Folding the top run into More while the sidebar is short ──
+   `navAutoFoldRecentRows`: the scroller under the pinned nav is watched
+   (ResizeObserver); when the conversation list there has room for fewer than
+   that many rows, the top run's last entries are drawn in More instead. The
+   count comes from `navAutoFoldCount`, which reads the room the list would
+   have with nothing folded, so folding never undoes itself. The first count
+   is taken when the shell mounts, before the first paint, and every later one
+   in the observer's callback, after layout and before paint: no flicker, and
+   no reads between writes. */
+const foldSlots = useSlots()
+const ownRecents = computed(() => !foldSlots['sidebar-content'])
+const autoFoldRows = computed(() => {
+  const rows = props.navAutoFoldRecentRows ?? (ownRecents.value ? 3 : 0)
+  return Number.isFinite(rows) && rows > 0 ? rows : 0
+})
+const recentsFolded = ref(readSectionCollapsed(threadsCollapsedKey) ?? false)
+const moreOpen = ref(readCollapsedGroups(pinnedNavCollapsedKey)[MORE_NAV_ID] === false)
+const autoFoldCount = ref(0)
+const autoFoldActive = computed(
+  () => autoFoldRows.value > 0 && sidebarMode.value === 'expanded' && !(recentsFolded.value && ownRecents.value),
+)
+const autoFolded = computed<NavItem[]>(() => {
+  const main = arrangedNav.value.main
+  const count = autoFoldActive.value ? Math.min(autoFoldCount.value, main.length) : 0
+  return count > 0 ? main.slice(main.length - count) : []
+})
+const shownMain = computed(() => arrangedNav.value.main.slice(0, arrangedNav.value.main.length - autoFolded.value.length))
+/* The count the DOM shows: the observer reads sizes of what is drawn. */
+let drawnFold = 0
+watch(() => autoFolded.value.length, (count) => (drawnFold = count), { flush: 'post' })
+
+function measureAutoFold(): void {
+  if (!autoFoldActive.value) return
+  /* Open, More holds the folded entries in view: folding gives no room, so the count holds still. */
+  if (moreOpen.value) return
+  const root = rootRef.value
+  const scroller = root?.querySelector<HTMLElement>('.t-collapsible-sidebar__content')
+  const rows = root?.querySelectorAll<HTMLElement>('.t-collapsible-sidebar__nav [data-nav-item]')
+  const first = rows?.[0]
+  /* Not laid out (hidden, or no layout at all): nothing to read, the count holds. */
+  if (!scroller || !first || scroller.clientHeight <= 0) return
+  /* A row's pitch is its height plus the nav's gap (1px), read off two rows when there are two. */
+  const one = first.getBoundingClientRect()
+  const two = rows?.[1]?.getBoundingClientRect() ?? null
+  const pitch = one.height + (two ? Math.max(0, two.top - one.bottom) : 1)
+  const style = getComputedStyle(scroller)
+  const room = scroller.clientHeight - (parseFloat(style.paddingTop) || 0) - (parseFloat(style.paddingBottom) || 0)
+  const head = scroller.querySelector<HTMLElement>('.t-sidebar-section__head')
+  /* The list needs the space above its heading too (its section's top padding, and whatever sits above it). */
+  const box = head?.getBoundingClientRect()
+  const lead = box
+    ? Math.max(0, box.top - scroller.getBoundingClientRect().top - scroller.clientTop + scroller.scrollTop - (parseFloat(style.paddingTop) || 0))
+    : 0
+  const need = lead + (box ? box.height : pitch) + autoFoldRows.value * pitch
+  autoFoldCount.value = navAutoFoldCount({
+    room,
+    folded: drawnFold,
+    need,
+    pitch,
+    foldable: arrangedNav.value.main.length,
+    moreDrawn: arrangedNav.value.more.length > 0 || Boolean(props.navReorderable),
+  })
+}
+
+let autoFoldObserver: ResizeObserver | null = null
+let autoFoldObserved: Element | null = null
+function observeAutoFold(): void {
+  const scroller = autoFoldActive.value ? rootRef.value?.querySelector('.t-collapsible-sidebar__content') ?? null : null
+  if (scroller === autoFoldObserved) return
+  if (autoFoldObserved) autoFoldObserver?.unobserve(autoFoldObserved)
+  autoFoldObserved = scroller
+  if (!scroller || typeof ResizeObserver === 'undefined') return
+  autoFoldObserver ??= new ResizeObserver(() => measureAutoFold())
+  autoFoldObserver.observe(scroller)
+}
+onMounted(() => {
+  observeAutoFold()
+  measureAutoFold()
+})
+/* Turned on (the sidebar expanded, the list unfolded, More closed): measure again before paint. */
+watch([autoFoldActive, moreOpen, () => arrangedNav.value.main.length], () => {
+  observeAutoFold()
+  measureAutoFold()
+}, { flush: 'post' })
+onBeforeUnmount(() => autoFoldObserver?.disconnect())
+
+function onPinnedGroupToggle(groupId: string, collapsed: boolean): void {
+  if (groupId === MORE_NAV_ID) moreOpen.value = !collapsed
+}
 
 const primaryNavGroup = computed<NavGroup | null>(() => {
   const newChat: NavItem[] = props.showNewChatButton
@@ -1758,22 +1856,42 @@ const primaryNavGroup = computed<NavGroup | null>(() => {
       ]
     : []
 
-  const items = [...newChat, ...arrangedNav.value.main]
+  const items = [...newChat, ...shownMain.value]
   if (items.length === 0 && !props.navReorderable) return null
   return {
     id: PRIMARY_NAV_ID,
     items,
     reorderable: props.navReorderable,
-    moveHereLabel: t.value.sidebar.moveToTop,
+    menuLabel: t.value.sidebar.topNav,
   }
 })
+
+/* The person's own groups: each looks and behaves like More (an inline row
+   that opens its entries in place), drags among the others, and is not drawn
+   while none of its entries is on the page (an entry's "Move to" still lists
+   it). */
+const customNavGroups = computed<NavGroup[]>(() =>
+  arrangedNav.value.groups.map(({ group, items }) => ({
+    id: group.id,
+    label: group.label,
+    icon: group.icon,
+    items,
+    inline: true,
+    collapsible: true,
+    defaultCollapsed: true,
+    hideWhenEmpty: true,
+    reorderable: props.navReorderable,
+    sortable: props.navReorderable,
+    editable: props.navReorderable && props.navCustomGroups,
+  })),
+)
 
 /* Entries the person put away. Shown while it has any, and always while the
    nav can be rearranged, so there is somewhere to drop the first one. Inline:
    one muted row at the end of the primary run that opens them in place, not a
    titled section, so folded it costs a row and adds no section gap. */
 const moreNavGroup = computed<NavGroup | null>(() => {
-  const items = arrangedNav.value.more
+  const items = [...autoFolded.value, ...arrangedNav.value.more]
   if (items.length === 0 && !props.navReorderable) return null
   return {
     id: MORE_NAV_ID,
@@ -1784,17 +1902,54 @@ const moreNavGroup = computed<NavGroup | null>(() => {
     collapsible: true,
     defaultCollapsed: true,
     reorderable: props.navReorderable,
-    moveHereLabel: t.value.sidebar.moveToMore,
   }
 })
 
-/* The pinned groups after a move, read back as the arrangement to save. */
-function onNavReorder(move: NavMove): void {
-  const groups = applyNavMove(pinnedNavGroups.value, move)
-  const ids = (id: string) =>
-    (groups.find((g) => g.id === id)?.items ?? []).map((item) => item.id).filter((id) => id !== NEW_CHAT_NAV_ID)
-  emit('nav-reorder', move, { main: ids(PRIMARY_NAV_ID), more: ids(MORE_NAV_ID) })
+/* Entries the person hid. The nav never draws this group: its entries are listed
+   in the nav menus' "Hidden" submenu (unchecking one puts it back in More), and
+   every other entry offers Hide. */
+const hiddenNavGroup = computed<NavGroup | null>(() => {
+  const items = arrangedNav.value.hidden
+  if (items.length === 0 && !props.navReorderable) return null
+  return {
+    id: HIDDEN_NAV_ID,
+    label: t.value.sidebar.hiddenNav,
+    items,
+    reorderable: props.navReorderable,
+    hiddenEntries: true,
+    showTo: MORE_NAV_ID,
+  }
+})
+
+/* The arrangement read back off the pinned groups after a change. Entries the
+   shell folded into More for display go back to the top run unless the change
+   moved them (`moved`): what is stored is only what the person did. */
+function layoutOf(groups: ReadonlyArray<NavGroup>, moved?: string): Required<ChatNavLayout> {
+  const layout = readNavLayout(
+    groups,
+    { main: PRIMARY_NAV_ID, more: MORE_NAV_ID, hidden: HIDDEN_NAV_ID, skip: [NEW_CHAT_NAV_ID] },
+    arrangedNav.value.groups.map(({ group }) => group),
+  )
+  return unfoldNavLayout(layout, autoFolded.value.map((item) => item.id), moved)
 }
+
+function onNavReorder(move: NavMove): void {
+  const layout = layoutOf(applyNavMove(pinnedNavGroups.value, move), move.itemId)
+  emit('nav-reorder', move, layout)
+  emit('nav-layout-change', layout)
+}
+
+function onNavGroupReorder(move: NavGroupMove): void {
+  emit('nav-layout-change', layoutOf(applyNavGroupMove(pinnedNavGroups.value, move)))
+}
+
+/* Deleting a group is the shell's to do: its entries go to the end of More. */
+function onNavGroupDelete(groupId: string): void {
+  const layout = deleteNavLayoutGroup(layoutOf(pinnedNavGroups.value), groupId)
+  emit('nav-layout-change', layout as Required<ChatNavLayout>)
+}
+
+const canCreateNavGroup = computed(() => props.navReorderable && props.navCustomGroups)
 
 /* The primary group is pinned above the scroll area; the consumer's titled
    sections scroll with the conversation history below them. Reaching New chat
@@ -1806,7 +1961,7 @@ function onNavReorder(move: NavMove): void {
    the history's height, and unlike the primary run they can be arbitrarily
    long. */
 const pinnedNavGroups = computed<ReadonlyArray<NavGroup>>(() =>
-  [primaryNavGroup.value, moreNavGroup.value].filter((g): g is NavGroup => g !== null),
+  [primaryNavGroup.value, ...customNavGroups.value, moreNavGroup.value, hiddenNavGroup.value].filter((g): g is NavGroup => g !== null),
 )
 
 /* Full list, in visual order. The rail draws every entry at once (it has no
@@ -1815,6 +1970,12 @@ const navGroupsResolved = computed<ReadonlyArray<NavGroup>>(() => [
   ...pinnedNavGroups.value,
   ...props.navGroups,
 ])
+
+/* The rail: every group with entries, the person's groups and More each after
+   a rule as before; the hidden entries stay out of it. */
+const railNavGroups = computed<ReadonlyArray<NavGroup>>(() =>
+  navGroupsResolved.value.filter((g) => !g.hiddenEntries && g.items.length > 0),
+)
 
 /* Now that the shell routes, "navigate" also has to mean the drawer gets out
    of the way: on a phone the sidebar is an overlay, so every destination it
@@ -2999,8 +3160,10 @@ provideChatRenderContext(computed(() => ({
   openFileChange: props.onOpenFileChange,
 })))
 
-/* The conversation's task lists: an inline list says what changed since the one before it, and the latest one is
-   docked above the composer while the turn that wrote it runs (`dockedTaskList`). */
+/* The conversation's task lists: a task-list step in the transcript is a card only when its list is news as a whole
+   (the first, or one replacing the list before it), and the card then follows that list's later updates
+   (`taskListCardItems`); else a quiet step saying what changed since the one before it, earlier replies included. The
+   latest one is docked above the composer while the run that wrote it goes on (`dockedTaskList`). */
 const taskLists = computed(() => taskListHistory(props.messages ?? []))
 provideTaskListHistory(taskLists)
 const dockedTasks = computed(() => (props.showTaskDock ? dockedTaskList(props.messages ?? []) : null))
@@ -3186,8 +3349,14 @@ function onArtifactWidthChange(w: number): void {
           <TSidebarNav
             :groups="pinnedNavGroups"
             :storage-key="pinnedNavCollapsedKey"
+            :can-create-group="canCreateNavGroup"
             @select="onNavSelect"
             @reorder="onNavReorder"
+            @group-reorder="onNavGroupReorder"
+            @group-create="emit('nav-group-create')"
+            @group-edit="(groupId) => emit('nav-group-edit', groupId)"
+            @group-delete="onNavGroupDelete"
+            @group-toggle="onPinnedGroupToggle"
             @group-action="(groupId, actionId) => emit('nav-group-action', groupId, actionId)"
             @item-action="(itemId, actionId) => emit('nav-item-action', itemId, actionId)"
           />
@@ -3215,7 +3384,8 @@ function onArtifactWidthChange(w: number): void {
           :recents="recents"
         >
           <TThreadList
-            v-model:collapsed="threadsCollapsed"
+            :collapse-storage-key="threadsCollapsedKey"
+            @update:collapsed="(folded: boolean) => (recentsFolded = folded)"
             :threads="threads"
             :active-thread-id="activeThreadId"
             :opening-thread-id="openingThreadId"
@@ -3298,7 +3468,7 @@ function onArtifactWidthChange(w: number): void {
           <!-- New chat arrives through `groups` like every other entry; the
                rail has no special case for it either. -->
           <TChatRail
-            :groups="navGroupsResolved"
+            :groups="railNavGroups"
             :brand-logo="brandLogo"
             :expand-label="t.sidebar.expand"
             @expand="sidebarMode = 'expanded'"
@@ -4128,10 +4298,12 @@ function onArtifactWidthChange(w: number): void {
    These tokens are read by the sidebar rows, the top bar's and sidebar's icon
    buttons and the text fields (with the desktop value as each one's fallback),
    so only the narrow shell gets touch sizes: rows and icon buttons 44px, row
-   text 16px, field text 16px (iOS zooms the page into a smaller field). */
+   text 16px (sidebar headings 15px), field text 16px (iOS zooms the page
+   into a smaller field). */
 .t-chat-app--narrow {
   --tnzi-ai-row-height: 44px;
   --tnzi-ai-row-font-size: var(--tnzi-ai-font-size-lg);
+  --tnzi-ai-sidebar-heading-font-size: var(--tnzi-ai-font-size-prose);
   --tnzi-ai-row-icon-size: 20px;
   --tnzi-ai-icon-button-size: 44px;
   --tnzi-ai-row-action-size: 36px;

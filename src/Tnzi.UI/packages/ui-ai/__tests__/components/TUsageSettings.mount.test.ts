@@ -123,11 +123,15 @@ describe('TUsageSettings under zh-cn', () => {
     }));
     expect(text).toContain(zhCn.usageSettings.noLimits);
     expect(text).not.toMatch(/No usage limits/);
+    const empty = host!.querySelector('[data-state="empty"]');
+    expect(empty?.classList.contains('is-compact')).toBe(true);
+    expect(host!.querySelector('.t-settings-field__hint')).toBeNull();
   });
 
   it('a failed first read says so', async () => {
     const text = await mountInChinese(controller(null, { failed: true }));
     expect(text).toContain(zhCn.usageSettings.loadFailed);
+    expect(host!.querySelector('[data-state="error"]')).not.toBeNull();
   });
 });
 

@@ -69,7 +69,7 @@ const GROUPS: NavGroup[] = [
     inline: true,
     defaultCollapsed: true,
     reorderable: true,
-    moveHereLabel: 'Move to More',
+    menuLabel: 'More',
     items: [
       { id: 'x', label: 'Extra', badge: 2, badgeTone: 'warning' },
       { id: 'y', label: 'Other', badge: 3 },
@@ -145,6 +145,8 @@ describe('TSidebarNav inline group', () => {
     await settle();
     expect(el.querySelector('[data-nav-group="more"]')!.classList.contains('is-drop-target')).toBe(true);
     pointer('pointerup', window, toggleTop + 15);
+    // Reported once the row has settled onto the folded row (180 ms).
+    await new Promise((done) => setTimeout(done, 260));
     await settle();
     expect(moves).toEqual([{ itemId: 'a', fromGroupId: 'top', toGroupId: 'more', index: 2 }]);
   });
@@ -166,6 +168,8 @@ describe('TSidebarNav inline group', () => {
     el.querySelector<HTMLElement>('[data-nav-item="b"]')!.dispatchEvent(
       new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 40, clientY: 140 }),
     );
+    await settle();
+    document.querySelector<HTMLButtonElement>('[data-nav-move-to]')!.click();
     await settle();
     document.querySelector<HTMLButtonElement>('[data-nav-move="more"]')!.click();
     await settle();

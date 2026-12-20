@@ -86,6 +86,35 @@ describe('TMobileSegmented', () => {
     expect(buttons[0]!.find('.tnzi-mobile-segmented__dot').exists()).toBe(true)
     expect(buttons[1]!.find('.tnzi-mobile-segmented__dot').exists()).toBe(false)
   })
+
+  it("draws an option's icon before its label, hidden from screen readers, and an option without one as before", () => {
+    const w = mount(TMobileSegmented, {
+      props: { options: [{ label: 'List', value: 'list', icon: 'lucide:list', dot: true }, { label: 'Board', value: 'board' }], modelValue: 'list' },
+      global: { stubs },
+    })
+    const [withIcon, plain] = w.findAll('.tnzi-mobile-segmented__option')
+    const content = withIcon!.find('.tnzi-mobile-segmented__content')
+    expect(content.exists()).toBe(true)
+    const parts = content.element.children
+    expect(parts[0]!.classList.contains('tnzi-mobile-segmented__icon')).toBe(true)
+    expect(parts[0]!.getAttribute('aria-hidden')).toBe('true')
+    expect(parts[1]!.classList.contains('tnzi-mobile-segmented__label')).toBe(true)
+    expect(parts[1]!.textContent).toBe('List')
+    // The dot stays the option's own, outside the icon and label.
+    expect(withIcon!.find(':scope > .tnzi-mobile-segmented__dot').exists()).toBe(true)
+    // No icon: the label is the option's text, with no wrapper (unchanged markup).
+    expect(plain!.find('.tnzi-mobile-segmented__content').exists()).toBe(false)
+    expect(plain!.find('.tnzi-mobile-segmented__icon').exists()).toBe(false)
+    expect(plain!.text()).toBe('Board')
+  })
+
+  it('sizes and spaces the icon through its two variables, and lets the label truncate beside it', () => {
+    const sfc = readSrc('components/form/TMobileSegmented.vue')
+    expect(sfc).toMatch(/gap:\s*var\(--tnzi-mobile-segmented-icon-gap, 5px\)/)
+    expect(sfc).toMatch(/width:\s*var\(--tnzi-mobile-segmented-icon-size, 16px\)/)
+    expect(sfc).toMatch(/\.tnzi-mobile-segmented__label\s*\{[^}]*text-overflow:\s*ellipsis/)
+    expect(sfc).toMatch(/\.tnzi-mobile-segmented__icon\s*\{[^}]*flex-shrink:\s*0/)
+  })
 })
 
 describe('TMobileChips marks', () => {

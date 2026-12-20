@@ -234,7 +234,7 @@ describe('the thread list', () => {
     }));
     /* The box opens from the header's Search action. */
     expect(el.querySelector('input[type="search"]')).toBeNull();
-    (el.querySelector('.t-thread-list__head-act[aria-pressed]') as HTMLButtonElement).click();
+    (el.querySelector('[data-section-action="search"]') as HTMLButtonElement).click();
     await nextTick();
     const input = el.querySelector('input[type="search"]') as HTMLInputElement;
     input.value = 'quarter';

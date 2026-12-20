@@ -143,6 +143,7 @@ export function toChatMessage(
     usage: toUsage(message.usage),
     ...(message.order != null ? { order: message.order } : {}),
     ...(status ? { status } : {}),
+    ...(role === 'assistant' && message.runId ? { runId: message.runId } : {}),
     ...(status === 'usage_limit' ? { usageLimitResetsAt: message.usageLimitResetsAt ?? null } : {}),
     ...(status === 'interrupted'
       ? {

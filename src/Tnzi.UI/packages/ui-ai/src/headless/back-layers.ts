@@ -505,6 +505,7 @@ export class BackLayerController {
     const marked: ModelEntry = { ...entry, state: withMarker(state, { sid: this.sid, eid: entry.eid }) }
     const push: PendingPush = { base, baseEid: this.model[base]!.eid, entry: marked, mode: this.scrollMode() }
     if (base === this.index) {
+      this.stampCurrent()
       this.applyPush(push)
       return
     }
@@ -625,6 +626,7 @@ export class BackLayerController {
   private pushEntry(layer: LayerRecord): void {
     const original = this.original
     if (!original) return
+    this.stampCurrent()
     const marker = this.stamp()
     const href = this.win.location.href
     const state = withMarker(this.win.history.state, marker)
@@ -637,6 +639,7 @@ export class BackLayerController {
   private traverse(delta: number): void {
     const original = this.original
     if (!original || delta === 0) return
+    this.stampCurrent()
     this.traversing = true
     this.win.clearTimeout(this.traversalTimer)
     this.traversalTimer = this.win.setTimeout(() => {
@@ -727,6 +730,7 @@ export class BackLayerController {
           this.held.push(() => history.pushState(state, unused, url))
           return
         }
+        this.stampCurrent()
         const marker = this.stamp()
         const marked = withMarker(state, marker)
         original.pushState.call(history, marked, unused, url)
@@ -772,16 +776,39 @@ export class BackLayerController {
   }
 
   /* Starts the model at the current entry, stamped so a later pop back to it
-     is recognised. */
+     is recognised. An entry with no state yet is left empty: a router started
+     after this module (vue-router's web history) writes its own state, with
+     the position it counts entries by, only into an empty one, and keeps
+     the position and its neighbours in every state it writes after that. The
+     router's write comes through `replaceState`, which adds the marker; with
+     no router, the entry is stamped before anything goes over it
+     (`stampCurrent`). */
   private resetModel(): void {
     const original = this.original
     if (!original) return
     const marker = this.stamp()
     const href = this.win.location.href
-    const state = withMarker(this.win.history.state, marker)
-    original.replaceState.call(this.win.history, state, '', href)
+    const current = this.win.history.state
+    const state = current == null ? current : withMarker(current, marker)
+    if (current != null) original.replaceState.call(this.win.history, state, '', href)
     this.model = [{ eid: marker.eid, href, layer: false, state, duplicate: false }]
     this.index = 0
+  }
+
+  /**
+   * The current entry carries its marker, so a pop back to it is recognised:
+   * done before an entry is pushed over it or a traversal leaves it (the
+   * first entry may still be unstamped, see `resetModel`).
+   */
+  private stampCurrent(): void {
+    const original = this.original
+    const entry = this.model[this.index]
+    if (!original || !entry) return
+    const marker = readMarker(this.win.history.state)
+    if (marker && marker.sid === this.sid && marker.eid === entry.eid) return
+    const state = withMarker(this.win.history.state, { sid: this.sid, eid: entry.eid })
+    original.replaceState.call(this.win.history, state, '', this.win.location.href)
+    entry.state = state
   }
 
   private onPopState(event: PopStateEvent): void {

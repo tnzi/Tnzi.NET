@@ -64,3 +64,20 @@
   text-align: center;
   pointer-events: none;
 }
+.tnzi-mobile-toast--actionable {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  pointer-events: auto;
+}
+.tnzi-mobile-toast__action {
+  flex: none;
+  margin: 0;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}

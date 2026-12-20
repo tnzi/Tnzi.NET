@@ -10,6 +10,7 @@ pnpm add @tnzi/core @tnzi/mobile vue-router
 ```
 
 `framework7` / `framework7-vue` 是本包的依赖（锁定 9.3.0），应用不需要也不应该直接依赖它们。
+`@iconify/vue`（>=5）是对等依赖，与应用里其他 `@tnzi/*` 包共用同一个图标实例；分段控件的选项图标用它画。
 `pinia` 是可选的对等依赖：只有从 `@tnzi/mobile/stores` 引入 store 的应用才需要安装它，只用外壳与组件的应用不需要。
 
 ## 最小接线
@@ -114,14 +115,14 @@ import { TMobilePage, TMobileList, TMobileListItem, TMobileNavbarButton } from '
 
 | 组件 | 要点 |
 |---|---|
-| `TMobileApp` | 根。props：`active`（false 时渲染 `#outside`）、`theme`（`auto` / `ios` / `md`）、`primaryColor`、`pinViewport`、`keyboardThreshold`、`engineOptions`（直传引擎、非稳定；外壳必需的参数不会被它覆盖，例如 `clicks.externalLinks` 会与外壳自己的选择器合并）。事件 `ready` |
-| `TMobileView` | 主视图（页面栈）与其上的页面面板（见「页面面板」）。props：`routes`、`router`（默认取应用的 `$router`，`false` 关同步）、`isRoot`、`home`（深链接时没有 `parent` 的页面与页面面板下面的页）、`url`、`swipeBack`、`panelSide`。事件 `navigated(url)`（主视图或页面面板里的页面变了） |
+| `TMobileApp` | 根。props：`active`（false 时渲染 `#outside`）、`theme`（`auto` / `ios` / `md`）、`primaryColor`、`pinViewport`、`keyboardThreshold`、`edgeSwipeGuard`（默认 `false`；在 iOS / iPadOS 上，落在屏幕左右边缘 20px 内、且不在链接 / 按钮 / 输入框上的触摸取消其 `touchstart`，让 Safari 自己的边缘手势不和视图的侧滑返回抢同一根手指；代价是从最边缘开始的滚动不动。WebKit 没有承诺这一点，见坑 1）、`engineOptions`（直传引擎、非稳定；外壳必需的参数不会被它覆盖，例如 `clicks.externalLinks` 会与外壳自己的选择器合并）。事件 `ready` |
+| `TMobileView` | 主视图（页面栈）与其上的页面面板（见「页面面板」）。props：`routes`、`router`（默认取应用的 `$router`，`false` 关同步）、`isRoot`、`home`（深链接时没有 `parent` 的页面与页面面板下面的页）、`url`、`swipeBack`、`panelSide`、`historyEntries`（默认 `true`：推入页面加一条浏览器历史、返回一页退一条，浏览器自己的返回（安卓返回键 / 手势、Safari 边缘右滑）回到上一页；`false` 时每次都替换、历史不增长，见坑 1）。事件 `navigated(url)`（主视图或页面面板里的页面变了） |
 | `TMobilePanel` | 抽屉。`side`、`effect`（`cover` / `reveal` / `push` / `floating`）、`swipe`、`visibleBreakpoint`、`v-model:opened`、`surface`（`glass` 默认：主题的半透明表面并把后面的页面模糊掉，不会透出后面的文字；`solid`：不透明）。颜色是 `--tnzi-mobile-panel-bg`（未设时 glass 用主题的抽屉色、solid 用页面背景色），模糊程度 `--tnzi-mobile-panel-blur`（默认 24px）；class 钩子 `tnzi-mobile-panel--glass` / `--solid` |
 | `TMobilePage` | 页面。`title` / `subtitle` / `largeTitle` / `backLink`（默认：非根页面显示；字符串是固定文字）/ `backText`（返回键文字，见下面「返回键」）、`menuButton`（`true` / `'left'` / `'right'`：没有返回链接和 `#navbar-left` 时，左边放一个打开该侧抽屉的菜单按钮，经 `NavbarButton` 部件渲染）、`pullToRefresh` + `@refresh(done)` 或受控 `refreshing`、`infinite` + `loadingMore` / `hasMore` + `@load-more`、`messages`、`noSwipeBack`、`closeButton`（页面面板的根页面右上角的关闭按钮：默认在那里且没有 `#navbar-right` 时显示，文字默认本地化的「完成」；`false` 不显示，字符串换文字）。事件 `enter` / `reenter` / `leave` / `transition`。插槽 `navbar` / `navbar-left` / `navbar-right` / `fixed` / 默认 |
 | `TMobileNavbarButton` | 导航栏按钮。图标按钮：图标放默认插槽（任何图标系统，如 Iconify 的 `<Icon>`），必须给 `label`（`aria-label`），iOS 主题下是玻璃圆钮；文字按钮：`text`（「取消」「保存」），`strong` 加粗表示主操作，图标和 `text` 可同时给。`disabled`、`@click`；`openPanel` / `closePanel`（`true` = 左侧，或 `'left'` / `'right'`）点击时开 / 关抽屉，等同 `useMobileShell().openPanel(side)`。class 钩子 `tnzi-mobile-navbar-button`（`--icon` / `--text` / `--strong`），图标尺寸变量 `--tnzi-mobile-navbar-icon-size`（默认 22px） |
 | `TMobileNavbar` | 导航栏。`title` / `subtitle` / `large` / `transparent` / `backLink`（`true` 只有箭头，字符串是箭头旁的文字）/ `outline`，插槽 `left` / `right` / `title` / `title-large` / 默认（栏下方一行），事件 `back`。标题、副标题或两侧按钮变了（标题晚到、`v-if` 的按钮后出现）会重新排版让标题居中；两侧没有内容时不占位也不画玻璃底 |
 
-路由 `MobileRoute`：`{ path, name?, component? | load?, root?, props?, parent?, sheet?, title? }`。懒加载页面用 `load: () => import(...)`
+路由 `MobileRoute`：`{ path, name?, component? | load?, root?, props?, parent?, sheet?, title? }`。`path` 的参数写法与 vue-router 相同：`:id` 一段，`:id(\\d+)` 按正则匹配一段，`:id?` 可省略，`:parts+` / `:parts*` 一段或多段，`:path(.*)` 是余下的整个地址（含 `/`，`/library/drive/:path(.*)` 匹配 `/library/drive/a/b`，`path` 为 `a/b`）。懒加载页面用 `load: () => import(...)`
 （原因见坑 2）；`root: true` 标记开启一个栈的页面（tab、首页）。`props` 与 vue-router 相同：`true` 把路由参数作为 props 传给页面组件，
 对象是固定 props，函数按本页的路由算出 props：
 
@@ -212,16 +213,16 @@ const routes: MobileRoute[] = [
 
 | 组件 | 要点 |
 |---|---|
-| `TMobileList` | `title` / `footer` / `tip`（组标题旁的 ⓘ，点开弹层显示这段说明）/ `inset` / `strong` / `dividers` / `mediaList`；默认插槽放行，或 `items` + `itemKey` 自动渲染（`#item="{ item, index }"` 自绘一行，`@item-click`）。`sortable`：每行右边出现拖动把手，拖完发 `reorder({ from, to })`（行的序号）；列表自己不挪行，把这次移动应用到你的数组上（`moveItem(rows, from, to)` 返回重排后的新数组），行就跟着变。单行 `TMobileListItem :sortable="false"` 不参与。放在 `TMobileSheet` 里也能拖；一行的左滑按钮露出时把手让开 |
-| `TMobileListItem` | `title` / `subtitle` / `text` / `header` / `footer` / `after` / `tip`（标题后的 ⓘ，点它不会点到这一行；行尾的 `after` 或开关仍与没有 ⓘ 的行对齐，标题太长时在 ⓘ 前省略）/ `badge`（`badgeTone`：`accent` / `danger` / `neutral`，颜色 `--tnzi-mobile-badge-<tone>-bg` / `-text`；`badgeColor` 是引擎色名，有 `badgeTone` 时不用）/ `link`（`true` 可点并有箭头，字符串则在视图里导航）/ `selected` / `disabled`；同名插槽 + `media`；左滑操作放 `#actions-right` / `#actions-left`；事件 `click` / `swipe-opened` / `swipe-closed` / `deleted` |
+| `TMobileList` | `title` / `footer` / `tip`（组标题旁的 ⓘ，点开弹层显示这段说明）/ `inset` / `strong` / `dividers` / `mediaList` / `collapsible`（组标题变成带箭头的按钮，点一下收起或展开这组的行与说明，`v-model:collapsed`，默认展开；要有 `title`）；默认插槽放行，或 `items` + `itemKey` 自动渲染（`#item="{ item, index }"` 自绘一行，`@item-click`）。`sortable`：每行右边出现拖动把手，拖完发 `reorder({ from, to })`（行的序号）；列表自己不挪行，把这次移动应用到你的数组上（`moveItem(rows, from, to)` 返回重排后的新数组），行就跟着变。单行 `TMobileListItem :sortable="false"` 不参与。放在 `TMobileSheet` 里也能拖；一行的左滑按钮露出时把手让开 |
+| `TMobileListItem` | `title` / `subtitle` / `text` / `header` / `footer` / `after` / `tip`（标题后的 ⓘ，点它不会点到这一行；行尾的 `after` 或开关仍与没有 ⓘ 的行对齐，标题太长时在 ⓘ 前省略）/ `badge`（`badgeTone`：`accent` / `danger` / `neutral`，颜色 `--tnzi-mobile-badge-<tone>-bg` / `-text`；`quiet` 是不重要的计数：只有数字、行尾的浅色、没有底色胶囊，颜色 `--tnzi-mobile-badge-quiet-text`；`badgeColor` 是引擎色名，有 `badgeTone` 时不用）/ `link`（`true` 可点并有箭头，字符串则在视图里导航）/ `selected` / `disabled`；同名插槽 + `media`；左滑操作放 `#actions-right` / `#actions-left`；事件 `click` / `swipe-opened` / `swipe-closed` / `deleted` |
 | `TMobileSwipeAction` | 左滑露出的按钮：`text` / `color` / `overswipe` / `close` / `confirm` / `delete`。`color` 是引擎色名（`red`、`orange`、`blue`……），或引擎没有的分类色 `gray` / `mint` / `cyan` / `indigo` / `brown`（随明暗变化；`gray` 用更深的 `--tnzi-mobile-swipe-gray`，白字在深色模式下也看得清）；直接指定用 `--tnzi-mobile-swipe-action-bg` / `-text` |
-| `TMobileInput` | 列表里的输入行，`v-model`、`label` / `type`（含 `textarea`）/ `placeholder` / `clearButton` / `errorMessage` / `info` ……；`class` / `style` / 事件监听落在行上，其余属性（`maxlength`、`autocapitalize`、`spellcheck`、`inputmode`、`enterkeyhint`、`autocomplete`、`data-*`、`aria-*`）落在输入框本身 |
+| `TMobileInput` | 列表里的输入行，`v-model`、`label` / `type`（含 `textarea`）/ `placeholder` / `clearButton` / `errorMessage` / `info` ……；`class` / `style` / 事件监听落在行上，其余属性（`maxlength`、`autocapitalize`、`spellcheck`、`inputmode`、`enterkeyhint`、`autocomplete`、`data-*`、`aria-*`）落在输入框本身。值的写法同 Vue：`null` / `undefined` 去掉属性，`false` 只在布尔属性（`required`、`readonly`……）上去掉，别的写成 `"false"`（`:spellcheck="false"`、`:aria-invalid="false"`） |
 | `TMobileSelect` | 选择行（iOS 滚轮），`v-model` 是选项的 `value`（数字原样回来），`options: MobileSelectOption[]` |
-| `TMobileToggle` | 开关，`v-model` |
-| `TMobileSegmented` | 分段控件，`v-model`、`options`（`dot: true` 在这一段右上角画提示点，颜色 `--tnzi-mobile-segmented-dot`，默认红）、`label`（整组的读屏名）、`strong` / `round`，`#option` 插槽（自绘的角标要放在段内，段外的部分被裁掉）。整组是 `role="group"`，每段是带 `aria-pressed` 的按钮 |
+| `TMobileToggle` | 开关，`v-model`；`label` 是开关的无障碍名称（行标题不算它的名字）。`class` / `style` / 事件监听落在开关上，其余属性（`aria-*`、`data-*`、`id`）落在里面的复选框上 |
+| `TMobileSegmented` | 分段控件，`v-model`、`options`（`icon` 是 iconify 名，画在文字前，16 px、间隔 5 px，可用 `--tnzi-mobile-segmented-icon-size` / `--tnzi-mobile-segmented-icon-gap` 调；`dot: true` 在这一段右上角画提示点，颜色 `--tnzi-mobile-segmented-dot`，默认红）、`label`（整组的读屏名）、`strong` / `round`，`#option` 插槽（自绘的角标要放在段内，段外的部分被裁掉）。整组是 `role="group"`，每段是带 `aria-pressed` 的按钮 |
 | `TMobileChips` | 横向滚动的一排筛选胶囊（iOS 样式：新闻列表上方的话题、订单列表上方的状态）。`options: MobileChipOption[]`（`label`、`value`、`count` 标签后面较淡的数字、`color` 标签前的色块：分类色名或任意 CSS 颜色、`disabled`）、插槽 `#leading="{ option, chosen }"` 替换色块、`label`（整排的名字，读屏用）、`v-model`（单选是值；`multiple` 时是值的数组，每个胶囊切换）、`inset`（首尾留白，对齐页面边距，默认 16）。每个胶囊是带 `aria-pressed` 的按钮。整排不换行，放不下就在手指下横向滚动（不显示滚动条）；在它上面竖着滑照常滚动页面（只用浏览器自己的横向滚动，不挂触摸处理）；选中的胶囊在视野外时滚进来，只滚这一排。胶囊 32px 高，上下各有 6px 不可见的触控区（合计 44px）。选中的是强调色，其余是灰底；class 钩子 `--tnzi-mobile-chip-bg`、`--tnzi-mobile-chip-text`、`--tnzi-mobile-chip-active-bg`、`--tnzi-mobile-chip-active-text` |
-| `TMobileSwatchPicker` | 选颜色（与 `@tnzi/ui-ai` 的 `TSwatchPicker` 对应）。`v-model` 是选中项的 `value`；`options: MobileSwatchOption[]`（`value`、`label` 读屏名、`color`、`checkColor` 勾的颜色、`disabled`），不给时是全部分类色（`value` 为色名、名称按语言）；`label`、`disabled`。是一组单选（`radiogroup`），方向键 / Home / End 移动；每个色块 30px 圆，触控区 44px，选中有外圈和勾 |
-| `TMobileDateTimeRow` | 列表里的日期 / 时间行（iOS 日历的「开始」行）：左边 `title`，右边一个或两个胶囊，点胶囊打开系统自己的日期或时间选择器。`type`：`date`（`v-model` 为 `YYYY-MM-DD`）/ `time`（`HH:mm`）/ `datetime`（`YYYY-MM-DDTHH:mm`，本地时间、不带时区，两个胶囊；先选其中一半时另一半用今天或 `defaultTime`，默认 `09:00`）；`min` / `max` 与值同格式；`clearable` 加清空按钮；`disabled`。空值显示「无」。胶囊底色 `--tnzi-mobile-datetime-pill-bg` |
+| `TMobileSwatchPicker` | 选颜色（与 `@tnzi/ui-ai` 的 `TSwatchPicker` 对应）。`v-model` 是选中项的 `value`；`options: MobileSwatchOption[]`（`value`、`label` 读屏名、`color`、`checkColor` 勾的颜色、`disabled`），不给时是全部分类色（`value` 为色名、名称按语言）；`label`、`disabled`。是一组单选（`radiogroup`），方向键 / Home / End 移动；每个色块 30px 圆，触控区 44px，选中有外圈和勾。`custom` 在最后加一格「自定义颜色」（彩虹圈，名称默认本地化，`customLabel` 换），点开系统取色器，`v-model` 变成取到的颜色（`#rrggbb`）；`v-model` 不是任何选项的值时显示在这一格里并选中 |
+| `TMobileDateTimeRow` | 列表里的日期 / 时间行（iOS 日历的「开始」行）：左边 `title`，右边一个或两个胶囊，点胶囊打开系统自己的日期或时间选择器。`type`：`date`（`v-model` 为 `YYYY-MM-DD`）/ `time`（`HH:mm`）/ `datetime`（`YYYY-MM-DDTHH:mm`，本地时间、不带时区，两个胶囊；先选其中一半时另一半用今天或 `defaultTime`，默认 `09:00`）；`min` / `max` 与值同格式；`clearable` 加清空按钮；`disabled`。空值显示「无」。只要日期不要时间就是默认的 `type="date"`。胶囊底色 `--tnzi-mobile-datetime-pill-bg` |
 | `TMobileModelPicker` | 选 AI 模型与思考强度，与 `@tnzi/ui-ai` 的 `TModelPicker` 同一套选项与规则。`models`（`MobileModelOption[]`，即 `@tnzi/core/services/ai` 的 `ModelChoiceOption`：`id`、`displayName`、`description`、`efforts`、`defaultEffort`）、`v-model`（模型 id）、`v-model:effort`、`variant`（`row` 列表行，默认，放进 `TMobileList`，插槽 `#media` 是行首图标，与带图标的相邻行对齐；`chip` 胶囊）、`defaultModelLabel` / `defaultModelId`（模型列表最前面的默认项，代表 `null`）、`effortDefault`（档位列表最前面的「Model default」，代表 `null`；字符串替换文字）、`label`、`disabled`。触发处写「模型 · 档位」（没选档位、选了模型默认或模型不提供档位时只写模型）。点开是底部面板：第一层是模型（每行 44px、描述一行、当前项打勾），下面单独一组一行「Thinking effort」显示当前档位；点它进入第二层档位列表（返回按钮回到模型），名称旁标出默认档，下面一行写这一档做什么。模型提供至少一档就有档位行（`offersEffortChoice`）。只有一个模型、没有默认模型项时直接打开档位层。选中即关闭；选默认项发 `null`。`row` 的面板渲染在这一行自己的 `<li>` 里，列表的子元素只有行，最后一行不多画分隔线 |
 | `TMobileButton` | 正文里的按钮。`variant`：`primary`（强调色填充，一页一个主操作）/ `secondary`（浅色底、强调色字）/ `danger`（红色填充）；`size`：`small` 32px / `medium` 44px（给了 `variant` 时的默认）/ `large` 50px，`small` 外面包一层 44×44 的触控区（`tnzi-mobile-button-target`，点它的空白也算点按钮，`class` 落在这一层上）；`block` 占满整行；`loading` / `disabled` / `type`。颜色 `--tnzi-mobile-button-{primary,secondary,danger}-{bg,text,pressed-bg}`，高度 `--tnzi-mobile-button-height` / `-small-height` / `-large-height`。不给 `variant` 与 `size` 时是原来的普通按钮，旧开关 `fill` / `tonal` / `outline` / `round` / `large` / `small` / `color` 仍可用 |
 | `TMobileEmptyState` | 页面或列表没有内容时：`#icon`（任何图标，48px、次要文字色）或 `#image`（插图原样）、`title`、`description`、`actionText` + `@action`（`secondary` 按钮）或 `#actions`；默认撑满页面高度并居中，`compact` 是内容中的一块。class 钩子 `tnzi-mobile-empty-state`（`__icon` / `__image` / `__title` / `__description` / `__actions`） |
@@ -232,8 +233,8 @@ const routes: MobileRoute[] = [
 | `TMobileSheet` | 底部面板：`v-model:opened`、`height`、`breakpoints`、`backdropBreakpoint`、`swipeToClose`、`handle`、`push`（打开时后面的页面缩小下沉，iOS 效果）/ `pushBreakpoint`；顶栏（见下面「面板顶栏」）`title`、`cancelText`、`cancelDisabled`（取消按钮不能点，面板也不能被手势或遮罩关掉）、`confirmText`、`confirmDisabled`、`confirmLoading`、`closeText`、`closeSide`、插槽 `bar-left` / `bar-right`，事件 `cancel` / `confirm` / `close`；插槽 `header`（把手下面、不随正文滚动；头部与正文一起占满面板高度，正文滚动）/ 默认；事件 `breakpoint` / `closed`。触摸时：正文还能滚就滚正文，正文在顶端时下拉移动（关闭）面板，头部与把手始终拖动面板；有停靠点时只在最高一档（或全开）滚正文，低档上拉正文把面板升到下一档。高度与停靠点见下。要在面板里推入页面，用「页面面板」 |
 | `TMobileSheetBar` | 面板顶栏，`TMobileSheet` 给了顶栏属性时自己渲染；自己画头部时单独用（放在面板里，取消与完成会关掉所在的面板，`useMobileSheet()`）。props 同上，插槽 `left` / `title` / `right` |
 | `TMobileActions` | 操作表：`v-model:opened`、`groups: MobileAction[][]`、`@select`；或默认插槽自绘 |
-| `TMobileMessagebar` | 消息栏：`v-model`、`placeholder` / `disabled` / `maxHeight` / `clearOnSend` / `allowEmpty`，`@send(text)`；插槽 `start` / `end` / `above`。放在 `TMobilePage` 的 `#fixed` |
-| `TMobileMessages` | 消息区域容器，默认插槽放你自己的消息组件；`newestFirst` / `scrollOnEdge`。页面设 `messages`。加了消息、读者在最新一端时滑到最新一条（约 300ms，读者手指或滚轮一碰就停）。页面自己定位时（打开到某一轮）：`ref` 上的 `reveal(el 或列表内的选择器, { block: 'start' \| 'center' \| 'end', offset, animate })` 把那一条滚进视野、停下正在进行的滑动，并在读者滚回最新一端之前不再跟随（`reveal` 自己落在最新一端不算）；或者在页面加载、定位期间设 `follow = false`（或 `suspend()`），之后再打开（`resume({ scroll })`）。另有 `scrollToNewest({ animate })`、`following`、`mode`（`follow` / `untilEdge` / `paused`）。定位按布局位置算，刚出现、还在滑入动画里的消息也落在对的位置。逻辑在 headless `createMessageFollow`，自己画消息区域时可直接用 |
+| `TMobileMessagebar` | 消息栏：`v-model`、`placeholder` / `disabled` / `maxHeight` / `clearOnSend` / `allowEmpty`，`@send(text)`；插槽 `start` / `end` / `above`（附件、回复预览；画在消息栏滚动边缘的模糊与渐变之上，不被它们盖住）。放在 `TMobilePage` 的 `#fixed` |
+| `TMobileMessages` | 消息区域容器，默认插槽放你自己的消息组件；`newestFirst` / `scrollOnEdge`。页面设 `messages`。加了消息、读者在最新一端时滑到最新一条（约 300ms，读者手指或滚轮一碰就停）。页面自己定位时（打开到某一轮）：`ref` 上的 `reveal(el 或列表内的选择器, { block: 'start' \| 'center' \| 'end', offset, animate })` 把那一条滚进视野、停下正在进行的滑动，并在读者滚回最新一端之前不再跟随（`reveal` 自己落在最新一端不算）；或者在页面加载、定位期间设 `follow = false`（或 `suspend()`），之后再打开（`resume({ scroll })`）。另有 `scrollToNewest({ animate })`、`scrollToLatest()`（滑到最新一条并恢复跟随）、`following`、`mode`（`follow` / `untilEdge` / `paused`）、`atEnd`、`distanceFromEnd`（离最新一端的像素），事件 `at-end-change(atEnd)`。跟随看的是内容高度，不只是新增的子元素：回复在最后一条消息里流式变长、图片加载完、消息外面包了几层自己的元素、键盘弹出让区域变矮，读者在最新一端时都保持在最新一行；读者往上翻着看时从不被拉下去：在哪看的是滚动位置本身，脚本 `scrollTo` 往上、同一帧里内容又变长也不跟；滑动途中任何不是它自己造成的滚动（手指、滚轮、键盘、滚动条、脚本）都让它停下。列表里自己的按钮、徽标标上 `data-tnzi-follow-ignore`，它们的变化不算内容。`latestButton` 在读者离开最新一端超过 `latestThreshold`（默认 80px）时，在最新一端浮一个圆形「回到最新」按钮（名称默认本地化，`latestLabel` 换；插槽 `#latest="{ distance, scrollToLatest }"` 换成自己的）。定位按布局位置算，刚出现、还在滑入动画里的消息也落在对的位置。逻辑在 headless `createMessageFollow`，自己画消息区域时可直接用 |
 | `TMobilePreloader` / `TMobileSheetHandle` / `TMobileSendButton` / `TMobileActionsButton` | 内置部件，也可单独用 |
 
 ### 组合式函数（`@tnzi/mobile` 或 `@tnzi/mobile/headless`）
@@ -247,8 +248,9 @@ const routes: MobileRoute[] = [
 | `onPageEnter` / `onPageReenter` / `onPageLeave` | 页面生命周期，见坑 8 |
 | `usePageSnapshot(source, { clone? })` | 每页持有自己的快照，见坑 9 |
 | `usePageScroll()` | 本页的滚动区域：`element`、`scrollToTop` / `scrollToBottom`、`scrollIntoTop(el, { offset })`（把某条消息滚到可见区域顶部）、`keepPosition(fn)`（在上方插入更早的内容时保持读者看到的位置）、`onReachTop` / `onReachBottom`（每到达一次触发一次）。页面组件自己的 `setup` 里也能用；`TMobilePage` 也暴露 `scrollElement()` |
-| `usePinnedViewport(el, enabled, { keyboardThreshold })` | 把元素钉在可见区域上，返回 `keyboardOpen`，见坑 6 |
-| `createRouterSync` / `connectRouterSync` / `matchRootPaths` | 两套路由的地址同步逻辑，见坑 1 |
+| `usePinnedViewport(el, enabled, { keyboardThreshold })` | 把元素钉在可见区域上，返回 `keyboardOpen`，见坑 6；`createFullHeightTracker()` 是它按宽度记完整高度的那部分；`isTextEntryElement(el)` 判断一个获得焦点的元素会不会弹出键盘 |
+| `createRouterSync` / `connectRouterSync` / `matchRootPaths` / `viewMoveOf` / `traversalOf` | 两套路由的地址同步逻辑与浏览器历史，见坑 1 |
+| `installEdgeSwipeGuard(document, { edge?, applies? })` / `useEdgeSwipeGuard(enabled)` / `hasBrowserEdgeSwipe()` | `TMobileApp` 的 `edgeSwipeGuard` 背后的逻辑：在屏幕边缘取消 `touchstart`，自己的外壳根也能用 |
 | `sameMobileUrl(a, b)` / `canonicalMobileUrl(url)` / `decodeMobilePath(path)` | 地址比较：路径逐段解码、查询参数按 `URLSearchParams` 解析（`+` 是空格）并按名字排序后比较，见坑 1 |
 | `createNavigationGate(host)` | 一个视图同一时间只跑一次导航，见坑 13 |
 | `createMobileStacks({ routes, main, presenter })` | 主视图与页面面板合成一个「当前位置」：地址该去哪个栈、何时开关面板 |
@@ -268,7 +270,19 @@ const routes: MobileRoute[] = [
 
 ### 提示与对话框
 
-保持 `registerAdapters` 为默认的 `true`，页面里用 `@tnzi/core/adapters` 的 `useMessage()` 与 `useDialog()`：toast 与 alert / confirm / prompt 都由外壳画，在 sheet、popup 之上。改名之类要带初值的输入用 `useDialog().prompt('重命名', { defaultValue: item.name, placeholder })`，不要用 `window.prompt`；`confirm` 的 `type: 'warning' | 'error'` 把确认按钮画成红色。
+保持 `registerAdapters` 为默认的 `true`，页面里用 `@tnzi/core/adapters` 的 `useMessage()` 与 `useDialog()`：toast 与 alert / confirm / prompt 都由外壳画，在 sheet、popup 之上。toast 的文字总是按纯文本显示。
+
+toast 可以带一个按钮、显示期间还能改：`openMessage(text, { type, duration, action })`（`@tnzi/core/adapters`）返回 `{ update(text, { type?, duration? }), close() }`。`action: { label, onClick }` 在 toast 里加一个按钮（「撤销」「恢复」），按下运行 `onClick` 并关闭 toast；带按钮的 toast 默认停 5 秒。`update` 原地换文字，`type` 换种类（`loading` 变成 `success` 后按新的时长关闭），`duration` 从此刻重新计时。`useMessage().success(text, { action })` 也能带按钮，只是拿不到句柄。
+
+```ts
+import { openMessage } from '@tnzi/core/adapters';
+
+const toast = openMessage('已删除', { type: 'success', action: { label: '撤销', onClick: restore } });
+const upload = openMessage('上传中 0 / 10', { type: 'loading' });
+upload.update('上传中 3 / 10');
+upload.update('已上传', { type: 'success' });
+```
+改名之类要带初值的输入用 `useDialog().prompt('重命名', { defaultValue: item.name, placeholder })`，不要用 `window.prompt`；`confirm` 的 `type: 'warning' | 'error'` 把确认按钮画成红色。
 
 `registerAdapters: false` 时 core 的适配器还是默认的那一套：`useMessage()` 只写到控制台，`useDialog()` 用浏览器自带的 `alert` / `confirm` / `prompt`。受影响的不只是页面自己的调用，还有 core 内部的调用，例如 HTTP 错误中间件给出的错误提示，此时用户看不到。
 
@@ -429,8 +443,11 @@ provideMobileComponents({ ListItem: CompactRow });
 ## 必读：坑与解法
 
 1. **两套路由**。外壳的主视图有自己的页面栈（原生转场与侧滑返回靠它），登录、守卫与页面里的 `router.push` 属于 vue-router。两套都留，地址双向同步（`TMobileView` 内置，逻辑在 `createRouterSync`）：
-   - 视图导航了（点链接、侧滑返回）→ `router.replace` 告诉 vue-router（不增长浏览器历史，返回由视图负责）；
-   - vue-router 自己导航了 → 视图跟随：地址正好是视图上一页就后退，是根页面（`root: true` 或 `isRoot`）就替换整个栈，否则推入；
+   - 视图导航了（点链接、侧滑返回）→ vue-router 跟上，浏览器历史也跟上：推入一页就 `router.push` 加一条历史，返回一页就 `router.back()` 退一条，所以浏览器自己的返回（安卓返回键或手势、Safari 标签页的边缘右滑）回到上一页，而不是离开应用。只在历史里下面那一条正是这一页时才退（vue-router 的 web history 在 `state.back` 里记着它）；深链接按 `parent` 建出的页、刷新后的栈在历史里没有那一条，这时换成替换。其余（根页面、替换当前页、原地改查询）都替换当前这一条。`TMobileView` 的 `historyEntries: false` 回到每次都替换；
+   - vue-router 自己导航了 → 视图跟随：地址正好是视图上一页就后退，在视图历史里更深的地方就一次退到那一页（下面的页留着，栈不重建），是根页面（`root: true` 或 `isRoot`）就替换整个栈，否则推入。经浏览器历史来的移动（返回、前进，代码里的 `router.back()` 也算）不再播转场，浏览器可能已经播过自己的（Safari 边缘手势滑进来的快照）；要带转场的返回用外壳的 `back()`；
+   - **Safari 的边缘手势**（标签页和主屏应用都有，页面关不掉）和视图的侧滑返回抢同一根手指，三种结局都接住了：Safari 中途接管手指时页面收到 `touchcancel`，引擎的侧滑按松手处理（完成或弹回），不再冻在半路；两边都完成（同一下手势退了两条历史），紧跟在视图自己侧滑返回之后 1 秒内的那次浏览器返回被撤销，视图那页重新拿到它的历史条目，不动也不重载；只有 Safari 完成，视图不播第二遍转场地退回去，下面那页还是原来的元素、滚动位置还在。想让 Safari 的手势少出现，可开 `TMobileApp` 的 `edgeSwipeGuard`；
+   - 方向取 vue-router 历史监听给的 `direction`；它报不出来时（别的脚本在 vue-router 启动前写了第一条历史的状态，vue-router 就不在历史里记位置），从落到的那一条的 `back` / `forward` 读出方向（`traversalOf`）；
+   - 和 `@tnzi/ui-ai` 的 back layers（窄屏上返回先关抽屉 / 弹层）一起用：它每次返回后清掉前进历史、在 iOS 上把第一条推两次（从起始页离开应用要多按一次返回），这两样都不经过 vue-router，同步看不到也不受影响；
    - 每一侧都跳过对方刚做的那一次，不会循环。视图发起的导航在 vue-router 那边的几种结局：
      - **守卫重定向**（未登录被送去 `/login`）：vue-router 只报告最终地址（带 `redirectedFrom`）。视图把为原地址推入的那一页**换成**最终地址，
        受保护的页不会留在栈里，从登录页返回不会回到它再被重定向一次；最终地址正好是下面那一页时视图后退。
@@ -448,7 +465,10 @@ provideMobileComponents({ ListItem: CompactRow });
 4. **引擎一页只能初始化一次**：`TMobileApp` 在第一次 `active` 时创建引擎，之后根元素一直留在页面里（未激活时隐藏），每次重新激活把抽屉和视图整个重建，所以登出再登录时页面栈是干净的，上一个会话的页面不会残留，**不需要整页刷新**。登录前引擎根本不创建。
 5. **引擎的全局样式重置已限定作用域**：构建时把引擎对 `a` / `button` / `input` / `p` / `*` 等裸元素的规则限定到外壳根内（`:where()`，不提高优先级），针对 `html` / `body` 的规则直接去掉。所以 `#outside` 里的登录页、外壳外的任何东西都不受影响。外壳**里面**要放一段保持浏览器原样的网页控件（从桌面包复用的组件）时，给它的容器加 `class="tnzi-mobile-native"`。仍需注意：引擎有一些通用的类名（`.button`、`.list`、`.link`、`.page`、`.disabled`、`.block`……）是全局的，自己的组件别用这些类名。
    本包自己的组件样式同样不碰引擎：组件的样式只选 `tnzi-mobile-*` 类，凡是要伸进引擎结构（`.navbar-inner`、`.page-content`、`.searchbar`）或读引擎变量（`--f7-*`）的规则都在 `src/engine/components.css`，主题变量的映射在 `src/engine/theme-tokens.css`；换引擎只重写 `src/engine/`。另外，引擎会接管外壳里所有 `<a>` 的点击（按 href 在视图里导航）；外壳外的链接和带 `external` 类的链接不受影响。
-6. **键盘**：外壳根 `position: fixed`，top 与 height 跟随 `visualViewport`（`usePinnedViewport`），否则 iOS 弹出键盘时会把整个页面往上推，导航栏被推出屏幕。键盘打开（窗口高度比可见高度多出 `keyboardThreshold`，默认 150px）时外壳根加 `tnzi-mobile-app--keyboard`，底部不再留安全区空白。
+6. **键盘**：外壳根 `position: fixed`，top 与 height 跟随 `visualViewport`（`usePinnedViewport`），否则 iOS 弹出键盘时会把整个页面往上推，导航栏被推出屏幕。键盘打开（有文本字段获得焦点、可见高度比完整高度矮出 `keyboardThreshold`，默认 150px）时外壳根加 `tnzi-mobile-app--keyboard`，底部不再留安全区空白。
+   完整高度是当前布局宽度下见过的最高的 `innerHeight` / `visualViewport.height`，不是此刻的窗口高度：Safari 标签页里键盘弹出时窗口高度不变，添加到主屏幕的应用里窗口却跟着可见区域一起变矮，两者相等，只比窗口量不出键盘。键盘只会让高度变低，所以见过的最高值就是键盘收起时的高度。每个布局宽度（`documentElement.clientWidth`：横竖屏、iPad 分屏的各个宽度）各记一份，双指缩放不改变这个宽度。获得焦点但高度没掉（外接键盘）或只掉了一点（浏览器工具栏、外接键盘的快捷栏）仍算收起。
+   没覆盖的两种情况：主屏应用里键盘开着旋转到一个还没在键盘收起时见过的方向，这一次读作收起，离开字段再进入后恢复；同一宽度下窗口被调矮（iPad 台前调度），字段有焦点时读作打开。
+   iOS（尤其添加到主屏幕的应用）收起键盘后 `visualViewport.height` 可能一直停在键盘打开时的高度。键盘只为正在输入的字段打开，所以没有文本字段获得焦点时，比完整高度矮出阈值的可见区域按过期处理：外壳回到整屏高度（输入栏回到底部），`keyboardOpen` 为 false（底部安全区恢复），浏览器留下的页面滚动归零。字段失去焦点后在键盘收起的那段时间里再检查几次，因为 iOS 不一定报告。
 7. **左边缘归属**：抽屉的滑动和 iOS 的右滑返回都从左边缘开始。根页面上抽屉占左边缘，推入页上把抽屉的滑动关掉、左边缘留给返回（`TMobileView` 在页面进入时切换；推入页开始进入时就关，根页面完全进入后才开，所以取消的返回手势不会误开）。推入页上抽屉仍可用按钮打开（`<TMobileNavbarButton open-panel>` 或 `useMobileShell().openPanel()`）。
 8. **重新进入时刷新数据放在 `onPageReenter`（转场结束后）**，不要放在页面开始进入时：侧滑返回时手指一按下去，上一页就已经在"进入"了，这时刷新会让列表在手指下重排，看起来就是跳动。生命周期由路由包装层提供，页面组件自己的 `setup` 里就能用。
 9. **同一份数据被栈里两个页面同时显示**（两个对话页读同一个 store）时，转场期间退场的那一页会被新数据改掉。用 `usePageSnapshot(source)`：页面在屏幕上时跟随数据，开始离开时冻结一份深拷贝，完全回来（或取消了离开的侧滑）后再跟随。
@@ -474,7 +494,9 @@ pnpm -C packages/mobile typecheck
 主视图与页面面板（`mobile-stacks.test.ts`）、导航栏后出现的按钮与重新排版、面板头部、属性透传（`iphone-gaps.test.ts`）、主题变量映射（`theme-tokens.test.ts`）、
 与真实 vue-router 的地址同步：守卫重定向、取消的导航（`router-sync-vue-router.test.ts`）、外壳根的引擎参数与卸载清理、深链接落地（`shell-lifecycle.test.ts`）、
 样式作用域（`scope-engine-css.test.ts`）、徽标语气、分段控件的按下状态与提示点、胶囊色块、选色与日期时间行、左滑按钮的颜色、原地改查询参数、懒加载首页、面板里的排序列表、阴影遮罩开关与消息栏令牌（`component-gaps.test.ts`）、面板顶栏三种形态、空状态与页面状态、按钮角色与尺寸、ⓘ、返回键标题、设计变量（`page-pieces.test.ts`）、生命周期与快照、视口与键盘、路由包装、适配器，以及引擎边界的约定门禁（`conventions/engine-boundary.test.ts`：只有 `src/engine/` 能 import 引擎、写 `--f7-*` 变量，组件样式只选 `tnzi-mobile-*` 类）。
-引擎组件在单测里是桩；真实的转场、侧滑、键盘只有浏览器与真机能验证。
+引擎组件在单测里是桩；真实的转场、侧滑、键盘只有浏览器与真机能验证。浏览器测试（`__tests__/browser/`，Playwright 的 Chromium）里，
+`history.browser.test.ts` 用真实触摸（CDP）与 `history.back()` 扮演 Safari 的边缘手势，覆盖中途 `touchcancel`、两边都完成、只有 Safari 完成、一次退两条，
+以及和 `@tnzi/ui-ai` back layers 同时在场（要先构建 `ui-ai` 的 `dist/`，否则这两条跳过）；Safari 的真实手势仍要在 iPhone 上验证。
 
 ## Known Issues
 
@@ -482,6 +504,7 @@ pnpm -C packages/mobile typecheck
 - `TMobileListItem` 的 `link` 为字符串时由引擎在视图里导航（随后同步到 vue-router）；需要守卫先跑的导航，用 `link` + `@click` 调 `router.push`。
 - Pinia store 层（`@tnzi/mobile/stores`）与 `@tnzi/ui` 的同名 store 已有漂移，在框架内无人使用，去留未定；在那之前别往这一层加新能力。
 - SSR 不可用：模块级单例（store 运行时、引擎实例）。
+- Safari 边缘手势的三种结局是在 Chromium 里模拟的（`touchcancel`、`history.back()`），没在 iPhone 上验证过；`edgeSwipeGuard` 取消 `touchstart` 能挡住 Safari 手势这一点 WebKit 没有承诺。
 
 ## License
 

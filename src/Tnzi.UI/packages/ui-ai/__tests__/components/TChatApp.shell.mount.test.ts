@@ -56,7 +56,7 @@ describe('TChatApp defaults follow the dictionary', () => {
 
     expect(el.querySelector('.t-landing__headline')?.textContent?.trim()).toBe(zhCn.landing.greeting);
     expect(el.querySelector('.t-landing textarea')?.getAttribute('placeholder')).toBe(zhCn.landing.placeholder);
-    expect(el.querySelector('.t-thread-list__head span')?.textContent?.trim()).toBe(zhCn.chat.threadsLabel);
+    expect(el.querySelector('.t-sidebar-section__head span')?.textContent?.trim()).toBe(zhCn.chat.threadsLabel);
   });
 
   it('keeps the English copy without a dictionary', async () => {
@@ -64,7 +64,7 @@ describe('TChatApp defaults follow the dictionary', () => {
     await settle();
 
     expect(el.querySelector('.t-landing__headline')?.textContent?.trim()).toBe('What can I do for you?');
-    expect(el.querySelector('.t-thread-list__head span')?.textContent?.trim()).toBe('All tasks');
+    expect(el.querySelector('.t-sidebar-section__head span')?.textContent?.trim()).toBe('All tasks');
   });
 
   it('still lets a prop override the dictionary', async () => {
@@ -72,7 +72,7 @@ describe('TChatApp defaults follow the dictionary', () => {
     await settle();
 
     expect(el.querySelector('.t-landing__headline')?.textContent?.trim()).toBe('Hi there');
-    expect(el.querySelector('.t-thread-list__head span')?.textContent?.trim()).toBe('History');
+    expect(el.querySelector('.t-sidebar-section__head span')?.textContent?.trim()).toBe('History');
   });
 
   it('names the built-in settings sections in the current locale', async () => {

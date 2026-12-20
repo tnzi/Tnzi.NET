@@ -12,6 +12,7 @@ import { Icon } from '@iconify/vue';
 import { useAiI18n } from '../../i18n/index';
 import { useLocalSearch } from '../../headless/useLocalSearch';
 import TSkillCard, { type SkillInfo } from './TSkillCard.vue';
+import TStateView from '../controls/TStateView.vue';
 
 const t = useAiI18n();
 
@@ -70,7 +71,7 @@ const filtered = computed(() => {
       >{{ cat }}</button>
     </div>
     <div class="t-ai-scroll t-skill-gallery__list">
-      <div v-if="filtered.length === 0" class="t-skill-gallery__empty">{{ t.skill.noResults }}</div>
+      <TStateView v-if="filtered.length === 0" class="t-skill-gallery__empty" empty compact empty-icon="lucide:search-x" :empty-text="t.skill.noResults" />
       <div v-else class="t-skill-gallery__grid">
         <TSkillCard
           v-for="skill in filtered"
@@ -148,11 +149,5 @@ const filtered = computed(() => {
 /* One column where two cards side by side would cut both names short. */
 @media (max-width: 640px) {
   .t-skill-gallery__grid { grid-template-columns: minmax(0, 1fr); }
-}
-.t-skill-gallery__empty {
-  padding: 32px 0;
-  text-align: center;
-  font-size: var(--tnzi-ai-font-size-sm);
-  color: var(--tnzi-ai-text-secondary);
 }
 </style>

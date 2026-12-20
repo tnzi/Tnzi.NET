@@ -158,7 +158,7 @@ const { isOver: over } = useFileDropZone(image, {
   right: -2px;
 }
 .t-image-picker:hover .t-image-picker__remove,
-.t-image-picker:focus-within .t-image-picker__remove {
+.t-image-picker:has(:focus-visible) .t-image-picker__remove {
   opacity: 1;
 }
 .t-image-picker__remove:hover {

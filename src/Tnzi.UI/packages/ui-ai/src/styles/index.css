@@ -102,7 +102,9 @@
    `scrollLeft` and two attributes, these rules draw the 12px edge fades.
    `data-scrolled` = text has left on the left, `data-clipped` = text remains
    past the right edge. Either one drops the ellipsis, so it never covers the
-   moving text; leaving clears both and the ellipsis is back in that frame. */
+   moving text; leaving clears both and the ellipsis is back in that frame.
+   The controller also sets `text-overflow: clip` inline for that time: a
+   host's scoped ellipsis rule is as specific as these and loads later. */
 [data-title-reveal][data-scrolled],
 [data-title-reveal][data-clipped] {
   text-overflow: clip;
@@ -204,19 +206,26 @@
 /* ─── Sidebar group heading (TThreadList "Recents", TSidebarNav titled groups) ─
    One style for every heading in the sidebar, so a product's titled nav
    groups and the conversation list read as the same kind of thing. A heading
-   is told apart from the rows under it by colour alone (`--tnzi-ai-sidebar-
-   heading`, against rows in `--tnzi-ai-text`): the same size and weight as a
-   row, a shorter box, and space above it. Size and weight follow the row
-   tokens, so a phone's 16px rows get 16px headings too.
+   is told apart from the rows under it by colour (`--tnzi-ai-sidebar-
+   heading`, against rows in `--tnzi-ai-text`) and by one step of size
+   (`--tnzi-ai-sidebar-heading-font-size`: 13px against 14px rows, 15px
+   against a phone's 16px rows), the rows' weight, a shorter box, and space
+   above it.
    Geometry, with 32px rows on a 1px gap (pitch 33):
    - heading box 28px + 4px below + the 1px gap = 33 from heading top to the
      first row top, one row pitch;
    - `--tnzi-ai-sidebar-section-gap` (12px) above a heading, against the 1px
-     between rows: last row top to heading top is 44, a pitch plus 11.
+     between rows: last row top to heading top is 44, a pitch plus 11;
+   - `--tnzi-ai-sidebar-lead-gap` (4px) instead above a section that opens
+     the content area right under the pinned nav (TSidebarSection), where
+     the nav's seam already sets it apart: the heading follows the nav's last
+     row as the next block, without a section's worth of space.
    The text starts 9px into the 8px column, where the rows' text (or the
    nav's icons) start: there is no icon column in a heading. */
 :root {
   --tnzi-ai-sidebar-section-gap: 12px;
+  --tnzi-ai-sidebar-lead-gap: 4px;
+  --tnzi-ai-sidebar-heading-font-size: var(--tnzi-ai-font-size-sm);
 }
 .t-sidebar-heading {
   display: flex;
@@ -238,7 +247,7 @@
   background: none;
   color: var(--tnzi-ai-sidebar-heading);
   font-family: inherit;
-  font-size: var(--tnzi-ai-row-font-size, 14px);
+  font-size: var(--tnzi-ai-sidebar-heading-font-size, 13px);
   font-weight: 400;
   letter-spacing: normal;
   line-height: 20px;
@@ -249,18 +258,50 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A collapsible heading is a button (it toggles its list, `aria-expanded`). */
+/* A collapsible heading is a button (it toggles its list, `aria-expanded`)
+   whose target is the whole heading row but its trailing actions: the
+   button's `::before` covers the row, under the text (the heading is its own
+   stacking context) and under the actions (raised above it). The cover
+   answers as a nav row does (the hover fill, radius and transition of
+   `.t-sidebar-nav__item`) and carries the button's keyboard focus ring. On
+   the actions, which keep their own hover, the row neither fills nor
+   toggles. The fill is on the pseudo-element rather than the heading
+   because a hover inside `:has()` hangs a consumer's hover-media PostCSS
+   plugin (see __tests__/conventions/hover-media-consumers.test.ts). */
+.t-sidebar-heading:has(> button.t-sidebar-heading__label) {
+  position: relative;
+  isolation: isolate;
+}
+.t-sidebar-heading:has(> button.t-sidebar-heading__label) > :not(.t-sidebar-heading__label) {
+  position: relative;
+  z-index: 1;
+}
 button.t-sidebar-heading__label {
   cursor: pointer;
   transition: color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
+}
+button.t-sidebar-heading__label::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--tnzi-ai-radius-control);
+  background: transparent;
+  transition: background var(--tnzi-ai-duration-fast, 120ms) var(--tnzi-ai-easing, ease);
+}
+button.t-sidebar-heading__label:hover::before {
+  background: var(--tnzi-ai-sidebar-hover);
 }
 button.t-sidebar-heading__label:hover,
 button.t-sidebar-heading__label:focus-visible {
   color: var(--tnzi-ai-text-secondary);
 }
 button.t-sidebar-heading__label:focus-visible {
+  outline: none;
+}
+button.t-sidebar-heading__label:focus-visible::before {
   outline: var(--tnzi-ai-focus-outline);
-  outline-offset: 2px;
+  outline-offset: var(--tnzi-ai-focus-outline-offset-inset, -2px);
 }
 /* The chevron shows on hover or keyboard focus only: a heading should not be
    a column of controls. A folded list keeps it, the only sign there is

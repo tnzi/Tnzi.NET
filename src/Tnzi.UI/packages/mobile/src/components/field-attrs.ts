@@ -21,19 +21,33 @@ export function splitFieldAttrs(attrs: Readonly<Record<string, unknown>>): Split
 }
 
 /**
+ * HTML boolean attributes: present means on, so `false` removes them. Every
+ * other attribute takes `false` as the text "false", as Vue writes it
+ * (`:spellcheck="false"`, `:aria-expanded="false"`, `autocorrect`).
+ */
+const BOOLEAN_ATTRS = new Set([
+  'allowfullscreen', 'async', 'autofocus', 'autoplay', 'checked', 'controls', 'default', 'defer', 'disabled',
+  'formnovalidate', 'hidden', 'inert', 'ismap', 'itemscope', 'loop', 'multiple', 'muted', 'nomodule',
+  'novalidate', 'open', 'playsinline', 'readonly', 'required', 'reversed', 'selected',
+]);
+
+/**
  * Write `attrs` onto `el`, removing what an earlier call wrote and is gone
- * now. Returns the names written (pass them to the next call). `false`,
- * `null` and `undefined` remove the attribute; `true` writes it empty.
+ * now. Returns the names written (pass them to the next call). `null` and
+ * `undefined` remove the attribute, and so does `false` on a boolean
+ * attribute (`required`, `readonly`...); elsewhere `false` is written as
+ * "false". `true` writes a boolean attribute empty, others as "true".
  */
 export function syncElementAttrs(el: Element | null, attrs: Readonly<Record<string, unknown>>, previous: readonly string[]): string[] {
   if (!el) return [...previous];
   const written: string[] = [];
   Object.entries(attrs).forEach(([key, value]) => {
-    if (value === false || value === null || value === undefined) {
+    const boolean = BOOLEAN_ATTRS.has(key.toLowerCase());
+    if (value === null || value === undefined || (value === false && boolean)) {
       el.removeAttribute(key);
       return;
     }
-    const text = value === true ? '' : String(value);
+    const text = value === true ? (boolean ? '' : 'true') : String(value);
     if (el.getAttribute(key) !== text) el.setAttribute(key, text);
     written.push(key);
   });

@@ -277,6 +277,12 @@ export interface ChatMessage {
   turnEndedAt?: string | null;
   /** With status 'usage_limit' and `AI_USAGE_LIMIT_REACHED`: the window at its limit, if the server said. */
   usageLimitWindow?: UsageLimitWindow | null;
+  /**
+   * On a reply of an external run: the run that wrote it (`ThreadMessageDto.runId`; `useChatThreads` stamps it on a
+   * live reply once the stream names the run). Replies on both sides of a message the run took in mid-turn share it;
+   * a new turn is a new run. Absent on built-in engine replies and user messages.
+   */
+  runId?: string | null;
   /** Position in the stored thread; absent on a message not stored yet. */
   order?: number | null;
   /** On a user message: the per-turn metadata it was sent with. */

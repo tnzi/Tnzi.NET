@@ -65,6 +65,7 @@ import {
 import { highlightSegments, type TextSegment } from '../../headless/text-match'
 import { isMacPlatform, matchesHotkey } from '../../headless/hotkey'
 import TKbd from '../controls/TKbd.vue'
+import TStateView from '../controls/TStateView.vue'
 import { useBodyScrollLock } from '../../headless/useBodyScrollLock'
 import { useDialogLayer } from './layers'
 import { claimPalette } from './palette-registry'
@@ -426,9 +427,15 @@ const scopeAttrs = useConfigScopeAttrs()
                 <div class="t-cmdk__item-label">{{ choice.label }}</div>
               </div>
             </div>
-            <div v-if="palette.scopeResults.value.length === 0" class="t-cmdk__empty" role="status">
-              {{ t.palette.noScopes }}
-            </div>
+            <TStateView
+              v-if="palette.scopeResults.value.length === 0"
+              class="t-cmdk__empty"
+              role="status"
+              empty
+              compact
+              empty-icon="lucide:search-x"
+              :empty-text="t.palette.noScopes"
+            />
           </div>
           <div v-else :id="listId" ref="resultsEl" class="t-cmdk__results t-ai-scroll" role="listbox" :aria-label="t.sidebar.commandPalette">
             <div
@@ -468,9 +475,15 @@ const scopeAttrs = useConfigScopeAttrs()
             <div v-for="name in palette.failedSources.value" :key="name" class="t-cmdk__note" role="status">
               {{ formatAiMessage(t.palette.sourceFailed, { source: name }) }}
             </div>
-            <div v-if="palette.results.value.length === 0" class="t-cmdk__empty" role="status">
-              {{ palette.loading.value ? t.palette.searching : t.palette.noResults }}
-            </div>
+            <TStateView
+              v-if="palette.results.value.length === 0"
+              class="t-cmdk__empty"
+              role="status"
+              empty
+              compact
+              :empty-icon="palette.loading.value ? 'lucide:search' : 'lucide:search-x'"
+              :empty-text="palette.loading.value ? t.palette.searching : t.palette.noResults"
+            />
           </div>
         </div>
       </div>
@@ -661,12 +674,6 @@ const scopeAttrs = useConfigScopeAttrs()
 @keyframes t-cmdk-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
   .t-cmdk__spinner { animation: none; }
-}
-.t-cmdk__empty {
-  padding: 32px;
-  text-align: center;
-  color: var(--tnzi-ai-text-tertiary, rgba(0, 0, 0, 0.4));
-  font-size: var(--tnzi-ai-font-size-sm);
 }
 .t-cmdk-fade-enter-active,
 .t-cmdk-fade-leave-active { transition: opacity 120ms ease; }

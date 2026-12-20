@@ -74,9 +74,11 @@ export { default as TPromoCard } from './TPromoCard.vue';
    The `@tnzi/ui-ai/chat` subpath still exists (see src/chat-app.ts); only the
    file moved. */
 export { default as TChatApp } from './TChatApp.vue';
-export type { ThemePref, ChatAppView, BuiltinViewId, ChatAppAttachmentsResult, ChatNavLayout, CommandPaletteOptions } from './TChatApp.vue';
+export type { ThemePref, ChatAppView, BuiltinViewId, ChatAppAttachmentsResult, CommandPaletteOptions } from './TChatApp.vue';
+export type { ChatNavLayout, ChatNavGroup } from '../../headless/nav-layout';
 export { default as TThreadList } from './TThreadList.vue';
 export type { ThreadItem } from './TThreadList.vue';
+export { useThreadActivityTooltip } from './thread-activity-tooltip';
 export { default as TRecentsPage } from './TRecentsPage.vue';
 export { default as TRailThreadList } from './TRailThreadList.vue';
 export type { RailThreadItem } from './TRailThreadList.vue';

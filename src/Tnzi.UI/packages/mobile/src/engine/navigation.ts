@@ -10,7 +10,7 @@
  * through, as before.
  */
 import { createNavigationGate, type MobileNavigationRequest } from '../headless/navigation-gate';
-import { sameMobileUrl } from '../headless/router-sync';
+import { sameMobileUrl, type ViewBackOptions } from '../headless/router-sync';
 import type { EngineObject } from './framework7';
 import { pageLoadsInFlight } from './routes';
 
@@ -28,8 +28,13 @@ export interface GatedViewHooks {
 export interface GatedView {
   /** Navigate this view, through the gate (no redirect). */
   navigate(url: string, options?: Record<string, unknown>): void;
-  /** Back in this view, through the gate (no hook). */
-  back(): void;
+  /**
+   * Back in this view, through the gate (no hook): one page, or to
+   * `options.to` further down its history (the pages over it go, the ones
+   * under it stay; the page itself is loaded again unless it is the one
+   * right under).
+   */
+  back(options?: ViewBackOptions): void;
   /** Address on screen. */
   currentUrl(): string | undefined;
   /** The view's history, bottom first. */
@@ -81,7 +86,9 @@ export function gateViewNavigation(view: EngineObject, hooks: GatedViewHooks = {
     currentUrl: () => router.currentRoute?.url,
     run(request: MobileNavigationRequest) {
       startedAt = Date.now();
-      if (request.kind === 'back') {
+      if (request.kind === 'back' && request.to !== undefined) {
+        call(ownBack, backTo(request.to, request.options ?? {}));
+      } else if (request.kind === 'back') {
         const args: unknown[] = request.url !== undefined ? [request.url, request.options ?? {}] : request.options ? [request.options] : [];
         call(ownBack, args);
       } else {
@@ -89,6 +96,14 @@ export function gateViewNavigation(view: EngineObject, hooks: GatedViewHooks = {
       }
     },
   });
+
+  /** The engine's arguments for a back to `to`, decided when it runs (the history may have moved meanwhile). */
+  function backTo(to: string, options: Readonly<Record<string, unknown>>): unknown[] {
+    const history: string[] = router.history ?? [];
+    if (history.length > 1 && sameMobileUrl(history[history.length - 2], to)) return [{ ...options }];
+    const deeper = history.slice(0, -1).some(url => sameMobileUrl(url, to));
+    return deeper ? [history.find(url => sameMobileUrl(url, to)) ?? to, { ...options, force: true }] : [{ ...options }];
+  }
 
   function stopTimer(): void {
     if (timer !== null) clearInterval(timer);
@@ -142,7 +157,14 @@ export function gateViewNavigation(view: EngineObject, hooks: GatedViewHooks = {
 
   return {
     navigate: (url, options = {}) => request({ kind: 'navigate', url, options }),
-    back: () => request({ kind: 'back' }),
+    back: (options) => {
+      if (!options) {
+        request({ kind: 'back' });
+        return;
+      }
+      const engineOptions = options.animate === false ? { animate: false } : undefined;
+      request({ kind: 'back', to: options.to, ...(engineOptions ? { options: engineOptions } : {}) });
+    },
     currentUrl: () => router.currentRoute?.url,
     history: () => [...(router.history ?? [])],
     updateCurrentUrl: (url) => router.updateCurrentUrl(url),
@@ -167,19 +189,28 @@ const RESTORE_TRIES = 80;
  *
  * A view inside a sheet reports itself initialised before its first page
  * (a lazy one) is in: until the view shows a page and is free, this waits.
+ * `forUrl`: the page the stack is for; when the view has moved to another
+ * page by the time it is free (a deep link opened over the start page),
+ * nothing is restored. Returns the function that drops a restore still
+ * waiting.
  */
-export function restoreViewStack(view: EngineObject, under: readonly string[]): void {
-  if (under.length === 0) return;
+export function restoreViewStack(view: EngineObject, under: readonly string[], forUrl?: string): () => void {
+  if (under.length === 0) return () => undefined;
   let tries = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let dropped = false;
   const attempt = () => {
+    timer = undefined;
+    if (dropped) return;
     const router = view?.router;
     if (!router) return;
     const current = router.currentRoute?.url;
     if (!current || !router.currentPageEl || router.allowPageChange === false || pageLoadsInFlight() > 0) {
       tries += 1;
-      if (tries < RESTORE_TRIES) setTimeout(attempt, RESTORE_RETRY_MS);
+      if (tries < RESTORE_TRIES) timer = setTimeout(attempt, RESTORE_RETRY_MS);
       return;
     }
+    if (forUrl !== undefined && !sameMobileUrl(current, forUrl)) return;
     const history = [...under, current];
     router.history = history;
     router.propsHistory = history.map(() => ({}));
@@ -187,6 +218,10 @@ export function restoreViewStack(view: EngineObject, under: readonly string[]): 
     router.back({ preload: true });
   };
   attempt();
+  return () => {
+    dropped = true;
+    if (timer !== undefined) clearTimeout(timer);
+  };
 }
 
 /**
@@ -217,4 +252,40 @@ export function whenViewLands(view: EngineObject, url: string, landed: () => voi
   router.on('routeChange', onRouteChange);
   router.on('pageAfterIn', onAfterIn);
   return stop;
+}
+
+/**
+ * End the view's swipe back when the browser takes the finger.
+ *
+ * Safari has an edge swipe of its own (tabs and home-screen apps alike) that
+ * a page cannot turn off. When it takes over a touch the page gets
+ * `touchcancel`, which the engine's swipe back does not listen to: it would
+ * stay active with both pages frozen where the finger left them, and the view
+ * busy, until the next touch. The cancel is handed to the engine as the end of
+ * the touch, so it finishes the swipe or springs back as it does on a lift;
+ * where Safari's gesture then lands is the address sync's to follow. Returns
+ * the function that stops listening.
+ */
+export function endSwipeBackOnCancel(view: EngineObject): () => void {
+  const doc: Document | undefined = typeof document === 'undefined' ? undefined : document;
+  if (!doc) return () => undefined;
+  const onCancel = (event: Event) => {
+    const router = view?.router;
+    const app = router?.app ?? view?.app;
+    if (!router || router.swipeBackActive !== true || typeof app?.emit !== 'function') return;
+    app.emit('touchend:passive', asTouchEnd(event));
+  };
+  doc.addEventListener('touchcancel', onCancel, { passive: true, capture: true });
+  return () => doc.removeEventListener('touchcancel', onCancel, { capture: true });
+}
+
+/** The cancel event as the engine's touch-end handlers read it: the same event, typed `touchend`. */
+function asTouchEnd(event: Event): Event {
+  return new Proxy(event, {
+    get(target, key) {
+      if (key === 'type') return 'touchend';
+      const value = Reflect.get(target, key, target) as unknown;
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
 }

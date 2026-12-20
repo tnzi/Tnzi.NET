@@ -3,10 +3,13 @@
  * @experimental
  * TThreadList - the recent conversations section of a chat sidebar.
  *
- * A header that folds the list away (the label is the toggle; a chevron shows
- * on hover), with actions that appear on hover or keyboard focus: View all,
- * Search, and a menu to filter, group and sort. Then a row per conversation:
- * the title alone, and a "..." menu with rename, archive and delete.
+ * A `TSidebarSection`: a heading that folds the list away (the label is the
+ * toggle; a chevron shows on hover; remembered under `collapseStorageKey`),
+ * with actions that appear on hover or keyboard focus: View all, Search, and a
+ * menu to filter, group and sort. Then a row per conversation: the title
+ * alone, and a "..." menu with rename, archive and delete. A list of the
+ * application's own in the same sidebar uses `TSidebarSection` too, so the two
+ * headings cannot drift apart.
  *
  * Filtering and ordering are the consumer's (`preferences` + `update:preferences`,
  * which `useChatThreads().recents` sends to the server so paging stays right);
@@ -25,7 +28,11 @@
  * (`threadIcon`) sits at its end, in the place of the "..." menu: at rest the
  * rows with an origin show it and the others show nothing there; on hover,
  * keyboard focus, an open menu or a touch screen the "..." takes its place. The
- * origin's label is the row button's tooltip and the start of its accessible name.
+ * origin's label is the start of the row button's accessible name.
+ * Hovering a row (or focusing it from the keyboard) shows when the conversation
+ * was last active, relative within a week and a date past it, with the origin's
+ * label on a second line (`threadActivityTooltip`, which a consumer's own list
+ * uses to read the same).
  * A conversation waiting for the user (`awaitingOwner`), with a turn going on
  * (`running`) or with a reply not seen yet (`unread`) shows that in the same cell
  * instead of its origin (`TThreadStatus`), and the row's name ends with the state
@@ -39,11 +46,13 @@
  */
 import { computed, nextTick, ref } from 'vue'
 import { Icon } from '@iconify/vue'
-import { useDebounced } from '@tnzi/core/headless'
 import { isImeComposing } from '@tnzi/core/utils'
 import { useAiI18n } from '../../i18n/index'
 import { vTitleReveal } from '../../headless/title-reveal'
+import { vTooltip } from '../../headless/tooltip'
+import { useThreadActivityTooltip } from './thread-activity-tooltip'
 import TActionMenu, { type ActionMenuItem } from '../overlay/TActionMenu.vue'
+import TSidebarSection from '../layout/TSidebarSection.vue'
 import TThreadIcon from './TThreadIcon.vue'
 import TThreadStatus from './TThreadStatus.vue'
 import { resolveThreadIcon, type ThreadIcon, type ThreadIconResolver } from './thread-icon'
@@ -54,13 +63,14 @@ import {
   RECENTS_STATUSES,
   formatRecentsMonth,
   groupThreadsByDate,
+  isRecentsFiltered,
   type RecentsPreferences,
 } from '../../headless/recents'
 
 export interface ThreadItem {
   readonly id: string
   readonly title: string
-  /** Last activity (ISO): any message, the user's or a reply. Shown, not ordered by. */
+  /** Last activity (ISO): any message, the user's or a reply. Shown in the row's tooltip, not ordered by. */
   readonly updatedAt?: string
   /**
    * When the user last sent a message in the conversation (ISO; `AgentThreadDto.lastUserMessageTime`).
@@ -157,6 +167,8 @@ const props = withDefaults(
     threadIcon?: ThreadIconResolver
     /** Whether the list is folded away. Optional `v-model:collapsed`. */
     collapsed?: boolean
+    /** localStorage key the fold is remembered under (`TSidebarSection`'s `storageKey`). */
+    collapseStorageKey?: string | null
     /** More threads exist than the list shows: a "Show more" row emits `load-more`. */
     hasMore?: boolean
     /** A page is loading (the "Show more" row is disabled). */
@@ -178,6 +190,7 @@ const props = withDefaults(
     threadIcon: undefined,
     collapsible: true,
     collapsed: undefined,
+    collapseStorageKey: null,
     hasMore: false,
     loadingMore: false,
   },
@@ -204,55 +217,15 @@ const t = useAiI18n()
 const labelText = computed(() => props.label ?? t.value.chat.threadsLabel)
 const confirmText = computed(() => props.confirmLabel ?? t.value.chat.deleteConfirm)
 
-// ---------------------------------------------------------------- folding
-
-const localCollapsed = ref(false)
-const isCollapsed = computed(() => props.collapsible && (props.collapsed ?? localCollapsed.value))
-
-function toggleCollapsed(): void {
-  const next = !isCollapsed.value
-  localCollapsed.value = next
-  emit('update:collapsed', next)
-}
-
 // ---------------------------------------------------------------- search
 
-const searchOpen = ref(false)
+/* The last text searched for, as `TSidebarSection` reports it: a list narrowed
+   by it that comes back empty says "nothing matches". */
 const keyword = ref('')
-const searchInput = ref<HTMLInputElement | null>(null)
-const emitSearch = useDebounced((value: string) => emit('search', value.trim()), 300)
 
-function onSearchInput(event: Event): void {
-  const value = (event.target as HTMLInputElement).value
+function onSearch(value: string): void {
   keyword.value = value
-  emitSearch(value)
-}
-
-function clearSearch(): void {
-  const had = keyword.value !== ''
-  keyword.value = ''
-  emitSearch.cancel()
-  if (had) emit('search', '')
-}
-
-async function toggleSearch(): Promise<void> {
-  if (searchOpen.value) {
-    clearSearch()
-    searchOpen.value = false
-    return
-  }
-  searchOpen.value = true
-  if (isCollapsed.value) toggleCollapsed()
-  await nextTick()
-  searchInput.value?.focus()
-}
-
-function onSearchKeydown(event: KeyboardEvent): void {
-  if (event.key !== 'Escape' || isImeComposing(event)) return
-  /* A field that handles Escape claims it, so an overlay under the sidebar does not close too. */
-  event.preventDefault()
-  clearSearch()
-  searchOpen.value = false
+  emit('search', value)
 }
 
 // ---------------------------------------------------------------- filter menu
@@ -318,8 +291,6 @@ function onFilterSelect(id: string): void {
   emit('update:preferences', { [field]: value } as Partial<RecentsPreferences>)
 }
 
-const filterMenuOpen = ref(false)
-
 // ---------------------------------------------------------------- rows
 
 /* The row that reads as "the conversation you are in". A click moves it at
@@ -368,6 +339,17 @@ const icons = computed(() =>
   new Map(props.threads.map((thread) => [thread.id, resolveThreadIcon(props.threadIcon, thread, t.value.chat.forkedConversation)])),
 )
 const iconOf = (thread: ThreadItem): ThreadIcon | null => icons.value.get(thread.id) ?? null
+
+/* The row's tooltip: when it was last active, then its origin. Not on a touch
+   screen: a long press on a row is not asked to label it, and a tooltip's long
+   press would swallow the tap that follows. */
+const activityTooltip = useThreadActivityTooltip()
+const rowTooltip = (thread: ThreadItem) => ({
+  text: activityTooltip.value(thread, iconOf(thread)?.label),
+  side: 'right' as const,
+  touch: 'none' as const,
+  disabled: menuOpenId.value === thread.id,
+})
 
 function rowItems(thread: ThreadItem): ActionMenuItem[] {
   const items: ActionMenuItem[] = []
@@ -461,319 +443,166 @@ function cancelDelete(): void {
 </script>
 
 <template>
-  <div class="t-thread-list" :class="{ 'is-collapsed': isCollapsed }">
-    <div
-      v-if="labelText || showAddButton || showViewAll || searchable || preferences"
-      class="t-thread-list__head t-sidebar-heading"
-      :class="{ 'is-engaged': filterMenuOpen || searchOpen }"
-    >
-      <!-- The sidebar's shared heading style (styles/index.css), so this
-           reads as the same kind of heading as a titled nav group. -->
-      <button
-        v-if="collapsible"
-        type="button"
-        class="t-thread-list__head-label t-sidebar-heading__label"
-        :aria-expanded="!isCollapsed"
-        @click="toggleCollapsed"
-      >
-        <span>{{ labelText }}</span>
-        <Icon
-          icon="lucide:chevron-down"
-          class="t-thread-list__head-chevron t-sidebar-heading__chevron"
-          :class="{ 'is-collapsed': isCollapsed }"
-          aria-hidden="true"
-        />
-      </button>
-      <span v-else class="t-thread-list__head-text t-sidebar-heading__label"><span>{{ labelText }}</span></span>
-
-      <div class="t-thread-list__head-actions">
-        <button
-          v-if="showViewAll"
-          type="button"
-          class="t-thread-list__head-act"
-          :aria-label="t.recents.viewAll"
-          :title="t.recents.viewAll"
-          @click="emit('view-all')"
-        >
-          <Icon icon="lucide:arrow-up-right" />
-        </button>
-        <button
-          v-if="searchable"
-          type="button"
-          class="t-thread-list__head-act"
-          :class="{ 'is-on': searchOpen }"
-          :aria-label="t.recents.search"
-          :title="t.recents.search"
-          :aria-pressed="searchOpen"
-          @click="toggleSearch"
-        >
-          <Icon icon="lucide:search" />
-        </button>
-        <TActionMenu
-          v-if="preferences"
-          v-model:open="filterMenuOpen"
-          :items="filterItems"
-          :label="t.recents.filterAndGroup"
-          width="lg"
-          @select="onFilterSelect"
-        >
-          <template #trigger="{ toggle, attrs }">
-            <button
-              type="button"
-              class="t-thread-list__head-act"
-              :class="{ 'is-on': filterMenuOpen }"
-              v-bind="attrs"
-              :aria-label="t.recents.filterAndGroup"
-              :title="t.recents.filterAndGroup"
-              @click="toggle"
-            >
-              <Icon icon="lucide:sliders-horizontal" />
-            </button>
-          </template>
-        </TActionMenu>
-        <button
-          v-if="showAddButton"
-          type="button"
-          class="t-thread-list__head-act"
-          :aria-label="t.chat.newChat"
-          :title="t.chat.newChat"
-          @click="emit('add')"
-        >
-          <Icon icon="lucide:plus" />
-        </button>
-      </div>
+  <TSidebarSection
+    class="t-thread-list"
+    :label="labelText"
+    :collapsible="collapsible"
+    :collapsed="collapsed"
+    :storage-key="collapseStorageKey"
+    :show-view-all="showViewAll"
+    :searchable="searchable"
+    :filter-items="preferences ? filterItems : undefined"
+    :filter-active="isRecentsFiltered(preferences)"
+    :show-add-button="showAddButton"
+    @update:collapsed="(value) => emit('update:collapsed', value)"
+    @view-all="emit('view-all')"
+    @search="onSearch"
+    @filter-select="onFilterSelect"
+    @add="emit('add')"
+  >
+    <div v-if="isNarrowed && threads.length === 0" class="t-thread-list__empty">
+      {{ t.chat.noThreadsFound }}
     </div>
 
-    <template v-if="!isCollapsed">
-      <div v-if="searchable && searchOpen" class="t-thread-list__search">
-        <Icon icon="lucide:search" class="t-thread-list__search-icon" aria-hidden="true" />
-        <input
-          ref="searchInput"
-          :value="keyword"
-          type="search"
-          class="t-thread-list__search-input"
-          :placeholder="t.chat.searchThreads"
-          :aria-label="t.chat.searchThreads"
-          @input="onSearchInput"
-          @keydown="onSearchKeydown"
-        />
-      </div>
-      <div v-if="isNarrowed && threads.length === 0" class="t-thread-list__empty">
-        {{ t.chat.noThreadsFound }}
-      </div>
-
-      <template v-for="section in sections" :key="section.key">
-        <div v-if="section.heading" class="t-thread-list__group">{{ section.heading }}</div>
-        <div
-          v-for="thread in section.threads"
-          :key="thread.id"
-          class="t-thread-list__row"
-          data-title-reveal-host
-          :class="{
-            'is-active': isHighlighted(thread),
-            'is-opening': thread.id === openingThreadId,
-            'is-menu-open': menuOpenId === thread.id,
-          }"
-        >
-          <template v-if="confirmingId === thread.id">
-            <span class="t-thread-list__confirm-label">{{ confirmText }}</span>
-            <button
-              type="button"
-              class="t-thread-list__confirm t-thread-list__confirm--yes"
-              @click="confirmDelete(thread.id)"
-            >{{ t.common.yes }}</button>
-            <button
-              type="button"
-              class="t-thread-list__confirm"
-              @click="cancelDelete"
-            >{{ t.common.no }}</button>
-          </template>
-          <input
-            v-else-if="renamingId === thread.id"
-            :ref="bindRenameInput"
-            v-model="renameText"
-            class="t-thread-list__rename"
-            :aria-label="t.recents.rename"
-            maxlength="200"
-            @keydown="onRenameKeydown($event, thread)"
-            @blur="commitRename(thread)"
-          />
-          <template v-else>
-            <button
-              type="button"
-              class="t-thread-list__select"
-              :aria-current="isHighlighted(thread) ? 'true' : undefined"
-              :aria-busy="thread.id === openingThreadId ? 'true' : undefined"
-              :title="iconOf(thread)?.label || undefined"
-              @click="emit('select', thread.id)"
-            >
-              <slot
-                name="row"
-                :thread="thread"
-                :opening="thread.id === openingThreadId"
-                :icon="iconOf(thread)"
-              >
-                <!-- The origin is drawn at the row's end, outside this button;
-                     its label is read here, before the title, so the row is
-                     announced as "<origin> <title>". -->
-                <span v-if="iconOf(thread)?.label" class="sr-only">{{ iconOf(thread)!.label }}</span>
-                <!-- A long title scrolls to its end under the pointer, and stays
-                     revealed while this row's menu is open. -->
-                <span v-title-reveal="menuOpenId === thread.id" class="t-thread-list__title">{{ thread.title }}</span>
-                <span v-if="thread.awaitingOwner || thread.running || thread.unread" class="sr-only">{{ thread.awaitingOwner ? t.recents.threadAwaitingOwner : thread.running ? t.recents.threadRunning : t.recents.threadUnread }}</span>
-              </slot>
-            </button>
-            <!-- On a touch screen the "..." always shows: the state sits just before it. -->
-            <TThreadStatus
-              v-if="hasRowActions && !thread.pending"
-              class="t-thread-list__touch-status"
-              :awaiting="thread.awaitingOwner" :running="thread.running"
-              :unread="thread.unread"
-            />
-            <!-- The row's end: at rest the conversation's state (running, unread) or
-                 else its origin icon, the "..." menu in the same place on hover,
-                 keyboard focus, an open menu or a touch screen; the spinner while
-                 the conversation opens. -->
-            <span
-              v-if="thread.id === openingThreadId || thread.awaitingOwner || thread.running || thread.unread || iconOf(thread) || (hasRowActions && !thread.pending)"
-              class="t-thread-list__end"
-              :class="{ 'has-menu': hasRowActions && !thread.pending && thread.id !== openingThreadId }"
-            >
-              <Icon
-                v-if="thread.id === openingThreadId"
-                icon="lucide:loader-circle"
-                class="t-thread-list__spinner is-spinning"
-                aria-hidden="true"
-              />
-              <template v-else>
-                <TThreadStatus
-                  v-if="thread.awaitingOwner || thread.running || thread.unread"
-                  class="t-thread-list__icon"
-                  :awaiting="thread.awaitingOwner" :running="thread.running"
-                  :unread="thread.unread"
-                />
-                <TThreadIcon
-                  v-else-if="iconOf(thread)"
-                  class="t-thread-list__icon"
-                  :spec="iconOf(thread)!"
-                  decorative
-                />
-                <TActionMenu
-                  v-if="hasRowActions && !thread.pending"
-                  :items="rowItems(thread)"
-                  :label="t.recents.moreActions"
-                  @update:open="(open) => onRowMenuOpen(thread.id, open)"
-                  @select="(action) => onRowAction(thread, action)"
-                >
-                  <template #trigger="{ toggle, attrs }">
-                    <button
-                      type="button"
-                      class="t-thread-list__row-act"
-                      v-bind="attrs"
-                      :aria-label="t.recents.moreActions"
-                      @click="toggle"
-                    >
-                      <Icon icon="lucide:ellipsis" />
-                    </button>
-                  </template>
-                </TActionMenu>
-              </template>
-            </span>
-          </template>
-        </div>
-      </template>
-
-      <button
-        v-if="hasMore"
-        type="button"
-        class="t-thread-list__more"
-        :disabled="loadingMore"
-        @click="emit('load-more')"
+    <template v-for="section in sections" :key="section.key">
+      <div v-if="section.heading" class="t-thread-list__group">{{ section.heading }}</div>
+      <div
+        v-for="thread in section.threads"
+        :key="thread.id"
+        class="t-thread-list__row"
+        data-title-reveal-host
+        :class="{
+          'is-active': isHighlighted(thread),
+          'is-opening': thread.id === openingThreadId,
+          'is-menu-open': menuOpenId === thread.id,
+        }"
       >
-        <Icon :icon="loadingMore ? 'lucide:loader-circle' : 'lucide:chevron-down'" :class="{ 'is-spinning': loadingMore }" />
-        <span>{{ t.chat.loadMoreThreads }}</span>
-      </button>
+        <template v-if="confirmingId === thread.id">
+          <span class="t-thread-list__confirm-label">{{ confirmText }}</span>
+          <button
+            type="button"
+            class="t-thread-list__confirm t-thread-list__confirm--yes"
+            @click="confirmDelete(thread.id)"
+          >{{ t.common.yes }}</button>
+          <button
+            type="button"
+            class="t-thread-list__confirm"
+            @click="cancelDelete"
+          >{{ t.common.no }}</button>
+        </template>
+        <input
+          v-else-if="renamingId === thread.id"
+          :ref="bindRenameInput"
+          v-model="renameText"
+          class="t-thread-list__rename"
+          :aria-label="t.recents.rename"
+          maxlength="200"
+          @keydown="onRenameKeydown($event, thread)"
+          @blur="commitRename(thread)"
+        />
+        <template v-else>
+          <button
+            type="button"
+            class="t-thread-list__select"
+            :aria-current="isHighlighted(thread) ? 'true' : undefined"
+            :aria-busy="thread.id === openingThreadId ? 'true' : undefined"
+            v-tooltip="rowTooltip(thread)"
+            @click="emit('select', thread.id)"
+          >
+            <slot
+              name="row"
+              :thread="thread"
+              :opening="thread.id === openingThreadId"
+              :icon="iconOf(thread)"
+            >
+              <!-- The origin is drawn at the row's end, outside this button;
+                   its label is read here, before the title, so the row is
+                   announced as "<origin> <title>". -->
+              <span v-if="iconOf(thread)?.label" class="sr-only">{{ iconOf(thread)!.label }}</span>
+              <!-- A long title scrolls to its end under the pointer, and stays
+                   revealed while this row's menu is open. -->
+              <span v-title-reveal="menuOpenId === thread.id" class="t-thread-list__title">{{ thread.title }}</span>
+              <span v-if="thread.awaitingOwner || thread.running || thread.unread" class="sr-only">{{ thread.awaitingOwner ? t.recents.threadAwaitingOwner : thread.running ? t.recents.threadRunning : t.recents.threadUnread }}</span>
+            </slot>
+          </button>
+          <!-- On a touch screen the "..." always shows: the state sits just before it. -->
+          <TThreadStatus
+            v-if="hasRowActions && !thread.pending"
+            class="t-thread-list__touch-status"
+            :awaiting="thread.awaitingOwner" :running="thread.running"
+            :unread="thread.unread"
+          />
+          <!-- The row's end: at rest the conversation's state (running, unread) or
+               else its origin icon, the "..." menu in the same place on hover,
+               keyboard focus, an open menu or a touch screen; the spinner while
+               the conversation opens. -->
+          <span
+            v-if="thread.id === openingThreadId || thread.awaitingOwner || thread.running || thread.unread || iconOf(thread) || (hasRowActions && !thread.pending)"
+            class="t-thread-list__end"
+            :class="{ 'has-menu': hasRowActions && !thread.pending && thread.id !== openingThreadId }"
+          >
+            <Icon
+              v-if="thread.id === openingThreadId"
+              icon="lucide:loader-circle"
+              class="t-thread-list__spinner is-spinning"
+              aria-hidden="true"
+            />
+            <template v-else>
+              <TThreadStatus
+                v-if="thread.awaitingOwner || thread.running || thread.unread"
+                class="t-thread-list__icon"
+                :awaiting="thread.awaitingOwner" :running="thread.running"
+                :unread="thread.unread"
+              />
+              <TThreadIcon
+                v-else-if="iconOf(thread)"
+                class="t-thread-list__icon"
+                :spec="iconOf(thread)!"
+                decorative
+              />
+              <TActionMenu
+                v-if="hasRowActions && !thread.pending"
+                :items="rowItems(thread)"
+                :label="t.recents.moreActions"
+                @update:open="(open) => onRowMenuOpen(thread.id, open)"
+                @select="(action) => onRowAction(thread, action)"
+              >
+                <template #trigger="{ toggle, attrs }">
+                  <button
+                    type="button"
+                    class="t-thread-list__row-act"
+                    v-bind="attrs"
+                    :aria-label="t.recents.moreActions"
+                    @click="toggle"
+                  >
+                    <Icon icon="lucide:ellipsis" />
+                  </button>
+                </template>
+              </TActionMenu>
+            </template>
+          </span>
+        </template>
+      </div>
     </template>
 
-    <slot name="after" />
-  </div>
+    <button
+      v-if="hasMore"
+      type="button"
+      class="t-thread-list__more"
+      :disabled="loadingMore"
+      @click="emit('load-more')"
+    >
+      <Icon :icon="loadingMore ? 'lucide:loader-circle' : 'lucide:chevron-down'" :class="{ 'is-spinning': loadingMore }" />
+      <span>{{ t.chat.loadMoreThreads }}</span>
+    </button>
+
+    <template #after>
+      <slot name="after" />
+    </template>
+  </TSidebarSection>
 </template>
 
 <style scoped>
-.t-thread-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  /* 8px, not 10px, to match `.t-sidebar-nav__group` - this is the column inset
-     the alignment note above depends on. It was 10px, which put every thread
-     row and the heading 2px right of the nav above them (measured: labels at
-     49 vs 47, headings at 20 vs 18). */
-  /* The space above the heading is the sidebar's section gap, the same as
-     above a titled nav group. */
-  padding: 0 8px 4px;
-  padding-top: var(--tnzi-ai-sidebar-section-gap, 12px);
-}
-/* The heading box, label and chevron are the shared `.t-sidebar-heading`
-   style (styles/index.css). Its actions stay here: they are this list's. They
-   are hidden until the heading is hovered or holds keyboard focus, so the
-   section does not read as a row of buttons. */
-.t-thread-list__head-actions {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-  opacity: 0;
-  transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
-}
-.t-thread-list__head:hover .t-thread-list__head-actions,
-.t-thread-list__head:focus-within .t-thread-list__head-actions,
-.t-thread-list__head.is-engaged .t-thread-list__head-actions {
-  opacity: 1;
-}
-.t-thread-list__head-act {
-  width: 24px;
-  height: 24px;
-  border: none;
-  background: transparent;
-  color: var(--tnzi-ai-text-secondary);
-  border-radius: var(--tnzi-ai-control-radius-tiny);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: var(--tnzi-ai-control-icon-size-sm);
-}
-.t-thread-list__head-act:hover,
-.t-thread-list__head-act.is-on {
-  background: var(--tnzi-ai-sidebar-hover);
-  color: var(--tnzi-ai-text);
-}
-.t-thread-list__search {
-  position: relative;
-  margin: 2px 0 6px;
-}
-.t-thread-list__search-icon {
-  position: absolute;
-  left: 10px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--tnzi-ai-text-tertiary);
-  font-size: var(--tnzi-ai-control-icon-size-tiny);
-  pointer-events: none;
-}
-.t-thread-list__search-input {
-  width: 100%;
-  height: 32px;
-  padding: 0 10px 0 30px;
-  border-radius: var(--tnzi-ai-radius-control);
-  border: 1px solid var(--tnzi-ai-border);
-  background: var(--tnzi-ai-surface);
-  color: var(--tnzi-ai-text);
-  font: inherit;
-  font-size: var(--tnzi-ai-font-size-sm);
-  outline: none;
-}
-.t-thread-list__search-input:focus { border-color: var(--tnzi-ai-focus-border); box-shadow: var(--tnzi-ai-focus-ring); }
 .t-thread-list__empty {
   padding: 6px 9px;
   font-size: var(--tnzi-ai-font-size-sm);
@@ -888,13 +717,12 @@ function cancelDelete(): void {
     color var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-thread-list__row:hover .t-thread-list__row-act,
-.t-thread-list__row:focus-within .t-thread-list__row-act,
+.t-thread-list__row:has(:focus-visible) .t-thread-list__row-act,
 .t-thread-list__row.is-menu-open .t-thread-list__row-act {
   opacity: 1;
 }
 @media (hover: none) {
-  .t-thread-list__row-act,
-  .t-thread-list__head-actions {
+  .t-thread-list__row-act {
     opacity: 1;
   }
 }
@@ -905,7 +733,7 @@ function cancelDelete(): void {
   transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-thread-list__row:hover .has-menu .t-thread-list__icon,
-.t-thread-list__row:focus-within .has-menu .t-thread-list__icon,
+.t-thread-list__row:has(:focus-visible) .has-menu .t-thread-list__icon,
 .t-thread-list__row.is-menu-open .has-menu .t-thread-list__icon {
   opacity: 0;
 }

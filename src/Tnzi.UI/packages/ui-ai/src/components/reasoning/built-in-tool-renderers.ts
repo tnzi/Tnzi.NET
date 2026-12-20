@@ -4,7 +4,8 @@
  * words for its file and shell tools (`Read`, `Edit`, `MultiEdit`, `Write`, `Bash`, `Grep`,
  * `Glob`: "Read 2 files, ran a command"), the file edits (`Edit`, `MultiEdit`, `Write`, Codex's
  * `apply_patch`) opening on their diff (`TFileEditCall`), the task list (`TodoWrite`, an ACP
- * plan, Codex's `update_plan`) drawn as its checklist and kept in view (`TTaskListCall`), and for the steps where
+ * plan, Codex's `update_plan`: `TTaskListCall`, a card when the list is news as a whole, else a step of its run
+ * opening on what changed), and for the steps where
  * the agent turns to the person: `AskUserQuestion`, `EnterPlanMode` and `ExitPlanMode`. A plan sent back or a question
  * left unanswered comes back from the CLI as a failed call; those two read as what
  * happened (`declined`), not as an error.
@@ -26,6 +27,7 @@ import TWebSearchCall from './TWebSearchCall.vue';
 import TWebFetchCall from './TWebFetchCall.vue';
 import TFileEditCall from './TFileEditCall.vue';
 import TTaskListCall from './TTaskListCall.vue';
+import { readTaskList } from '../../headless/task-list';
 import type { ToolStepDescriber } from './tool-steps';
 import { toolResultText } from './tool-views';
 import { inputString, parseWebSearchResult, webFetchTarget, WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from './web-tools';
@@ -155,17 +157,19 @@ export const describeCodeSearch: ToolStepDescriber = (toolCall, t) => ({
   subject: inputString(toolCall.input, 'pattern'),
 });
 
-/** "Updated the tasks": the list itself stays in view where it was written. */
-export const describeTaskList: ToolStepDescriber = (_toolCall, t) => ({
-  kind: 'task-list',
-  running: t.turn.taskListUpdated,
-  done: t.turn.taskListUpdated,
-  failed: t.turn.taskListUpdated,
-  subject: null,
-});
+/** "Updated tasks", or "Cleared the task list" for a list emptied. */
+export const describeTaskList: ToolStepDescriber = (toolCall, t) => {
+  const cleared = readTaskList(toolCall)?.length === 0;
+  const words = cleared ? t.turn.taskListCleared : t.turn.taskListUpdated;
+  return { kind: cleared ? 'task-list-cleared' : 'task-list', running: words, done: words, failed: words, subject: null };
+};
 
-/** A task-list call: drawn as its list (`TTaskListCall`), kept in view under its run's line. */
-const TASK_LIST_ENTRY = { component: TTaskListCall, describe: describeTaskList, alwaysVisible: true } as const;
+/**
+ * A task-list call (`TTaskListCall`). Not `alwaysVisible`: whether it shows whole under its run's line depends on the
+ * lists before it (`taskListPresentation`), which `TToolRun` judges. A product that registers `alwaysVisible` for
+ * these names overrides that.
+ */
+const TASK_LIST_ENTRY = { component: TTaskListCall, describe: describeTaskList } as const;
 
 export const BUILT_IN_TOOL_RENDERERS: ToolRendererMap = Object.freeze({
   [WEB_SEARCH_TOOL]: { component: TWebSearchCall, describe: describeWebSearch },

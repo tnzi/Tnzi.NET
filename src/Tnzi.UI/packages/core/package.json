@@ -1,6 +1,6 @@
 {
   "name": "@tnzi/core",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Vue-reactive core for Tnzi.NET frontend — types, HTTP client, state managers, headless controllers, and adapter interfaces.",
   "type": "module",
   "main": "./dist/index.cjs",

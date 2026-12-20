@@ -3,9 +3,10 @@
  * @experimental
  * TTaskDock - the agent's latest task list, docked above the composer as one line: "Tasks 3/7" and the item in
  * progress (in its in-progress words), opening on the whole checklist. `TChatApp` shows it first in the band above
- * the composer (task list, queued messages, cards) for `dockedTaskList(messages)`: the latest list while the turn
- * that wrote it runs (waiting on a card included), gone once that turn ends, finished or not; the list itself stays
- * in the transcript. The item in progress turns only while `running`.
+ * the composer (task list, queued messages, cards) for `dockedTaskList(messages)`: the latest list while the run
+ * that wrote it goes on (waiting on a card, and a message it took in mid-turn, included), gone once that run ends,
+ * finished or not; the transcript keeps the list where it was written (`TTaskListCall`). The item in progress turns only while `running`, and reads in
+ * its in-progress words here only: in the transcript every item reads as its content.
  */
 import { computed, ref } from 'vue'
 import { Icon } from '@iconify/vue'
@@ -41,7 +42,7 @@ const label = computed(() => formatAiMessage(t.value.turn.tasksProgress, { count
       <Icon icon="lucide:chevron-up" class="t-task-dock__chevron" aria-hidden="true" />
     </button>
     <div v-if="open" class="t-task-dock__list t-ai-scroll">
-      <TTaskChecklist :items="items" :running="running" />
+      <TTaskChecklist :items="items" :running="running" in-progress-words />
     </div>
   </section>
 </template>

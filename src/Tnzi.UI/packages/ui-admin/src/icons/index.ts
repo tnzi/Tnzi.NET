@@ -32,7 +32,7 @@
 import { _api, addCollection, type IconifyJSON } from '@iconify/vue'
 import { getIcons } from '@iconify/utils'
 
-/** Every Iconify name `@tnzi/ui-admin` and its @tnzi dependencies can render (607 names, 6 collections). */
+/** Every Iconify name `@tnzi/ui-admin` and its @tnzi dependencies can render (611 names, 6 collections). */
 export const tnziIconNames: readonly string[] = [
   'line-md:menu-fold-left',
   'line-md:menu-fold-right',
@@ -94,7 +94,9 @@ export const tnziIconNames: readonly string[] = [
   'lucide:file-type',
   'lucide:file-video',
   'lucide:folder',
+  'lucide:folder-input',
   'lucide:folder-open',
+  'lucide:folder-plus',
   'lucide:forward',
   'lucide:gauge',
   'lucide:git-branch',
@@ -123,6 +125,7 @@ export const tnziIconNames: readonly string[] = [
   'lucide:minimize-2',
   'lucide:minus',
   'lucide:monitor',
+  'lucide:monitor-smartphone',
   'lucide:octagon-pause',
   'lucide:palette',
   'lucide:panel-left',
@@ -140,6 +143,7 @@ export const tnziIconNames: readonly string[] = [
   'lucide:reply',
   'lucide:rotate-ccw',
   'lucide:search',
+  'lucide:search-x',
   'lucide:send',
   'lucide:settings',
   'lucide:settings-2',

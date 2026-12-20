@@ -5,6 +5,9 @@
  * and the page sheets presented over it (`MobileRoute.sheet`, see
  * `createMobileStacks`).
  *
+ * The browser history follows the page stack (`historyEntries`): a pushed
+ * page adds an entry, a back of one page goes back one, the rest replace.
+ *
  * Which pages start a stack is `isRoot` (default: the routes flagged
  * `root`). Opening the app on a pushed page's address builds the pages under
  * it: its `parent` chain (`MobileRoute.parent`), or `home` when it names
@@ -22,10 +25,10 @@
 import { computed, getCurrentInstance, onBeforeUnmount, provide, shallowRef } from 'vue';
 import { EngineView } from '../../engine/components';
 import { toEngineRoutes } from '../../engine/routes';
-import { gateViewNavigation, restoreViewStack, whenViewLands, type GatedView } from '../../engine/navigation';
+import { endSwipeBackOnCancel, gateViewNavigation, restoreViewStack, whenViewLands, type GatedView } from '../../engine/navigation';
 import { currentPage, pageFacts, setPanelSwipe } from '../../engine/shell';
 import type { EngineObject } from '../../engine/framework7';
-import { connectRouterSync, sameMobileUrl, type ConnectableRouter } from '../../headless/router-sync';
+import { connectRouterSync, sameMobileUrl, type ConnectableRouter, type ViewChangeCause } from '../../headless/router-sync';
 import { mobileParentChain, rootMatcherFromRoutes, routeTitleOf, sheetGroupOf, type MobileRoute } from '../../headless/mobile-routes';
 import { createViewTitles } from '../../headless/view-titles';
 import { createMobileStacks, type MobileStack } from '../../headless/mobile-stacks';
@@ -48,6 +51,13 @@ const props = withDefaults(defineProps<{
   swipeBack?: boolean;
   /** Which drawer's swipe follows the root / pushed rule. */
   panelSide?: 'left' | 'right';
+  /**
+   * The browser history follows the page stack: a pushed page adds an entry
+   * and going back one page goes back one entry, so the browser's own back
+   * (Android's back button, Safari's edge swipe) goes to the previous page.
+   * False: every change replaces the entry (the history never grows).
+   */
+  historyEntries?: boolean;
 }>(), {
   router: undefined,
   isRoot: undefined,
@@ -55,6 +65,7 @@ const props = withDefaults(defineProps<{
   url: undefined,
   swipeBack: true,
   panelSide: 'left',
+  historyEntries: true,
 });
 
 const emit = defineEmits<{
@@ -89,7 +100,11 @@ const initialUnder = isRoot(initialUrl) || sameMobileUrl(initialUrl, props.home)
 
 const mainView = shallowRef<EngineObject | null>(null);
 let mainNav: GatedView | null = null;
+/** Drops the start page's stack restore while it still waits (see `restoreViewStack`). */
+let dropInitialRestore: (() => void) | null = null;
 let sheetNav: GatedView | null = null;
+/** Stops ending the sheet view's swipe back on `touchcancel` (see `endSwipeBackOnCancel`). */
+let stopSheetCancel: (() => void) | null = null;
 const cleanups: Array<() => void> = [];
 /** Drops the pending deep link's stack restore (see `openDeepLink`). */
 let dropLanding: (() => void) | null = null;
@@ -111,7 +126,7 @@ const mainStack: MobileStack = {
   currentUrl: () => mainNav?.currentUrl() ?? initialUrl,
   history: () => mainNav?.history() ?? [initialUrl],
   navigate: (url, options) => mainNav?.navigate(url, options),
-  back: () => mainNav?.back(),
+  back: (options) => mainNav?.back(options),
   updateUrl: (url) => {
     mainNav?.updateCurrentUrl(url);
     followHistory();
@@ -150,14 +165,18 @@ function onSheetViewInit(key: number, instance: EngineObject): void {
     back: () => stacks.backFromSheet(),
   });
   restoreViewStack(instance, current.under);
-  instance.router.on('routeChange', (route: EngineObject) => {
-    if (sheet.value?.key === key) stacks.sheetChanged(String(route?.url ?? ''));
+  stopSheetCancel?.();
+  stopSheetCancel = endSwipeBackOnCancel(instance);
+  const announceSheet = announcerFor(instance, (url, cause) => {
+    if (sheet.value?.key === key) stacks.sheetChanged(url, cause);
   });
+  instance.router.on('routeChange', (route: EngineObject) => announceSheet(route, false));
+  instance.router.on('routeChanged', (route: EngineObject) => announceSheet(route, true));
   stacks.sheetReady({
     currentUrl: () => sheetNav?.currentUrl(),
     history: () => sheetNav?.history() ?? [],
     navigate: (url, options) => sheetNav?.navigate(url, options),
-    back: () => sheetNav?.back(),
+    back: (options) => sheetNav?.back(options),
     updateUrl: (url) => sheetNav?.updateCurrentUrl(url),
   });
 }
@@ -166,6 +185,8 @@ function onSheetClosed(key: number): void {
   if (sheet.value?.key !== key) return;
   sheetNav?.dispose();
   sheetNav = null;
+  stopSheetCancel?.();
+  stopSheetCancel = null;
   sheet.value = null;
   stacks.sheetClosed();
   const page = currentPage(mainView.value);
@@ -173,6 +194,48 @@ function onSheetClosed(key: number): void {
 }
 
 // --- the main view ----------------------------------------------------------
+
+/**
+ * The engine reports a route change before it updates its history on a
+ * push (and after, on a back). The address sync tells a push from a back
+ * and a replace by the history, so it hears of the change once the engine's
+ * navigation step is over.
+ */
+function afterEngineHistory(run: () => void): void {
+  queueMicrotask(() => {
+    if (!unmounted) run();
+  });
+}
+
+/**
+ * Announce a view's route changes once its history has them. A swipe back
+ * reports the page under as current when the finger lifts, but takes the
+ * page off its history only when the slide has ended (and reports that with
+ * `routeChanged`): announced at the lift, the change would read as a
+ * replace. `ended`: the navigation is over (`routeChanged`), announce it
+ * whatever the history says. Each place is announced once.
+ */
+function announcerFor(view: EngineObject, announce: (url: string, cause?: ViewChangeCause) => void): (route: EngineObject, ended: boolean) => void {
+  let last = '';
+  let swiped = false;
+  // Emitted right before `routeChanged` when a swipe back takes the view back.
+  view?.router?.on?.('swipebackAfterChange', () => {
+    swiped = true;
+  });
+  return (route, ended) => {
+    const url = String(route?.url ?? '');
+    const cause: ViewChangeCause | undefined = ended && swiped ? 'swipe' : undefined;
+    if (ended) swiped = false;
+    afterEngineHistory(() => {
+      const history: string[] = view?.router?.history ?? [];
+      if (!ended && !sameMobileUrl(history[history.length - 1], url)) return;
+      const key = `${url}\n${history.join('\n')}`;
+      if (key === last) return;
+      last = key;
+      announce(url, cause);
+    });
+  };
+}
 
 function swipeRule(page: EngineObject): boolean {
   const facts = pageFacts(page);
@@ -202,23 +265,29 @@ function onViewInit(instance: EngineObject): void {
     followHistory();
     if (!sheet.value) setPanelSwipe(props.panelSide, swipeRule(page));
   };
-  // `routeChange`, not `routeChanged`: the engine emits the latter only at
-  // the end of an animated push or back, never for a stack replaced by a
-  // root navigation, which vue-router must follow as well.
-  const onRouteChanged = (route: EngineObject) => {
+  // Both: `routeChanged` comes only at the end of an animated push or back
+  // (a swipe back's included), never for a stack replaced by a root
+  // navigation, which vue-router must follow as well.
+  const announceMain = announcerFor(instance, (url, cause) => {
     followHistory();
-    stacks.mainChanged(String(route?.url ?? ''));
-  };
+    stacks.mainChanged(url, cause);
+  });
+  const onRouteChange = (route: EngineObject) => announceMain(route, false);
+  const onRouteChanged = (route: EngineObject) => announceMain(route, true);
   engineRouter.on('pageBeforeIn', onBeforeIn);
   engineRouter.on('pageAfterIn', onAfterIn);
-  engineRouter.on('routeChange', onRouteChanged);
+  engineRouter.on('routeChange', onRouteChange);
+  engineRouter.on('routeChanged', onRouteChanged);
+  cleanups.push(endSwipeBackOnCancel(instance));
   cleanups.push(() => {
     engineRouter.off('pageBeforeIn', onBeforeIn);
     engineRouter.off('pageAfterIn', onAfterIn);
-    engineRouter.off('routeChange', onRouteChanged);
+    engineRouter.off('routeChange', onRouteChange);
+    engineRouter.off('routeChanged', onRouteChanged);
   });
 
-  restoreViewStack(instance, initialUnder);
+  dropInitialRestore = restoreViewStack(instance, initialUnder, initialUrl);
+  cleanups.push(() => dropInitialRestore?.());
   followHistory();
   if (requestedSheet) stacks.openDeep(requested);
 
@@ -232,7 +301,7 @@ function onViewInit(instance: EngineObject): void {
     if (unmounted) return;
     const now = syncRouter.currentRoute.value.fullPath;
     if (!sameMobileUrl(now, requested)) openDeepLink(now);
-    const { disconnect } = connectRouterSync(stacks.view, listener => stacks.subscribe(listener), syncRouter, isRoot);
+    const { disconnect } = connectRouterSync(stacks.view, listener => stacks.subscribe(listener), syncRouter, isRoot, { historyEntries: props.historyEntries });
     cleanups.push(disconnect);
   };
   const ready = syncRouter.isReady?.();
@@ -248,6 +317,9 @@ function openDeepLink(url: string): void {
   }
   const view = mainView.value;
   if (!view || !mainNav) return;
+  // The start page's stack, still waiting for the view to be free, is not this page's.
+  dropInitialRestore?.();
+  dropInitialRestore = null;
   if (isRoot(url) || sameMobileUrl(url, props.home)) {
     mainNav.navigate(url, { reloadAll: true, animate: false });
     return;
@@ -270,6 +342,8 @@ onBeforeUnmount(() => {
   cleanups.splice(0).forEach(fn => fn());
   sheetNav?.dispose();
   sheetNav = null;
+  stopSheetCancel?.();
+  stopSheetCancel = null;
   mainNav = null;
   mainView.value = null;
 });

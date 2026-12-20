@@ -110,28 +110,56 @@ export function rootMatcherFromRoutes(routes: readonly MobileRoute[]): (path: st
 
 interface CompiledPattern {
   re: RegExp;
+  /** Param names, in the order of the named groups `p0`, `p1`... */
   names: string[];
 }
 
 const compiled = new Map<string, CompiledPattern>();
 
+/** `:name`, `:name(regex)`, each with an optional `?`, `*` or `+` (vue-router's syntax). */
+const PARAM_SEGMENT = /^:([A-Za-z_$][\w$]*)(?:\((.*)\))?([?*+])?$/;
+
+/**
+ * A route path as a RegExp over a decoded path. Each segment matches with
+ * its leading slash, so an optional or repeated param can take its slash
+ * with it:
+ *
+ * - `:id` one segment; `:id(\\d+)` one segment matching the regex;
+ * - `:id?` an optional segment; `:parts+` one or more segments, `:parts*`
+ *   zero or more (the param is the segments joined with `/`);
+ * - `:path(.*)` (or `:path(.*)*`) the rest of the address, slashes and all:
+ *   `/library/drive/:path(.*)` matches `/library/drive/a/b` with
+ *   `path = 'a/b'`;
+ * - `*` or `(.*)` alone: anything from there on, unnamed.
+ */
 function compilePattern(pattern: string): CompiledPattern {
   const known = compiled.get(pattern);
   if (known) return known;
   const names: string[] = [];
-  const escaped = pattern
+  const pieces = pattern
     .replace(/\/$/, '')
     .split('/')
+    .filter((seg, i) => i > 0 || seg !== '')
     .map((seg) => {
-      if (seg.startsWith(':')) {
-        names.push(seg.slice(1).replace(/[?*+]$/, ''));
-        return '([^/]+)';
+      const param = PARAM_SEGMENT.exec(seg);
+      if (param) {
+        const group = `p${names.length}`;
+        names.push(param[1]!);
+        const body = param[2] ?? '[^/]+';
+        // A custom regex may hold groups of its own: they must not count.
+        const inner = body.replace(/\\.|\((?!\?)/g, m => (m === '(' ? '(?:' : m));
+        switch (param[3]) {
+          case '?': return `(?:/(?<${group}>${inner}))?`;
+          case '+': return `/(?<${group}>${inner}(?:/${inner})*)`;
+          case '*': return `(?:/(?<${group}>${inner}(?:/${inner})*))?`;
+          default: return `/(?<${group}>${inner})`;
+        }
       }
-      if (seg === '*' || seg === '(.*)') return '.*';
-      return decodeMobilePath(seg).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (seg === '*' || seg === '(.*)') return '/.*';
+      return `/${decodeMobilePath(seg).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`;
     })
-    .join('/');
-  const result = { re: new RegExp(`^${escaped || ''}/?$`), names };
+    .join('');
+  const result = { re: new RegExp(`^${pieces}/?$`), names };
   compiled.set(pattern, result);
   return result;
 }
@@ -156,7 +184,7 @@ export function matchMobileRoute(routes: readonly MobileRoute[], url: string): {
     if (!m) continue;
     const params: Record<string, string> = {};
     names.forEach((name, i) => {
-      params[name] = m[i + 1] ?? '';
+      params[name] = m.groups?.[`p${i}`] ?? '';
     });
     return {
       route,

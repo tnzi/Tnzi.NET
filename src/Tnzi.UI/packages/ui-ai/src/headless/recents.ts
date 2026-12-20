@@ -63,6 +63,18 @@ export const DEFAULT_RECENTS_PREFERENCES: RecentsPreferences = Object.freeze({
   groupBy: 'none',
 });
 
+/**
+ * Whether the list is set other than by default: a status other than Active, a
+ * last-activity window, grouping or a sort changed. Its filter button shows it
+ * as applied, so a person sees why conversations may be missing.
+ */
+export function isRecentsFiltered(preferences: RecentsPreferences | null | undefined): boolean {
+  if (!preferences) return false;
+  const d = DEFAULT_RECENTS_PREFERENCES;
+  return preferences.status !== d.status || preferences.lastActivity !== d.lastActivity
+    || preferences.sort !== d.sort || preferences.groupBy !== d.groupBy;
+}
+
 /** Default localStorage key of the preferences (`useChatThreads({ recentsStorageKey })`). */
 export const RECENTS_STORAGE_KEY = 'tnzi-ui-ai-recents';
 

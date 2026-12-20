@@ -21,6 +21,10 @@
  * the keyboard (the menu key, Shift+F10), the event has no pointer position;
  * the menu then opens under the start of the element that has focus.
  *
+ * A `TMenuSubmenu` entry opens a submenu, as the account menu's do: beside
+ * the menu with a mouse (on hover or a click), in its place under a back row
+ * on a touch or narrow screen; Right / Enter open it, Left / Escape close it.
+ *
  * Keyboard and closing, as `TDropdownMenu`: opening moves focus to the first
  * entry (not on a touch screen); Up / Down / Home / End move; Escape closes it
  * and focus goes back to where it was before it opened; Tab closes it and
@@ -28,9 +32,10 @@
  * and the window losing focus close it too.
  */
 import type { MenuWidth } from './menu-width'
-import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, provide, ref, watch } from 'vue'
 import TPopoverMenu from './TPopoverMenu.vue'
-import { afterMenuPlaced, createMenuKeydown, isTouchScreen, menuItems } from './menu-keys'
+import { afterMenuPlaced, createMenuKeydown, isTouchScreen } from './menu-keys'
+import { createMenuSubmenuHost, MENU_SUBMENU_HOST } from './menu-submenu'
 
 const props = withDefaults(
   defineProps<{
@@ -83,7 +88,24 @@ function close(returnFocus = true): void {
   if (returnFocus && target) void nextTick(() => target.isConnected && target.focus())
 }
 
-const onKeydown = createMenuKeydown({ root: () => root.value, isOpen: () => open.value, close })
+const submenus = createMenuSubmenuHost({ menuOpen: open, root: () => root.value })
+provide(MENU_SUBMENU_HOST, submenus.host)
+
+const onMenuKeydown = createMenuKeydown({
+  root: () => root.value,
+  isOpen: () => open.value,
+  close,
+  items: submenus.levelItems,
+})
+function onKeydown(event: KeyboardEvent): void {
+  if (!open.value) return
+  if (submenus.onKeydown(event)) {
+    event.preventDefault()
+    event.stopPropagation()
+    return
+  }
+  onMenuKeydown(event)
+}
 
 /* A press outside (a right click elsewhere too), a scroll of what is under it
    or the window losing focus closes it, as the system's menus do. */
@@ -122,7 +144,7 @@ watch(open, async (isOpen) => {
   await nextTick()
   if (isTouchScreen()) return
   afterMenuPlaced(() => {
-    if (open.value) menuItems(root.value)[0]?.focus()
+    if (open.value) submenus.levelItems()[0]?.focus()
   })
 })
 
@@ -141,6 +163,8 @@ defineExpose({ openAt, close: () => close(false) })
       :max-width="props.maxWidth"
       :label="props.label"
       data-context-menu
+      :data-menu-drilled="submenus.drilledId.value === null ? undefined : ''"
+      v-on="submenus.menuListeners"
     >
       <slot :close="() => close()" />
     </TPopoverMenu>
@@ -150,5 +174,10 @@ defineExpose({ openAt, close: () => close(false) })
 <style scoped>
 .t-context-menu {
   display: contents;
+}
+/* A submenu opened in the menu's place: only it (its back row and its
+   entries) is drawn, not the menu's heading or other entries. */
+.t-context-menu :deep(.t-popover-menu[data-menu-drilled] > :not(.t-menu-submenu--drilled)) {
+  display: none;
 }
 </style>

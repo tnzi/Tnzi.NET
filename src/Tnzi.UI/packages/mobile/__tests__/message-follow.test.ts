@@ -35,6 +35,12 @@ function area(contentHeight: number) {
       top = Math.max(0, Math.min(v, Math.max(0, height - VIEW)))
       scroller.dispatchEvent(new Event('scroll'))
     },
+    /** A script scrolls (`scrollTo`): the position changes now, its scroll event comes a frame later. */
+    scriptScrollsTo(v: number) {
+      top = Math.max(0, Math.min(v, Math.max(0, height - VIEW)))
+    },
+    /** The scroll event of `scriptScrollsTo`, arriving. */
+    scrollEventArrives() { scroller.dispatchEvent(new Event('scroll')) },
     /** A message at `at` px in the content, `h` tall (layout offsets; its box is off by a slide-in transform). */
     message(at: number, h = 100) {
       const el = document.createElement('div')
@@ -258,6 +264,174 @@ describe('createMessageFollow', () => {
 
     await addMessage(a)
     f.run(400)
+    expect(a.top).toBe(1400)
+  })
+})
+
+describe('createMessageFollow: content growing in place, and where the reader is', () => {
+  /** Size observation the test fires by hand (`resized()`), as a ResizeObserver would. */
+  function sizes() {
+    let changed: (() => void) | null = null
+    return {
+      observeSize: (_targets: readonly Element[], cb: () => void) => { changed = cb; return () => { changed = null } },
+      resized: () => changed?.(),
+      get watching() { return changed !== null },
+    }
+  }
+
+  it('stays at the newest edge while the newest message grows (a reply streaming in)', () => {
+    const a = area(2000)
+    const s = sizes()
+    const follow = createMessageFollow({ ...frames(), observeSize: s.observeSize })
+    follow.attach(a.scroller, a.list)
+    follow.scrollToNewest()
+    expect(a.top).toBe(1400)
+    for (let i = 0; i < 5; i++) {
+      a.grow(24)
+      s.resized()
+      expect(a.top).toBe(1400 + 24 * (i + 1))
+    }
+    expect(follow.atEnd.value).toBe(true)
+    expect(follow.distanceFromEnd.value).toBe(0)
+  })
+
+  it('never pulls a reader who scrolled up, even with onlyOnEdge off', () => {
+    const a = area(2000)
+    const s = sizes()
+    const follow = createMessageFollow({ ...frames(), observeSize: s.observeSize, onlyOnEdge: () => false })
+    follow.attach(a.scroller, a.list)
+    a.readerScrollsTo(300)
+    a.grow(240)
+    s.resized()
+    expect(a.top).toBe(300)
+    expect(follow.atEnd.value).toBe(false)
+    expect(follow.distanceFromEnd.value).toBe(2240 - 600 - 300)
+  })
+
+  it('does not grow-follow while paused or after a reveal', () => {
+    const a = area(2000)
+    const s = sizes()
+    const follow = createMessageFollow({ ...frames(), observeSize: s.observeSize })
+    follow.attach(a.scroller, a.list)
+    follow.scrollToNewest()
+    follow.suspend()
+    a.grow(100)
+    s.resized()
+    expect(a.top).toBe(1400)
+    follow.resume()
+    follow.reveal(a.message(1000))
+    a.grow(100)
+    s.resized()
+    expect(a.top).toBe(1000)
+  })
+
+  it('a change deep inside the list (messages wrapped in layers) keeps the edge without a size observer', async () => {
+    const a = area(2000)
+    const follow = createMessageFollow({ ...frames(), observeSize: () => () => undefined })
+    const wrapper = document.createElement('section')
+    a.list.appendChild(wrapper)
+    follow.attach(a.scroller, a.list)
+    follow.scrollToNewest()
+    a.grow(150)
+    wrapper.appendChild(document.createElement('p'))
+    await new Promise((done) => setTimeout(done, 0))
+    expect(a.top).toBe(1550)
+  })
+
+  it('atEnd follows the reader, and holds during a glide to the newest edge', async () => {
+    const a = area(2000)
+    const f = frames()
+    const follow = createMessageFollow({ ...f, observeSize: () => () => undefined })
+    follow.attach(a.scroller, a.list)
+    a.readerScrollsTo(1400)
+    expect(follow.atEnd.value).toBe(true)
+    a.readerScrollsTo(1000)
+    expect(follow.atEnd.value).toBe(false)
+    expect(follow.distanceFromEnd.value).toBe(400)
+    follow.resume({ scroll: true, animate: true })
+    f.run(32)
+    expect(follow.atEnd.value).toBe(true)
+    f.run(400)
+    expect(a.top).toBe(1400)
+    expect(follow.distanceFromEnd.value).toBe(0)
+  })
+
+  it('detach stops the size observation', () => {
+    const a = area(2000)
+    const s = sizes()
+    const follow = createMessageFollow({ ...frames(), observeSize: s.observeSize })
+    const detach = follow.attach(a.scroller, a.list)
+    expect(s.watching).toBe(true)
+    detach()
+    expect(s.watching).toBe(false)
+  })
+})
+
+describe('createMessageFollow: a reader moving before their scroll event arrives', () => {
+  it('a script scrolling up, then a reply growing in the same frame: the reader stays', () => {
+    const a = area(2000)
+    let resized: () => void = () => undefined
+    const follow = createMessageFollow({ ...frames(), observeSize: (_t, cb) => { resized = cb; return () => undefined } })
+    follow.attach(a.scroller, a.list)
+    follow.scrollToNewest()
+    a.scriptScrollsTo(800)
+    a.grow(120)
+    resized()
+    expect(a.top).toBe(800)
+    a.scrollEventArrives()
+    expect(follow.atEnd.value).toBe(false)
+  })
+
+  it('a script scrolling up, then a new message in the same frame: no glide', async () => {
+    const a = area(2000)
+    const f = frames()
+    const follow = createMessageFollow({ ...f, observeSize: () => () => undefined })
+    follow.attach(a.scroller, a.list)
+    follow.scrollToNewest()
+    a.scriptScrollsTo(800)
+    await addMessage(a)
+    f.run(400)
+    expect(a.top).toBe(800)
+  })
+
+  it('a scroll during the glide that the glide did not make cancels it', async () => {
+    const a = area(2000)
+    const f = frames()
+    const follow = createMessageFollow({ ...f, observeSize: () => () => undefined })
+    follow.attach(a.scroller, a.list)
+    follow.scrollToNewest()
+    await addMessage(a)
+    f.run(48)
+    a.readerScrollsTo(500)
+    f.run(400)
+    expect(a.top).toBe(500)
+    expect(follow.atEnd.value).toBe(false)
+  })
+
+  it('a script scrolling during the glide cancels it before its scroll event arrives', async () => {
+    const a = area(2000)
+    const f = frames()
+    const follow = createMessageFollow({ ...f, observeSize: () => () => undefined })
+    follow.attach(a.scroller, a.list)
+    follow.scrollToNewest()
+    await addMessage(a)
+    f.run(48)
+    a.scriptScrollsTo(500)
+    f.run(400)
+    expect(a.top).toBe(500)
+  })
+
+  it('changes inside the area\'s own chrome (data-tnzi-follow-ignore) are not content', async () => {
+    const a = area(2000)
+    const follow = createMessageFollow({ ...frames(), observeSize: () => () => undefined })
+    const chrome = document.createElement('div')
+    chrome.setAttribute('data-tnzi-follow-ignore', '')
+    a.list.appendChild(chrome)
+    follow.attach(a.scroller, a.list)
+    follow.scrollToNewest()
+    a.grow(150)
+    chrome.appendChild(document.createElement('button'))
+    await new Promise((done) => setTimeout(done, 0))
     expect(a.top).toBe(1400)
   })
 })

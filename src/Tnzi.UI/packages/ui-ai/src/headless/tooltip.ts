@@ -19,8 +19,11 @@
  *   control (its click and the system's long-press menu are swallowed). A
  *   short tap shows nothing and acts as before. `touch: 'none'` turns this
  *   off for one control (one whose long press means something else);
- * - closes on a press, on leave, on blur, on scroll and on Escape (WCAG
- *   1.4.13: dismissible without moving focus);
+ * - closes on a press, on leave, on blur, on Escape (WCAG 1.4.13:
+ *   dismissible without moving focus) and on a scroll that can move the
+ *   control: the page's or one of its ancestors'. A scroll inside the control
+ *   leaves it where it is (a truncated title that `title-reveal.ts` slides
+ *   sideways under the pointer), so it leaves the tooltip open too;
  * - is drawn `position: fixed` on `<body>`, on the tooltip layer
  *   (`--tnzi-ai-z-tooltip`), so an `overflow: hidden` rail or sidebar cannot
  *   clip it; it goes on the requested side, else the side the nearest
@@ -125,6 +128,17 @@ export function normalizeTooltip(value: TooltipValue): TooltipOptions | null {
   return typeof text === 'string' && text.trim() !== '' ? options : null
 }
 
+/**
+ * Whether a scroll of `target` can move `anchor` on screen: the document (or
+ * the window) scrolled, or an element holding `anchor` did. A scroll of the
+ * anchor itself, of an element inside it, or of one beside it cannot.
+ */
+function scrollMovesAnchor(target: EventTarget | null, anchor: Element): boolean {
+  if (!(target instanceof Node)) return true
+  if (target.nodeType === Node.DOCUMENT_NODE) return true
+  return target !== anchor && target.contains(anchor)
+}
+
 /* ── The shared bubble ─────────────────────────────────────────────────── */
 
 let bubble: HTMLDivElement | null = null
@@ -207,7 +221,7 @@ export function createTooltip(anchor: HTMLElement, value: TooltipValue): Tooltip
     placeBubble(element, anchor, tooltipSide(anchor, options.side))
     element.dataset.open = ''
     document.addEventListener('keydown', onKeydown, true)
-    window.addEventListener('scroll', hide, true)
+    window.addEventListener('scroll', onScroll, true)
   }
 
   function hide(): void {
@@ -221,7 +235,7 @@ export function createTooltip(anchor: HTMLElement, value: TooltipValue): Tooltip
     lastHiddenAt = Date.now()
     if (bubble) delete bubble.dataset.open
     document.removeEventListener('keydown', onKeydown, true)
-    window.removeEventListener('scroll', hide, true)
+    window.removeEventListener('scroll', onScroll, true)
   }
 
   function schedule(): void {
@@ -290,6 +304,13 @@ export function createTooltip(anchor: HTMLElement, value: TooltipValue): Tooltip
   }
   function onKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') hide()
+  }
+  /* Only a scroll that can move the control takes the bubble off it: the
+     document's, or an element's that holds the control. A scroll of the
+     control itself or of something inside it, or of an unrelated scroller,
+     leaves the control (and so the bubble's place) where it is. */
+  function onScroll(event: Event): void {
+    if (scrollMovesAnchor(event.target, anchor)) hide()
   }
 
   anchor.addEventListener('pointerenter', onEnter)

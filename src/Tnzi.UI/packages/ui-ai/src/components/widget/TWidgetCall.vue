@@ -185,7 +185,7 @@ function download(): void {
   transition: opacity var(--tnzi-ai-duration-fast) var(--tnzi-ai-easing);
 }
 .t-widget:hover .t-widget__actions,
-.t-widget__actions:focus-within {
+.t-widget__actions:has(:focus-visible) {
   opacity: 1;
 }
 @media (hover: none) {

@@ -163,6 +163,13 @@ export default {
   colors: {
     red: 'Red', orange: 'Orange', yellow: 'Yellow', green: 'Green', mint: 'Mint', teal: 'Teal',
     cyan: 'Cyan', blue: 'Blue', indigo: 'Indigo', purple: 'Purple', pink: 'Pink', brown: 'Brown', gray: 'Gray',
+    /** The swatch picker's cell that opens a colour of the person's own. */
+    custom: 'Custom colour',
+  },
+
+  // Conversation area (the phone's TMobileMessages)
+  messages: {
+    latest: 'Back to latest',
   },
 
   // Date and time row (the phone's TMobileDateTimeRow)

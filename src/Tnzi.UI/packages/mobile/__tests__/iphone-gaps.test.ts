@@ -142,8 +142,9 @@ describe('attributes reach the input and the button', () => {
   it('splitFieldAttrs / syncElementAttrs', () => {
     expect(splitFieldAttrs({ class: 'a', style: 'b', onKeydown: 1, maxlength: 3 })).toEqual({ root: { class: 'a', style: 'b', onKeydown: 1 }, field: { maxlength: 3 } })
     const el = document.createElement('input')
-    let written = syncElementAttrs(el, { required: true, 'data-x': 1, gone: false }, [])
+    let written = syncElementAttrs(el, { required: true, 'data-x': 1, gone: null, hidden: false }, [])
     expect(el.getAttribute('required')).toBe('')
+    expect(el.hasAttribute('hidden')).toBe(false)
     expect(written).toEqual(['required', 'data-x'])
     written = syncElementAttrs(el, {}, written)
     expect(el.hasAttribute('required')).toBe(false)

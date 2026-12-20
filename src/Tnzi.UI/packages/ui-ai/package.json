@@ -1,6 +1,6 @@
 {
   "name": "@tnzi/ui-ai",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Tnzi AI components - chat, agent visualization, and workflow builder for AI-powered applications.",
   "type": "module",
   "sideEffects": [

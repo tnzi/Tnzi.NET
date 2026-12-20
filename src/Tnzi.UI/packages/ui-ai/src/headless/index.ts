@@ -331,6 +331,7 @@ export {
   formatRecentActivity,
   formatRecentsMonth,
   groupThreadsByDate,
+  isRecentsFiltered,
   matchesRecentsStatus,
   normalizeRecentsPreferences,
   readRecentsPreferences,
@@ -501,7 +502,10 @@ export {
 export type { ControlSize, ControlScope, ConfigScopeAttrs, AiConfigOptions } from './control-config';
 export { createReadAloud, provideReadAloud, useReadAloud, createBrowserTts, readableText, READ_ALOUD_KEY } from './read-aloud';
 export type { TtsAdapter, TtsSpeakOptions, ReadAloudController, BrowserTtsOptions } from './read-aloud';
-export { formatRelativeTime, formatFullDateTime, useRelativeClock } from './relative-time';
+export { formatRelativeTime, formatFullDateTime, formatActivityTime, ACTIVITY_RELATIVE_LIMIT_MS, useRelativeClock } from './relative-time';
+export { lastActiveAt, threadActivityTooltip } from './thread-activity';
+export { readSectionCollapsed, writeSectionCollapsed } from './section-fold';
+export type { ActivityTimes } from './thread-activity';
 export { CONTENT_PAGE_WIDTHS, CONTENT_PAGE_KEY, CONTENT_PAGE_SHELL_KEY, provideContentPageVariant, useContentPageVariant, provideContentPageShell, useContentPageShell, contentPageMaxWidth } from './content-page';
 export type { ContentPageVariant, ContentPageWidth, ContentPageShell } from './content-page';
 export { useInfiniteList } from './useInfiniteList';
@@ -514,8 +518,12 @@ export { SECTION_PAGE_KEY, groupSections, hasSectionBadge, provideSectionPage, u
 export type { SectionPageSection, SectionPageGroup, SectionPageContext, SectionAddressRouter, UseSectionAddressOptions } from './section-page';
 export { summarizeNavBadges, formatNavCount, readCollapsedGroups, writeCollapsedGroups } from './nav-group-summary';
 export type { NavGroupSummary, NavBadgeLike, NavSummaryTone } from './nav-group-summary';
-export { applyNavMove, canApplyNavMove, navMoveChoices, isNavItemMovable, dropIndexAt } from './nav-reorder';
-export type { NavMove, NavMoveChoices, ReorderableGroup, ReorderableItem } from './nav-reorder';
+export { applyNavMove, canApplyNavMove, navMoveChoices, isNavItemMovable, isNavItemDraggable, dropIndexAt, navDragTarget, navDragShifts, navDragPitch, applyNavGroupMove, canApplyNavGroupMove, navGroupMoveChoices, navGroupDragIndex, navGroupDragShifts } from './nav-reorder';
+export type { NavMove, NavMoveChoices, ReorderableGroup, ReorderableItem, NavDragBlock, NavDragLayout, NavDragTarget, NavDragShifts, NavGroupMove, NavGroupDragBlock } from './nav-reorder';
+export { arrangeNavLayout, readNavLayout, deleteNavLayoutGroup, putNavLayoutGroup, unfoldNavLayout } from './nav-layout';
+export { navAutoFoldCount, navAutoFoldGain } from './nav-auto-fold';
+export type { NavAutoFoldInput } from './nav-auto-fold';
+export type { ChatNavLayout, ChatNavGroup, ArrangedNav, NavLayoutGroupIds } from './nav-layout';
 export { useScrollMemory } from './useScrollMemory';
 export type { UseScrollMemoryOptions, UseScrollMemoryReturn } from './useScrollMemory';
 
@@ -551,17 +559,20 @@ export {
   TASK_LIST_TOOLS,
   dockedTaskList,
   isTaskListCall,
+  isNewTaskList,
   isTaskListReplacement,
   previousTaskList,
   provideTaskListHistory,
   readTaskList,
+  taskListCardItems,
+  taskListPresentation,
   taskItemLabel,
   taskListChanges,
   taskListHistory,
   taskProgress,
   useTaskListHistory,
 } from './task-list';
-export type { TaskItem, TaskItemStatus, TaskListChange, TaskListChangeKind, TaskListSnapshot } from './task-list';
+export type { TaskItem, TaskItemStatus, TaskListChange, TaskListChangeKind, TaskListPresentation, TaskListSnapshot } from './task-list';
 export {
   useThreadFind,
   findRanges,

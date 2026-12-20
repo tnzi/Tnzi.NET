@@ -5,9 +5,9 @@
  * (`TRecentsPage`, including a page loaded later). One resolver serves the
  * three. The icon sits at the row's end, never before the title, so every title
  * starts at the same x; where the row has a "..." menu the two share one cell
- * and the "..." takes the icon's place on hover, focus, an open menu or a touch
- * screen. The label is the row button's tooltip and the start of its
- * accessible name.
+ * and the "..." takes the icon's place on hover, keyboard focus, an open menu or a touch
+ * screen. The label is the second line of the row button's tooltip (after
+ * when it was last active) and the start of its accessible name.
  *
  * Size, colour and alignment are not visible to happy-dom; those were checked in
  * a browser. This pins behaviour, and the stylesheet rules that do the swap.
@@ -54,6 +54,21 @@ async function settle(): Promise<void> {
   for (let i = 0; i < 4; i += 1) {
     await Promise.resolve();
     await nextTick();
+  }
+}
+
+/** The text of the tooltip a mouse resting on `anchor` opens. */
+function tooltipOf(anchor: Element): string {
+  vi.useFakeTimers();
+  try {
+    anchor.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+    vi.advanceTimersByTime(1000);
+    const text = document.querySelector('.t-tooltip[data-open]')?.textContent ?? '';
+    anchor.dispatchEvent(new PointerEvent('pointerleave', { pointerType: 'mouse' }));
+    vi.advanceTimersByTime(1000);
+    return text;
+  } finally {
+    vi.useRealTimers();
   }
 }
 
@@ -161,8 +176,10 @@ describe('thread icons', () => {
       expect(visible.map((c) => c.className)).toEqual(['t-thread-list__title']);
       expect(button.querySelector('.t-thread-icon')).toBeNull();
     }
-    expect(buttons[0].getAttribute('title')).toBe('From an email rule');
-    expect(buttons[1].hasAttribute('title')).toBe(false);
+    // The tooltip says when it was last active, then the origin on a second line.
+    expect(buttons.some((b) => b.hasAttribute('title'))).toBe(false);
+    expect(tooltipOf(buttons[0])).toBe('Last active now\nFrom an email rule');
+    expect(tooltipOf(buttons[1])).toBe('Last active now');
 
     // The icon and the "..." share the row's end cell; the icon is not announced a second time.
     const end = sidebarRow(buttons[0]).querySelector('.t-thread-list__end')!;
@@ -199,12 +216,12 @@ describe('thread icons', () => {
 
   it('the stylesheet hides the icon and shows the "..." on hover, keyboard focus, an open menu and a touch screen', () => {
     const iconHidden = rulesWith('TThreadList.vue', '.has-menu .t-thread-list__icon').join('\n');
-    for (const state of [':hover', ':focus-within', '.is-menu-open']) {
+    for (const state of [':hover', ':has(:focus-visible)', '.is-menu-open']) {
       expect(iconHidden).toContain(`.t-thread-list__row${state} .has-menu .t-thread-list__icon`);
     }
     expect(iconHidden).toMatch(/opacity: 0/);
     const actShown = rulesWith('TThreadList.vue', '.t-thread-list__row-act').join('\n');
-    for (const state of [':hover', ':focus-within', '.is-menu-open']) {
+    for (const state of [':hover', ':has(:focus-visible)', '.is-menu-open']) {
       expect(actShown).toContain(`.t-thread-list__row${state} .t-thread-list__row-act`);
     }
     // A touch screen has no hover: the "..." always shows there, so the icon never does on a row with a menu.

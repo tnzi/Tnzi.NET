@@ -34,12 +34,23 @@ export interface MobileChipOption {
 }
 
 /** Tone of a count or word badge: the primary colour, red, or grey. */
-export type MobileBadgeTone = 'accent' | 'danger' | 'neutral';
+/**
+ * A row badge's look: `accent` (the primary colour), `danger`, `neutral` (a
+ * grey pill), `quiet` (the number alone in the row's muted colour, no pill:
+ * for counts of little importance).
+ */
+export type MobileBadgeTone = 'accent' | 'danger' | 'neutral' | 'quiet';
 
 /** One option of a `TMobileSegmented`. */
 export interface MobileSegmentedOption {
   label: string;
   value: string | number;
+  /**
+   * Iconify name (`lucide:list`) drawn before the label, as `TSegmented` options take on
+   * the desktop. 16 px with 5 px to the label by default (`--tnzi-mobile-segmented-icon-size`,
+   * `--tnzi-mobile-segmented-icon-gap`). The icon is decoration: the label still names the option.
+   */
+  icon?: string;
   disabled?: boolean;
   /** A small mark in the option's top-right corner (something new behind it). */
   dot?: boolean;

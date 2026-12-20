@@ -18,6 +18,13 @@
  * `after` slot of `TToolStep`) is moved under the line too. A run whose steps are all
  * always visible has no line at all.
  *
+ * A task-list step is shown whole only when the list is news as a whole (the first list, or one that replaces the
+ * list before it: `taskListPresentation`), as a card that then follows that list (`TTaskListCall`); an ordinary
+ * update is a step of the line like any other ("Ran 4
+ * commands, updated tasks"), opening on what changed. A task-list call still undecided (streaming, not finished)
+ * is left out of the run until it is, so it never shows as a card and then folds, or the reverse. A product that
+ * registers `alwaysVisible` for the task-list tools decides for itself.
+ *
  * The words come from each step's description (see `ToolRendererEntry.describe`). One
  * step is a run too, so a reply reads the same however many tools it used, and history
  * looks like a finished live answer. A sub-agent the agent dispatched and a command it runs
@@ -43,6 +50,8 @@ import { describeToolStep, runningRunLabel, shownStepState, stepPhrase, summariz
 import { ToolRunScope, type ToolRunContext } from './tool-run-context'
 import { isTaskStep, taskStepDescription, taskStepState } from './task-steps'
 import { runImages, runLineChanges } from './run-extras'
+import { isTaskListCall, taskListPresentation } from '../../headless/task-list'
+import { useConversationTaskLists } from './task-list-view'
 import TRunImages from './TRunImages.vue'
 
 const props = withDefaults(
@@ -73,9 +82,33 @@ interface RunItem {
   readonly showsImages: boolean
 }
 
-const items = computed<RunItem[]>(() =>
-  props.toolCalls.map((toolCall, i) => {
+const taskLists = useConversationTaskLists()
+
+/* Whether a call shows whole under the line; null leaves it out of the run for now (a task list not decided yet). */
+function keptInView(toolCall: ToolCallInfo, entry: ReturnType<typeof resolveToolEntry>): boolean | null {
+  if (entry.alwaysVisible === undefined && isTaskListCall(toolCall)) {
+    const shown = taskListPresentation(taskLists.value, toolCall, props.streaming)
+    return shown === 'pending' ? null : shown === 'card'
+  }
+  return isAlwaysVisible(toolCall, entry)
+}
+
+interface ShownCall {
+  readonly toolCall: ToolCallInfo
+  readonly entry: ReturnType<typeof resolveToolEntry>
+  readonly alwaysVisible: boolean
+}
+
+const shownCalls = computed<ShownCall[]>(() =>
+  props.toolCalls.flatMap((toolCall) => {
     const entry = resolveToolEntry(toolCall.name, context.value.toolRenderers)
+    const kept = isTaskStep(toolCall) ? false : keptInView(toolCall, entry)
+    return kept === null ? [] : [{ toolCall, entry, alwaysVisible: kept }]
+  }),
+)
+
+const items = computed<RunItem[]>(() =>
+  shownCalls.value.map(({ toolCall, entry, alwaysVisible }, i) => {
     const task = isTaskStep(toolCall)
     return {
       key: toolCall.id ?? `${toolCall.name}:${i}`,
@@ -83,17 +116,18 @@ const items = computed<RunItem[]>(() =>
       step: task
         ? { description: taskStepDescription(toolCall, t.value), state: taskStepState(toolCall) }
         : { description: describeToolStep(toolCall, entry.describe, t.value), state: toolCallState(toolCall, props.streaming) },
-      alwaysVisible: !task && isAlwaysVisible(toolCall, entry),
+      alwaysVisible,
       showsImages: !task && showsOwnImages(toolCall, entry),
     }
   }),
 )
 
 /* An image is captioned with its step's words as the run lists them, in the interface's language. */
+const visibleCalls = computed(() => shownCalls.value.map((shown) => shown.toolCall))
 const images = computed(() =>
-  runImages(props.toolCalls, (_, i) => stepPhrase(items.value[i]!.step), (_, i) => !items.value[i]!.showsImages),
+  runImages(visibleCalls.value, (_, i) => stepPhrase(items.value[i]!.step), (_, i) => !items.value[i]!.showsImages),
 )
-const lineChanges = computed(() => runLineChanges(props.toolCalls))
+const lineChanges = computed(() => runLineChanges(visibleCalls.value))
 const hasExtras = computed(() => images.value.length > 0 || lineChanges.value.added > 0 || lineChanges.value.removed > 0)
 
 const kept = computed(() => items.value.filter((item) => item.alwaysVisible))

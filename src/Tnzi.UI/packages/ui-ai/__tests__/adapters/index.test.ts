@@ -39,6 +39,12 @@ describe('toChatMessage', () => {
     creationTime: '2026-08-02T10:00:00Z',
   };
 
+  it('carries the run that wrote a reply, which tells a message taken in mid-turn from a new turn; not on a user message', () => {
+    expect(toChatMessage({ ...dto, runId: 'r-1' }).runId).toBe('r-1');
+    expect(toChatMessage({ ...dto, role: 'User', runId: 'r-1' }).runId).toBeUndefined();
+    expect(toChatMessage(dto)).not.toHaveProperty('runId');
+  });
+
   it('maps the wire shape onto the view model', () => {
     expect(toChatMessage(dto)).toEqual({
       id: 'm1',

@@ -30,6 +30,11 @@ export interface TaskListSnapshot {
   readonly items: readonly TaskItem[]
   readonly toolCallId: string | null
   readonly messageId: string
+  /**
+   * The call is over: it finished, or its reply no longer streams. A call of a streaming reply that has not finished
+   * may still be getting its arguments; a card does not follow it (`taskListCardItems`). Absent counts as settled.
+   */
+  readonly settled?: boolean
 }
 
 /** The names of the task-list tools (matched on the bare name, so an MCP prefix does not matter). */
@@ -76,7 +81,11 @@ export function readTaskList(call: Pick<ToolCallInfo, 'name' | 'input'>): TaskIt
   })
 }
 
-/** How an item reads now: its in-progress words while it runs, its content otherwise. */
+/**
+ * How an item reads as work under way: its in-progress words while it runs, its content otherwise. Only the list
+ * docked above the composer (`TTaskDock`) reads items this way; in the transcript, where several lists stay in view
+ * together, an item always reads as its `content`, so one task never shows under two names.
+ */
 export function taskItemLabel(item: TaskItem): string {
   return item.status === 'in_progress' && item.activeForm ? item.activeForm : item.content
 }
@@ -116,26 +125,94 @@ export function isTaskListReplacement(previous: readonly TaskItem[] | null, next
   return !next.some((item) => before.has(item.content))
 }
 
+/** How a task-list call shows in the transcript (`taskListPresentation`). */
+export type TaskListPresentation = 'card' | 'step' | 'pending'
+
+/**
+ * Whether `next` is news as a whole rather than an update: it has items and nothing came before it (the
+ * conversation's first list, or the first after the list was emptied), or it replaces the list before it
+ * (`isTaskListReplacement`).
+ */
+export function isNewTaskList(previous: readonly TaskItem[] | null, next: readonly TaskItem[]): boolean {
+  if (next.length === 0) return false
+  return !previous || previous.length === 0 || isTaskListReplacement(previous, next)
+}
+
+/**
+ * How a task-list call shows in the transcript:
+ * - `'card'`: in view as a card of its own. A list that is news as a whole (`isNewTaskList`), and, as before, a call
+ *   that failed or that a sub-agent made (its own view has no conversation history to compare with).
+ * - `'step'`: an ordinary quiet step of its run, opening on what changed: an update (items ticked, started, added
+ *   or removed while something carries over, or nothing changed), an emptied list, and a finished call whose
+ *   arguments hold no list.
+ * - `'pending'`: not decided yet, so not drawn: the reply streams and the call has not finished (its arguments may
+ *   still be arriving). Deciding early would draw a card that then folds into a step, or the reverse.
+ *
+ * "Before it" is the conversation's history (`taskListHistory`), earlier replies included: a list in a later reply
+ * that carries items over from an earlier one is an update.
+ */
+export function taskListPresentation(
+  history: readonly TaskListSnapshot[],
+  call: Pick<ToolCallInfo, 'id' | 'name' | 'input' | 'status' | 'isSuccess' | 'parentId'>,
+  streaming: boolean,
+): TaskListPresentation {
+  if (call.status === 'failed' || call.isSuccess === false || call.parentId) return 'card'
+  const finished = call.status === 'completed' || call.isSuccess === true
+  if (streaming && !finished) return 'pending'
+  const items = readTaskList(call)
+  if (!items || items.length === 0) return 'step'
+  return isNewTaskList(previousTaskList(history, call), items) ? 'card' : 'step'
+}
+
 /** Every task list the agent wrote in the conversation, oldest first (its own calls, not a sub-agent's). */
 export function taskListHistory(messages: readonly ChatMessage[]): TaskListSnapshot[] {
   const snapshots: TaskListSnapshot[] = []
   for (const message of messages) {
     if (message.role !== 'assistant') continue
+    const streaming = !!message.isStreaming || message.status === 'streaming'
     for (const call of message.toolCalls ?? []) {
       if (call.parentId || call.status === 'failed' || call.isSuccess === false) continue
       const items = readTaskList(call)
-      if (items) snapshots.push({ items, toolCallId: call.id ?? null, messageId: message.id })
+      if (!items) continue
+      const settled = !streaming || call.status === 'completed' || call.isSuccess === true
+      snapshots.push({ items, toolCallId: call.id ?? null, messageId: message.id, settled })
     }
   }
   return snapshots
 }
 
+/* Where the list a call wrote stands in the history: by the call's id, else by what it wrote. */
+function snapshotIndex(history: readonly TaskListSnapshot[], call: Pick<ToolCallInfo, 'id' | 'name' | 'input'>): number {
+  if (call.id) return history.findIndex((snapshot) => snapshot.toolCallId === call.id)
+  const written = JSON.stringify(readTaskList(call))
+  return history.findIndex((snapshot) => JSON.stringify(snapshot.items) === written)
+}
+
+/**
+ * What a task-list card shows: the list it stands for, as the latest update of that list left it. A card stands for a
+ * list, not for the call that drew it: from the call's own list it follows every later settled call that updates it
+ * (`settled`: a call still streaming does not move it), in later replies too, and stops at the first call that
+ * empties the list or replaces it (`isTaskListReplacement`), keeping the last state its own list had; a replacement
+ * is a card of its own. A call not in the history (failed, a sub-agent's) shows what it wrote.
+ */
+export function taskListCardItems(
+  history: readonly TaskListSnapshot[],
+  call: Pick<ToolCallInfo, 'id' | 'name' | 'input'>,
+): TaskItem[] {
+  const index = snapshotIndex(history, call)
+  if (index < 0) return readTaskList(call) ?? []
+  let items = history[index]!.items
+  for (const snapshot of history.slice(index + 1)) {
+    if (snapshot.settled === false) continue
+    if (snapshot.items.length === 0 || isTaskListReplacement(items, snapshot.items)) break
+    items = snapshot.items
+  }
+  return [...items]
+}
+
 /** The list before the one a call wrote (null when it is the first), found in the conversation's history. */
 export function previousTaskList(history: readonly TaskListSnapshot[], call: Pick<ToolCallInfo, 'id' | 'name' | 'input'>): TaskItem[] | null {
-  const written = call.id ? null : JSON.stringify(readTaskList(call))
-  const index = call.id
-    ? history.findIndex((snapshot) => snapshot.toolCallId === call.id)
-    : history.findIndex((snapshot) => JSON.stringify(snapshot.items) === written)
+  const index = snapshotIndex(history, call)
   return index > 0 ? [...history[index - 1]!.items] : null
 }
 
@@ -149,12 +226,25 @@ function isReplyRunning(message: ChatMessage): boolean {
 }
 
 /**
- * The list to keep in view above the composer, as work under way: the latest one while the turn that wrote it runs,
- * that is while the reply that wrote it, or a later reply of the same turn, is still running (`isReplyRunning`). A
- * user message ends the turn (the platform's `'continuation'` prompt does not: it carries on the same work). Once
- * the turn has ended the list is no longer docked, finished or not: an agent that stops without ticking its last
- * items has nothing running, and the list stays in the transcript where it was written. An emptied list is never
- * docked; the dock comes back when the agent writes the list again.
+ * Whether the user message at `index` was taken in mid-turn by run `runId` rather than starting a turn of its own:
+ * the run carried on after it, so the reply that follows it was written by the same run (`ChatMessage.runId`; a new
+ * turn is a new run). Without run ids (a built-in engine, a transport that does not set them) a user message starts
+ * a turn.
+ */
+function takenInByRun(messages: readonly ChatMessage[], index: number, runId: string | null | undefined): boolean {
+  if (!runId) return false
+  const next = messages.slice(index + 1).find((message) => message.role === 'assistant')
+  return next?.runId === runId
+}
+
+/**
+ * The list to keep in view above the composer, as work under way: the latest one while the run that wrote it goes
+ * on, that is while the reply that wrote it, or a later reply of the same turn, is still running (`isReplyRunning`).
+ * A user message ends the turn, unless the run took it in mid-turn and carried on (`takenInByRun`: the replies on
+ * both sides of it share their `runId`), or it is the platform's `'continuation'` prompt, which carries on the same
+ * work in a run of its own (a message that run takes in mid-turn keeps the list docked too). Once the run has ended the list is no longer docked, finished or not: an agent that stops without ticking
+ * its last items has nothing running, and the list stays in the transcript where it was written. An emptied list is
+ * never docked; the dock comes back when the agent writes the list again.
  */
 export function dockedTaskList(messages: readonly ChatMessage[]): TaskListSnapshot | null {
   const history = taskListHistory(messages)
@@ -163,8 +253,13 @@ export function dockedTaskList(messages: readonly ChatMessage[]): TaskListSnapsh
   const at = messages.findIndex((message) => message.id === latest.messageId)
   if (at < 0) return null
   if (isReplyRunning(messages[at]!)) return latest
-  for (const message of messages.slice(at + 1)) {
-    if (message.role === 'user' && message.status !== 'continuation') return null
+  // The run carrying the work on: the one that wrote the list, then the one continuing it after an interruption
+  let runId = messages[at]!.runId
+  for (let i = at + 1; i < messages.length; i++) {
+    const message = messages[i]!
+    if (message.role === 'user' && message.status === 'continuation') {
+      runId = messages.slice(i + 1).find((next) => next.role === 'assistant')?.runId ?? null
+    } else if (message.role === 'user' && !takenInByRun(messages, i, runId)) return null
     if (isReplyRunning(message)) return latest
   }
   return null

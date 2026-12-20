@@ -28,6 +28,7 @@ export { default as TDropdownMenu } from './components/overlay/TDropdownMenu.vue
 export { default as TMenuItem } from './components/overlay/TMenuItem.vue';
 export { default as TMenuSeparator } from './components/overlay/TMenuSeparator.vue';
 export { default as TContextMenu } from './components/overlay/TContextMenu.vue';
+export { default as TMenuSubmenu } from './components/overlay/TMenuSubmenu.vue';
 export { default as TPopover } from './components/overlay/TPopover.vue';
 export { vTooltip, createTooltip, TOOLTIP_DELAY_MS, TOOLTIP_SIDE_ATTRIBUTE, TOOLTIP_LONG_PRESS_MS, TOOLTIP_TOUCH_SHOW_MS } from './headless/tooltip';
 export { useElementSize } from './headless/useElementSize';

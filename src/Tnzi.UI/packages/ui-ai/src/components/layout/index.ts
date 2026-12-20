@@ -39,11 +39,17 @@ export { default as TAppearanceAdmin } from './TAppearanceAdmin.vue';
    ended up split, TSettingRow/TSettingGroup here and TSettingsDialog there. */
 export { default as TCollapsibleSidebar } from './TCollapsibleSidebar.vue';
 export { default as TSidebarNav } from './TSidebarNav.vue';
+/* A titled list of the sidebar (heading, fold, Search / Filter / View all): TThreadList's
+   heading, and the one a page's own list in the sidebar uses to look the same. */
+export { default as TSidebarSection } from './TSidebarSection.vue';
+export type { SidebarSectionAction } from './TSidebarSection.vue';
 export { default as TTabStrip } from './TTabStrip.vue';
 export type { TabStripTab } from './TTabStrip.vue';
 export { default as TGuestPage } from './TGuestPage.vue';
 export { default as TCollapsible } from './TCollapsible.vue';
 export type { NavItem, NavGroup, NavGroupAction, NavItemAction, NavBadgeTone } from './TSidebarNav.vue';
+export { default as TNavGroupDialog } from './TNavGroupDialog.vue';
+export type { NavGroupDraft } from './TNavGroupDialog.vue';
 export { default as TChatRail } from './TChatRail.vue';
 /* The rail's own controls: an icon button with its tooltip, and a button
    that opens a panel beside the rail (hover / focus / click). */

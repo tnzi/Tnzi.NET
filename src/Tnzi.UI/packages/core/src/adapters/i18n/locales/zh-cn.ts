@@ -163,6 +163,12 @@ export default {
   colors: {
     red: '红色', orange: '橙色', yellow: '黄色', green: '绿色', mint: '薄荷色', teal: '水鸭色',
     cyan: '青色', blue: '蓝色', indigo: '靛蓝色', purple: '紫色', pink: '粉色', brown: '棕色', gray: '灰色',
+    custom: '自定义颜色',
+  },
+
+  // 对话区（手机端 TMobileMessages）
+  messages: {
+    latest: '回到最新',
   },
 
   // 日期时间行（手机端 TMobileDateTimeRow）

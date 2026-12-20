@@ -11,6 +11,7 @@ import { Icon } from '@iconify/vue';
 import { useAiI18n } from '../../i18n/index';
 import { useLocalSearch } from '../../headless/useLocalSearch';
 import TTag from '../controls/TTag.vue';
+import TStateView from '../controls/TStateView.vue';
 const t = useAiI18n();
 
 export interface AgentOption {
@@ -49,7 +50,7 @@ const { query: searchQuery, filtered } = useLocalSearch(
       />
     </div>
     <div class="t-agent-selector__scroll t-ai-scroll">
-      <div v-if="filtered.length === 0" class="t-agent-selector__empty">{{ t.common.noData }}</div>
+      <TStateView v-if="filtered.length === 0" class="t-agent-selector__empty" empty compact empty-icon="lucide:search-x" :empty-text="t.common.noData" />
       <div v-else class="t-agent-selector__grid">
         <button
           v-for="agent in filtered"
@@ -100,12 +101,6 @@ const { query: searchQuery, filtered } = useLocalSearch(
   position: relative;
   max-height: 400px;
   overflow-y: auto;
-}
-.t-agent-selector__empty {
-  padding: 32px 0;
-  text-align: center;
-  font-size: var(--tnzi-ai-font-size-sm);
-  color: var(--tnzi-ai-text-secondary);
 }
 .t-agent-selector__grid {
   display: grid;

@@ -8,6 +8,7 @@
 
 import { Icon } from '@iconify/vue';
 import { formatAiMessage, useAiI18n } from '../../i18n/index';
+import TStateView from '../controls/TStateView.vue';
 const t = useAiI18n();
 
 export interface KnowledgeBase {
@@ -35,7 +36,7 @@ const emit = defineEmits<{
       {{ t.knowledge.panel }}
     </div>
     <div class="t-knowledge-panel__scroll t-ai-scroll">
-      <div v-if="bases.length === 0" class="t-knowledge-panel__empty">{{ t.knowledge.noBase }}</div>
+      <TStateView v-if="bases.length === 0" class="t-knowledge-panel__empty" empty compact empty-icon="lucide:book-open" :empty-text="t.knowledge.noBase" />
       <div v-else class="t-knowledge-panel__list">
         <button
           v-for="base in bases"
@@ -83,12 +84,6 @@ const emit = defineEmits<{
   position: relative;
   max-height: 300px;
   overflow-y: auto;
-}
-.t-knowledge-panel__empty {
-  padding: 24px 0;
-  text-align: center;
-  font-size: var(--tnzi-ai-font-size-sm);
-  color: var(--tnzi-ai-text-secondary);
 }
 .t-knowledge-panel__list {
   display: flex;

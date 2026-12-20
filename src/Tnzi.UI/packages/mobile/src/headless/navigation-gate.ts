@@ -13,7 +13,7 @@
  *   opened, or already waiting, is ignored (two quick taps on one row open it
  *   once);
  * - a back while a back is running is ignored (a double tap on Back goes back
- *   once);
+ *   once), and so is a back for a page the view already shows;
  * - anything else asked for while the view is busy waits and runs when the
  *   running one has finished; only the latest waiting request is kept, since
  *   each request names where the person wants to be now.
@@ -29,6 +29,11 @@ export interface MobileNavigationRequest {
   url?: string;
   /** Engine options, passed through (`reload` ones skip the "already there" check). */
   options?: Readonly<Record<string, unknown>>;
+  /**
+   * The page a `back` is for. It is dropped when the view already shows it
+   * by the time it would run (the view's own swipe back got there first).
+   */
+  to?: string;
 }
 
 export type NavigationGateOutcome = 'run' | 'queued' | 'ignored';
@@ -58,7 +63,7 @@ function forcesReload(options: Readonly<Record<string, unknown>> | undefined): b
 
 function sameRequest(a: MobileNavigationRequest | null, b: MobileNavigationRequest): boolean {
   if (!a || a.kind !== b.kind) return false;
-  if (a.kind === 'back') return true;
+  if (a.kind === 'back') return a.to === undefined || b.to === undefined || sameMobileUrl(a.to, b.to);
   return sameMobileUrl(a.url, b.url) && forcesReload(a.options) === forcesReload(b.options);
 }
 
@@ -68,6 +73,9 @@ export function createNavigationGate(host: NavigationGateHost): NavigationGate {
 
   function start(request: MobileNavigationRequest): NavigationGateOutcome {
     if (request.kind === 'navigate' && !forcesReload(request.options) && sameMobileUrl(request.url, host.currentUrl())) {
+      return 'ignored';
+    }
+    if (request.kind === 'back' && request.to !== undefined && sameMobileUrl(request.to, host.currentUrl())) {
       return 'ignored';
     }
     running = request;

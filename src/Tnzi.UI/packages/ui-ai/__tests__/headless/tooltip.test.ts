@@ -267,6 +267,50 @@ describe('tooltip', () => {
     expect(showing()).toBe(false);
   });
 
+  describe('scrolling', () => {
+    function open(): { list: HTMLElement; row: HTMLElement; title: HTMLElement; aside: HTMLElement } {
+      const list = document.createElement('div');
+      const row = document.createElement('button');
+      row.setAttribute('aria-label', 'Row');
+      const title = document.createElement('span');
+      row.appendChild(title);
+      list.appendChild(row);
+      const aside = document.createElement('div');
+      document.body.append(list, aside);
+      tooltip(row, 'Last active 2 hours ago');
+      pointer(row, 'pointerenter');
+      vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
+      expect(showing()).toBe(true);
+      return { list, row, title, aside };
+    }
+    const scroll = (target: EventTarget) => target.dispatchEvent(new Event('scroll'));
+
+    it('stays open while something inside the control scrolls (a title revealing its end)', () => {
+      const { row, title } = open();
+      scroll(title);
+      scroll(row);
+      expect(showing()).toBe(true);
+    });
+
+    it('stays open when an unrelated element scrolls', () => {
+      const { aside } = open();
+      scroll(aside);
+      expect(showing()).toBe(true);
+    });
+
+    it('closes when an ancestor of the control scrolls', () => {
+      const { list } = open();
+      scroll(list);
+      expect(showing()).toBe(false);
+    });
+
+    it('closes when the page scrolls', () => {
+      open();
+      scroll(document);
+      expect(showing()).toBe(false);
+    });
+  });
+
   it('moving straight to the next control skips the delay', () => {
     const first = button('One');
     const second = button('Two');

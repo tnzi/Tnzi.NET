@@ -86,6 +86,33 @@ describe('createTitleReveal', () => {
     expect(frames).toHaveLength(0);
   });
 
+  it('clips the text inline while revealing and gives the title its own style back after', () => {
+    const plain = makeTitle(160, 100);
+    createTitleReveal(plain, plain, noMotion);
+    pointer(plain, 'pointerenter');
+    vi.advanceTimersByTime(TITLE_REVEAL_DELAY_MS);
+    expect(plain.style.getPropertyValue('text-overflow')).toBe('clip');
+    expect(plain.style.getPropertyPriority('text-overflow')).toBe('important');
+    runFrame(1000);
+    runFrame(4000);
+    expect(plain.style.getPropertyValue('text-overflow')).toBe('clip');
+    pointer(plain, 'pointerleave');
+    expect(plain.style.getPropertyValue('text-overflow')).toBe('');
+    expect(plain.hasAttribute('style')).toBe(false);
+
+    // A title with an inline text-overflow of its own gets that back.
+    const styled = makeTitle(160, 100);
+    styled.style.setProperty('text-overflow', 'ellipsis');
+    styled.style.color = 'red';
+    createTitleReveal(styled, styled, noMotion);
+    pointer(styled, 'pointerenter');
+    vi.advanceTimersByTime(TITLE_REVEAL_DELAY_MS);
+    expect(styled.style.getPropertyValue('text-overflow')).toBe('clip');
+    pointer(styled, 'pointerleave');
+    expect(styled.style.getPropertyValue('text-overflow')).toBe('ellipsis');
+    expect(styled.style.color).toBe('red');
+  });
+
   it('does nothing for an overflow of 8px or less', () => {
     const title = makeTitle(108, 100);
     createTitleReveal(title, title, noMotion);

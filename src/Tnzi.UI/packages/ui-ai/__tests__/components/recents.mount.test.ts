@@ -192,7 +192,7 @@ describe('TThreadList', () => {
 
   it('the label folds the list away and says so', async () => {
     const { el, 'onUpdate:collapsed': onCollapsed } = mountList();
-    const label = el.querySelector('.t-thread-list__head-label') as HTMLButtonElement;
+    const label = el.querySelector('.t-sidebar-section__label') as HTMLButtonElement;
     expect(label.getAttribute('aria-expanded')).toBe('true');
     label.click();
     await settle();
@@ -585,7 +585,7 @@ describe('TChatApp recents', () => {
       h(TChatApp, { sidebarStorageKey: 'test-sidebar', autoApplyTheme: false, threads: [{ id: 'a', title: 'Alpha' }] }),
     );
     await settle();
-    (el.querySelector('.t-thread-list__head-label') as HTMLButtonElement).click();
+    (el.querySelector('.t-sidebar-section__label') as HTMLButtonElement).click();
     await settle();
     expect(localStorage.getItem('test-sidebar:recents-collapsed')).toBe('1');
   });

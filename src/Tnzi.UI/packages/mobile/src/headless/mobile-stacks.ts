@@ -19,7 +19,7 @@
  * sheet exactly as it follows the main view.
  */
 import { mobileParentChain, sheetGroupOf, type MobileRoute } from './mobile-routes';
-import { sameMobileUrl, type RouterSyncView } from './router-sync';
+import { sameMobileUrl, type RouterSyncView, type ViewBackOptions, type ViewChangeCause } from './router-sync';
 
 /** One navigation stack (the main view's, or a sheet's). */
 export interface MobileStack {
@@ -27,7 +27,8 @@ export interface MobileStack {
   /** Bottom first. */
   history(): string[];
   navigate(url: string, options?: Record<string, unknown>): void;
-  back(): void;
+  /** Back one page, or to `options.to` further down (see `ViewBackOptions`). */
+  back(options?: ViewBackOptions): void;
   /** Change the address of the page on top in place (no navigation). */
   updateUrl?(url: string): void;
 }
@@ -43,12 +44,20 @@ export interface MobileSheetPresenter {
 export interface MobileStacks {
   /** The pair as the address sync sees it. */
   readonly view: RouterSyncView;
-  /** Listen to the place changing; returns the unsubscribe. */
-  subscribe(listener: (url: string) => void): () => void;
+  /**
+   * Listen to the place changing; returns the unsubscribe. `move` is
+   * 'replace' when the current page's address was rewritten in place
+   * (`updateCurrentUrl`), undefined otherwise; `cause` is 'swipe' when the
+   * person's swipe back moved the stack on top.
+   */
+  subscribe(listener: (url: string, move?: 'replace', cause?: ViewChangeCause) => void): () => void;
   /** Go to `url` in whichever stack it belongs. */
   route(url: string, options?: Record<string, unknown>): void;
-  /** Back one page in the stack on top (closes a sheet on its root page). */
-  back(): void;
+  /**
+   * Back one page in the stack on top (closes a sheet on its root page); with
+   * `options.to`, back to that page wherever it is under the top.
+   */
+  back(options?: ViewBackOptions): void;
   /** Close the open sheet. */
   closeSheet(): void;
   /** The group of the sheet on screen (null: none, or it is closing). */
@@ -63,12 +72,12 @@ export interface MobileStacks {
   /** Sheet back hook: true on the sheet's root (the sheet closes). */
   backFromSheet(): boolean;
 
-  /** The main view moved to `url` (its route changed). */
-  mainChanged(url: string): void;
+  /** The main view moved to `url` (its route changed); `cause` as in `subscribe`. */
+  mainChanged(url: string, cause?: ViewChangeCause): void;
   /** The sheet's view exists. */
   sheetReady(stack: MobileStack): void;
-  /** The sheet's view moved to `url`. */
-  sheetChanged(url: string): void;
+  /** The sheet's view moved to `url`; `cause` as in `subscribe`. */
+  sheetChanged(url: string, cause?: ViewChangeCause): void;
   /** The sheet is gone (closed by navigation, a swipe down or its button). */
   sheetClosed(): void;
   /** Opening the app on `url` of a sheet group: build its stack inside the sheet. */
@@ -97,16 +106,16 @@ interface SheetState {
 }
 
 export function createMobileStacks({ routes, main, presenter }: MobileStacksOptions): MobileStacks {
-  const listeners = new Set<(url: string) => void>();
+  const listeners = new Set<(url: string, move?: 'replace', cause?: ViewChangeCause) => void>();
   let sheet: SheetState | null = null;
 
   const groupOf = (url: string) => sheetGroupOf(routes, url);
   const shown = (): SheetState | null => (sheet && !sheet.closing ? sheet : null);
   const sheetUrl = (s: SheetState) => s.stack?.currentUrl() ?? s.url;
 
-  function announce(url: string | undefined): void {
+  function announce(url: string | undefined, move?: 'replace', cause?: ViewChangeCause): void {
     if (url === undefined) return;
-    listeners.forEach(l => l(url));
+    listeners.forEach(l => l(url, move, cause));
   }
 
   function open(group: string, url: string, under: string[]): void {
@@ -166,19 +175,26 @@ export function createMobileStacks({ routes, main, presenter }: MobileStacksOpti
       const h = s.stack?.history() ?? [];
       return h.length > 1 ? h[h.length - 2] : main.currentUrl();
     },
-    navigate: (url, mode) => {
+    navigate: (url, mode, moveOptions) => {
       if (mode === 'root') {
         route(url, { reloadAll: true, animate: false });
         return;
       }
+      const animation = moveOptions?.animate === false ? { animate: false } : {};
       // A replace swaps the top page of the stack the address lands in. When
       // it leaves the open sheet, the sheet closing is what removes the page
       // being replaced, and the main view's own page stays.
       const s = shown();
       const leavesSheet = s !== null && groupOf(url) !== s.group;
-      route(url, mode === 'replace' && !leavesSheet ? { reloadCurrent: true } : {});
+      route(url, { ...(mode === 'replace' && !leavesSheet ? { reloadCurrent: true } : {}), ...animation });
     },
-    back: () => stacks.back(),
+    back: (options) => stacks.back(options),
+    history: () => {
+      const s = shown();
+      if (!s) return main.history();
+      // A sheet's pages sit on the main view's: closing it is a back.
+      return [...main.history(), ...(s.stack ? s.stack.history() : [s.url])];
+    },
   };
 
   const stacks: MobileStacks = {
@@ -188,14 +204,22 @@ export function createMobileStacks({ routes, main, presenter }: MobileStacksOpti
       return () => listeners.delete(listener);
     },
     route,
-    back() {
+    back(options) {
       const s = shown();
       if (!s) {
-        main.back();
+        main.back(options);
         return;
       }
-      if ((s.stack?.history().length ?? 0) > 1) s.stack!.back();
-      else closeSheet();
+      const sheetHistory = s.stack?.history() ?? [];
+      const to = options?.to;
+      const inSheet = to === undefined || sheetHistory.slice(0, -1).some(u => sameMobileUrl(u, to));
+      if (sheetHistory.length > 1 && inSheet) {
+        s.stack!.back(options);
+        return;
+      }
+      closeSheet();
+      // Further down than the sheet: the main view goes back to it as well.
+      if (to !== undefined && !sameMobileUrl(main.currentUrl(), to)) main.back(options);
     },
     closeSheet: () => closeSheet(),
     get sheetGroup() {
@@ -225,14 +249,14 @@ export function createMobileStacks({ routes, main, presenter }: MobileStacksOpti
       return true;
     },
 
-    mainChanged(url) {
-      if (!shown()) announce(url);
+    mainChanged(url, cause) {
+      if (!shown()) announce(url, undefined, cause);
     },
     sheetReady(stack) {
       if (sheet) sheet = { ...sheet, stack };
     },
-    sheetChanged(url) {
-      if (shown()) announce(url);
+    sheetChanged(url, cause) {
+      if (shown()) announce(url, undefined, cause);
     },
     sheetClosed() {
       const wasShown = shown() !== null;
@@ -244,7 +268,7 @@ export function createMobileStacks({ routes, main, presenter }: MobileStacksOpti
       const stack = s ? s.stack : main;
       if (!stack?.updateUrl || !sameMobileUrl(stack.currentUrl(), from)) return false;
       stack.updateUrl(to);
-      announce(to);
+      announce(to, 'replace');
       return true;
     },
     openDeep(url) {

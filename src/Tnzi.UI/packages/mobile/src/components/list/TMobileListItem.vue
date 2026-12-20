@@ -13,7 +13,9 @@
  *
  * `badge` is a count or a short word at the row's end. Its colour comes from
  * `badgeTone` (`accent`, `danger`, `neutral`; colours from
- * `--tnzi-mobile-badge-<tone>-bg` / `-text`); `badgeColor` still takes one of
+ * `--tnzi-mobile-badge-<tone>-bg` / `-text`), or `quiet`: the number alone,
+ * muted, without a pill (`--tnzi-mobile-badge-quiet-text`), for a count that
+ * matters little (items in a folder); `badgeColor` still takes one of
  * the engine's named colours and loses to `badgeTone` when both are given.
  */
 import { computed, useSlots } from 'vue';
@@ -33,7 +35,7 @@ const props = withDefaults(defineProps<{
   /** A note behind an ⓘ right after the title (`TMobileInfoTip`). */
   tip?: string;
   badge?: string | number;
-  /** The badge's tone: `accent` (the primary colour), `danger`, `neutral`. */
+  /** The badge's tone: `accent` (the primary colour), `danger`, `neutral`, `quiet` (muted number, no pill). */
   badgeTone?: MobileBadgeTone;
   /** One of the engine's named colours (`red`, `blue`); `badgeTone` wins. */
   badgeColor?: string;
